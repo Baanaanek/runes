@@ -342,6 +342,120 @@ impl RPath {
         true
     }
 
+    /// Fits smooth Bézier handles onto every selected segment. Both end nodes
+    /// of a segment must be selected. Node positions, the open/closed state
+    /// and the endpoints of open paths never change; only handles and the
+    /// smooth flag are written. Segments that stay geometrically straight are
+    /// skipped, so a pure line path is a no-op. Returns the number of segments
+    /// whose shape actually changed.
+    pub fn fit_curve_segments(&mut self, selected: &[usize]) -> usize {
+        let count = self.nodes.len();
+        if count < 3 {
+            return 0;
+        }
+        let mut chosen: Vec<usize> = selected.to_vec();
+        chosen.sort_unstable();
+        chosen.dedup();
+        chosen.retain(|index| *index < count);
+        if chosen.len() < 2 {
+            return 0;
+        }
+
+        let original = self.clone();
+        let mut touched: Vec<usize> = Vec::new();
+        let mut changed = 0;
+        for (from, to) in self.segments() {
+            if !chosen.contains(&from) || !chosen.contains(&to) {
+                continue;
+            }
+            let chord = original.nodes[to].pos.sub(original.nodes[from].pos);
+            let length = chord.len();
+            if length < 1e-9 {
+                continue;
+            }
+            let direction = chord.mul(1.0 / length);
+            let start = original.fit_tangent(from).unwrap_or(direction);
+            let end = original.fit_tangent(to).unwrap_or(direction);
+            let out = start.mul(length / 3.0);
+            let inn = end.mul(-length / 3.0);
+            if !original.segment_curve_changes(from, to, out, inn) {
+                continue;
+            }
+            self.nodes[from].hout = out;
+            self.nodes[to].hin = inn;
+            touched.push(from);
+            touched.push(to);
+            changed += 1;
+        }
+
+        if changed > 0 {
+            touched.sort_unstable();
+            touched.dedup();
+            for index in touched {
+                let node = &mut self.nodes[index];
+                let scale = node.hin.len() * node.hout.len();
+                let cross = node.hin.x * node.hout.y - node.hin.y * node.hout.x;
+                node.smooth =
+                    scale > 1e-12 && node.hin.dot(node.hout) < 0.0 && cross.abs() <= scale * 1e-6;
+            }
+        }
+        changed
+    }
+
+    /// Unit tangent used for fitting: the direction through the neighbouring
+    /// nodes on a closed contour, or the adjacent chord at an open end.
+    fn fit_tangent(&self, index: usize) -> Option<P> {
+        let count = self.nodes.len();
+        if count < 3 || index >= count {
+            return None;
+        }
+        let prev = if self.closed {
+            Some((index + count - 1) % count)
+        } else {
+            index.checked_sub(1)
+        };
+        let next = if self.closed {
+            Some((index + 1) % count)
+        } else if index + 1 < count {
+            Some(index + 1)
+        } else {
+            None
+        };
+        let vector = match (prev, next) {
+            (Some(prev), Some(next)) => self.nodes[next].pos.sub(self.nodes[prev].pos),
+            (Some(prev), None) => self.nodes[index].pos.sub(self.nodes[prev].pos),
+            (None, Some(next)) => self.nodes[next].pos.sub(self.nodes[index].pos),
+            (None, None) => P::ZERO,
+        };
+        let length = vector.len();
+        if length < 1e-9 {
+            return None;
+        }
+        Some(P::new(vector.x / length, vector.y / length))
+    }
+
+    /// Whether replacing a segment's controls with `out`/`inn` changes its
+    /// rendered shape. Distances between the two curves (rather than samples at
+    /// equal `t`) keep reparameterised straight segments from counting as a
+    /// change, so pure line selections stay out of the undo history.
+    fn segment_curve_changes(&self, from: usize, to: usize, out: P, inn: P) -> bool {
+        let [p0, _, _, p3] = self.segment_points(from, to);
+        let p1 = p0.add(out);
+        let p2 = p3.add(inn);
+        let old: Vec<P> = (0..=16)
+            .map(|step| self.point_at(from, to, step as f64 / 16.0))
+            .collect();
+        let new: Vec<P> = (0..=16)
+            .map(|step| cubic_point([p0, p1, p2, p3], step as f64 / 16.0))
+            .collect();
+        let tolerance = 1e-4;
+        new.iter()
+            .any(|point| distance_to_open_polyline(*point, &old) > tolerance)
+            || old
+                .iter()
+                .any(|point| distance_to_open_polyline(*point, &new) > tolerance)
+    }
+
     /// Inserts on-curve nodes at every interior horizontal and vertical
     /// extremum of the cubic segments, splitting the curves without changing
     /// their shape. Segments whose control polygon is shorter than
@@ -414,6 +528,31 @@ impl RPath {
 
 fn control_polygon_length([p0, p1, p2, p3]: [P; 4]) -> f64 {
     p0.dist(p1) + p1.dist(p2) + p2.dist(p3)
+}
+
+fn distance_to_open_polyline(point: P, points: &[P]) -> f64 {
+    points
+        .windows(2)
+        .map(|pair| distance_to_segment(point, pair[0], pair[1]))
+        .fold(f64::INFINITY, f64::min)
+}
+
+fn distance_to_segment(point: P, a: P, b: P) -> f64 {
+    let ab = b.sub(a);
+    let length_squared = ab.dot(ab);
+    if length_squared < 1e-12 {
+        return point.dist(a);
+    }
+    let t = (point.sub(a).dot(ab) / length_squared).clamp(0.0, 1.0);
+    point.dist(a.add(ab.mul(t)))
+}
+
+fn cubic_point([p0, p1, p2, p3]: [P; 4], t: f64) -> P {
+    let mt = 1.0 - t;
+    p0.mul(mt * mt * mt)
+        .add(p1.mul(3.0 * mt * mt * t))
+        .add(p2.mul(3.0 * mt * t * t))
+        .add(p3.mul(t * t * t))
 }
 
 /// Parameters in `(0, 1)` where the tangent of a cubic is horizontal or
@@ -1277,6 +1416,133 @@ mod tests {
         assert_eq!(forced.add_extremes(0.0), 1);
         assert_eq!(forced.nodes.len(), 3);
         assert!(shape_is_preserved(&path, &forced));
+    }
+
+    #[test]
+    fn fit_curve_smooths_closed_contours_without_moving_nodes() {
+        let mut path = RPath::new(
+            vec![
+                Node::corner(0.0, 0.0),
+                Node::corner(100.0, 0.0),
+                Node::corner(100.0, 100.0),
+                Node::corner(0.0, 100.0),
+            ],
+            true,
+        );
+        let positions: Vec<P> = path.nodes.iter().map(|node| node.pos).collect();
+        let changed = path.fit_curve_segments(&[0, 1, 2, 3]);
+        assert_eq!(changed, 4, "every selected segment is fitted");
+        assert!(path.closed, "fit curve never opens or closes a path");
+        assert_eq!(
+            path.nodes.iter().map(|node| node.pos).collect::<Vec<_>>(),
+            positions,
+            "on-curve positions stay exactly where they were"
+        );
+        for node in &path.nodes {
+            assert!(node.smooth);
+            assert!(!node.hin.is_zero() && !node.hout.is_zero());
+        }
+        for (from, to) in path.segments() {
+            for step in 0..=8 {
+                let point = path.point_at(from, to, step as f64 / 8.0);
+                let distance = distance_to_polyline(point, &positions, true);
+                assert!(
+                    distance < 20.0,
+                    "fitted curve stays near the square: {distance}"
+                );
+            }
+        }
+    }
+
+    #[test]
+    fn fit_curve_on_an_open_path_keeps_the_endpoints() {
+        let mut path = RPath::new(
+            vec![
+                Node::corner(0.0, 0.0),
+                Node::corner(40.0, 60.0),
+                Node::corner(100.0, 50.0),
+                Node::corner(140.0, 0.0),
+            ],
+            false,
+        );
+        let positions: Vec<P> = path.nodes.iter().map(|node| node.pos).collect();
+        let changed = path.fit_curve_segments(&[0, 1, 2, 3]);
+        assert_eq!(changed, 3);
+        assert!(!path.closed);
+        assert_eq!(path.point_at(0, 1, 0.0), positions[0]);
+        assert_eq!(path.point_at(2, 3, 1.0), positions[3]);
+        assert_eq!(
+            path.nodes.iter().map(|node| node.pos).collect::<Vec<_>>(),
+            positions
+        );
+        assert!(path.nodes[0].hin.is_zero() && path.nodes[3].hout.is_zero());
+        assert!(!path.nodes[0].hout.is_zero() && !path.nodes[3].hin.is_zero());
+        assert!(!path.nodes[0].smooth && !path.nodes[3].smooth);
+        assert!(path.nodes[1].smooth && path.nodes[2].smooth);
+    }
+
+    #[test]
+    fn fit_curve_only_changes_selected_segments_including_the_closed_seam() {
+        let mut path = RPath::new(
+            vec![
+                Node::corner(0.0, 0.0),
+                Node::corner(100.0, 0.0),
+                Node::corner(120.0, 80.0),
+                Node::corner(50.0, 120.0),
+                Node::corner(-20.0, 70.0),
+            ],
+            true,
+        );
+        let changed = path.fit_curve_segments(&[4, 0]);
+        assert_eq!(changed, 1, "the selected seam segment is fitted");
+        assert!(!path.nodes[4].hout.is_zero());
+        assert!(!path.nodes[0].hin.is_zero());
+        assert!(
+            path.nodes[0].hout.is_zero(),
+            "unselected segments keep their handles"
+        );
+        assert!(path.nodes[1].hin.is_zero());
+        assert!(path.nodes[4].hin.is_zero());
+    }
+
+    #[test]
+    fn fit_curve_is_a_noop_for_short_straight_or_thin_selections() {
+        let mut short = RPath::new(
+            vec![Node::corner(0.0, 0.0), Node::corner(100.0, 0.0)],
+            false,
+        );
+        let before = short.clone();
+        assert_eq!(short.fit_curve_segments(&[0, 1]), 0);
+        assert_eq!(short, before, "fewer than three nodes never changes");
+
+        let mut line = RPath::new(
+            vec![
+                Node::corner(0.0, 0.0),
+                Node::corner(50.0, 0.0),
+                Node::corner(100.0, 0.0),
+            ],
+            false,
+        );
+        let before = line.clone();
+        assert_eq!(line.fit_curve_segments(&[0, 1, 2]), 0);
+        assert_eq!(line, before, "collinear points stay a straight line");
+
+        let mut square = RPath::rectangle(0.0, 0.0, 100.0, 100.0);
+        let before = square.clone();
+        assert_eq!(square.fit_curve_segments(&[0]), 0);
+        assert_eq!(square, before, "one node does not select a segment");
+    }
+
+    fn distance_to_polyline(point: P, points: &[P], closed: bool) -> f64 {
+        let count = points.len();
+        let segments = if closed {
+            count
+        } else {
+            count.saturating_sub(1)
+        };
+        (0..segments)
+            .map(|index| distance_to_segment(point, points[index], points[(index + 1) % count]))
+            .fold(f64::INFINITY, f64::min)
     }
 
     #[test]

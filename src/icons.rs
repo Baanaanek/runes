@@ -45,6 +45,7 @@ pub enum Icon {
     BooleanIntersect,
     BooleanExclude,
     RemoveOverlap,
+    FitCurve,
     Mask,
     Dot,
     Align,
@@ -95,6 +96,7 @@ impl Icon {
         Icon::BooleanIntersect,
         Icon::BooleanExclude,
         Icon::RemoveOverlap,
+        Icon::FitCurve,
         Icon::Mask,
         Icon::Dot,
         Icon::Align,
@@ -144,6 +146,7 @@ impl Icon {
             Icon::BooleanIntersect => "BooleanIntersect",
             Icon::BooleanExclude => "BooleanExclude",
             Icon::RemoveOverlap => "RemoveOverlap",
+            Icon::FitCurve => "FitCurve",
             Icon::Mask => "Mask",
             Icon::Dot => "Dot",
             Icon::Align => "Align",
@@ -526,6 +529,30 @@ pub fn paint(painter: &Painter, rect: Rect, icon: Icon, color: Color32, weight: 
             circle(p(14.8, 11.0), 5.2, false);
             line(p(19.0, 3.2), p(19.0, 7.6));
             line(p(16.8, 5.4), p(21.2, 5.4));
+        }
+        Icon::FitCurve => {
+            let (p0, p1, p2, p3) = (p(4.0, 19.0), p(12.5, 19.0), p(11.5, 5.0), p(20.0, 5.0));
+            let curve: Vec<Vec2> = (0..=14)
+                .map(|step| {
+                    let t = step as f32 / 14.0;
+                    let mt = 1.0 - t;
+                    p0 * (mt * mt * mt)
+                        + p1 * (3.0 * mt * mt * t)
+                        + p2 * (3.0 * mt * t * t)
+                        + p3 * (t * t * t)
+                })
+                .collect();
+            poly(&curve);
+            rounded(
+                Rect::from_center_size(Pos2::new(4.0, 18.5), Vec2::splat(3.6)),
+                0.7,
+                false,
+            );
+            rounded(
+                Rect::from_center_size(Pos2::new(20.0, 5.5), Vec2::splat(3.6)),
+                0.7,
+                false,
+            );
         }
         Icon::Mask => {
             rounded(

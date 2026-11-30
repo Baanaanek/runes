@@ -1552,6 +1552,82 @@ fn remove_overlap_cleans_selected_contours_and_undo_restores_selection() {
 }
 
 #[test]
+fn fit_curve_button_smooths_selected_segments_and_undo_restores() {
+    let mut ui = Ui::new();
+    ui.open_demo();
+    ui.open_edit("A");
+    let tab = ui.app.editor.current().unwrap().clone();
+    let rune_id = tab.rune_id;
+    let layer_id = tab.layer_id;
+    let selection = vec![(0, 0), (0, 1)];
+    if let Some(tab) = ui.app.editor.current_mut() {
+        tab.selection = selection.clone();
+    }
+    ui.frame();
+    assert!(ui.app.fit_curve_ready());
+    let font_before = ui.app.doc.as_ref().unwrap().font.clone();
+    let positions_before = match &ui
+        .app
+        .doc
+        .as_ref()
+        .unwrap()
+        .layer(rune_id, layer_id)
+        .unwrap()
+        .shapes[0]
+    {
+        crate::model::Shape::Path { path } => {
+            path.nodes.iter().map(|node| node.pos).collect::<Vec<_>>()
+        }
+        _ => panic!("expected the demo outline"),
+    };
+
+    ui.click("boolean.fit_curve");
+
+    let layer = ui
+        .app
+        .doc
+        .as_ref()
+        .unwrap()
+        .layer(rune_id, layer_id)
+        .unwrap();
+    match &layer.shapes[0] {
+        crate::model::Shape::Path { path } => {
+            assert!(!path.nodes[0].hout.is_zero(), "the start handle was fitted");
+            assert!(!path.nodes[1].hin.is_zero(), "the end handle was fitted");
+            assert_eq!(
+                path.nodes.iter().map(|node| node.pos).collect::<Vec<_>>(),
+                positions_before,
+                "on-curve points stay put"
+            );
+            assert!(path.closed);
+        }
+        _ => panic!("expected the demo outline"),
+    }
+    assert!(ui.app.doc.as_ref().unwrap().dirty);
+    assert!(
+        ui.app.fit_curve_ready(),
+        "an already smooth selection can be refitted"
+    );
+
+    ui.key(Key::Z, command());
+    assert_eq!(ui.app.doc.as_ref().unwrap().font, font_before);
+    assert_eq!(
+        ui.app.editor.current().unwrap().selection,
+        selection,
+        "undo restores the segment selection"
+    );
+
+    if let Some(tab) = ui.app.editor.current_mut() {
+        tab.selection = vec![(0, 0)];
+    }
+    ui.frame();
+    assert!(
+        !ui.app.fit_curve_ready(),
+        "one node does not enable Fit Curve"
+    );
+}
+
+#[test]
 fn layer_mask_toggles_clips_undoes_and_survives_reload() {
     let mut ui = Ui::new();
     ui.open_demo();

@@ -517,6 +517,45 @@ impl Document {
         }
     }
 
+    /// Fits smooth Bézier handles onto the selected segments of the active
+    /// layer. Only segments with both end nodes selected are touched; node
+    /// positions and the open/closed state stay as they are. Returns the
+    /// number of segments whose shape changed. A no-op creates no history.
+    pub fn fit_curve(
+        &mut self,
+        rune_id: u64,
+        layer_id: u64,
+        selection: &[(usize, usize)],
+        before: SelectionSnapshot,
+    ) -> usize {
+        if selection.is_empty() {
+            return 0;
+        }
+        let Some(mut layer) = self.layer(rune_id, layer_id).cloned() else {
+            return 0;
+        };
+        let mut by_shape: std::collections::BTreeMap<usize, Vec<usize>> =
+            std::collections::BTreeMap::new();
+        for (shape, node) in selection {
+            by_shape.entry(*shape).or_default().push(*node);
+        }
+        let mut changed = 0;
+        for (index, nodes) in by_shape {
+            if let Some(Shape::Path { path }) = layer.shapes.get_mut(index) {
+                changed += path.fit_curve_segments(&nodes);
+            }
+        }
+        if changed == 0 {
+            return 0;
+        }
+        self.snapshot_with_selection(before);
+        if let Some(target) = self.layer_mut(rune_id, layer_id) {
+            *target = layer;
+        }
+        self.refresh_dirty();
+        changed
+    }
+
     pub fn close_open_paths(&mut self, rune_id: u64, layer_id: u64) {
         self.snapshot();
         if let Some(layer) = self.layer_mut(rune_id, layer_id) {
@@ -1290,6 +1329,90 @@ mod tests {
             doc.layer(rune_id, layer_id).unwrap().shapes.len(),
             count + 1
         );
+    }
+
+    #[test]
+    fn fit_curve_commits_once_and_undo_restores_the_selection() {
+        let mut doc = Document::new(build_demo_font());
+        let rune_id = doc.rune_by_name_id("A");
+        let layer_id = doc.active_layer_id(rune_id).unwrap();
+        let font_before = doc.font.clone();
+        let selection = vec![(0, 0), (0, 1)];
+        let before = SelectionSnapshot {
+            rune_id,
+            layer_id,
+            paths: selection.clone(),
+        };
+
+        let changed = doc.fit_curve(rune_id, layer_id, &selection, before.clone());
+        assert_eq!(changed, 1);
+        assert!(doc.dirty);
+        match &doc.layer(rune_id, layer_id).unwrap().shapes[0] {
+            Shape::Path { path } => {
+                assert!(!path.nodes[0].hout.is_zero());
+                assert!(!path.nodes[1].hin.is_zero());
+                assert_eq!(
+                    path.nodes.iter().map(|node| node.pos).collect::<Vec<_>>(),
+                    match &font_before.runes.iter().find(|r| r.id == rune_id).unwrap()
+                        .master_layer(0)
+                        .unwrap()
+                        .shapes[0]
+                    {
+                        Shape::Path { path } => path
+                            .nodes
+                            .iter()
+                            .map(|node| node.pos)
+                            .collect::<Vec<_>>(),
+                        _ => panic!("expected a path"),
+                    },
+                    "positions are preserved"
+                );
+            }
+            _ => panic!("expected a path"),
+        }
+
+        let restored = doc
+            .undo_with_selection(Some(SelectionSnapshot {
+                rune_id,
+                layer_id,
+                paths: selection.clone(),
+            }))
+            .expect("undo works")
+            .expect("recorded selection");
+        assert_eq!(restored, before);
+        assert_eq!(doc.font, font_before);
+    }
+
+    #[test]
+    fn fit_curve_noop_keeps_the_history_clean() {
+        let mut doc = Document::new(build_demo_font());
+        let rune_id = doc.font.runes[0].id;
+        let layer_id = doc.active_layer_id(rune_id).unwrap();
+        if let Some(layer) = doc.layer_mut(rune_id, layer_id) {
+            layer.shapes.push(Shape::Path {
+                path: RPath::new(
+                    vec![
+                        Node::corner(0.0, 0.0),
+                        Node::corner(50.0, 0.0),
+                        Node::corner(100.0, 0.0),
+                    ],
+                    false,
+                ),
+            });
+        }
+        doc.dirty = false;
+        let font_before = doc.font.clone();
+        let undo_before = doc.undo.len();
+        let before = SelectionSnapshot {
+            rune_id,
+            layer_id,
+            paths: vec![(0, 0), (0, 1), (0, 2)],
+        };
+        let selection = before.paths.clone();
+        assert_eq!(doc.fit_curve(rune_id, layer_id, &selection, before), 0);
+        assert_eq!(doc.font, font_before);
+        assert!(!doc.dirty);
+        assert_eq!(doc.undo.len(), undo_before);
     }
 
     #[test]

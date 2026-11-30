@@ -16,7 +16,7 @@ Dateiauswahl; Grafik, Layout und Geometrie sind plattformneutral.
 
 ```bash
 cargo run            # startet Runes
-cargo test           # 104 Tests, davon 27 UI-Interaktionstests
+cargo test           # 111 Tests, davon 28 UI-Interaktionstests
 cargo build --release
 ```
 
@@ -109,7 +109,7 @@ Komponenten, Ankern, einer Sicherungsebene und Kerning liegt unter
 
   ![Maske beschneidet die Masterebene im Canvas](docs/masks.png)
 
-- Boolesche Operationen (Inspector „Boolesche Operationen“ oder Path-Menü):
+- Boolesche Operationen (Inspector „Pfadoperationen“ oder Path-Menü):
   Vereinigen, Subtrahieren, Schnittmenge und Ausschluss ausgewählter
   geschlossener Pfade; der zuerst ausgewählte Pfad ist die Basis. Das Ergebnis
   besteht aus normalen, voll ausgewählten Pfaden – eine Kontur je Ergebnisform,
@@ -125,7 +125,8 @@ Komponenten, Ankern, einer Sicherungsebene und Kerning liegt unter
 
   ![Subtrahieren mit zwei Ergebnis-Konturen](docs/boolean-subtract.png)
 
-- Überlappungen entfernen (Inspector oder Path-Menü): verschmilzt überlappende
+- Überlappungen entfernen (Inspector „Pfadoperationen“ oder Path-Menü):
+  verschmilzt überlappende
   und sich selbst schneidende Konturen der Auswahl zu sauberen Umrissen. Ohne
   Auswahl wird die ganze aktive Ebene bereinigt; eine Auswahl aus
   ausschließlich offenen Pfaden lässt den Befehl deaktiviert. Gegenläufig
@@ -134,6 +135,18 @@ Komponenten, Ankern, einer Sicherungsebene und Kerning liegt unter
   Dateiformat bleibt unverändert.
 
   ![Überlappungen entfernt: A und Rechteck sind ein Umriss, der Zähler bleibt erhalten](docs/remove-overlap.png)
+
+- Fit Curve (Inspector „Pfadoperationen“ oder Path-Menü): glättet die
+  ausgewählten Segmente in-place zu Bézierkurven. Ein Segment ist ausgewählt,
+  wenn beide Endknoten ausgewählt sind; bei geschlossenen Konturen zählt auch
+  das Nahtsegment. Die Griffe werden aus den benachbarten Knoten abgeleitet,
+  während Knotenpositionen, offen/geschlossen-Zustand und nicht ausgewählte
+  Segmente unverändert bleiben. Ohne vollständiges Segment ist der Befehl
+  deaktiviert; reine Linien, kollineare Auswahlen und Pfade mit weniger als
+  drei Knoten sind ein No-op ohne Historieneintrag; Undo/Redo
+  stellt Geometrie und Auswahl wieder her. Das Dateiformat bleibt unverändert.
+
+  ![Fit Curve: links die spitze Ausgangskontur, rechts dieselben sechs Knoten mit glatten Bézier-Griffen](docs/fit-curve.png)
 
 - Live-Vorschau im Inspector.
 
@@ -234,6 +247,12 @@ Abgedeckt sind:
   Auswahl zurücknehmen. Auf Dokumentebene bleiben nicht überlappende Pfade
   knotengenau unverändert, ein Zähler bleibt als Loch erhalten, und ohne
   Überlappung entsteht kein Historieneintrag.
+- Fit Curve: der Inspector-Button glättet ein ausgewähltes Segment der
+  Demo-Kontur, lässt die Knotenpositionen unverändert und setzt echte
+  Bézier-Griffe; Undo stellt Font und Segmentauswahl exakt wieder her. Ein
+  einzelner Knoten deaktiviert den Befehl. Unit- und Dokumenttests decken
+  offene und geschlossene Pfade, das Nahtsegment, Endpunkte, kollineare
+  No-ops ohne Historieneintrag sowie Undo und Auswahl ab.
 - Beispielprojekt: `docs/examples/specimen.runes` wird über den echten
   Lade-/Speicherpfad geöffnet, in eine temporäre Kopie gespeichert und erneut
   geöffnet. Der Font-Zustand inklusive IDs, Ebenen, Konturen und Ankern bleibt
@@ -292,7 +311,9 @@ Schritten.
    anderen Pfadbearbeitung. **Remove Overlap** verschmilzt überlappende und
    selbst schneidende Konturen der Auswahl oder der ganzen Ebene, erhält
    Zähler als Löcher und lässt nicht betroffene Pfade unangetastet.
-   **Als Nächstes offen: Fit Curve.**
+   **Fit Curve** glättet ausgewählte Segmente in-place, behält Endpunkte und
+   den offen/geschlossen-Zustand bei und schreibt ausschließlich normale
+   Bézier-Griffe. **Als Nächstes offen: Pfadrichtungs-Assistent.**
 3. **Phase 3 — Metriken & Kerning:** Kerning-Fenster mit Gruppen und Ausnahmen,
    Metrik-Schlüssel, automatische Ausrichtung, vertikale Metriken.
 4. **Phase 4 — Fonts:** Font Info (Exports, Features, Custom Parameters),

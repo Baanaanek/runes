@@ -283,6 +283,7 @@ const DE: &[(&str, &str)] = &[
     ("Remove layer", "Ebene entfernen"),
     ("Add backup layer", "Sicherungsebene hinzufügen"),
     ("Boolean Operations", "Boolesche Operationen"),
+    ("Path Operations", "Pfadoperationen"),
     ("Union", "Vereinigen"),
     ("Subtract", "Subtrahieren"),
     ("Intersect", "Schnittmenge"),
@@ -323,6 +324,22 @@ const DE: &[(&str, &str)] = &[
     ),
     ("Remove Overlap applied", "Überlappungen entfernt"),
     ("No overlaps to remove.", "Keine Überlappungen zu entfernen."),
+    ("Fit Curve", "Kurve anpassen"),
+    (
+        "Fit or refit the selected segments as smooth Bézier curves",
+        "Wandelt die ausgewählten Segmente in glatte Bézierkurven um",
+    ),
+    (
+        "Select at least one segment (two adjacent nodes).",
+        "Wähle mindestens ein Segment (zwei benachbarte Knoten) aus.",
+    ),
+    (
+        "Selected segments get smooth Bézier handles.",
+        "Ausgewählte Segmente erhalten glatte Bézier-Griffe.",
+    ),
+    ("Nothing to fit.", "Nichts anzupassen."),
+    ("segment fitted", "Segment angepasst"),
+    ("segments fitted", "Segmente angepasst"),
     ("The result is empty", "Das Ergebnis ist leer"),
     (
         "The first selected path is the base.",

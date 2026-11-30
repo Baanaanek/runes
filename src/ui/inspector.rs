@@ -345,7 +345,7 @@ pub fn edit_panel(app: &mut RunesApp, ui: &mut Ui) {
             widgets::hairline(ui);
             ui.add_space(4.0);
             ui.horizontal(|ui| {
-                widgets::section_label(ui, t("Boolean Operations"));
+                widgets::section_label(ui, t("Path Operations"));
                 ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
                     widgets::badge(
                         ui,
@@ -360,7 +360,9 @@ pub fn edit_panel(app: &mut RunesApp, ui: &mut Ui) {
             });
             let mut chosen = None;
             let mut overlap_chosen = false;
+            let mut fit_chosen = false;
             let overlap_ready = app.remove_overlap_ready();
+            let fit_ready = app.fit_curve_ready();
             ui.horizontal(|ui| {
                 ui.spacing_mut().item_spacing.x = 6.0;
                 for (op, icon, label, tip, hit) in [
@@ -417,6 +419,18 @@ pub fn edit_panel(app: &mut RunesApp, ui: &mut Ui) {
                 ) {
                     overlap_chosen = true;
                 }
+                ui.add_space(4.0);
+                if boolean_button(
+                    ui,
+                    Icon::FitCurve,
+                    t("Fit Curve"),
+                    t("Fit or refit the selected segments as smooth Bézier curves"),
+                    fit_ready,
+                    "fit_curve",
+                    t("Select at least one segment (two adjacent nodes)."),
+                ) {
+                    fit_chosen = true;
+                }
             });
             if let Some(op) = chosen {
                 app.actions.push(Action::Boolean(op));
@@ -424,12 +438,17 @@ pub fn edit_panel(app: &mut RunesApp, ui: &mut Ui) {
             if overlap_chosen {
                 app.actions.push(Action::RemoveOverlap);
             }
+            if fit_chosen {
+                app.actions.push(Action::FitCurve);
+            }
             let (hint, hint_accent) = if boolean_ready {
                 (t("The first selected path is the base."), false)
+            } else if fit_ready {
+                (t("Selected segments get smooth Bézier handles."), false)
             } else if overlap_ready {
                 (t("Scope: selection or whole layer."), false)
             } else {
-                (t("Select at least two closed paths."), true)
+                (t("Select at least one segment (two adjacent nodes)."), true)
             };
             ui.label(
                 egui::RichText::new(hint)

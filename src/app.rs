@@ -236,6 +236,7 @@ pub enum Action {
     AddExtremes { force: bool },
     Boolean(BooleanOp),
     RemoveOverlap,
+    FitCurve,
     MakeNodeFirst,
     DecomposeComponents,
     CreateComponent,
@@ -572,6 +573,63 @@ impl RunesApp {
                     if let Some(tab) = self.editor.current_mut() {
                         tab.layer_id = layer_id;
                         tab.selection = after;
+                        tab.anchor = None;
+                        tab.initialized = false;
+                        tab.zoom = 0.0;
+                    }
+                }
+            }
+            self.mode = Mode::Edit;
+        }
+        if view == "fit-curve" {
+            self.screenshot_scroll_inspector = true;
+            if let Some(id) = self
+                .doc
+                .as_ref()
+                .and_then(|d| d.font.runes.iter().find(|r| r.name == "A").map(|r| r.id))
+            {
+                let doc_ref = self.doc.as_ref().unwrap();
+                self.editor.open_rune(doc_ref, id);
+                let layer_id = self
+                    .doc
+                    .as_ref()
+                    .and_then(|d| d.active_layer_id(id))
+                    .unwrap_or(0);
+                if let Some(doc) = self.doc.as_mut() {
+                    let points = [
+                        (70.0, 190.0),
+                        (130.0, 470.0),
+                        (240.0, 540.0),
+                        (280.0, 330.0),
+                        (220.0, 130.0),
+                        (110.0, 90.0),
+                    ];
+                    let nodes = points
+                        .iter()
+                        .map(|(x, y)| crate::model::Node::corner(*x, *y))
+                        .collect();
+                    let before_path = crate::model::RPath::new(nodes, true);
+                    let mut after_path = before_path.clone();
+                    after_path.translated(300.0, 0.0);
+                    let node_count = after_path.nodes.len();
+                    if let Some(layer) = doc.layer_mut(id, layer_id) {
+                        layer.shapes.clear();
+                        layer.shapes.push(crate::model::Shape::Path {
+                            path: before_path,
+                        });
+                        layer.shapes.push(crate::model::Shape::Path { path: after_path });
+                    }
+                    let selection: Vec<(usize, usize)> =
+                        (0..node_count).map(|node| (1, node)).collect();
+                    let before = SelectionSnapshot {
+                        rune_id: id,
+                        layer_id,
+                        paths: selection.clone(),
+                    };
+                    doc.fit_curve(id, layer_id, &selection, before);
+                    if let Some(tab) = self.editor.current_mut() {
+                        tab.layer_id = layer_id;
+                        tab.selection = selection;
                         tab.anchor = None;
                         tab.initialized = false;
                         tab.zoom = 0.0;
@@ -1171,6 +1229,32 @@ impl RunesApp {
                 }
                 self.notify(t("Remove Overlap applied"));
             }
+            Action::FitCurve => {
+                let Some(tab) = self.editor.current().cloned() else {
+                    return;
+                };
+                let before = SelectionSnapshot {
+                    rune_id: tab.rune_id,
+                    layer_id: tab.layer_id,
+                    paths: tab.selection.clone(),
+                };
+                let count = self
+                    .doc
+                    .as_mut()
+                    .map(|doc| {
+                        doc.fit_curve(tab.rune_id, tab.layer_id, &tab.selection, before)
+                    })
+                    .unwrap_or(0);
+                if count == 0 {
+                    self.notify(t("Nothing to fit."));
+                } else {
+                    self.notify(tr!(
+                        "{} {}",
+                        count,
+                        t(tn(count, "segment fitted", "segments fitted"))
+                    ));
+                }
+            }
             Action::MakeNodeFirst => {
                 if let Some((shape, node)) = self.make_node_first_target() {
                     let Some(tab) = self.editor.current().cloned() else {
@@ -1339,6 +1423,42 @@ impl RunesApp {
                 })
             })
             .unwrap_or(false)
+    }
+
+    /// Fit Curve needs a selected segment, i.e. two adjacent nodes on a path
+    /// with at least three nodes. Straight selections stay enabled (the command
+    /// is a no-op without history) so the button remains a refit for an already
+    /// smooth selection.
+    pub fn fit_curve_ready(&self) -> bool {
+        if self.mode != Mode::Edit {
+            return false;
+        }
+        let Some(tab) = self.editor.current() else {
+            return false;
+        };
+        let Some(layer) = self
+            .doc
+            .as_ref()
+            .and_then(|doc| doc.layer(tab.rune_id, tab.layer_id))
+        else {
+            return false;
+        };
+        let mut by_shape: std::collections::BTreeMap<usize, Vec<usize>> =
+            std::collections::BTreeMap::new();
+        for (shape, node) in &tab.selection {
+            by_shape.entry(*shape).or_default().push(*node);
+        }
+        by_shape.into_iter().any(|(index, mut nodes)| {
+            nodes.sort_unstable();
+            nodes.dedup();
+            match layer.shapes.get(index) {
+                Some(crate::model::Shape::Path { path }) if path.nodes.len() >= 3 => path
+                    .segments()
+                    .iter()
+                    .any(|(from, to)| nodes.contains(from) && nodes.contains(to)),
+                _ => false,
+            }
+        })
     }
 
     fn current_selection_snapshot(&self) -> Option<SelectionSnapshot> {
@@ -1780,6 +1900,19 @@ impl RunesApp {
                 crate::ui::hits::record(ui, "path.remove_overlap", remove.rect);
                 if remove.clicked() {
                     actions.push(Action::RemoveOverlap);
+                    ui.close();
+                }
+                let fit_ready = self.fit_curve_ready();
+                let fit = ui
+                    .add_enabled(fit_ready, egui::Button::new(t("Fit Curve")))
+                    .on_hover_text(if fit_ready {
+                        t("Fit or refit the selected segments as smooth Bézier curves")
+                    } else {
+                        t("Select at least one segment (two adjacent nodes).")
+                    });
+                crate::ui::hits::record(ui, "path.fit_curve", fit.rect);
+                if fit.clicked() {
+                    actions.push(Action::FitCurve);
                     ui.close();
                 }
             });
