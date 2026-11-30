@@ -913,3 +913,66 @@ fn add_extremes_from_path_menu_is_undoable_and_survives_reload() {
     assert_eq!(nodes(&ui), after, "the split nodes survive save and reload");
     assert!(!ui.app.doc.as_ref().unwrap().dirty);
 }
+
+#[test]
+fn force_extremes_splits_short_segments_via_alt_click() {
+    let mut ui = Ui::new();
+    ui.open_demo();
+
+    // A deliberately tiny curved segment: regular Add Extremes skips it,
+    // Force Extremes must split it. Build it through the document API, save it
+    // clean and reopen it so the test starts from a saved state.
+    let rune_id = {
+        let doc = ui.app.doc.as_mut().unwrap();
+        let id = doc.add_rune("tiny", None);
+        let rune = doc.font.runes.iter_mut().find(|r| r.id == id).unwrap();
+        let layer = rune.layers.first_mut().unwrap();
+        layer.shapes = vec![crate::model::Shape::Path {
+            path: crate::model::RPath::new(
+                vec![
+                    crate::model::Node::curve(P::new(100.0, 100.0), P::ZERO, P::new(0.0, 0.3)),
+                    crate::model::Node::curve(P::new(100.6, 100.0), P::new(0.0, 0.3), P::ZERO),
+                ],
+                false,
+            ),
+        }];
+        id
+    };
+    assert!(rune_id > 0);
+    let path = sample_path("force-extremes.runes");
+    ui.app.doc.as_mut().unwrap().save_as(&path).unwrap();
+    ui.app.open_path(path.clone());
+    ui.frame();
+    ui.open_edit("tiny");
+
+    fn nodes(ui: &Ui) -> usize {
+        match &ui.layer().shapes[0] {
+            crate::model::Shape::Path { path } => path.nodes.len(),
+            _ => panic!("expected a path"),
+        }
+    }
+
+    assert_eq!(nodes(&ui), 2);
+    ui.click("menu.path");
+    ui.click("path.add_extremes");
+    assert_eq!(nodes(&ui), 2, "regular Add Extremes skips short segments");
+    assert!(!ui.app.doc.as_ref().unwrap().dirty);
+
+    ui.click("menu.path");
+    ui.click_mod("path.add_extremes", Modifiers::ALT);
+    assert_eq!(nodes(&ui), 3, "Alt-click forces the split");
+    assert!(ui.app.doc.as_ref().unwrap().dirty);
+
+    ui.key(Key::Z, command());
+    assert_eq!(nodes(&ui), 2);
+    ui.key(Key::Z, command_shift());
+    assert_eq!(nodes(&ui), 3);
+
+    ui.app.dialogs.set_save(&path);
+    ui.key(Key::S, command_shift());
+    ui.app.open_path(path);
+    ui.frame();
+    ui.open_edit("tiny");
+    assert_eq!(nodes(&ui), 3, "the forced node survives save and reload");
+    assert!(!ui.app.doc.as_ref().unwrap().dirty);
+}

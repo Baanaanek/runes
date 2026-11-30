@@ -334,14 +334,19 @@ impl RPath {
 
     /// Inserts on-curve nodes at every interior horizontal and vertical
     /// extremum of the cubic segments, splitting the curves without changing
-    /// their shape. Returns the number of inserted nodes.
-    pub fn add_extremes(&mut self) -> usize {
+    /// their shape. Segments whose control polygon is shorter than
+    /// `min_segment_length` are left alone (Force Extremes passes `0.0`).
+    /// Returns the number of inserted nodes.
+    pub fn add_extremes(&mut self, min_segment_length: f64) -> usize {
         let segments = self.segments();
         let mut inserted = 0;
         // Work backwards so inserting nodes never shifts the indices of the
         // segments that are still to be processed.
         for (from, to) in segments.into_iter().rev() {
             let [mut p0, mut p1, mut p2, p3] = self.segment_points(from, to);
+            if control_polygon_length([p0, p1, p2, p3]) < min_segment_length {
+                continue;
+            }
             let ts = extremum_params([p0, p1, p2, p3]);
             if ts.is_empty() {
                 continue;
@@ -395,6 +400,10 @@ impl RPath {
         }
         area * 0.5
     }
+}
+
+fn control_polygon_length([p0, p1, p2, p3]: [P; 4]) -> f64 {
+    p0.dist(p1) + p1.dist(p2) + p2.dist(p3)
 }
 
 /// Parameters in `(0, 1)` where the tangent of a cubic is horizontal or
@@ -1157,7 +1166,7 @@ mod tests {
         );
         let before = path.clone();
         let top = path.point_at(0, 1, 0.5);
-        assert_eq!(path.add_extremes(), 1);
+        assert_eq!(path.add_extremes(0.0), 1);
         assert_eq!(path.nodes.len(), 3);
         let inserted = &path.nodes[1];
         assert!((inserted.pos.x - top.x).abs() < 1e-9);
@@ -1178,7 +1187,7 @@ mod tests {
             false,
         );
         let before = path.clone();
-        let inserted = path.add_extremes();
+        let inserted = path.add_extremes(0.0);
         assert_eq!(inserted, 3);
         assert_eq!(path.nodes.len(), 5);
         for node in &path.nodes[1..4] {
@@ -1213,9 +1222,26 @@ mod tests {
     }
 
     #[test]
+    fn force_extremes_splits_short_curves() {
+        let mut path = RPath::new(
+            vec![
+                Node::curve(P::new(100.0, 100.0), P::ZERO, P::new(0.0, 0.3)),
+                Node::curve(P::new(100.6, 100.0), P::new(0.0, 0.3), P::ZERO),
+            ],
+            false,
+        );
+        let mut forced = path.clone();
+        assert_eq!(path.add_extremes(2.0), 0);
+        assert_eq!(path.nodes.len(), 2);
+        assert_eq!(forced.add_extremes(0.0), 1);
+        assert_eq!(forced.nodes.len(), 3);
+        assert!(shape_is_preserved(&path, &forced));
+    }
+
+    #[test]
     fn add_extremes_ignores_straight_outlines() {
         let mut path = RPath::rectangle(0.0, 0.0, 100.0, 100.0);
-        assert_eq!(path.add_extremes(), 0);
+        assert_eq!(path.add_extremes(0.0), 0);
         assert_eq!(path.nodes.len(), 4);
     }
 

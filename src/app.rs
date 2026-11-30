@@ -224,7 +224,7 @@ pub enum Action {
     CorrectDirection,
     TidyPaths,
     ClosePaths,
-    AddExtremes,
+    AddExtremes { force: bool },
     AddRune,
     AddBackupLayer,
     RemoveLayer,
@@ -815,12 +815,15 @@ impl RunesApp {
             Action::ClosePaths => self.with_active_layer(|doc, rune, layer, _| {
                 doc.close_open_paths(rune, layer);
             }),
-            Action::AddExtremes => self.with_active_layer(|doc, rune, layer, selection| {
-                let mut shapes: Vec<usize> = selection.iter().map(|(shape, _)| *shape).collect();
-                shapes.sort_unstable();
-                shapes.dedup();
-                doc.add_extremes(rune, layer, &shapes);
-            }),
+            Action::AddExtremes { force } => {
+                self.with_active_layer(|doc, rune, layer, selection| {
+                    let mut shapes: Vec<usize> =
+                        selection.iter().map(|(shape, _)| *shape).collect();
+                    shapes.sort_unstable();
+                    shapes.dedup();
+                    doc.add_extremes(rune, layer, &shapes, force);
+                });
+            }
             Action::AddRune => {
                 if let Some(doc) = self.doc.as_mut() {
                     let id = doc.add_rune("newRune", None);
@@ -1112,11 +1115,18 @@ impl RunesApp {
                 }
             });
             let path_menu = ui.menu_button("Path", |ui| {
-                let add_extremes =
-                    ui.add_enabled(self.mode == Mode::Edit, egui::Button::new("Add Extremes"));
+                let force = ui.input(|input| input.modifiers.alt);
+                let label = if force {
+                    "Force Extremes"
+                } else {
+                    "Add Extremes"
+                };
+                let add_extremes = ui
+                    .add_enabled(self.mode == Mode::Edit, egui::Button::new(label))
+                    .on_hover_text("Alt-click: also split very short segments");
                 crate::ui::hits::record(ui, "path.add_extremes", add_extremes.rect);
                 if add_extremes.clicked() {
-                    actions.push(Action::AddExtremes);
+                    actions.push(Action::AddExtremes { force });
                     ui.close();
                 }
                 if ui.button("Reverse Contours").clicked() {

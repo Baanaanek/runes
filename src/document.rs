@@ -303,8 +303,14 @@ impl Document {
     }
 
     /// Inserts extreme points into the selected paths, or into every path when
-    /// nothing is selected. The curve shape is preserved exactly.
-    pub fn add_extremes(&mut self, rune_id: u64, layer_id: u64, selection: &[usize]) {
+    /// nothing is selected. The curve shape is preserved exactly. Regular Add
+    /// Extremes skips very short segments; `force` also splits those.
+    pub fn add_extremes(&mut self, rune_id: u64, layer_id: u64, selection: &[usize], force: bool) {
+        let min_segment = if force {
+            0.0
+        } else {
+            self.font.units_per_em * 0.002
+        };
         let Some(mut layer) = self.layer(rune_id, layer_id).cloned() else {
             return;
         };
@@ -312,7 +318,7 @@ impl Document {
         for (index, shape) in layer.shapes.iter_mut().enumerate() {
             if let Shape::Path { path } = shape {
                 if selection.is_empty() || selection.contains(&index) {
-                    changed |= path.add_extremes() > 0;
+                    changed |= path.add_extremes(min_segment) > 0;
                 }
             }
         }
