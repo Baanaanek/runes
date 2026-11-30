@@ -1,0 +1,784 @@
+//! Modal dialogs: new document, font info, preferences, shortcuts, about.
+
+use std::collections::HashSet;
+
+use eframe::egui::{
+    self, Align, Align2, Color32, CornerRadius, Id, Layout, Margin, Pos2, Rect, ScrollArea, Sense,
+    Stroke, Ui, Vec2,
+};
+
+use crate::app::{Action, Modal, RunesApp};
+use crate::document::Document;
+use crate::glyphsets;
+use crate::icons::{self, Icon};
+use crate::model::Font;
+use crate::theme::{self, ink, surface, Radius};
+use crate::ui::widgets;
+
+pub struct NewDocumentState {
+    pub name: String,
+    pub selected: HashSet<String>,
+    pub search: String,
+}
+
+impl NewDocumentState {
+    pub fn new() -> Self {
+        let mut selected = HashSet::new();
+        selected.insert("basic-latin".to_string());
+        Self {
+            name: "Untitled".to_string(),
+            selected,
+            search: String::new(),
+        }
+    }
+}
+
+pub struct FontInfoState {
+    pub tab: usize,
+    pub master: usize,
+}
+
+impl FontInfoState {
+    pub fn new(font: &Font) -> Self {
+        Self {
+            tab: 0,
+            master: 0.min(font.masters.len().saturating_sub(1)),
+        }
+    }
+}
+
+pub fn show(app: &mut RunesApp, ctx: &egui::Context) {
+    if !matches!(app.modal, Modal::None) {
+        dim_background(ctx);
+        // Swallow clicks and drags that land outside the dialog.
+        egui::Area::new(Id::new("modal-blocker"))
+            .fixed_pos(Pos2::ZERO)
+            .order(egui::Order::Middle)
+            .show(ctx, |ui| {
+                let rect = ctx.screen_rect();
+                ui.allocate_response(rect.size(), egui::Sense::click_and_drag());
+            });
+        if ctx.input(|i| i.key_pressed(egui::Key::Escape)) {
+            app.modal = Modal::None;
+            return;
+        }
+    }
+    let modal = std::mem::replace(&mut app.modal, Modal::None);
+    match modal {
+        Modal::None => {}
+        Modal::NewDocument(mut state) => {
+            let mut open = true;
+            let response = new_document_window(app, ctx, &mut state, &mut open);
+            if !open || response.closed {
+                return;
+            }
+            if response.created {
+                let mut font = Font::new(state.name.trim());
+                let ids: Vec<String> = state.selected.iter().cloned().collect();
+                glyphsets::apply_sets(&mut font, &ids);
+                font.repair_layers();
+                app.doc = Some(Document::new(font));
+                app.mode = crate::app::Mode::Font;
+                app.font_view = crate::app::FontViewState::new();
+                app.editor = crate::app::EditorState::default();
+                app.notify("New document created");
+                return;
+            }
+            app.modal = Modal::NewDocument(state);
+        }
+        Modal::FontInfo(mut state) => {
+            let mut open = true;
+            let mut apply = false;
+            let mut close = false;
+            egui::Window::new("Font Info")
+                .id(Id::new("font-info"))
+                .open(&mut open)
+                .collapsible(false)
+                .resizable(true)
+                .default_width(620.0)
+                .default_height(520.0)
+                .anchor(Align2::CENTER_CENTER, Vec2::ZERO)
+                .frame(window_frame())
+                .show(ctx, |ui| {
+                    let modal = font_info_body(app, ui, &mut state);
+                    apply = modal.apply;
+                    close = modal.close;
+                });
+            if !open || close {
+                return;
+            }
+            if apply {
+                if let Some(doc) = app.doc.as_mut() {
+                    doc.font.repair_layers();
+                    doc.dirty = true;
+                }
+                app.notify("Font info updated");
+                return;
+            }
+            app.modal = Modal::FontInfo(state);
+        }
+        Modal::Preferences => {
+            let mut open = true;
+            let mut changed = false;
+            egui::Window::new("Preferences")
+                .open(&mut open)
+                .collapsible(false)
+                .resizable(false)
+                .default_width(420.0)
+                .anchor(Align2::CENTER_CENTER, Vec2::ZERO)
+                .frame(window_frame())
+                .show(ctx, |ui| {
+                    ui.label(
+                        egui::RichText::new("Appearance")
+                            .font(theme::font_bold(12.0))
+                            .color(ink::TEXT_STRONG),
+                    );
+                    ui.add_space(6.0);
+                    let mut show = app.prefs.show_start_window;
+                    if widgets::checkbox(ui, &mut show, "Show the start window on launch").changed()
+                    {
+                        app.prefs.show_start_window = show;
+                        changed = true;
+                    }
+                    ui.add_space(4.0);
+                    ui.horizontal(|ui| {
+                        widgets::field_label(ui, "Node size");
+                        let mut size = app.prefs.node_size;
+                        if ui
+                            .add(
+                                egui::Slider::new(&mut size, 0.7..=1.6)
+                                    .show_value(false)
+                                    .trailing_fill(true),
+                            )
+                            .changed()
+                        {
+                            app.prefs.node_size = size;
+                            changed = true;
+                        }
+                        ui.label(
+                            egui::RichText::new(format!("{:.1}×", app.prefs.node_size))
+                                .font(theme::font(10.0))
+                                .color(ink::FAINT),
+                        );
+                    });
+
+                    ui.add_space(12.0);
+                    widgets::hairline(ui);
+                    ui.add_space(6.0);
+                    ui.label(
+                        egui::RichText::new("Recent documents")
+                            .font(theme::font_bold(12.0))
+                            .color(ink::TEXT_STRONG),
+                    );
+                    if app.prefs.recent.is_empty() {
+                        ui.label(
+                            egui::RichText::new("No recent documents")
+                                .font(theme::font(10.5))
+                                .color(ink::FAINT),
+                        );
+                    }
+                    let recent = app.prefs.recent.clone();
+                    for entry in recent.iter().take(5) {
+                        ui.horizontal(|ui| {
+                            ui.label(
+                                egui::RichText::new(&entry.name)
+                                    .font(theme::font(10.5))
+                                    .color(ink::MUTED),
+                            );
+                            ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
+                                if ui
+                                    .add(egui::Button::new(
+                                        egui::RichText::new("Remove")
+                                            .font(theme::font(9.5))
+                                            .color(ink::FAINT),
+                                    ))
+                                    .clicked()
+                                {
+                                    app.prefs.forget(&entry.path);
+                                    changed = true;
+                                }
+                            });
+                        });
+                    }
+                    ui.add_space(12.0);
+                    ui.label(
+                        egui::RichText::new(
+                            "Runes stores preferences in your user profile. Documents are plain JSON inside a .runes file.",
+                        )
+                        .font(theme::font(10.0))
+                        .color(ink::FAINT),
+                    );
+                });
+            if changed {
+                app.prefs.save();
+            }
+            if open {
+                app.modal = Modal::Preferences;
+            }
+        }
+        Modal::Shortcuts => {
+            let mut open = true;
+            egui::Window::new("Keyboard Shortcuts")
+                .open(&mut open)
+                .collapsible(false)
+                .resizable(false)
+                .default_width(520.0)
+                .anchor(Align2::CENTER_CENTER, Vec2::ZERO)
+                .frame(window_frame())
+                .show(ctx, |ui| {
+                    let rows = [
+                        ("New document", "Ctrl+N"),
+                        ("Open", "Ctrl+O"),
+                        ("Save / Save as", "Ctrl+S / Ctrl+Shift+S"),
+                        ("Close document", "Ctrl+Shift+W"),
+                        ("Font Info", "Ctrl+I"),
+                        ("Undo / Redo", "Ctrl+Z / Ctrl+Shift+Z"),
+                        ("Select all", "Ctrl+A"),
+                        ("Copy / Paste", "Ctrl+C / Ctrl+V"),
+                        ("Delete", "Del"),
+                        ("Font View", "Ctrl+1"),
+                        ("Next tab", "Ctrl+Tab"),
+                        ("Close tab", "Ctrl+W"),
+                        ("Zoom in / out", "Ctrl++ / Ctrl+-"),
+                        ("Zoom to fit", "Ctrl+0"),
+                        ("Tools", "V · P · B · R · O · T · S · M · Z · H"),
+                        ("Nudge points", "Arrows (Shift ×10, Ctrl ×100)"),
+                        ("Constrain handle", "Shift while dragging"),
+                        ("Independent handle", "Alt while dragging"),
+                    ];
+                    egui::Grid::new("shortcut-grid")
+                        .num_columns(2)
+                        .spacing(Vec2::new(40.0, 6.0))
+                        .show(ui, |ui| {
+                            for (label, keys) in rows {
+                                ui.label(
+                                    egui::RichText::new(label)
+                                        .font(theme::font(11.0))
+                                        .color(ink::MUTED),
+                                );
+                                ui.label(
+                                    egui::RichText::new(keys)
+                                        .font(theme::font(11.0))
+                                        .color(ink::TEXT),
+                                );
+                                ui.end_row();
+                            }
+                        });
+                });
+            if open {
+                app.modal = Modal::Shortcuts;
+            }
+        }
+        Modal::UnsavedChanges => {
+            let mut window_open = true;
+            let mut close_after = false;
+            let mut save_first = false;
+            let mut cancel = false;
+            egui::Window::new("Unsaved Changes")
+                .open(&mut window_open)
+                .collapsible(false)
+                .resizable(false)
+                .default_width(380.0)
+                .anchor(Align2::CENTER_CENTER, Vec2::ZERO)
+                .frame(window_frame())
+                .show(ctx, |ui| {
+                    ui.label(
+                        egui::RichText::new("Save the changes to your font before closing?")
+                            .font(theme::font(12.0))
+                            .color(ink::TEXT),
+                    );
+                    ui.add_space(4.0);
+                    ui.label(
+                        egui::RichText::new(
+                            "Your document has unsaved edits. Closing without saving discards them.",
+                        )
+                        .font(theme::font(10.5))
+                        .color(ink::FAINT),
+                    );
+                    ui.add_space(14.0);
+                    ui.horizontal(|ui| {
+                        if widgets::button(ui, "Save and Quit", widgets::ButtonKind::Primary)
+                            .clicked()
+                        {
+                            save_first = true;
+                        }
+                        if widgets::button(ui, "Discard", widgets::ButtonKind::Secondary).clicked()
+                        {
+                            close_after = true;
+                        }
+                        ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
+                            if widgets::button(ui, "Cancel", widgets::ButtonKind::Ghost).clicked()
+                            {
+                                cancel = true;
+                            }
+                        });
+                    });
+                });
+            if save_first {
+                app.save();
+                if app.doc.as_ref().map(|d| d.dirty).unwrap_or(false) {
+                    // Saving was cancelled; keep the dialog open.
+                    app.modal = Modal::UnsavedChanges;
+                    return;
+                }
+                close_after = true;
+            }
+            if close_after {
+                app.forced_quit = true;
+                ctx.send_viewport_cmd(egui::ViewportCommand::Close);
+                return;
+            }
+            if window_open && !cancel {
+                app.modal = Modal::UnsavedChanges;
+            }
+        }
+        Modal::About => {
+            let mut open = true;
+            egui::Window::new("About Runes")
+                .open(&mut open)
+                .collapsible(false)
+                .resizable(false)
+                .default_width(360.0)
+                .anchor(Align2::CENTER_CENTER, Vec2::ZERO)
+                .frame(window_frame())
+                .show(ctx, |ui| {
+                    ui.vertical_centered(|ui| {
+                        let (rect, _) = ui.allocate_exact_size(Vec2::splat(68.0), Sense::hover());
+                        theme::paint_logo(
+                            ui.painter(),
+                            rect,
+                            ink::ACCENT,
+                            Color32::from_rgb(252, 245, 239),
+                        );
+                        ui.add_space(8.0);
+                        ui.label(
+                            egui::RichText::new("Runes")
+                                .font(theme::font_bold(16.0))
+                                .color(ink::TEXT_STRONG),
+                        );
+                        ui.label(
+                            egui::RichText::new("Version 0.1 · Phase 1")
+                                .font(theme::font(10.5))
+                                .color(ink::FAINT),
+                        );
+                        ui.add_space(8.0);
+                        ui.label(
+                            egui::RichText::new(
+                                "A font editor for drawing, spacing and exporting type.\nBuilt in Rust with egui.",
+                            )
+                            .font(theme::font(11.0))
+                            .color(ink::MUTED),
+                        );
+                    });
+                    ui.add_space(12.0);
+                    if widgets::button(ui, "Close", widgets::ButtonKind::Secondary).clicked() {
+                        ui.close();
+                    }
+                });
+            if open {
+                app.modal = Modal::About;
+            }
+        }
+    }
+}
+
+struct DialogResult {
+    created: bool,
+    closed: bool,
+}
+
+fn new_document_window(
+    app: &mut RunesApp,
+    ctx: &egui::Context,
+    state: &mut NewDocumentState,
+    open: &mut bool,
+) -> DialogResult {
+    let mut created = false;
+    let mut closed = false;
+    egui::Window::new("New Document")
+        .open(open)
+        .collapsible(false)
+        .resizable(false)
+        .default_width(820.0)
+        .anchor(Align2::CENTER_CENTER, Vec2::ZERO)
+        .frame(window_frame())
+        .show(ctx, |ui| {
+            ui.horizontal(|ui| {
+                ui.label(
+                    egui::RichText::new("Choose rune sets")
+                        .font(theme::font_bold(13.0))
+                        .color(ink::TEXT_STRONG),
+                );
+                ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
+                    ui.add_sized(
+                        Vec2::new(150.0, 24.0),
+                        egui::TextEdit::singleline(&mut state.search)
+                            .hint_text("Search sets")
+                            .font(theme::font(11.0)),
+                    );
+                });
+            });
+            ui.label(
+                egui::RichText::new(
+                    "Runes creates an empty rune for every character in the selected sets. Add more later from the Font View.",
+                )
+                .font(theme::font(10.5))
+                .color(ink::FAINT),
+            );
+            ui.add_space(10.0);
+
+            let sets = glyphsets::all_sets();
+            let query = state.search.trim().to_lowercase();
+            let available = ui.available_width();
+            ScrollArea::vertical()
+                .max_height(330.0)
+                .auto_shrink([false, false])
+                .show(ui, |ui| {
+                    let tile_width = 158.0;
+                    let columns = ((available + 10.0) / (tile_width + 10.0)).floor().max(1.0) as usize;
+                    egui::Grid::new("rune-set-grid")
+                        .num_columns(columns)
+                        .spacing(Vec2::new(10.0, 10.0))
+                        .show(ui, |ui| {
+                            let mut index = 0;
+                            for set in &sets {
+                                if !query.is_empty() && !set.name.to_lowercase().contains(&query) {
+                                    continue;
+                                }
+                                if index % columns == 0 && index > 0 {
+                                    ui.end_row();
+                                }
+                                index += 1;
+                                let selected = state.selected.contains(set.id);
+                                let (rect, response) = ui.allocate_exact_size(
+                                    Vec2::new(tile_width, 96.0),
+                                    Sense::click(),
+                                );
+                                let fill = if selected {
+                                    Color32::from_rgb(252, 243, 237)
+                                } else if response.hovered() {
+                                    surface::HOVER
+                                } else {
+                                    surface::PANEL_RAISED
+                                };
+                                ui.painter().rect(
+                                    rect,
+                                    Radius::MD,
+                                    fill,
+                                    Stroke::new(
+                                        1.0,
+                                        if selected {
+                                            ink::ACCENT.linear_multiply(0.7)
+                                        } else {
+                                            surface::BORDER_SOFT
+                                        },
+                                    ),
+                                    egui::StrokeKind::Inside,
+                                );
+                                let sample: String = set.sample_chars().into_iter().collect();
+                                ui.painter().text(
+                                    Pos2::new(rect.center().x, rect.top() + 34.0),
+                                    Align2::CENTER_CENTER,
+                                    if sample.is_empty() { "Aa" } else { &sample },
+                                    theme::font(26.0),
+                                    if selected { ink::ACCENT } else { ink::TEXT },
+                                );
+                                ui.painter().text(
+                                    Pos2::new(rect.center().x, rect.bottom() - 24.0),
+                                    Align2::CENTER_CENTER,
+                                    set.name,
+                                    theme::font(10.5),
+                                    ink::TEXT,
+                                );
+                                ui.painter().text(
+                                    Pos2::new(rect.center().x, rect.bottom() - 11.0),
+                                    Align2::CENTER_CENTER,
+                                    format!("{} characters", set.count()),
+                                    theme::font(8.5),
+                                    ink::FAINT,
+                                );
+                                if selected {
+                                    let check = Rect::from_center_size(
+                                        Pos2::new(rect.right() - 14.0, rect.top() + 14.0),
+                                        Vec2::splat(16.0),
+                                    );
+                                    ui.painter().circle_filled(check.center(), 8.0, ink::ACCENT);
+                                    icons::paint(
+                                        ui.painter(),
+                                        check.shrink(3.0),
+                                        Icon::Check,
+                                        Color32::WHITE,
+                                        2.0,
+                                    );
+                                }
+                                if response.clicked() {
+                                    if selected {
+                                        state.selected.remove(set.id);
+                                    } else {
+                                        state.selected.insert(set.id.to_string());
+                                    }
+                                }
+                            }
+                        });
+                });
+
+            ui.add_space(12.0);
+            widgets::hairline(ui);
+            ui.add_space(6.0);
+            let total: usize = sets
+                .iter()
+                .filter(|s| state.selected.contains(s.id))
+                .map(|s| s.count())
+                .sum();
+            ui.horizontal(|ui| {
+                widgets::field_label(ui, "Font name");
+                widgets::text_input(ui, &mut state.name, "Untitled", 170.0);
+                ui.add_space(10.0);
+                ui.label(
+                    egui::RichText::new(format!(
+                        "{} rune{} · {} sets",
+                        total,
+                        if total == 1 { "" } else { "s" },
+                        state.selected.len()
+                    ))
+                    .font(theme::font(10.0))
+                    .color(ink::FAINT),
+                );
+                ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
+                    if widgets::button_enabled(
+                        ui,
+                        "Create Document",
+                        widgets::ButtonKind::Primary,
+                        !state.selected.is_empty(),
+                    )
+                    .clicked()
+                    {
+                        created = true;
+                    }
+                    if widgets::button(ui, "Cancel", widgets::ButtonKind::Secondary).clicked() {
+                        closed = true;
+                    }
+                });
+            });
+        });
+    let _ = app;
+    DialogResult {
+        created: created || closed,
+        closed,
+    }
+}
+
+struct FontInfoResult {
+    apply: bool,
+    close: bool,
+}
+
+fn font_info_body(app: &mut RunesApp, ui: &mut Ui, state: &mut FontInfoState) -> FontInfoResult {
+    let mut apply = false;
+    let mut close = false;
+    if app.doc.is_none() {
+        return FontInfoResult {
+            apply: false,
+            close: true,
+        };
+    }
+
+    let tabs = ["Font", "Masters", "Notes"];
+    ui.horizontal(|ui| {
+        for (index, label) in tabs.iter().enumerate() {
+            if widgets::chip(ui, label, state.tab == index).clicked() {
+                state.tab = index;
+            }
+        }
+    });
+    ui.add_space(10.0);
+
+    // Local editable copies are read at the start of the frame.
+    let font = app.doc.as_ref().unwrap().font.clone();
+    match state.tab {
+        0 => {
+            let mut family = font.family_name.clone();
+            let mut upem = font.units_per_em;
+            let mut major = font.version_major as f64;
+            let mut minor = font.version_minor as f64;
+            let mut designer = font.designer.clone();
+            let mut copyright = font.copyright.clone();
+            ui.horizontal(|ui| {
+                ui.vertical(|ui| {
+                    widgets::field_label(ui, "Family name");
+                    widgets::text_input(ui, &mut family, "Family", 240.0);
+                    ui.add_space(6.0);
+                    widgets::field_label(ui, "Designer");
+                    widgets::text_input(ui, &mut designer, "Your name", 240.0);
+                });
+                ui.add_space(20.0);
+                ui.vertical(|ui| {
+                    ui.horizontal(|ui| {
+                        widgets::field_label(ui, "Units per em");
+                        widgets::number_input(ui, &mut upem, "", 74.0);
+                    });
+                    ui.add_space(4.0);
+                    ui.horizontal(|ui| {
+                        widgets::field_label(ui, "Version");
+                        widgets::number_input(ui, &mut major, "", 52.0);
+                        widgets::number_input(ui, &mut minor, "", 52.0);
+                    });
+                });
+            });
+            ui.add_space(10.0);
+            widgets::field_label(ui, "Copyright");
+            widgets::text_input(ui, &mut copyright, "© 2026", 480.0);
+            if family != font.family_name
+                || (upem - font.units_per_em).abs() > 0.01
+                || major as u32 != font.version_major
+                || minor as u32 != font.version_minor
+                || designer != font.designer
+                || copyright != font.copyright
+            {
+                if let Some(doc) = app.doc.as_mut() {
+                    let font = &mut doc.font;
+                    font.family_name = family;
+                    font.units_per_em = upem.max(16.0);
+                    font.version_major = major.max(0.0) as u32;
+                    font.version_minor = minor.max(0.0) as u32;
+                    font.designer = designer;
+                    font.copyright = copyright;
+                    doc.dirty = true;
+                }
+            }
+        }
+        1 => {
+            let master_count = font.masters.len();
+            ui.horizontal(|ui| {
+                for index in 0..master_count {
+                    let name = &font.masters[index].name;
+                    if widgets::chip(ui, name, state.master == index).clicked() {
+                        state.master = index;
+                    }
+                }
+            });
+            ui.add_space(8.0);
+            let index = state.master.min(master_count.saturating_sub(1));
+            let master = font.masters[index].clone();
+            let mut name = master.name.clone();
+            let mut ascender = master.ascender;
+            let mut cap = master.cap_height;
+            let mut x_height = master.x_height;
+            let mut descender = master.descender;
+            let mut weight = master.weight;
+            let mut width = master.width;
+
+            egui::Grid::new("master-fields")
+                .num_columns(4)
+                .spacing(Vec2::new(14.0, 8.0))
+                .show(ui, |ui| {
+                    widgets::field_label(ui, "Master name");
+                    widgets::text_input(ui, &mut name, "Regular", 140.0);
+                    ui.end_row();
+                    widgets::field_label(ui, "Ascender");
+                    widgets::number_input(ui, &mut ascender, "units", 90.0);
+                    widgets::field_label(ui, "Descender");
+                    widgets::number_input(ui, &mut descender, "units", 90.0);
+                    ui.end_row();
+                    widgets::field_label(ui, "Cap height");
+                    widgets::number_input(ui, &mut cap, "units", 90.0);
+                    widgets::field_label(ui, "x-Height");
+                    widgets::number_input(ui, &mut x_height, "units", 90.0);
+                    ui.end_row();
+                    widgets::field_label(ui, "Weight");
+                    widgets::number_input(ui, &mut weight, "", 90.0);
+                    widgets::field_label(ui, "Width");
+                    widgets::number_input(ui, &mut width, "", 90.0);
+                    ui.end_row();
+                });
+
+            if name != master.name
+                || (ascender - master.ascender).abs() > 0.01
+                || (descender - master.descender).abs() > 0.01
+                || (cap - master.cap_height).abs() > 0.01
+                || (x_height - master.x_height).abs() > 0.01
+                || (weight - master.weight).abs() > 0.01
+                || (width - master.width).abs() > 0.01
+            {
+                if let Some(doc) = app.doc.as_mut() {
+                    if let Some(master) = doc.font.masters.get_mut(index) {
+                        master.name = name;
+                        master.ascender = ascender;
+                        master.descender = descender;
+                        master.cap_height = cap;
+                        master.x_height = x_height;
+                        master.weight = weight;
+                        master.width = width;
+                    }
+                    doc.dirty = true;
+                }
+            }
+        }
+        _ => {
+            let mut note = font.note.clone();
+            let response = ui.add(
+                egui::TextEdit::multiline(&mut note)
+                    .desired_rows(12)
+                    .desired_width(f32::INFINITY)
+                    .font(theme::font(11.5))
+                    .hint_text("Notes are stored in the document and never exported."),
+            );
+            if response.changed() {
+                if let Some(doc) = app.doc.as_mut() {
+                    doc.font.note = note;
+                    doc.dirty = true;
+                }
+            }
+        }
+    }
+
+    ui.add_space(14.0);
+    widgets::hairline(ui);
+    ui.add_space(6.0);
+    ui.horizontal(|ui| {
+        ui.label(
+            egui::RichText::new(format!(
+                "{} runes · {} masters · .runes format",
+                font.runes.len(),
+                font.masters.len()
+            ))
+            .font(theme::font(10.0))
+            .color(ink::FAINT),
+        );
+        ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
+            if widgets::button(ui, "Done", widgets::ButtonKind::Primary).clicked() {
+                apply = true;
+            }
+            if widgets::button(ui, "Cancel", widgets::ButtonKind::Secondary).clicked() {
+                close = true;
+            }
+        });
+    });
+    FontInfoResult { apply, close }
+}
+
+fn window_frame() -> egui::Frame {
+    egui::Frame::new()
+        .fill(surface::PANEL_RAISED)
+        .stroke(Stroke::new(1.0, surface::BORDER))
+        .corner_radius(Radius::LG)
+        .inner_margin(Margin::same(18))
+        .shadow(egui::epaint::Shadow {
+            offset: [0, 18],
+            blur: 40,
+            spread: 0,
+            color: Color32::from_rgba_premultiplied(30, 24, 18, 40),
+        })
+}
+
+fn dim_background(ctx: &egui::Context) {
+    ctx.layer_painter(egui::LayerId::new(
+        egui::Order::Middle,
+        Id::new("modal-dim"),
+    ))
+    .rect_filled(
+        ctx.screen_rect(),
+        CornerRadius::ZERO,
+        Color32::from_rgba_unmultiplied(30, 26, 20, 30),
+    );
+}

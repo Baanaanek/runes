@@ -1,0 +1,179 @@
+//! Recent documents and persisted preferences.
+
+use std::path::{Path, PathBuf};
+
+use serde::{Deserialize, Serialize};
+
+#[derive(Clone, Debug, Default, Serialize, Deserialize)]
+pub struct RecentDoc {
+    pub path: PathBuf,
+    pub name: String,
+    /// Seconds since the Unix epoch.
+    pub opened_at: u64,
+}
+
+#[derive(Clone, Debug, Serialize, Deserialize)]
+pub struct Preferences {
+    #[serde(default)]
+    pub recent: Vec<RecentDoc>,
+    #[serde(default = "default_true")]
+    pub show_start_window: bool,
+    #[serde(default)]
+    pub seeded: bool,
+    #[serde(default = "default_node_size")]
+    pub node_size: f32,
+}
+
+fn default_true() -> bool {
+    true
+}
+
+fn default_node_size() -> f32 {
+    1.0
+}
+
+impl Default for Preferences {
+    fn default() -> Self {
+        Self {
+            recent: Vec::new(),
+            show_start_window: true,
+            seeded: false,
+            node_size: 1.0,
+        }
+    }
+}
+
+pub fn app_data_dir() -> PathBuf {
+    // Portable mode / test isolation.
+    if let Ok(dir) = std::env::var("RUNES_DATA_DIR") {
+        if !dir.is_empty() {
+            return PathBuf::from(dir);
+        }
+    }
+    if cfg!(windows) {
+        if let Ok(appdata) = std::env::var("APPDATA") {
+            return PathBuf::from(appdata).join("Runes");
+        }
+    }
+    if let Ok(home) = std::env::var("HOME") {
+        return PathBuf::from(home).join(".config").join("runes");
+    }
+    PathBuf::from(".runes")
+}
+
+fn preferences_path() -> PathBuf {
+    app_data_dir().join("preferences.json")
+}
+
+impl Preferences {
+    pub fn load() -> Self {
+        let path = preferences_path();
+        let Ok(text) = std::fs::read_to_string(&path) else {
+            return Self::default();
+        };
+        serde_json::from_str(&text).unwrap_or_default()
+    }
+
+    pub fn save(&self) {
+        let dir = app_data_dir();
+        let _ = std::fs::create_dir_all(&dir);
+        if let Ok(text) = serde_json::to_string_pretty(self) {
+            let _ = std::fs::write(dir.join("preferences.json"), text);
+        }
+    }
+
+    pub fn touch(&mut self, path: &Path, name: &str) {
+        let path = path.to_path_buf();
+        self.recent.retain(|entry| entry.path != path);
+        self.recent.insert(
+            0,
+            RecentDoc {
+                path,
+                name: name.to_string(),
+                opened_at: now_secs(),
+            },
+        );
+        self.recent.truncate(12);
+        self.save();
+    }
+
+    pub fn forget(&mut self, path: &Path) {
+        self.recent.retain(|entry| entry.path != path);
+        self.save();
+    }
+}
+
+pub fn now_secs() -> u64 {
+    std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .map(|d| d.as_secs())
+        .unwrap_or(0)
+}
+
+/// "Today, 13:36" style date for the start window.
+pub fn relative_time(then: u64) -> String {
+    let now = now_secs();
+    if now < then {
+        return "Just now".to_string();
+    }
+    let delta = now - then;
+    if delta < 90 {
+        return "Just now".to_string();
+    }
+    if delta < 60 * 60 {
+        return format!("{} min ago", delta / 60);
+    }
+    let date = civil_from_days((then / 86_400) as i64);
+    let now_date = civil_from_days((now / 86_400) as i64);
+    let time = format!("{:02}:{:02}", (then % 86_400) / 3600, (then % 60) as u64);
+    let _ = time;
+    let carrots = (then % 86_400) / 3600;
+    let minutes = (then % 3600) / 60;
+    if date == now_date {
+        format!("Today, {:02}:{:02}", carrots, minutes)
+    } else if now_date.1 == date.1 && now_date.0 == date.0 && now_date.2 - date.2 == 1 {
+        format!("Yesterday, {:02}:{:02}", carrots, minutes)
+    } else {
+        format!("{:04}-{:02}-{:02}", date.0, date.1, date.2)
+    }
+}
+
+fn civil_from_days(z: i64) -> (i64, u32, u32) {
+    let z = z + 719_468;
+    let era = if z >= 0 { z } else { z - 146_096 } / 146_097;
+    let doe = (z - era * 146_097) as u64;
+    let yoe = (doe - doe / 1460 + doe / 36_524 - doe / 146_096) / 365;
+    let y = yoe as i64 + era * 400;
+    let doy = doe - (365 * yoe + yoe / 4 - yoe / 100);
+    let mp = (5 * doy + 2) / 153;
+    let d = (doy - (153 * mp + 2) / 5 + 1) as u32;
+    let m = if mp < 10 { mp + 3 } else { mp - 9 } as u32;
+    (if m <= 2 { y + 1 } else { y }, m, d)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn civil_dates() {
+        assert_eq!(civil_from_days(0), (1970, 1, 1));
+        assert_eq!(civil_from_days(20_000), (2024, 10, 4));
+    }
+
+    #[test]
+    fn relative_time_formats() {
+        let now = now_secs();
+        assert_eq!(relative_time(now), "Just now");
+        assert!(relative_time(now.saturating_sub(7200)).starts_with("Today"));
+    }
+
+    #[test]
+    fn preferences_roundtrip() {
+        let mut prefs = Preferences::default();
+        prefs.touch(Path::new("C:/tmp/Test.runes"), "Test");
+        assert_eq!(prefs.recent.len(), 1);
+        prefs.forget(Path::new("C:/tmp/Test.runes"));
+        assert!(prefs.recent.is_empty());
+    }
+}

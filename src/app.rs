@@ -1,0 +1,1299 @@
+//! Application state, menus and routing between the windows.
+
+use std::collections::{HashMap, HashSet};
+use std::path::PathBuf;
+
+use eframe::egui::{self, Color32, Vec2};
+use eframe::CreationContext;
+
+use crate::demo;
+use crate::document::Document;
+use crate::glyphsets;
+use crate::icons::Icon;
+use crate::model::Font;
+use crate::store::{self, Preferences};
+use crate::theme::{self, ink, surface};
+use crate::ui;
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Mode {
+    Start,
+    Font,
+    Edit,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Tool {
+    Select,
+    Pen,
+    Pencil,
+    Rectangle,
+    Ellipse,
+    Zoom,
+    Hand,
+    Measure,
+    Rotate,
+    Scale,
+}
+
+impl Tool {
+    pub fn label(self) -> &'static str {
+        match self {
+            Tool::Select => "Select",
+            Tool::Pen => "Pen",
+            Tool::Pencil => "Pencil",
+            Tool::Rectangle => "Rectangle",
+            Tool::Ellipse => "Ellipse",
+            Tool::Zoom => "Zoom",
+            Tool::Hand => "Hand",
+            Tool::Measure => "Measure",
+            Tool::Rotate => "Rotate",
+            Tool::Scale => "Scale",
+        }
+    }
+
+    pub fn icon(self) -> Icon {
+        match self {
+            Tool::Select => Icon::Cursor,
+            Tool::Pen => Icon::Pen,
+            Tool::Pencil => Icon::Pencil,
+            Tool::Rectangle => Icon::Square,
+            Tool::Ellipse => Icon::Circle,
+            Tool::Zoom => Icon::Zoom,
+            Tool::Hand => Icon::Hand,
+            Tool::Measure => Icon::Ruler,
+            Tool::Rotate => Icon::Rotate,
+            Tool::Scale => Icon::Scale,
+        }
+    }
+}
+
+#[derive(Default)]
+pub struct FontViewState {
+    pub search: String,
+    pub category: Option<crate::model::Category>,
+    pub script: Option<String>,
+    pub selected: Vec<u64>,
+    pub grid_mode: usize,
+    pub zoom: f32,
+    pub show_empty_cells: bool,
+    pub scroll_to: Option<u64>,
+}
+
+impl FontViewState {
+    pub fn new() -> Self {
+        Self {
+            zoom: 1.0,
+            show_empty_cells: true,
+            ..Default::default()
+        }
+    }
+
+    pub fn selection_set(&self) -> HashSet<u64> {
+        self.selected.iter().copied().collect()
+    }
+}
+
+#[derive(Clone)]
+pub struct Tab {
+    pub rune_id: u64,
+    pub layer_id: u64,
+    pub zoom: f32,
+    pub center: crate::model::P,
+    pub selection: Vec<(usize, usize)>,
+    pub initialized: bool,
+}
+
+pub struct EditorState {
+    pub tabs: Vec<Tab>,
+    pub active: usize,
+    pub tool: Tool,
+    pub show_metrics: bool,
+    pub show_grid: bool,
+    pub show_nodes: bool,
+    pub show_info: bool,
+    pub drag: Option<crate::ui::editview::Drag>,
+    pub measure: Option<(crate::model::P, crate::model::P)>,
+    pub pencil: Option<Vec<crate::model::P>>,
+    pub pen_path: Option<usize>,
+}
+
+impl Default for EditorState {
+    fn default() -> Self {
+        Self {
+            tabs: Vec::new(),
+            active: 0,
+            tool: Tool::Select,
+            show_metrics: true,
+            show_grid: false,
+            show_nodes: true,
+            show_info: true,
+            drag: None,
+            measure: None,
+            pencil: None,
+            pen_path: None,
+        }
+    }
+}
+
+impl EditorState {
+    pub fn current(&self) -> Option<&Tab> {
+        self.tabs.get(self.active)
+    }
+
+    pub fn current_mut(&mut self) -> Option<&mut Tab> {
+        self.tabs.get_mut(self.active)
+    }
+
+    pub fn open_rune(&mut self, doc: &Document, rune_id: u64) {
+        if let Some(index) = self.tabs.iter().position(|t| t.rune_id == rune_id) {
+            self.active = index;
+            return;
+        }
+        let layer_id = doc.active_layer_id(rune_id).unwrap_or(0);
+        self.tabs.push(Tab {
+            rune_id,
+            layer_id,
+            zoom: 0.0,
+            center: crate::model::P::ZERO,
+            selection: Vec::new(),
+            initialized: false,
+        });
+        self.active = self.tabs.len() - 1;
+        if self.tabs.len() > 12 {
+            self.tabs.remove(0);
+            self.active = self.active.saturating_sub(1);
+        }
+    }
+
+    pub fn close_tab(&mut self, index: usize) {
+        if index < self.tabs.len() {
+            self.tabs.remove(index);
+            if self.active >= self.tabs.len() {
+                self.active = self.tabs.len().saturating_sub(1);
+            }
+        }
+    }
+}
+
+pub enum Modal {
+    None,
+    NewDocument(ui::dialogs::NewDocumentState),
+    FontInfo(ui::dialogs::FontInfoState),
+    Preferences,
+    Shortcuts,
+    About,
+    UnsavedChanges,
+}
+
+#[derive(Clone, Debug)]
+pub enum Action {
+    NewAscii,
+    NewFromSets,
+    OpenDialog,
+    OpenPath(PathBuf),
+    Save,
+    SaveAs,
+    CloseDocument,
+    Quit,
+    ExportSvg,
+    Undo,
+    Redo,
+    Copy,
+    Paste,
+    Duplicate,
+    Delete,
+    SelectAll,
+    Deselect,
+    ShowFontView,
+    ShowEditView,
+    FontInfo,
+    Preferences,
+    About,
+    Shortcuts,
+    NextTab,
+    PrevTab,
+    CloseTab,
+    ZoomIn,
+    ZoomOut,
+    ZoomFit,
+    ToggleMetrics,
+    ToggleGrid,
+    ToggleNodes,
+    ReversePaths,
+    CorrectDirection,
+    TidyPaths,
+    ClosePaths,
+    AddRune,
+    AddBackupLayer,
+    RemoveLayer,
+    CenterGlyph,
+    SaveWindowPreferences,
+}
+
+pub struct RunesApp {
+    pub prefs: Preferences,
+    pub doc: Option<Document>,
+    pub mode: Mode,
+    pub font_view: FontViewState,
+    pub editor: EditorState,
+    pub modal: Modal,
+    pub toast: Option<(String, f64)>,
+    pub recent_fonts: HashMap<PathBuf, Option<Font>>,
+    pub actions: Vec<Action>,
+    pub show_sidebar: bool,
+    pub show_inspector: bool,
+    screenshot_path: Option<PathBuf>,
+    screenshot_frames: u32,
+    screenshot_requested: bool,
+    screenshot_saved: bool,
+    pub forced_quit: bool,
+}
+
+impl RunesApp {
+    pub fn new(cc: &CreationContext<'_>) -> Self {
+        theme::install(&cc.egui_ctx);
+        let prefs = Preferences::load();
+        let screenshot_path = std::env::var("RUNES_SCREENSHOT").ok().map(PathBuf::from);
+        let mut app = Self {
+            prefs,
+            doc: None,
+            mode: Mode::Start,
+            font_view: FontViewState::new(),
+            editor: EditorState::default(),
+            modal: Modal::None,
+            toast: None,
+            recent_fonts: HashMap::new(),
+            actions: Vec::new(),
+            show_sidebar: true,
+            show_inspector: true,
+            screenshot_path,
+            screenshot_frames: 0,
+            screenshot_requested: false,
+            screenshot_saved: false,
+            forced_quit: false,
+        };
+        if app.screenshot_path.is_some() {
+            app.forced_quit = true;
+            app.prepare_screenshot_scene();
+        } else if !app.prefs.show_start_window {
+            app.new_ascii_document();
+        } else {
+            app.seed_recent_if_needed();
+        }
+        app
+    }
+
+    fn prepare_screenshot_scene(&mut self) {
+        let view = std::env::var("RUNES_VIEW").unwrap_or_else(|_| "font".to_string());
+        if view == "start" {
+            self.seed_recent_if_needed();
+            self.mode = Mode::Start;
+            return;
+        }
+        let font = demo::build_demo_font();
+        self.doc = Some(Document::new(font));
+        self.mode = if view == "edit" { Mode::Edit } else { Mode::Font };
+        let ids: Vec<u64> = self
+            .doc
+            .as_ref()
+            .map(|d| d.font.runes.iter().map(|r| r.id).collect())
+            .unwrap_or_default();
+        if let Some(index) = self
+            .doc
+            .as_ref()
+            .and_then(|d| d.font.runes.iter().position(|r| r.name == "A"))
+        {
+            let id = self.doc.as_ref().unwrap().font.runes[index].id;
+            self.font_view.selected = vec![id];
+        }
+        if view == "edit" {
+            if let Some(&id) = ids.get(1) {
+                self.editor.open_rune(self.doc.as_ref().unwrap(), id);
+                if let Some(tab) = self.editor.current_mut() {
+                    tab.zoom = 0.0;
+                    tab.initialized = false;
+                }
+            }
+        }
+        if view == "newdoc" {
+            self.modal = Modal::NewDocument(ui::dialogs::NewDocumentState::new());
+        }
+        if view == "fontinfo" {
+            let font = self.doc.as_ref().unwrap().font.clone();
+            self.modal = Modal::FontInfo(ui::dialogs::FontInfoState::new(&font));
+        }
+        if view == "list" {
+            self.font_view.grid_mode = 1;
+        }
+        if view == "unsaved" {
+            if let Some(doc) = self.doc.as_mut() {
+                doc.touch();
+            }
+            self.modal = Modal::UnsavedChanges;
+        }
+    }
+
+    fn seed_recent_if_needed(&mut self) {
+        if self.prefs.seeded {
+            return;
+        }
+        self.prefs.seeded = true;
+        let dir = store::app_data_dir();
+        if std::fs::create_dir_all(&dir).is_ok() {
+            let path = dir.join("Runes Sans.runes");
+            let font = demo::build_demo_font();
+            if let Ok(json) = crate::model::DocumentFile::wrap(font).to_json() {
+                if std::fs::write(&path, json).is_ok() {
+                    self.prefs.touch(&path, "Runes Sans");
+                }
+            }
+        }
+        self.prefs.save();
+    }
+
+    pub fn new_ascii_document(&mut self) {
+        let mut font = Font::new("Untitled");
+        glyphsets::apply_sets(&mut font, &["basic-latin".to_string()]);
+        self.doc = Some(Document::new(font));
+        self.editor = EditorState::default();
+        self.font_view = FontViewState::new();
+        self.mode = Mode::Font;
+        self.modal = Modal::None;
+    }
+
+    pub fn document(&self) -> Option<&Document> {
+        self.doc.as_ref()
+    }
+
+    pub fn document_mut(&mut self) -> Option<&mut Document> {
+        self.doc.as_mut()
+    }
+
+    pub fn notify(&mut self, text: impl Into<String>) {
+        self.toast = Some((text.into(), crate::store::now_secs() as f64));
+    }
+
+    pub fn open_path(&mut self, path: PathBuf) {
+        match Document::open(&path) {
+            Ok(doc) => {
+                let name = doc.font.family_name.clone();
+                self.prefs.touch(&path, &name);
+                self.recent_fonts.insert(path.clone(), Some(doc.font.clone()));
+                self.doc = Some(doc);
+                self.mode = Mode::Font;
+                self.editor = EditorState::default();
+                self.font_view = FontViewState::new();
+                self.modal = Modal::None;
+                self.notify(format!("Opened {}", name));
+            }
+            Err(error) => self.notify(error),
+        }
+    }
+
+    pub fn save(&mut self) {
+        let Some(doc) = self.doc.as_mut() else {
+            return;
+        };
+        match doc.save() {
+            Ok(true) => {
+                let name = doc.font.family_name.clone();
+                let path = doc.path.clone();
+                if let Some(path) = path {
+                    self.prefs.touch(&path, &name);
+                }
+                self.notify("Saved");
+            }
+            Ok(false) => self.save_as(),
+            Err(error) => self.notify(error),
+        }
+    }
+
+    pub fn save_as(&mut self) {
+        let Some(doc) = &self.doc else {
+            return;
+        };
+        let default_name = format!("{}.runes", sanitize_file_name(&doc.font.family_name));
+        let mut dialog = rfd::FileDialog::new()
+            .add_filter("Runes File", &["runes"])
+            .set_file_name(&default_name);
+        if let Some(dir) = self
+            .doc
+            .as_ref()
+            .and_then(|d| d.path.as_ref())
+            .and_then(|p| p.parent())
+        {
+            dialog = dialog.set_directory(dir);
+        }
+        let Some(path) = dialog.save_file() else {
+            return;
+        };
+        let path = with_extension(path, "runes");
+        if let Some(doc) = self.doc.as_mut() {
+            match doc.save_as(&path) {
+                Ok(()) => {
+                    let name = doc.font.family_name.clone();
+                    self.prefs.touch(&path, &name);
+                    self.notify("Saved");
+                }
+                Err(error) => self.notify(error),
+            }
+        }
+    }
+
+    pub fn export_svg(&mut self) {
+        let Some(doc) = &self.doc else { return };
+        let ids = self.selected_or_current_rune_ids();
+        if ids.is_empty() {
+            self.notify("Select a rune to export");
+            return;
+        }
+        let Some(dir) = rfd::FileDialog::new().pick_folder() else {
+            return;
+        };
+        let mut count = 0;
+        for id in ids {
+            if let Some(rune) = doc.font.runes.iter().find(|r| r.id == id) {
+                let svg = crate::export::rune_svg(&doc.font, rune, doc.active_master);
+                let path = dir.join(format!("{}.svg", sanitize_file_name(&rune.name)));
+                if std::fs::write(&path, svg).is_ok() {
+                    count += 1;
+                }
+            }
+        }
+        self.notify(format!(
+            "Exported {} glyph{} as SVG",
+            count,
+            if count == 1 { "" } else { "s" }
+        ));
+    }
+
+    pub fn selected_or_current_rune_ids(&self) -> Vec<u64> {
+        if self.mode == Mode::Edit {
+            self.editor
+                .current()
+                .map(|t| vec![t.rune_id])
+                .unwrap_or_default()
+        } else {
+            self.font_view.selected.clone()
+        }
+    }
+
+    pub fn open_in_editor(&mut self, rune_id: u64) {
+        let Some(doc) = &self.doc else { return };
+        self.editor.open_rune(doc, rune_id);
+        self.mode = Mode::Edit;
+    }
+
+    pub fn handle_builtin_shortcuts(&mut self, ctx: &egui::Context) {
+        if !matches!(self.modal, Modal::None) {
+            return;
+        }
+        use egui::Key;
+        let mut actions = Vec::new();
+        ctx.input_mut(|input| {
+            use egui::Modifiers;
+            if input.consume_key(Modifiers::COMMAND, Key::Z) {
+                actions.push(Action::Undo);
+            }
+            if input.consume_key(Modifiers::COMMAND | Modifiers::SHIFT, Key::Z)
+                || input.consume_key(Modifiers::COMMAND, Key::Y)
+            {
+                actions.push(Action::Redo);
+            }
+            if input.consume_key(Modifiers::COMMAND, Key::S) {
+                actions.push(Action::Save);
+            }
+            if input.consume_key(Modifiers::COMMAND | Modifiers::SHIFT, Key::S) {
+                actions.push(Action::SaveAs);
+            }
+            if input.consume_key(Modifiers::COMMAND, Key::O) {
+                actions.push(Action::OpenDialog);
+            }
+            if input.consume_key(Modifiers::COMMAND, Key::N) {
+                actions.push(Action::NewAscii);
+            }
+            if input.consume_key(Modifiers::COMMAND, Key::A) {
+                actions.push(Action::SelectAll);
+            }
+            if input.consume_key(Modifiers::COMMAND, Key::C) {
+                actions.push(Action::Copy);
+            }
+            if input.consume_key(Modifiers::COMMAND, Key::V) {
+                actions.push(Action::Paste);
+            }
+            if input.consume_key(Modifiers::COMMAND, Key::I) {
+                actions.push(Action::FontInfo);
+            }
+            if input.consume_key(Modifiers::COMMAND, Key::T) {
+                actions.push(Action::NextTab);
+            }
+            if input.consume_key(Modifiers::COMMAND, Key::W) {
+                actions.push(Action::CloseTab);
+            }
+            if input.consume_key(Modifiers::COMMAND | Modifiers::SHIFT, Key::W) {
+                actions.push(Action::CloseDocument);
+            }
+            if input.consume_key(Modifiers::COMMAND, Key::Num1) {
+                actions.push(Action::ShowFontView);
+            }
+            if input.consume_key(Modifiers::COMMAND, Key::Plus)
+                || input.consume_key(Modifiers::COMMAND, Key::Equals)
+            {
+                actions.push(Action::ZoomIn);
+            }
+            if input.consume_key(Modifiers::COMMAND, Key::Minus) {
+                actions.push(Action::ZoomOut);
+            }
+            if input.consume_key(Modifiers::COMMAND, Key::Num0) {
+                actions.push(Action::ZoomFit);
+            }
+            if input.consume_key(Modifiers::NONE, Key::Delete) {
+                actions.push(Action::Delete);
+            }
+        });
+        self.actions.extend(actions);
+    }
+
+    pub fn handle(&mut self, action: Action, ctx: &egui::Context) {
+        match action {
+            Action::NewAscii => self.new_ascii_document(),
+            Action::NewFromSets => {
+                self.modal = Modal::NewDocument(ui::dialogs::NewDocumentState::new())
+            }
+            Action::OpenDialog => {
+                if let Some(path) = rfd::FileDialog::new()
+                    .add_filter("Runes File", &["runes"])
+                    .pick_file()
+                {
+                    self.open_path(path);
+                }
+            }
+            Action::OpenPath(path) => self.open_path(path),
+            Action::Save => self.save(),
+            Action::SaveAs => self.save_as(),
+            Action::CloseDocument => {
+                self.doc = None;
+                self.editor = EditorState::default();
+                self.font_view = FontViewState::new();
+                self.mode = Mode::Start;
+            }
+            Action::Quit => {
+                if self.doc.as_ref().map(|d| d.dirty).unwrap_or(false) {
+                    self.modal = Modal::UnsavedChanges;
+                } else {
+                    self.forced_quit = true;
+                    ctx.send_viewport_cmd(egui::ViewportCommand::Close);
+                }
+            }
+            Action::ExportSvg => self.export_svg(),
+            Action::Undo => {
+                let is_edit = self.mode == Mode::Edit;
+                let ctx = ctx.clone();
+                let _ = ctx;
+                if let Some(doc) = self.doc.as_mut() {
+                    if !doc.undo() {
+                        self.notify("Nothing to undo");
+                    }
+                }
+                if is_edit {
+                    self.clamp_editor_selection();
+                }
+            }
+            Action::Redo => {
+                if let Some(doc) = self.doc.as_mut() {
+                    if !doc.redo() {
+                        self.notify("Nothing to redo");
+                    }
+                }
+                self.clamp_editor_selection();
+            }
+            Action::Copy => {
+                if self.mode == Mode::Edit {
+                    if let Some(id) = self.editor.current().map(|t| t.rune_id) {
+                        if let Some(doc) = self.doc.as_mut() {
+                            doc.copy_runes(&[id]);
+                        }
+                        self.notify("Rune copied");
+                    }
+                } else {
+                    let selected = self.font_view.selected.clone();
+                    let mut copied = 0;
+                    if let Some(doc) = self.doc.as_mut() {
+                        doc.copy_runes(&selected);
+                        copied = doc.clipboard.len();
+                    }
+                    if copied > 0 {
+                        self.notify(format!("{} rune(s) copied", copied));
+                    }
+                }
+            }
+            Action::Paste => {
+                let new_ids = match self.doc.as_mut() {
+                    Some(doc) => doc.paste_runes(),
+                    None => Vec::new(),
+                };
+                if !new_ids.is_empty() {
+                    self.font_view.selected = new_ids.clone();
+                    self.notify(format!("{} rune(s) pasted", new_ids.len()));
+                }
+            }
+            Action::Duplicate => {
+                let ids = self.selected_or_current_rune_ids();
+                let mut created = Vec::new();
+                if let Some(doc) = self.doc.as_mut() {
+                    for id in ids {
+                        if let Some(new_id) = doc.duplicate_rune(id) {
+                            created.push(new_id);
+                        }
+                    }
+                }
+                if !created.is_empty() {
+                    self.mode = Mode::Font;
+                    self.font_view.selected = created.clone();
+                    self.notify("Rune duplicated");
+                }
+            }
+            Action::Delete => {
+                if self.mode == Mode::Edit {
+                    if let Some(tab) = self.editor.current().cloned() {
+                        let selection = tab.selection.clone();
+                        if !selection.is_empty() {
+                            if let Some(doc) = self.doc.as_mut() {
+                                doc.delete_nodes(tab.rune_id, tab.layer_id, &selection);
+                            }
+                            if let Some(tab) = self.editor.current_mut() {
+                                tab.selection.clear();
+                            }
+                        }
+                    }
+                } else if let Some(doc) = self.doc.as_mut() {
+                    let removed = doc.delete_runes(&self.font_view.selected.clone());
+                    if removed > 0 {
+                        self.font_view.selected.clear();
+                        self.notify(format!("{} rune(s) deleted", removed));
+                    }
+                }
+            }
+            Action::SelectAll => {
+                if self.mode == Mode::Edit {
+                    if let Some(doc) = &self.doc {
+                        let tab = self.editor.current().cloned();
+                        if let Some(tab) = tab {
+                            let mut selection = Vec::new();
+                            if let Some(layer) = doc.layer(tab.rune_id, tab.layer_id) {
+                                for (si, shape) in layer.shapes.iter().enumerate() {
+                                    if let crate::model::Shape::Path { path } = shape {
+                                        for ni in 0..path.nodes.len() {
+                                            selection.push((si, ni));
+                                        }
+                                    }
+                                }
+                            }
+                            if let Some(tab) = self.editor.current_mut() {
+                                tab.selection = selection;
+                            }
+                        }
+                    }
+                } else if let Some(doc) = &self.doc {
+                    self.font_view.selected = doc.font.runes.iter().map(|r| r.id).collect();
+                }
+            }
+            Action::Deselect => {
+                if self.mode == Mode::Edit {
+                    if let Some(tab) = self.editor.current_mut() {
+                        tab.selection.clear();
+                    }
+                } else {
+                    self.font_view.selected.clear();
+                }
+            }
+            Action::ShowFontView => self.mode = Mode::Font,
+            Action::ShowEditView => {
+                let id = self
+                    .font_view
+                    .selected
+                    .first()
+                    .copied()
+                    .or_else(|| self.doc.as_ref().and_then(|d| d.font.runes.first().map(|r| r.id)));
+                if let Some(id) = id {
+                    self.open_in_editor(id);
+                }
+            }
+            Action::FontInfo => {
+                if let Some(doc) = self.doc.as_mut() {
+                    doc.snapshot();
+                    let state = ui::dialogs::FontInfoState::new(&doc.font);
+                    self.modal = Modal::FontInfo(state);
+                }
+            }
+            Action::Preferences => self.modal = Modal::Preferences,
+            Action::About => self.modal = Modal::About,
+            Action::Shortcuts => self.modal = Modal::Shortcuts,
+            Action::NextTab => {
+                if !self.editor.tabs.is_empty() {
+                    self.editor.active = (self.editor.active + 1) % self.editor.tabs.len();
+                }
+            }
+            Action::PrevTab => {
+                if !self.editor.tabs.is_empty() {
+                    self.editor.active =
+                        (self.editor.active + self.editor.tabs.len() - 1) % self.editor.tabs.len();
+                }
+            }
+            Action::CloseTab => {
+                if self.mode == Mode::Edit {
+                    let index = self.editor.active;
+                    self.editor.close_tab(index);
+                    if self.editor.tabs.is_empty() {
+                        self.mode = Mode::Font;
+                    }
+                }
+            }
+            Action::ZoomIn => self.zoom_editor(1.25),
+            Action::ZoomOut => self.zoom_editor(0.8),
+            Action::ZoomFit => {
+                if let Some(tab) = self.editor.current_mut() {
+                    tab.zoom = 0.0;
+                    tab.initialized = false;
+                }
+            }
+            Action::ToggleMetrics => self.editor.show_metrics = !self.editor.show_metrics,
+            Action::ToggleGrid => self.editor.show_grid = !self.editor.show_grid,
+            Action::ToggleNodes => self.editor.show_nodes = !self.editor.show_nodes,
+            Action::ReversePaths => self.with_active_layer(|doc, rune, layer, selection| {
+                let shapes: Vec<usize> = selection.iter().map(|(shape, _)| *shape).collect();
+                doc.reverse_paths(rune, layer, selection.is_empty(), &shapes);
+            }),
+            Action::CorrectDirection => self.with_active_layer(|doc, rune, layer, _| {
+                doc.correct_path_direction(rune, layer);
+            }),
+            Action::TidyPaths => self.with_active_layer(|doc, rune, layer, _| {
+                doc.tidy_paths(rune, layer);
+            }),
+            Action::ClosePaths => self.with_active_layer(|doc, rune, layer, _| {
+                doc.close_open_paths(rune, layer);
+            }),
+            Action::AddRune => {
+                if let Some(doc) = self.doc.as_mut() {
+                    let id = doc.add_rune("newRune", None);
+                    self.font_view.selected = vec![id];
+                    self.notify("Rune added");
+                }
+            }
+            Action::AddBackupLayer => {
+                if let Some(tab) = self.editor.current().cloned() {
+                    if let Some(doc) = self.doc.as_mut() {
+                        if let Some(layer) = doc.add_backup_layer(tab.rune_id) {
+                            if let Some(tab) = self.editor.current_mut() {
+                                tab.layer_id = layer;
+                            }
+                            self.notify("Backup layer added");
+                        }
+                    }
+                }
+            }
+            Action::RemoveLayer => {
+                if let Some(tab) = self.editor.current().cloned() {
+                    let is_master = self
+                        .doc
+                        .as_ref()
+                        .and_then(|d| d.layer(tab.rune_id, tab.layer_id))
+                        .map(|l| l.kind == crate::model::LayerKind::Master)
+                        .unwrap_or(true);
+                    if is_master {
+                        self.notify("Master layers cannot be removed");
+                    } else if let Some(doc) = self.doc.as_mut() {
+                        if doc.remove_layer(tab.rune_id, tab.layer_id) {
+                            let fallback = doc.font.runes.iter()
+                                .find(|r| r.id == tab.rune_id)
+                                .and_then(|r| r.master_layer(doc.active_master))
+                                .map(|l| l.id);
+                            if let Some(tab) = self.editor.current_mut() {
+                                tab.layer_id = fallback.unwrap_or(tab.layer_id);
+                            }
+                        }
+                    }
+                }
+            }
+            Action::CenterGlyph => {
+                if let Some(tab) = self.editor.current_mut() {
+                    tab.initialized = false;
+                    tab.zoom = 0.0;
+                }
+            }
+            Action::SaveWindowPreferences => self.prefs.save(),
+        }
+    }
+
+    fn with_active_layer(
+        &mut self,
+        f: impl FnOnce(&mut Document, u64, u64, &[(usize, usize)]),
+    ) {
+        let Some(tab) = self.editor.current().cloned() else {
+            return;
+        };
+        let selection = tab.selection.clone();
+        if let Some(doc) = self.doc.as_mut() {
+            f(doc, tab.rune_id, tab.layer_id, &selection);
+        }
+    }
+
+    fn clamp_editor_selection(&mut self) {
+        let Some(tab) = self.editor.current().cloned() else { return };
+        let Some(doc) = &self.doc else { return };
+        let Some(layer) = doc.layer(tab.rune_id, tab.layer_id) else { return };
+        let mut valid = Vec::new();
+        for (si, ni) in tab.selection {
+            if let Some(crate::model::Shape::Path { path }) = layer.shapes.get(si) {
+                if ni < path.nodes.len() {
+                    valid.push((si, ni));
+                }
+            }
+        }
+        if let Some(tab) = self.editor.current_mut() {
+            tab.selection = valid;
+        }
+    }
+
+    pub fn zoom_editor(&mut self, factor: f32) {
+        if let Some(tab) = self.editor.current_mut() {
+            if tab.zoom <= 0.0 {
+                tab.zoom = 0.5;
+                tab.initialized = true;
+            }
+            tab.zoom = (tab.zoom * factor).clamp(0.02, 20.0);
+        }
+    }
+
+    pub fn active_rune(&self) -> Option<&crate::model::Rune> {
+        let tab = self.editor.current()?;
+        self.doc.as_ref()?.font.runes.iter().find(|r| r.id == tab.rune_id)
+    }
+
+    pub fn active_rune_name(&self) -> String {
+        self.active_rune()
+            .map(|r| r.name.clone())
+            .unwrap_or_else(|| "No rune".to_string())
+    }
+
+    pub fn show_menu(&mut self, ui: &mut egui::Ui) {
+        let mut actions = Vec::new();
+        egui::MenuBar::new().ui(ui, |ui| {
+            ui.menu_button("Runes", |ui| {
+                if ui.button("About Runes").clicked() {
+                    actions.push(Action::About);
+                    ui.close();
+                }
+                if ui.button("Preferences…").clicked() {
+                    actions.push(Action::Preferences);
+                    ui.close();
+                }
+                ui.separator();
+                if ui.button("Quit Runes").clicked() {
+                    actions.push(Action::Quit);
+                    ui.close();
+                }
+            });
+            ui.menu_button("File", |ui| {
+                if ui.button("New").clicked() {
+                    actions.push(Action::NewAscii);
+                    ui.close();
+                }
+                if ui.button("New from Rune Sets…").clicked() {
+                    actions.push(Action::NewFromSets);
+                    ui.close();
+                }
+                ui.separator();
+                if ui.button("Open…\tCtrl+O").clicked() {
+                    actions.push(Action::OpenDialog);
+                    ui.close();
+                }
+                if ui
+                    .add_enabled(self.doc.is_some(), egui::Button::new("Save\tCtrl+S"))
+                    .clicked()
+                {
+                    actions.push(Action::Save);
+                    ui.close();
+                }
+                if ui
+                    .add_enabled(self.doc.is_some(), egui::Button::new("Save As…"))
+                    .clicked()
+                {
+                    actions.push(Action::SaveAs);
+                    ui.close();
+                }
+                ui.separator();
+                if ui
+                    .add_enabled(self.doc.is_some(), egui::Button::new("Export as SVG…"))
+                    .clicked()
+                {
+                    actions.push(Action::ExportSvg);
+                    ui.close();
+                }
+                if ui
+                    .add_enabled(self.doc.is_some(), egui::Button::new("Font Info…\tCtrl+I"))
+                    .clicked()
+                {
+                    actions.push(Action::FontInfo);
+                    ui.close();
+                }
+                ui.separator();
+                if ui
+                    .add_enabled(self.doc.is_some(), egui::Button::new("Close"))
+                    .clicked()
+                {
+                    actions.push(Action::CloseDocument);
+                    ui.close();
+                }
+            });
+            ui.menu_button("Edit", |ui| {
+                let can_undo = self.doc.as_ref().map(|d| d.can_undo()).unwrap_or(false);
+                if ui
+                    .add_enabled(can_undo, egui::Button::new("Undo\tCtrl+Z"))
+                    .clicked()
+                {
+                    actions.push(Action::Undo);
+                    ui.close();
+                }
+                let can_redo = self.doc.as_ref().map(|d| d.can_redo()).unwrap_or(false);
+                if ui
+                    .add_enabled(can_redo, egui::Button::new("Redo\tCtrl+Shift+Z"))
+                    .clicked()
+                {
+                    actions.push(Action::Redo);
+                    ui.close();
+                }
+                ui.separator();
+                if ui.button("Cut\tCtrl+X").clicked() {
+                    actions.push(Action::Copy);
+                    ui.close();
+                }
+                if ui.button("Copy\tCtrl+C").clicked() {
+                    actions.push(Action::Copy);
+                    ui.close();
+                }
+                if ui.button("Paste\tCtrl+V").clicked() {
+                    actions.push(Action::Paste);
+                    ui.close();
+                }
+                if ui.button("Duplicate").clicked() {
+                    actions.push(Action::Duplicate);
+                    ui.close();
+                }
+                ui.separator();
+                if ui.button("Select All\tCtrl+A").clicked() {
+                    actions.push(Action::SelectAll);
+                    ui.close();
+                }
+                if ui.button("Deselect All").clicked() {
+                    actions.push(Action::Deselect);
+                    ui.close();
+                }
+                if ui.button("Delete\tDel").clicked() {
+                    actions.push(Action::Delete);
+                    ui.close();
+                }
+            });
+            ui.menu_button("View", |ui| {
+                if ui.button("Font View\tCtrl+1").clicked() {
+                    actions.push(Action::ShowFontView);
+                    ui.close();
+                }
+                if ui.button("Edit View").clicked() {
+                    actions.push(Action::ShowEditView);
+                    ui.close();
+                }
+                ui.separator();
+                if ui.button("Zoom In\tCtrl++").clicked() {
+                    actions.push(Action::ZoomIn);
+                    ui.close();
+                }
+                if ui.button("Zoom Out\tCtrl+-").clicked() {
+                    actions.push(Action::ZoomOut);
+                    ui.close();
+                }
+                if ui.button("Zoom to Fit\tCtrl+0").clicked() {
+                    actions.push(Action::ZoomFit);
+                    ui.close();
+                }
+                ui.separator();
+                if ui.button("Show Metrics").clicked() {
+                    actions.push(Action::ToggleMetrics);
+                    ui.close();
+                }
+                if ui.button("Show Grid").clicked() {
+                    actions.push(Action::ToggleGrid);
+                    ui.close();
+                }
+                if ui.button("Show Nodes").clicked() {
+                    actions.push(Action::ToggleNodes);
+                    ui.close();
+                }
+            });
+            ui.menu_button("Rune", |ui| {
+                if ui.button("Add Rune").clicked() {
+                    actions.push(Action::AddRune);
+                    ui.close();
+                }
+                if ui.button("Duplicate Rune").clicked() {
+                    actions.push(Action::Duplicate);
+                    ui.close();
+                }
+                if ui.button("Font Info…").clicked() {
+                    actions.push(Action::FontInfo);
+                    ui.close();
+                }
+            });
+            ui.menu_button("Layer", |ui| {
+                if ui.button("Add Backup Layer").clicked() {
+                    actions.push(Action::AddBackupLayer);
+                    ui.close();
+                }
+                if ui.button("Remove Layer").clicked() {
+                    actions.push(Action::RemoveLayer);
+                    ui.close();
+                }
+            });
+            ui.menu_button("Path", |ui| {
+                if ui.button("Reverse Contours").clicked() {
+                    actions.push(Action::ReversePaths);
+                    ui.close();
+                }
+                if ui.button("Correct Path Direction").clicked() {
+                    actions.push(Action::CorrectDirection);
+                    ui.close();
+                }
+                if ui.button("Tidy up Paths").clicked() {
+                    actions.push(Action::TidyPaths);
+                    ui.close();
+                }
+                if ui.button("Close Open Paths").clicked() {
+                    actions.push(Action::ClosePaths);
+                    ui.close();
+                }
+            });
+            ui.menu_button("Window", |ui| {
+                if ui.button("Start Window").clicked() {
+                    self.mode = Mode::Start;
+                    ui.close();
+                }
+                if ui.button("Toggle Sidebar").clicked() {
+                    self.show_sidebar = !self.show_sidebar;
+                    ui.close();
+                }
+                if ui.button("Toggle Inspector").clicked() {
+                    self.show_inspector = !self.show_inspector;
+                    ui.close();
+                }
+                if ui.button("Preferences…").clicked() {
+                    actions.push(Action::Preferences);
+                    ui.close();
+                }
+            });
+            ui.menu_button("Help", |ui| {
+                if ui.button("Keyboard Shortcuts").clicked() {
+                    actions.push(Action::Shortcuts);
+                    ui.close();
+                }
+                if ui.button("About Runes").clicked() {
+                    actions.push(Action::About);
+                    ui.close();
+                }
+            });
+
+            ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                if self.doc.is_some() {
+                    let mut dark = false;
+                    let _ = &mut dark;
+                    // Document title sits quietly on the right.
+                    let title = self
+                        .doc
+                        .as_ref()
+                        .map(|d| {
+                            if d.dirty {
+                                format!("{} •", d.font.family_name)
+                            } else {
+                                d.font.family_name.clone()
+                            }
+                        })
+                        .unwrap_or_default();
+                    ui.label(
+                        egui::RichText::new(title)
+                            .font(theme::font(11.5))
+                            .color(ink::MUTED),
+                    );
+                }
+            });
+        });
+        self.actions.extend(actions);
+    }
+
+    fn show_status_toast(&mut self, ctx: &egui::Context) {
+        let Some((text, started)) = self.toast.clone() else {
+            return;
+        };
+        let now = crate::store::now_secs() as f64;
+        if now - started > 3.0 {
+            self.toast = None;
+            return;
+        }
+        egui::Area::new(egui::Id::new("toast"))
+            .anchor(egui::Align2::CENTER_BOTTOM, Vec2::new(0.0, -28.0))
+            .order(egui::Order::Tooltip)
+            .show(ctx, |ui| {
+                egui::Frame::new()
+                    .fill(ink::TEXT)
+                    .corner_radius(theme::Radius::FULL)
+                    .inner_margin(egui::Margin::symmetric(14, 7))
+                    .show(ui, |ui| {
+                        ui.label(
+                            egui::RichText::new(text)
+                                .font(theme::font(11.5))
+                                .color(Color32::from_rgb(250, 248, 244)),
+                        );
+                    });
+            });
+        ctx.request_repaint_after(std::time::Duration::from_millis(200));
+    }
+
+    fn handle_screenshot(&mut self, ctx: &egui::Context) {
+        let Some(path) = self.screenshot_path.clone() else {
+            return;
+        };
+        self.screenshot_frames += 1;
+        if self.screenshot_frames > 2 && !self.screenshot_requested {
+            ctx.send_viewport_cmd(egui::ViewportCommand::Screenshot(egui::UserData::default()));
+            self.screenshot_requested = true;
+            ctx.request_repaint();
+        }
+        let mut image = None;
+        ctx.input(|input| {
+            for event in &input.events {
+                if let egui::Event::Screenshot { image: shot, .. } = event {
+                    image = Some(shot.clone());
+                }
+            }
+        });
+        if let Some(image) = image {
+            if !self.screenshot_saved {
+                self.screenshot_saved = true;
+                let [w, h] = image.size;
+                let mut rgba = Vec::with_capacity(w * h * 4);
+                for pixel in &image.pixels {
+                    rgba.extend_from_slice(&pixel.to_array());
+                }
+                if let Some(parent) = path.parent() {
+                    let _ = std::fs::create_dir_all(parent);
+                }
+                match image::save_buffer(&path, &rgba, w as u32, h as u32, image::ColorType::Rgba8)
+                {
+                    Ok(()) => eprintln!("screenshot saved to {}", path.display()),
+                    Err(error) => eprintln!("screenshot failed: {error}"),
+                }
+                ctx.send_viewport_cmd(egui::ViewportCommand::Close);
+            }
+        }
+        if self.screenshot_path.is_some() {
+            ctx.request_repaint();
+        }
+    }
+}
+
+impl eframe::App for RunesApp {
+    fn update(&mut self, ctx: &egui::Context, _frame: &mut eframe::Frame) {
+        if ctx.input(|i| i.viewport().close_requested()) && !self.forced_quit {
+            if self.doc.as_ref().map(|d| d.dirty).unwrap_or(false) {
+                ctx.send_viewport_cmd(egui::ViewportCommand::CancelClose);
+                self.modal = Modal::UnsavedChanges;
+            } else {
+                self.forced_quit = true;
+            }
+        }
+        self.handle_builtin_shortcuts(ctx);
+
+        egui::TopBottomPanel::top("chrome")
+            .exact_height(theme::Theme::default().menubar_height)
+            .frame(
+                egui::Frame::new()
+                    .fill(surface::PANEL)
+                    .inner_margin(egui::Margin::symmetric(8, 4)),
+            )
+            .show(ctx, |ui| {
+                let strip = ui.max_rect().expand2(Vec2::new(20.0, 0.0));
+                ui.painter()
+                    .rect_filled(strip, egui::CornerRadius::ZERO, surface::PANEL);
+                ui.style_mut().spacing.button_padding = Vec2::new(8.0, 5.0);
+                ui.horizontal_centered(|ui| {
+                    self.show_menu(ui);
+                });
+            });
+
+        let mut pending = std::mem::take(&mut self.actions);
+
+        egui::CentralPanel::default()
+            .frame(egui::Frame::new().fill(surface::PAPER))
+            .show(ctx, |ui| match self.mode {
+                Mode::Start => ui::start::show(self, ui),
+                Mode::Font => ui::fontview::show(self, ui),
+                Mode::Edit => ui::editview::show(self, ui),
+            });
+
+        ui::dialogs::show(self, ctx);
+        self.show_status_toast(ctx);
+
+        pending.append(&mut self.actions);
+        for action in pending {
+            self.handle(action, ctx);
+            if self.mode == Mode::Start && self.doc.is_some() && !matches!(self.modal, Modal::None) {
+                break;
+            }
+        }
+
+        self.handle_screenshot(ctx);
+    }
+}
+
+fn sanitize_file_name(name: &str) -> String {
+    let mut out = String::new();
+    for ch in name.chars() {
+        if "\\/:*?\"<>|".contains(ch) {
+            out.push('-');
+        } else {
+            out.push(ch);
+        }
+    }
+    if out.trim().is_empty() {
+        "Untitled".to_string()
+    } else {
+        out.trim().to_string()
+    }
+}
+
+fn with_extension(path: PathBuf, extension: &str) -> PathBuf {
+    match path.extension() {
+        Some(existing) if existing.eq_ignore_ascii_case(extension) => path,
+        _ => PathBuf::from(format!("{}.{}", path.display(), extension)),
+    }
+}
+
+pub fn run() -> eframe::Result<()> {
+    let icon = egui::IconData {
+        rgba: theme::app_icon_rgba(),
+        width: 64,
+        height: 64,
+    };
+    let options = eframe::NativeOptions {
+        viewport: egui::ViewportBuilder::default()
+            .with_inner_size([1440.0, 900.0])
+            .with_min_inner_size([1000.0, 660.0])
+            .with_title("Runes")
+            .with_icon(icon),
+        ..Default::default()
+    };
+    eframe::run_native(
+        "Runes",
+        options,
+        Box::new(|cc| Ok(Box::new(RunesApp::new(cc)))),
+    )
+}

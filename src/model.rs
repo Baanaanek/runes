@@ -1,0 +1,1077 @@
+//! Core document model for Runes.
+//!
+//! Coordinate system: font units, y pointing **up**, origin on the baseline at
+//! the left side bearing. All geometry is stored in `f64` so that large
+//! coordinate spaces and interpolation stay precise.
+
+use serde::{Deserialize, Serialize};
+
+pub const FORMAT_VERSION: u32 = 1;
+pub const FILE_EXTENSION: &str = "runes";
+
+// ---------------------------------------------------------------------------
+// Points & transforms
+// ---------------------------------------------------------------------------
+
+#[derive(Clone, Copy, Debug, Default, PartialEq, Serialize, Deserialize)]
+pub struct P {
+    pub x: f64,
+    pub y: f64,
+}
+
+impl P {
+    pub const fn new(x: f64, y: f64) -> Self {
+        Self { x, y }
+    }
+
+    pub const ZERO: Self = Self { x: 0.0, y: 0.0 };
+
+    pub fn add(self, o: P) -> P {
+        P::new(self.x + o.x, self.y + o.y)
+    }
+
+    pub fn sub(self, o: P) -> P {
+        P::new(self.x - o.x, self.y - o.y)
+    }
+
+    pub fn mul(self, k: f64) -> P {
+        P::new(self.x * k, self.y * k)
+    }
+
+    pub fn dot(self, o: P) -> f64 {
+        self.x * o.x + self.y * o.y
+    }
+
+    pub fn len(self) -> f64 {
+        self.dot(self).sqrt()
+    }
+
+    pub fn dist(self, o: P) -> f64 {
+        self.sub(o).len()
+    }
+
+    pub fn is_zero(self) -> bool {
+        self.x == 0.0 && self.y == 0.0
+    }
+
+    pub fn lerp(self, o: P, t: f64) -> P {
+        P::new(self.x + (o.x - self.x) * t, self.y + (o.y - self.y) * t)
+    }
+
+    pub fn round_to(self, step: f64) -> P {
+        if step <= 0.0 {
+            return self;
+        }
+        P::new(
+            (self.x / step).round() * step,
+            (self.y / step).round() * step,
+        )
+    }
+
+    /// Angle of the vector in radians, measured from the positive x axis.
+    pub fn angle(self) -> f64 {
+        self.y.atan2(self.x)
+    }
+
+    pub fn rotate(self, radians: f64) -> P {
+        let (s, c) = radians.sin_cos();
+        P::new(self.x * c - self.y * s, self.x * s + self.y * c)
+    }
+}
+
+/// 2D affine transform stored row-wise: `x' = a*x + c*y + tx`,
+/// `y' = b*x + d*y + ty`.
+#[derive(Clone, Copy, Debug, PartialEq, Serialize, Deserialize)]
+pub struct Affine {
+    pub a: f64,
+    pub b: f64,
+    pub c: f64,
+    pub d: f64,
+    pub tx: f64,
+    pub ty: f64,
+}
+
+impl Default for Affine {
+    fn default() -> Self {
+        Self::IDENTITY
+    }
+}
+
+impl Affine {
+    pub const IDENTITY: Self = Self {
+        a: 1.0,
+        b: 0.0,
+        c: 0.0,
+        d: 1.0,
+        tx: 0.0,
+        ty: 0.0,
+    };
+
+    pub fn translate(x: f64, y: f64) -> Self {
+        Self {
+            tx: x,
+            ty: y,
+            ..Self::IDENTITY
+        }
+    }
+
+    pub fn scale(sx: f64, sy: f64) -> Self {
+        Self {
+            a: sx,
+            d: sy,
+            ..Self::IDENTITY
+        }
+    }
+
+    pub fn apply(self, p: P) -> P {
+        P::new(
+            self.a * p.x + self.c * p.y + self.tx,
+            self.b * p.x + self.d * p.y + self.ty,
+        )
+    }
+
+    /// Applies the linear part only (used for handle vectors).
+    pub fn apply_vec(self, p: P) -> P {
+        P::new(self.a * p.x + self.c * p.y, self.b * p.x + self.d * p.y)
+    }
+
+    pub fn mul(self, o: Affine) -> Affine {
+        Affine {
+            a: self.a * o.a + self.c * o.b,
+            b: self.b * o.a + self.d * o.b,
+            c: self.a * o.c + self.c * o.d,
+            d: self.b * o.c + self.d * o.d,
+            tx: self.a * o.tx + self.c * o.ty + self.tx,
+            ty: self.b * o.tx + self.d * o.ty + self.ty,
+        }
+    }
+
+    pub fn is_identity(self) -> bool {
+        self == Self::IDENTITY
+    }
+}
+
+// ---------------------------------------------------------------------------
+// Paths
+// ---------------------------------------------------------------------------
+
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+pub struct Node {
+    pub pos: P,
+    /// Incoming handle, relative to `pos`.
+    pub hin: P,
+    /// Outgoing handle, relative to `pos`.
+    pub hout: P,
+    /// Smooth nodes keep the two handles collinear.
+    pub smooth: bool,
+}
+
+impl Node {
+    pub fn corner(x: f64, y: f64) -> Self {
+        Self {
+            pos: P::new(x, y),
+            hin: P::ZERO,
+            hout: P::ZERO,
+            smooth: false,
+        }
+    }
+
+    pub fn curve(pos: P, hin: P, hout: P) -> Self {
+        Self {
+            pos,
+            hin,
+            hout,
+            smooth: true,
+        }
+    }
+
+    pub fn translated(&self, dx: f64, dy: f64) -> Self {
+        let mut n = self.clone();
+        n.pos = P::new(n.pos.x + dx, n.pos.y + dy);
+        n
+    }
+}
+
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize, Default)]
+pub struct RPath {
+    pub nodes: Vec<Node>,
+    pub closed: bool,
+}
+
+impl RPath {
+    pub fn new(nodes: Vec<Node>, closed: bool) -> Self {
+        Self { nodes, closed }
+    }
+
+    pub fn rectangle(x: f64, y: f64, w: f64, h: f64) -> Self {
+        Self::new(
+            vec![
+                Node::corner(x, y),
+                Node::corner(x + w, y),
+                Node::corner(x + w, y + h),
+                Node::corner(x, y + h),
+            ],
+            true,
+        )
+    }
+
+    /// A circle approximated with the classic 0.5523 kappa value.
+    pub fn ellipse(cx: f64, cy: f64, rx: f64, ry: f64) -> Self {
+        let k = 0.552_284_749_8;
+        let (kx, ky) = (rx * k, ry * k);
+        let mut nodes = Vec::with_capacity(4);
+        let mut add = |pos: P, hin: P, hout: P| nodes.push(Node::curve(pos, hin, hout));
+        add(P::new(cx, cy + ry), P::new(-kx, 0.0), P::new(kx, 0.0));
+        add(P::new(cx + rx, cy), P::new(0.0, ky), P::new(0.0, -ky));
+        add(P::new(cx, cy - ry), P::new(kx, 0.0), P::new(-kx, 0.0));
+        add(P::new(cx - rx, cy), P::new(0.0, -ky), P::new(0.0, ky));
+        Self::new(nodes, true)
+    }
+
+    pub fn node_count(&self) -> usize {
+        self.nodes.len()
+    }
+
+    pub fn segment_count(&self) -> usize {
+        if self.nodes.len() < 2 {
+            0
+        } else if self.closed {
+            self.nodes.len()
+        } else {
+            self.nodes.len() - 1
+        }
+    }
+
+    /// Returns the (from, to) node indices for every segment.
+    pub fn segments(&self) -> Vec<(usize, usize)> {
+        let n = self.nodes.len();
+        if n < 2 {
+            return vec![];
+        }
+        let line_to = if self.closed { n } else { n - 1 };
+        (0..line_to).map(|i| (i, (i + 1) % n)).collect()
+    }
+
+    pub fn is_line_segment(&self, from: usize, to: usize) -> bool {
+        if from >= self.nodes.len() || to >= self.nodes.len() {
+            return true;
+        }
+        self.nodes[from].hout.is_zero() && self.nodes[to].hin.is_zero()
+    }
+
+    /// Cubic control points for a segment (for line segments the controls sit on
+    /// the end points, which renders identically).
+    pub fn segment_points(&self, from: usize, to: usize) -> [P; 4] {
+        let a = &self.nodes[from];
+        let b = &self.nodes[to];
+        [
+            a.pos,
+            a.pos.add(if a.hout.is_zero() { P::ZERO } else { a.hout }),
+            b.pos.add(if b.hin.is_zero() { P::ZERO } else { b.hin }),
+            b.pos,
+        ]
+    }
+
+    pub fn point_at(&self, from: usize, to: usize, t: f64) -> P {
+        let [p0, p1, p2, p3] = self.segment_points(from, to);
+        let mt = 1.0 - t;
+        p0.mul(mt * mt * mt)
+            .add(p1.mul(3.0 * mt * mt * t))
+            .add(p2.mul(3.0 * mt * t * t))
+            .add(p3.mul(t * t * t))
+    }
+
+    pub fn bbox(&self) -> Option<(P, P)> {
+        if self.nodes.is_empty() {
+            return None;
+        }
+        let mut min = self.nodes[0].pos;
+        let mut max = self.nodes[0].pos;
+        let include = |p: P, min: &mut P, max: &mut P| {
+            min.x = min.x.min(p.x);
+            min.y = min.y.min(p.y);
+            max.x = max.x.max(p.x);
+            max.y = max.y.max(p.y);
+        };
+        for n in &self.nodes {
+            include(n.pos, &mut min, &mut max);
+            if !n.hin.is_zero() {
+                include(n.pos.add(n.hin), &mut min, &mut max);
+            }
+            if !n.hout.is_zero() {
+                include(n.pos.add(n.hout), &mut min, &mut max);
+            }
+        }
+        for (a, b) in self.segments() {
+            for i in 1..16 {
+                include(self.point_at(a, b, i as f64 / 16.0), &mut min, &mut max);
+            }
+        }
+        Some((min, max))
+    }
+
+    pub fn translated(&mut self, dx: f64, dy: f64) {
+        for n in &mut self.nodes {
+            n.pos = n.pos.add(P::new(dx, dy));
+        }
+    }
+
+    pub fn transform(&mut self, m: Affine) {
+        for n in &mut self.nodes {
+            n.pos = m.apply(n.pos);
+            n.hin = m.apply_vec(n.hin);
+            n.hout = m.apply_vec(n.hout);
+        }
+    }
+
+    /// Reverses contour direction and swaps handles accordingly.
+    pub fn reverse(&mut self) {
+        self.nodes.reverse();
+        for n in &mut self.nodes {
+            std::mem::swap(&mut n.hin, &mut n.hout);
+        }
+    }
+
+    pub fn signed_area(&self) -> f64 {
+        let mut area = 0.0;
+        for (a, b) in self.segments() {
+            for i in 0..8 {
+                let p0 = self.point_at(a, b, i as f64 / 8.0);
+                let p1 = self.point_at(a, b, (i + 1) as f64 / 8.0);
+                area += p0.x * p1.y - p1.x * p0.y;
+            }
+        }
+        area * 0.5
+    }
+}
+
+// ---------------------------------------------------------------------------
+// Shapes
+// ---------------------------------------------------------------------------
+
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+pub struct Component {
+    pub base: String,
+    #[serde(default)]
+    pub transform: Affine,
+}
+
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[serde(tag = "kind", rename_all = "camelCase")]
+pub enum Shape {
+    Path { path: RPath },
+    Component { component: Component },
+}
+
+impl Shape {
+    pub fn bbox(&self) -> Option<(P, P)> {
+        match self {
+            Shape::Path { path } => path.bbox(),
+            Shape::Component { .. } => None,
+        }
+    }
+}
+
+// ---------------------------------------------------------------------------
+// Anchors & guides
+// ---------------------------------------------------------------------------
+
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+pub struct Anchor {
+    pub name: String,
+    pub pos: P,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub enum GuideAxis {
+    Horizontal,
+    Vertical,
+    Angled,
+}
+
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+pub struct Guide {
+    pub pos: P,
+    pub angle: f64,
+    pub axis: GuideAxis,
+    pub name: String,
+    pub global: bool,
+    pub locked: bool,
+}
+
+impl Guide {
+    pub fn horizontal(y: f64) -> Self {
+        Self {
+            pos: P::new(0.0, y),
+            angle: 0.0,
+            axis: GuideAxis::Horizontal,
+            name: String::new(),
+            global: false,
+            locked: false,
+        }
+    }
+}
+
+// ---------------------------------------------------------------------------
+// Layers & runes
+// ---------------------------------------------------------------------------
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub enum LayerKind {
+    Master,
+    Backup,
+    Intermediate,
+    Alternate,
+    Color,
+    Background,
+}
+
+impl LayerKind {
+    pub fn label(self) -> &'static str {
+        match self {
+            LayerKind::Master => "Master",
+            LayerKind::Backup => "Backup",
+            LayerKind::Intermediate => "Intermediate",
+            LayerKind::Alternate => "Alternate",
+            LayerKind::Color => "Color",
+            LayerKind::Background => "Background",
+        }
+    }
+
+    pub fn is_special(self) -> bool {
+        matches!(
+            self,
+            LayerKind::Intermediate | LayerKind::Alternate | LayerKind::Color
+        )
+    }
+
+    pub fn all() -> [LayerKind; 6] {
+        [
+            LayerKind::Master,
+            LayerKind::Backup,
+            LayerKind::Intermediate,
+            LayerKind::Alternate,
+            LayerKind::Color,
+            LayerKind::Background,
+        ]
+    }
+}
+
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+pub struct Layer {
+    pub id: u64,
+    pub name: String,
+    pub kind: LayerKind,
+    /// Index into `Font::masters`.
+    pub master: usize,
+    /// The layer this one is based on (used for intermediate / alternate shapes).
+    pub associated_master: Option<usize>,
+    /// Additional brace/bracket label, e.g. `{700}` or `[bracket.alt]`.
+    pub condition: String,
+    pub width: f64,
+    pub lsb: f64,
+    pub color: Option<String>,
+    pub shapes: Vec<Shape>,
+    pub anchors: Vec<Anchor>,
+    pub guides: Vec<Guide>,
+    pub visible: bool,
+    pub locked: bool,
+}
+
+impl Layer {
+    pub fn new_master(id: u64, name: &str, master: usize, width: f64) -> Self {
+        Self {
+            id,
+            name: name.to_string(),
+            kind: LayerKind::Master,
+            master,
+            associated_master: None,
+            condition: String::new(),
+            width,
+            lsb: 0.0,
+            color: None,
+            shapes: Vec::new(),
+            anchors: Vec::new(),
+            guides: Vec::new(),
+            visible: true,
+            locked: false,
+        }
+    }
+
+    pub fn bbox(&self) -> Option<(P, P)> {
+        let mut result: Option<(P, P)> = None;
+        for shape in &self.shapes {
+            if let Some((min, max)) = shape.bbox() {
+                result = Some(match result {
+                    None => (min, max),
+                    Some((amin, amax)) => (
+                        P::new(amin.x.min(min.x), amin.y.min(min.y)),
+                        P::new(amax.x.max(max.x), amax.y.max(max.y)),
+                    ),
+                });
+            }
+        }
+        result
+    }
+
+    pub fn is_empty(&self) -> bool {
+        self.shapes.is_empty() && self.anchors.is_empty()
+    }
+
+    pub fn path_count(&self) -> usize {
+        self.shapes
+            .iter()
+            .filter(|s| matches!(s, Shape::Path { .. }))
+            .count()
+    }
+
+    pub fn point_count(&self) -> usize {
+        self.shapes
+            .iter()
+            .map(|s| match s {
+                Shape::Path { path } => path.nodes.len(),
+                Shape::Component { .. } => 0,
+            })
+            .sum()
+    }
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub enum Category {
+    Letter,
+    Number,
+    Separator,
+    Punctuation,
+    Symbol,
+    Mark,
+    Other,
+}
+
+impl Category {
+    pub const ALL: [Category; 7] = [
+        Category::Letter,
+        Category::Number,
+        Category::Separator,
+        Category::Punctuation,
+        Category::Symbol,
+        Category::Mark,
+        Category::Other,
+    ];
+
+    pub fn label(self) -> &'static str {
+        match self {
+            Category::Letter => "Letter",
+            Category::Number => "Number",
+            Category::Separator => "Separator",
+            Category::Punctuation => "Punctuation",
+            Category::Symbol => "Symbol",
+            Category::Mark => "Mark",
+            Category::Other => "Other",
+        }
+    }
+
+    pub fn plural(self) -> &'static str {
+        match self {
+            Category::Letter => "Letters",
+            Category::Number => "Numbers",
+            Category::Separator => "Separators",
+            Category::Punctuation => "Punctuation",
+            Category::Symbol => "Symbols",
+            Category::Mark => "Marks",
+            Category::Other => "Other",
+        }
+    }
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub enum RuneColor {
+    None,
+    Red,
+    Orange,
+    Yellow,
+    Green,
+    Blue,
+    Purple,
+    Pink,
+    Gray,
+}
+
+impl RuneColor {
+    pub const ALL: [RuneColor; 9] = [
+        RuneColor::None,
+        RuneColor::Red,
+        RuneColor::Orange,
+        RuneColor::Yellow,
+        RuneColor::Green,
+        RuneColor::Blue,
+        RuneColor::Purple,
+        RuneColor::Pink,
+        RuneColor::Gray,
+    ];
+}
+
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+pub struct Rune {
+    pub id: u64,
+    pub name: String,
+    pub unicode: Option<u32>,
+    pub category: Category,
+    pub script: String,
+    pub sub_category: String,
+    pub export: bool,
+    pub color: RuneColor,
+    pub tags: Vec<String>,
+    pub note: String,
+    pub production_name: String,
+    pub left_group: String,
+    pub right_group: String,
+    pub locked: bool,
+    pub layers: Vec<Layer>,
+}
+
+impl Rune {
+    pub fn new(id: u64, name: impl Into<String>, unicode: Option<u32>) -> Self {
+        Self {
+            id,
+            name: name.into(),
+            unicode,
+            category: Category::Other,
+            script: String::new(),
+            sub_category: String::new(),
+            export: true,
+            color: RuneColor::None,
+            tags: Vec::new(),
+            note: String::new(),
+            production_name: String::new(),
+            left_group: String::new(),
+            right_group: String::new(),
+            locked: false,
+            layers: Vec::new(),
+        }
+    }
+
+    pub fn display_char(&self) -> Option<char> {
+        self.unicode.and_then(char::from_u32)
+    }
+
+    pub fn unicode_string(&self) -> String {
+        match self.unicode {
+            Some(cp) => format!("U+{:04X}", cp),
+            None => "Unencoded".to_string(),
+        }
+    }
+
+    pub fn is_empty(&self) -> bool {
+        self.layers.iter().all(|l| l.is_empty())
+    }
+
+    pub fn master_layer(&self, master: usize) -> Option<&Layer> {
+        self.layers
+            .iter()
+            .find(|l| l.kind == LayerKind::Master && l.master == master)
+    }
+
+    pub fn master_layer_mut(&mut self, master: usize) -> Option<&mut Layer> {
+        self.layers
+            .iter_mut()
+            .find(|l| l.kind == LayerKind::Master && l.master == master)
+    }
+
+    pub fn base_width(&self, master: usize) -> f64 {
+        self.master_layer(master).map(|l| l.width).unwrap_or(0.0)
+    }
+}
+
+// ---------------------------------------------------------------------------
+// Masters & font
+// ---------------------------------------------------------------------------
+
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+pub struct Master {
+    pub id: u64,
+    pub name: String,
+    pub weight: f64,
+    pub width: f64,
+    pub ascender: f64,
+    pub cap_height: f64,
+    pub x_height: f64,
+    pub descender: f64,
+    pub italic_angle: f64,
+}
+
+impl Master {
+    pub fn regular(id: u64) -> Self {
+        Self {
+            id,
+            name: "Regular".to_string(),
+            weight: 400.0,
+            width: 100.0,
+            ascender: 750.0,
+            cap_height: 700.0,
+            x_height: 500.0,
+            descender: -250.0,
+            italic_angle: 0.0,
+        }
+    }
+}
+
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+pub struct Axes {
+    pub weight: bool,
+    pub width: bool,
+    pub custom: Vec<CustomAxis>,
+}
+
+impl Default for Axes {
+    fn default() -> Self {
+        Self {
+            weight: true,
+            width: true,
+            custom: Vec::new(),
+        }
+    }
+}
+
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+pub struct CustomAxis {
+    pub tag: String,
+    pub name: String,
+    pub min: f64,
+    pub default: f64,
+    pub max: f64,
+}
+
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+pub struct CustomParameter {
+    pub name: String,
+    pub value: String,
+}
+
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+pub struct Instance {
+    pub id: u64,
+    pub name: String,
+    pub active: bool,
+    pub weight: f64,
+    pub width: f64,
+    pub is_bold: bool,
+    pub is_italic: bool,
+    pub link_style: String,
+    pub axes: Vec<f64>,
+}
+
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+pub struct GridSettings {
+    pub spacing: f64,
+    pub subdivision: u32,
+}
+
+impl Default for GridSettings {
+    fn default() -> Self {
+        Self {
+            spacing: 50.0,
+            subdivision: 10,
+        }
+    }
+}
+
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+pub struct KerningPair {
+    pub left: String,
+    pub right: String,
+    pub value: f64,
+}
+
+#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
+pub struct Font {
+    pub family_name: String,
+    pub units_per_em: f64,
+    pub version_major: u32,
+    pub version_minor: u32,
+    pub copyright: String,
+    pub designer: String,
+    pub designer_url: String,
+    pub license: String,
+    pub note: String,
+    pub creation_date: String,
+    pub master_order: Vec<u64>,
+    pub axes: Axes,
+    pub grid: GridSettings,
+    pub custom_parameters: Vec<CustomParameter>,
+    pub masters: Vec<Master>,
+    pub instances: Vec<Instance>,
+    pub runes: Vec<Rune>,
+    pub kerning: Vec<KerningPair>,
+    pub next_id: u64,
+}
+
+impl Font {
+    pub fn new(family: &str) -> Self {
+        let mut font = Self {
+            family_name: family.to_string(),
+            units_per_em: 1000.0,
+            version_major: 1,
+            version_minor: 0,
+            copyright: String::new(),
+            designer: String::new(),
+            designer_url: String::new(),
+            license: String::new(),
+            note: String::new(),
+            creation_date: String::new(),
+            master_order: Vec::new(),
+            axes: Axes::default(),
+            grid: GridSettings::default(),
+            custom_parameters: Vec::new(),
+            masters: Vec::new(),
+            instances: Vec::new(),
+            runes: Vec::new(),
+            kerning: Vec::new(),
+            next_id: 1,
+        };
+        let master = Master::regular(font.take_id());
+        font.master_order.push(master.id);
+        font.masters.push(master);
+        font
+    }
+
+    pub fn take_id(&mut self) -> u64 {
+        let id = self.next_id;
+        self.next_id += 1;
+        id
+    }
+
+    pub fn master(&self) -> &Master {
+        &self.masters[0]
+    }
+
+    pub fn master_at(&self, index: usize) -> &Master {
+        self.masters.get(index).unwrap_or(&self.masters[0])
+    }
+
+    pub fn master_index_by_id(&self, id: u64) -> Option<usize> {
+        self.masters.iter().position(|m| m.id == id)
+    }
+
+    pub fn rune_index_by_id(&self, id: u64) -> Option<usize> {
+        self.runes.iter().position(|r| r.id == id)
+    }
+
+    pub fn rune_by_name(&self, name: &str) -> Option<&Rune> {
+        self.runes.iter().find(|r| r.name == name)
+    }
+
+    pub fn rune_by_unicode(&self, cp: u32) -> Option<&Rune> {
+        self.runes.iter().find(|r| r.unicode == Some(cp))
+    }
+
+    /// Adds a rune with one empty master layer per master.
+    pub fn add_rune(&mut self, mut rune: Rune) -> usize {
+        if rune.layers.is_empty() {
+            for (index, master) in self.masters.clone().iter().enumerate() {
+                let width = if rune.unicode.is_some() {
+                    self.units_per_em * 0.5
+                } else {
+                    self.units_per_em * 0.5
+                };
+                let mut layer = Layer::new_master(self.take_id(), &master.name, index, width);
+                layer.id = rune.id * 1000 + index as u64;
+                rune.layers.push(layer);
+            }
+        }
+        self.runes.push(rune);
+        self.runes.len() - 1
+    }
+
+    pub fn unique_name(&self, base: &str) -> String {
+        if self.rune_by_name(base).is_none() {
+            return base.to_string();
+        }
+        for i in 1..10000 {
+            let candidate = format!("{}.{:03}", base, i);
+            if self.rune_by_name(&candidate).is_none() {
+                return candidate;
+            }
+        }
+        base.to_string()
+    }
+
+    pub fn sorted_scripts(&self) -> Vec<String> {
+        let mut v: Vec<String> = self
+            .runes
+            .iter()
+            .map(|r| r.script.clone())
+            .filter(|s| !s.is_empty())
+            .collect();
+        v.sort();
+        v.dedup();
+        v
+    }
+
+    pub fn count_category(&self, category: Category) -> usize {
+        self.runes.iter().filter(|r| r.category == category).count()
+    }
+
+    pub fn kerning_value(&self, left: &str, right: &str) -> f64 {
+        self.kerning
+            .iter()
+            .find(|p| p.left == left && p.right == right)
+            .map(|p| p.value)
+            .unwrap_or(0.0)
+    }
+
+    pub fn set_kerning(&mut self, left: &str, right: &str, value: f64) {
+        if let Some(pair) = self
+            .kerning
+            .iter_mut()
+            .find(|p| p.left == left && p.right == right)
+        {
+            pair.value = value;
+        } else if value != 0.0 {
+            self.kerning.push(KerningPair {
+                left: left.to_string(),
+                right: right.to_string(),
+                value,
+            });
+        }
+    }
+
+    /// All layers of a rune that belong to the given master (master layer first,
+    /// then the special layers associated with it).
+    pub fn layers_for_master<'a>(&'a self, rune: &'a Rune, master: usize) -> Vec<&'a Layer> {
+        rune.layers
+            .iter()
+            .filter(|l| l.master == master && l.kind != LayerKind::Background)
+            .collect()
+    }
+
+    /// Ensures every rune has exactly one master layer per master and a
+    /// background layer, and drops layers of removed masters.
+    pub fn repair_layers(&mut self) {
+        let master_count = self.masters.len();
+        for i in 0..self.runes.len() {
+            let missing: Vec<usize> = (0..master_count)
+                .filter(|m| {
+                    !self.runes[i]
+                        .layers
+                        .iter()
+                        .any(|l| l.kind == LayerKind::Master && l.master == *m)
+                })
+                .collect();
+            for m in missing {
+                let name = self.masters[m].name.clone();
+                let width = self.units_per_em * 0.5;
+                let id = self.take_id();
+                let mut layer = Layer::new_master(id, &name, m, width);
+                layer.id = id;
+                self.runes[i].layers.push(layer);
+            }
+            self.runes[i]
+                .layers
+                .retain(|l| l.master < master_count);
+        }
+    }
+}
+
+// ---------------------------------------------------------------------------
+// Document wrapper
+// ---------------------------------------------------------------------------
+
+#[derive(Clone, Debug, Serialize, Deserialize)]
+pub struct DocumentFile {
+    pub format: String,
+    pub format_version: u32,
+    pub font: Font,
+}
+
+impl DocumentFile {
+    pub fn wrap(font: Font) -> Self {
+        Self {
+            format: "runes-document".to_string(),
+            format_version: FORMAT_VERSION,
+            font,
+        }
+    }
+
+    pub fn to_json(&self) -> Result<String, String> {
+        serde_json::to_string_pretty(self).map_err(|e| e.to_string())
+    }
+
+    pub fn from_json(text: &str) -> Result<Font, String> {
+        let file: DocumentFile = serde_json::from_str(text).map_err(|e| e.to_string())?;
+        if file.format != "runes-document" {
+            return Err("This file is not a Runes document.".to_string());
+        }
+        if file.format_version > FORMAT_VERSION {
+            return Err(format!(
+                "This document was created with a newer version of Runes (file format {}).",
+                file.format_version
+            ));
+        }
+        Ok(file.font)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn rectangle_bbox() {
+        let path = RPath::rectangle(10.0, -20.0, 100.0, 50.0);
+        let (min, max) = path.bbox().unwrap();
+        assert_eq!(min, P::new(10.0, -20.0));
+        assert_eq!(max, P::new(110.0, 30.0));
+    }
+
+    #[test]
+    fn ellipse_is_round() {
+        let path = RPath::ellipse(0.0, 0.0, 100.0, 100.0);
+        assert_eq!(path.nodes.len(), 4);
+        let right = path.nodes[1].pos;
+        assert!(right.x > 99.0);
+        let area = path.signed_area().abs();
+        assert!((area - std::f64::consts::PI * 10_000.0).abs() < 300.0, "{area}");
+    }
+
+    #[test]
+    fn reverse_flips_area_sign() {
+        let mut path = RPath::rectangle(0.0, 0.0, 10.0, 10.0);
+        let before = path.signed_area();
+        path.reverse();
+        assert!((before + path.signed_area()).abs() < 1e-6);
+        let (min, max) = path.bbox().unwrap();
+        assert_eq!(min, P::new(0.0, 0.0));
+        assert_eq!(max, P::new(10.0, 10.0));
+    }
+
+    #[test]
+    fn affine_composition() {
+        let m = Affine::translate(10.0, 0.0).mul(Affine::scale(2.0, 2.0));
+        assert_eq!(m.apply(P::new(1.0, 1.0)), P::new(12.0, 2.0));
+    }
+
+    #[test]
+    fn json_roundtrip() {
+        let mut font = Font::new("Runes Test");
+        let id = font.take_id();
+        font.add_rune(Rune::new(id, "A", Some(65)));
+        let json = DocumentFile::wrap(font.clone()).to_json().unwrap();
+        let loaded = DocumentFile::from_json(&json).unwrap();
+        assert_eq!(loaded.family_name, "Runes Test");
+        assert_eq!(loaded.runes.len(), 1);
+        assert_eq!(loaded.runes[0].layers.len(), 1);
+    }
+
+    #[test]
+    fn unique_names() {
+        let mut font = Font::new("Test");
+        let id = font.take_id();
+        font.add_rune(Rune::new(id, "A", Some(65)));
+        assert_eq!(font.unique_name("A"), "A.001");
+        assert_eq!(font.unique_name("B"), "B");
+    }
+}

@@ -1,0 +1,11 @@
+/target
+/screenshots/*.png
+*.pdb
+.DS_Store
+Thumbs.db
+/screenshots/
+/.tmp-data/
+
+/.cloud-attachments/
+/build.log
+*.log

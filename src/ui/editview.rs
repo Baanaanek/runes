@@ -1,0 +1,1592 @@
+//! Edit View: drawing and node editing on a metrics canvas.
+
+use eframe::egui::{
+    self, Align, Align2, Color32, CornerRadius, CursorIcon, Layout, Margin, Pos2, Rect, Sense,
+    Stroke, Ui, Vec2,
+};
+
+use crate::app::{Action, RunesApp, Tool};
+use crate::icons::{self, Icon};
+use crate::model::{Font, Layer, Master, P, RPath, Shape};
+use crate::render::{self, ViewTransform};
+use crate::theme::{self, ink, surface, Radius};
+use crate::ui::widgets;
+
+const GLYPH_INK: Color32 = Color32::from_rgb(38, 35, 31);
+
+pub enum Drag {
+    Node {
+        start: P,
+        snapshot: bool,
+    },
+    Handle {
+        shape: usize,
+        node: usize,
+        outgoing: bool,
+        snapshot: bool,
+    },
+    Marquee {
+        start: P,
+        additive: bool,
+    },
+    Primitive {
+        start: P,
+        snapshot: bool,
+    },
+    Pan {
+        start: Pos2,
+        center: P,
+    },
+    Measure {
+        start: P,
+    },
+    Rotate {
+        origin: P,
+        start_angle: f32,
+        base: Vec<((usize, usize), P)>,
+        snapshot: bool,
+    },
+    Scale {
+        origin: P,
+        start_dist: f32,
+        base: Vec<((usize, usize), P)>,
+        snapshot: bool,
+    },
+    PenDrag {
+        shape: usize,
+        node: usize,
+        snapshot: bool,
+    },
+}
+
+/// Immutable snapshot of a tab for drawing and hit testing.
+pub struct ViewTab {
+    pub rune_id: u64,
+    pub layer_id: u64,
+    pub zoom: f32,
+    pub center: P,
+    pub selection: Vec<(usize, usize)>,
+}
+
+impl ViewTab {
+    fn from_tab(tab: &crate::app::Tab) -> Self {
+        Self {
+            rune_id: tab.rune_id,
+            layer_id: tab.layer_id,
+            zoom: tab.zoom,
+            center: tab.center,
+            selection: tab.selection.clone(),
+        }
+    }
+}
+
+pub fn show(app: &mut RunesApp, ui: &mut Ui) {
+    egui::TopBottomPanel::top("ev_toolbar")
+        .exact_height(46.0)
+        .frame(
+            egui::Frame::new()
+                .fill(surface::PANEL)
+                .inner_margin(Margin::symmetric(12, 6)),
+        )
+        .show_inside(ui, |ui| toolbar(app, ui));
+
+    egui::TopBottomPanel::top("ev_tabs")
+        .exact_height(34.0)
+        .frame(
+            egui::Frame::new()
+                .fill(surface::PAPER)
+                .inner_margin(Margin::symmetric(10, 0)),
+        )
+        .show_inside(ui, |ui| tab_strip(app, ui));
+
+    if app.show_inspector {
+        egui::SidePanel::right("ev_inspector")
+            .exact_width(288.0)
+            .resizable(false)
+            .frame(
+                egui::Frame::new()
+                    .fill(surface::PANEL)
+                    .inner_margin(Margin::symmetric(14, 12)),
+            )
+            .show_inside(ui, |ui| {
+                crate::ui::inspector::edit_panel(app, ui);
+            });
+    }
+
+    egui::CentralPanel::default()
+        .frame(egui::Frame::new().fill(surface::CANVAS))
+        .show_inside(ui, |ui| canvas(app, ui));
+}
+
+fn toolbar(app: &mut RunesApp, ui: &mut Ui) {
+    ui.horizontal_centered(|ui| {
+        if widgets::icon_button(ui, Icon::ChevronLeft, 28.0, "Back to Font View").clicked() {
+            app.actions.push(Action::ShowFontView);
+        }
+        ui.add_space(4.0);
+        ui.separator();
+        ui.add_space(4.0);
+
+        let tools: [Tool; 10] = [
+            Tool::Select,
+            Tool::Pen,
+            Tool::Pencil,
+            Tool::Rectangle,
+            Tool::Ellipse,
+            Tool::Rotate,
+            Tool::Scale,
+            Tool::Measure,
+            Tool::Zoom,
+            Tool::Hand,
+        ];
+        for tool in tools {
+            let active = app.editor.tool == tool;
+            let shortcut = match tool {
+                Tool::Select => "V",
+                Tool::Pen => "P",
+                Tool::Pencil => "B",
+                Tool::Rectangle => "R",
+                Tool::Ellipse => "O",
+                Tool::Rotate => "T",
+                Tool::Scale => "S",
+                Tool::Measure => "M",
+                Tool::Zoom => "Z",
+                Tool::Hand => "H",
+            };
+            let response = icons::icon_button(
+                ui,
+                tool.icon(),
+                30.0,
+                active,
+                &format!("{} ({})", tool.label(), shortcut),
+            );
+            if response.clicked() {
+                app.editor.tool = tool;
+            }
+        }
+
+        ui.add_space(6.0);
+        ui.separator();
+        ui.add_space(4.0);
+        if widgets::icon_button(ui, Icon::Undo, 28.0, "Undo (Ctrl+Z)").clicked() {
+            app.actions.push(Action::Undo);
+        }
+        if widgets::icon_button(ui, Icon::Redo, 28.0, "Redo (Ctrl+Shift+Z)").clicked() {
+            app.actions.push(Action::Redo);
+        }
+
+        ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
+            if widgets::button(ui, "Fit", widgets::ButtonKind::Ghost).clicked() {
+                app.actions.push(Action::ZoomFit);
+            }
+            ui.add_space(4.0);
+            let zoom = app.editor.current().map(|t| t.zoom).unwrap_or(0.0);
+            match widgets::zoom_control(ui, zoom) {
+                1 => app.actions.push(Action::ZoomIn),
+                -1 => app.actions.push(Action::ZoomOut),
+                _ => {}
+            }
+            ui.add_space(8.0);
+            if widgets::toggle_icon_button(
+                ui,
+                Icon::Ruler,
+                28.0,
+                app.editor.show_metrics,
+                "Metrics",
+            )
+            .clicked()
+            {
+                app.actions.push(Action::ToggleMetrics);
+            }
+            if widgets::toggle_icon_button(
+                ui,
+                Icon::Node,
+                28.0,
+                app.editor.show_nodes,
+                "Nodes",
+            )
+            .clicked()
+            {
+                app.actions.push(Action::ToggleNodes);
+            }
+            if widgets::toggle_icon_button(
+                ui,
+                Icon::Grid,
+                28.0,
+                app.editor.show_grid,
+                "Grid",
+            )
+            .clicked()
+            {
+                app.actions.push(Action::ToggleGrid);
+            }
+        });
+    });
+}
+
+fn tab_strip(app: &mut RunesApp, ui: &mut Ui) {
+    let Some(doc) = app.doc.as_ref() else { return };
+    let tabs: Vec<(String, String)> = app
+        .editor
+        .tabs
+        .iter()
+        .map(|tab| {
+            let rune = doc.font.runes.iter().find(|r| r.id == tab.rune_id);
+            (
+                rune.map(|r| r.name.clone()).unwrap_or_default(),
+                rune.map(|r| r.unicode_string()).unwrap_or_default(),
+            )
+        })
+        .collect();
+    let active = app.editor.active;
+    let mut close: Option<usize> = None;
+    let mut select: Option<usize> = None;
+
+    ui.horizontal_centered(|ui| {
+        ui.spacing_mut().item_spacing.x = 2.0;
+        for (index, (name, unicode)) in tabs.iter().enumerate() {
+            let is_active = index == active;
+            let font = theme::font(11.0);
+            let label = format!("{}  {}", name, unicode);
+            let galley = ui
+                .painter()
+                .layout_no_wrap(label.clone(), font.clone(), ink::TEXT);
+            let width = galley.size().x + 46.0;
+            let (rect, response) = ui.allocate_exact_size(Vec2::new(width, 26.0), Sense::click());
+            if is_active {
+                ui.painter()
+                    .rect_filled(rect, Radius::SM, surface::PANEL_RAISED);
+                ui.painter().rect_stroke(
+                    rect,
+                    Radius::SM,
+                    Stroke::new(1.0, surface::BORDER_SOFT),
+                    egui::StrokeKind::Inside,
+                );
+                ui.painter().rect_filled(
+                    Rect::from_min_size(
+                        Pos2::new(rect.left() + 7.0, rect.bottom() - 3.0),
+                        Vec2::new(rect.width() - 14.0, 1.5),
+                    ),
+                    Radius::FULL,
+                    ink::ACCENT,
+                );
+            } else if response.hovered() {
+                ui.painter().rect_filled(rect, Radius::SM, surface::HOVER);
+            }
+            ui.painter().text(
+                Pos2::new(rect.left() + 11.0, rect.center().y),
+                Align2::LEFT_CENTER,
+                &label,
+                font.clone(),
+                if is_active {
+                    ink::TEXT_STRONG
+                } else {
+                    ink::MUTED
+                },
+            );
+            let close_rect = Rect::from_center_size(
+                Pos2::new(rect.right() - 13.0, rect.center().y),
+                Vec2::splat(16.0),
+            );
+            let close_response = ui.interact(
+                close_rect,
+                egui::Id::new(("tab-close", index)),
+                Sense::click(),
+            );
+            icons::paint(
+                ui.painter(),
+                close_rect.shrink(4.5),
+                Icon::Close,
+                if close_response.hovered() {
+                    ink::TEXT
+                } else {
+                    ink::FAINT
+                },
+                1.6,
+            );
+            if close_response.clicked() {
+                close = Some(index);
+            } else if response.clicked() {
+                select = Some(index);
+            }
+        }
+        if widgets::icon_button(ui, Icon::Plus, 24.0, "Open a rune from the Font View").clicked() {
+            app.actions.push(Action::ShowFontView);
+        }
+    });
+
+    if let Some(index) = select {
+        app.editor.active = index;
+    }
+    if let Some(index) = close {
+        app.editor.close_tab(index);
+        if app.editor.tabs.is_empty() {
+            app.actions.push(Action::ShowFontView);
+        }
+    }
+}
+
+fn canvas(app: &mut RunesApp, ui: &mut Ui) {
+    let rect = ui.available_rect_before_wrap();
+    let response = ui.allocate_rect(rect, Sense::click_and_drag());
+    let painter = ui.painter_at(rect);
+
+    if app.doc.is_none() || app.editor.current().is_none() {
+        painter.text(
+            rect.center(),
+            Align2::CENTER_CENTER,
+            "No rune open",
+            theme::font(12.0),
+            ink::FAINT,
+        );
+        return;
+    }
+
+    init_view(app, rect);
+
+    let (font, tab, master) = {
+        let doc = app.doc.as_ref().unwrap();
+        let tab = ViewTab::from_tab(app.editor.current().unwrap());
+        (doc.font.clone(), tab, doc.active_master)
+    };
+    let mut layer = app
+        .doc
+        .as_ref()
+        .and_then(|d| d.layer(tab.rune_id, tab.layer_id))
+        .cloned();
+    let view = build_view(rect, &tab);
+
+    handle_input(app, ui, &response, rect, &view, &font, &layer, master);
+
+    // Re-read state after interaction.
+    let (font, tab, master) = {
+        let doc = app.doc.as_ref().unwrap();
+        let tab = ViewTab::from_tab(app.editor.current().unwrap());
+        (doc.font.clone(), tab, doc.active_master)
+    };
+    layer = app
+        .doc
+        .as_ref()
+        .and_then(|d| d.layer(tab.rune_id, tab.layer_id))
+        .cloned();
+    let view = build_view(rect, &tab);
+    let m = font.master_at(master);
+    let width = layer.as_ref().map(|l| l.width).unwrap_or(500.0);
+
+    painter.rect_filled(rect, CornerRadius::ZERO, surface::CANVAS);
+    let artboard = Rect::from_min_max(
+        view.to_screen(P::new(-width * 0.25 - 60.0, m.ascender + 120.0)),
+        view.to_screen(P::new(width * 1.25 + 60.0, m.descender - 120.0)),
+    );
+    let artboard = artboard.intersect(rect.shrink(8.0));
+    widgets::soft_shadow(&painter, artboard, Radius::MD, 12.0);
+    painter.rect_filled(artboard, Radius::MD, surface::PANEL_RAISED);
+    painter.rect_stroke(
+        artboard,
+        Radius::MD,
+        Stroke::new(1.0, surface::BORDER_SOFT),
+        egui::StrokeKind::Inside,
+    );
+
+    let clip = painter.with_clip_rect(artboard.intersect(rect));
+
+    if app.editor.show_grid {
+        draw_grid(&clip, &view, m, width);
+    }
+
+    let contours = layer
+        .as_ref()
+        .map(|l| render::layer_contours(&font, l, master))
+        .unwrap_or_default();
+    render::draw_outlines(
+        &clip,
+        &view,
+        &contours,
+        GLYPH_INK,
+        Some(Stroke::new(1.0, Color32::from_rgb(28, 25, 22))),
+    );
+
+    if app.editor.show_metrics {
+        draw_metrics(&clip, &view, m, width);
+    }
+    if app.editor.show_nodes {
+        if let Some(layer) = &layer {
+            draw_nodes(&clip, &view, layer, &tab.selection);
+        }
+    }
+
+    if let Some(layer) = &layer {
+        for guide in &layer.guides {
+            let color = if guide.global {
+                Color32::from_rgb(198, 92, 70)
+            } else {
+                Color32::from_rgb(88, 128, 180)
+            };
+            let (a, b) = if guide.axis == crate::model::GuideAxis::Horizontal {
+                (
+                    view.to_screen(P::new(-2000.0, guide.pos.y)),
+                    view.to_screen(P::new(width + 2000.0, guide.pos.y)),
+                )
+            } else {
+                (
+                    view.to_screen(P::new(guide.pos.x, -2000.0)),
+                    view.to_screen(P::new(guide.pos.x, 2000.0)),
+                )
+            };
+            clip.line_segment([a, b], Stroke::new(1.0, color.linear_multiply(0.7)));
+        }
+    }
+
+    if let Some(Drag::Marquee { start, .. }) = &app.editor.drag {
+        if let Some(pointer) = response.hover_pos() {
+            let current = view.to_font(pointer);
+            let marquee = Rect::from_two_pos(view.to_screen(*start), view.to_screen(current));
+            painter.rect_filled(
+                marquee,
+                CornerRadius::ZERO,
+                Color32::from_rgba_unmultiplied(191, 78, 45, 14),
+            );
+            painter.rect_stroke(
+                marquee,
+                CornerRadius::ZERO,
+                Stroke::new(1.0, ink::ACCENT.linear_multiply(0.7)),
+                egui::StrokeKind::Inside,
+            );
+        }
+    }
+    if let Some((a, b)) = app.editor.measure {
+        let pa = view.to_screen(a);
+        let pb = view.to_screen(b);
+        dashed_line(&painter, pa, pb, Stroke::new(1.2, ink::ACCENT), 5.0);
+        let label = format!(
+            "{:.0} units · {:.1}°",
+            a.dist(b),
+            b.sub(a).angle().to_degrees()
+        );
+        let mid = Pos2::new((pa.x + pb.x) * 0.5, (pa.y + pb.y) * 0.5);
+        chip_label(&painter, mid + Vec2::new(0.0, -14.0), &label);
+    }
+
+    let name = font
+        .runes
+        .iter()
+        .find(|r| r.id == tab.rune_id)
+        .map(|r| format!("{}   {}", r.name, r.unicode_string()))
+        .unwrap_or_default();
+    let label_rect = Rect::from_min_size(
+        rect.left_top() + Vec2::new(14.0, 12.0),
+        Vec2::new(170.0, 22.0),
+    );
+    painter.rect_filled(
+        label_rect,
+        Radius::FULL,
+        Color32::from_rgba_unmultiplied(255, 255, 255, 225),
+    );
+    painter.text(
+        Pos2::new(label_rect.left() + 11.0, label_rect.center().y),
+        Align2::LEFT_CENTER,
+        &name,
+        theme::font(10.0),
+        ink::MUTED,
+    );
+
+    if contours.is_empty() && app.editor.drag.is_none() {
+        painter.text(
+            rect.center_bottom() - Vec2::new(0.0, 36.0),
+            Align2::CENTER_CENTER,
+            "Use the pen (P), pencil (B) or shape tools to draw",
+            theme::font(10.5),
+            ink::FAINT,
+        );
+    }
+
+    if response.hovered() {
+        let icon = match app.editor.tool {
+            Tool::Select => CursorIcon::Default,
+            Tool::Pen | Tool::Pencil | Tool::Rectangle | Tool::Ellipse | Tool::Measure => {
+                CursorIcon::Crosshair
+            }
+            Tool::Zoom => CursorIcon::ZoomIn,
+            Tool::Hand => CursorIcon::Grab,
+            Tool::Rotate => CursorIcon::Alias,
+            Tool::Scale => CursorIcon::ResizeNwSe,
+        };
+        ui.ctx().set_cursor_icon(icon);
+
+        if let Some(pointer) = response.hover_pos() {
+            let font_pos = view.to_font(pointer);
+            painter.text(
+                rect.right_bottom() - Vec2::new(14.0, 8.0),
+                Align2::RIGHT_BOTTOM,
+                format!("{}, {}", font_pos.x.round(), font_pos.y.round()),
+                theme::font(9.5),
+                ink::FAINT,
+            );
+        }
+
+        let scroll = ui.input(|i| i.smooth_scroll_delta);
+        let modifiers = ui.input(|i| i.modifiers);
+        if scroll != Vec2::ZERO {
+            if modifiers.command || modifiers.ctrl {
+                if let Some(pointer) = ui.input(|i| i.pointer.hover_pos()) {
+                    zoom_at(app, rect, pointer, (scroll.y * 0.0025).exp());
+                }
+            } else {
+                pan_by(app, -scroll);
+            }
+        }
+    }
+}
+
+fn init_view(app: &mut RunesApp, rect: Rect) {
+    let Some(doc) = app.doc.as_ref() else { return };
+    let master = doc.active_master;
+    let m = doc.font.master_at(master);
+    let (needs_fit, width) = match app.editor.current() {
+        Some(tab) if tab.initialized && tab.zoom > 0.0 => return,
+        Some(tab) => (
+            true,
+            doc.layer(tab.rune_id, tab.layer_id)
+                .map(|l| l.width)
+                .unwrap_or(500.0),
+        ),
+        None => return,
+    };
+    if !needs_fit {
+        return;
+    }
+    let height = (m.ascender - m.descender).max(1.0);
+    let zoom = ((rect.height() * 0.66) / height as f32).clamp(0.05, 12.0);
+    let center = P::new(width * 0.5, (m.ascender + m.descender) * 0.5);
+    if let Some(tab) = app.editor.current_mut() {
+        tab.zoom = zoom;
+        tab.center = center;
+        tab.initialized = true;
+    }
+}
+
+fn build_view(rect: Rect, tab: &ViewTab) -> ViewTransform {
+    let zoom = if tab.zoom > 0.0 { tab.zoom } else { 0.5 };
+    ViewTransform::new(
+        Pos2::new(
+            rect.center().x - tab.center.x as f32 * zoom,
+            rect.center().y + tab.center.y as f32 * zoom,
+        ),
+        zoom,
+    )
+}
+
+fn pan_by(app: &mut RunesApp, delta: Vec2) {
+    let Some(tab) = app.editor.current_mut() else { return };
+    let zoom = if tab.zoom > 0.0 { tab.zoom } else { 0.5 };
+    tab.center.x -= (delta.x / zoom) as f64;
+    tab.center.y += (delta.y / zoom) as f64;
+}
+
+fn zoom_at(app: &mut RunesApp, rect: Rect, pointer: Pos2, factor: f32) {
+    let Some(tab) = app.editor.current().map(ViewTab::from_tab) else { return };
+    let view = build_view(rect, &tab);
+    let before = view.to_font(pointer);
+    let Some(tab) = app.editor.current_mut() else { return };
+    let zoom = (tab.zoom * factor).clamp(0.03, 24.0);
+    tab.zoom = zoom;
+    tab.center = P::new(
+        ((rect.center().x - pointer.x) / zoom) as f64 + before.x,
+        ((pointer.y - rect.center().y) / zoom) as f64 + before.y,
+    );
+}
+
+fn draw_grid(painter: &egui::Painter, view: &ViewTransform, m: &Master, width: f64) {
+    let spacing = 50.0;
+    let color = Color32::from_rgba_unmultiplied(90, 84, 76, 24);
+    let top = view.to_screen(P::new(0.0, m.ascender)).y;
+    let bottom = view.to_screen(P::new(0.0, m.descender)).y;
+    let mut x = 0.0;
+    while x <= width + 0.1 {
+        let sx = view.to_screen(P::new(x, 0.0)).x;
+        painter.line_segment(
+            [Pos2::new(sx, bottom), Pos2::new(sx, top)],
+            Stroke::new(1.0, color),
+        );
+        x += spacing;
+    }
+    let left = view.to_screen(P::new(0.0, 0.0)).x;
+    let right = view.to_screen(P::new(width, 0.0)).x;
+    let mut y = m.descender;
+    while y <= m.ascender + 0.1 {
+        let sy = view.to_screen(P::new(0.0, y)).y;
+        painter.line_segment(
+            [Pos2::new(left, sy), Pos2::new(right, sy)],
+            Stroke::new(1.0, color),
+        );
+        y += spacing;
+    }
+}
+
+fn draw_metrics(painter: &egui::Painter, view: &ViewTransform, m: &Master, width: f64) {
+    let left = view.to_screen(P::new(0.0, 0.0)).x;
+    let right = view.to_screen(P::new(width, 0.0)).x;
+    let baseline = view.to_screen(P::new(0.0, 0.0)).y;
+    let orange = Color32::from_rgb(206, 130, 74);
+    let faint = Color32::from_rgba_unmultiplied(206, 130, 74, 130);
+
+    painter.line_segment(
+        [Pos2::new(left, baseline), Pos2::new(right, baseline)],
+        Stroke::new(1.2, orange),
+    );
+    for (value, label) in [
+        (m.ascender, "Ascender"),
+        (m.cap_height, "Cap Height"),
+        (m.x_height, "x-Height"),
+        (m.descender, "Descender"),
+    ] {
+        let y = view.to_screen(P::new(0.0, value)).y;
+        dashed_line(
+            painter,
+            Pos2::new(left, y),
+            Pos2::new(right, y),
+            Stroke::new(1.0, faint),
+            4.0,
+        );
+        painter.text(
+            Pos2::new(right + 8.0, y),
+            Align2::LEFT_CENTER,
+            label,
+            theme::font(8.5),
+            faint,
+        );
+    }
+    for (x, label) in [(left, "0"), (right, "Width")] {
+        dashed_line(
+            painter,
+            Pos2::new(x, view.to_screen(P::new(0.0, m.ascender + 80.0)).y),
+            Pos2::new(x, view.to_screen(P::new(0.0, m.descender - 80.0)).y),
+            Stroke::new(1.0, faint),
+            4.0,
+        );
+        painter.text(
+            Pos2::new(x, view.to_screen(P::new(0.0, m.descender - 92.0)).y),
+            Align2::CENTER_CENTER,
+            label,
+            theme::font(8.5),
+            faint,
+        );
+    }
+}
+
+fn dashed_line(painter: &egui::Painter, a: Pos2, b: Pos2, stroke: Stroke, dash: f32) {
+    let length = a.distance(b);
+    if length < 0.01 {
+        return;
+    }
+    let dir = (b - a) / length;
+    let mut t = 0.0;
+    while t < length {
+        let end = (t + dash).min(length);
+        painter.line_segment([a + dir * t, a + dir * end], stroke);
+        t += dash * 2.0;
+    }
+}
+
+fn chip_label(painter: &egui::Painter, center: Pos2, text: &str) {
+    let galley = painter.layout_no_wrap(text.to_string(), theme::font(9.5), Color32::WHITE);
+    let rect = Rect::from_center_size(center, galley.size() + Vec2::new(14.0, 6.0));
+    painter.rect_filled(rect, Radius::FULL, ink::TEXT);
+    painter.galley(
+        rect.center() - galley.size() * 0.5,
+        galley,
+        Color32::WHITE,
+    );
+}
+
+fn draw_nodes(
+    painter: &egui::Painter,
+    view: &ViewTransform,
+    layer: &Layer,
+    selection: &[(usize, usize)],
+) {
+    for (si, shape) in layer.shapes.iter().enumerate() {
+        let Shape::Path { path } = shape else { continue };
+        for (ni, node) in path.nodes.iter().enumerate() {
+            if !selection.contains(&(si, ni)) {
+                continue;
+            }
+            let center = view.to_screen(node.pos);
+            for handle in [node.hin, node.hout] {
+                if handle.is_zero() {
+                    continue;
+                }
+                let point = view.to_screen(node.pos.add(handle));
+                painter.line_segment(
+                    [center, point],
+                    Stroke::new(1.0, ink::FAINT.linear_multiply(0.9)),
+                );
+                painter.circle_filled(point, 3.6, surface::PANEL_RAISED);
+                painter.circle_stroke(point, 3.6, Stroke::new(1.2, ink::ACCENT));
+            }
+        }
+    }
+    for (si, shape) in layer.shapes.iter().enumerate() {
+        let Shape::Path { path } = shape else { continue };
+        for (ni, node) in path.nodes.iter().enumerate() {
+            let center = view.to_screen(node.pos);
+            let selected = selection.contains(&(si, ni));
+            if node.smooth {
+                let radius = if selected { 4.8 } else { 4.0 };
+                painter.circle_filled(
+                    center,
+                    radius,
+                    if selected {
+                        ink::ACCENT
+                    } else {
+                        Color32::from_rgb(250, 249, 246)
+                    },
+                );
+                painter.circle_stroke(
+                    center,
+                    radius,
+                    Stroke::new(
+                        1.5,
+                        if selected {
+                            ink::ACCENT
+                        } else {
+                            ink::NODE_SMOOTH
+                        },
+                    ),
+                );
+            } else {
+                let r = Rect::from_center_size(center, Vec2::splat(if selected { 8.5 } else { 7.0 }));
+                painter.rect_filled(
+                    r,
+                    CornerRadius::same(1),
+                    if selected {
+                        ink::ACCENT
+                    } else {
+                        Color32::from_rgb(250, 249, 246)
+                    },
+                );
+                painter.rect_stroke(
+                    r,
+                    CornerRadius::same(1),
+                    Stroke::new(
+                        1.5,
+                        if selected {
+                            ink::ACCENT
+                        } else {
+                            ink::NODE_CORNER
+                        },
+                    ),
+                    egui::StrokeKind::Inside,
+                );
+            }
+            if ni == 0 && path.closed && path.nodes.len() > 1 {
+                let next = view.to_screen(path.nodes[1].pos);
+                let delta = next - center;
+                if delta.length() > 0.1 {
+                    let dir = delta.normalized();
+                    let tip = center - dir * 12.0;
+                    let normal = Vec2::new(-dir.y, dir.x) * 3.5;
+                    painter.add(egui::Shape::convex_polygon(
+                        vec![tip + dir * 6.0, tip + normal, tip - normal],
+                        ink::FAINT,
+                        Stroke::NONE,
+                    ));
+                }
+            }
+        }
+    }
+    for anchor in &layer.anchors {
+        let center = view.to_screen(anchor.pos);
+        let points = vec![
+            center + Vec2::new(0.0, -5.0),
+            center + Vec2::new(5.0, 0.0),
+            center + Vec2::new(0.0, 5.0),
+            center + Vec2::new(-5.0, 0.0),
+        ];
+        painter.add(egui::Shape::convex_polygon(
+            points,
+            Color32::from_rgb(206, 130, 74),
+            Stroke::new(1.0, surface::PANEL_RAISED),
+        ));
+    }
+}
+
+fn node_tolerance(view: &ViewTransform) -> f32 {
+    8.0 / view.scale.max(0.01)
+}
+
+fn hit_node(layer: &Layer, view: &ViewTransform, pos: P) -> Option<(usize, usize)> {
+    let tolerance = node_tolerance(view) as f64;
+    let mut best: Option<((usize, usize), f64)> = None;
+    for (si, shape) in layer.shapes.iter().enumerate() {
+        let Shape::Path { path } = shape else { continue };
+        for (ni, node) in path.nodes.iter().enumerate() {
+            let distance = node.pos.dist(pos);
+            if distance <= tolerance && best.map(|(_, d)| distance < d).unwrap_or(true) {
+                best = Some(((si, ni), distance));
+            }
+        }
+    }
+    best.map(|(key, _)| key)
+}
+
+fn hit_handle(
+    layer: &Layer,
+    view: &ViewTransform,
+    pos: P,
+    selection: &[(usize, usize)],
+) -> Option<(usize, usize, bool)> {
+    let tolerance = node_tolerance(view) as f64;
+    for &(si, ni) in selection {
+        let Some(Shape::Path { path }) = layer.shapes.get(si) else {
+            continue;
+        };
+        let Some(node) = path.nodes.get(ni) else { continue };
+        if !node.hout.is_zero() && node.pos.add(node.hout).dist(pos) <= tolerance {
+            return Some((si, ni, true));
+        }
+        if !node.hin.is_zero() && node.pos.add(node.hin).dist(pos) <= tolerance {
+            return Some((si, ni, false));
+        }
+    }
+    None
+}
+
+#[allow(clippy::too_many_arguments)]
+fn handle_input(
+    app: &mut RunesApp,
+    ui: &mut Ui,
+    response: &egui::Response,
+    rect: Rect,
+    view: &ViewTransform,
+    font: &Font,
+    layer: &Option<Layer>,
+    master: usize,
+) {
+    let pointer = ui.input(|i| i.pointer.hover_pos());
+    let pressed = ui.input(|i| i.pointer.primary_pressed());
+    let released = ui.input(|i| i.pointer.primary_released());
+    let double = response.double_clicked();
+    let middle_down = ui.input(|i| i.pointer.middle_down());
+    let modifiers = ui.input(|i| i.modifiers);
+    let inside = response.contains_pointer() || app.editor.drag.is_some();
+
+    if middle_down && app.editor.drag.is_none() {
+        if let (Some(pointer), Some(tab)) = (pointer, app.editor.current()) {
+            app.editor.drag = Some(Drag::Pan {
+                start: pointer,
+                center: tab.center,
+            });
+        }
+    }
+
+    if !inside {
+        return;
+    }
+    let Some(pos) = pointer else { return };
+    let font_pos = view.to_font(pos);
+    let Some(tab) = app.editor.current().map(ViewTab::from_tab) else {
+        return;
+    };
+
+    // Keyboard nudging.
+    let (dx, dy, step, nudged) = ui.input(|i| {
+        let mut dx = 0.0;
+        let mut dy = 0.0;
+        let mut any = false;
+        if i.key_pressed(egui::Key::ArrowLeft) {
+            dx -= 1.0;
+            any = true;
+        }
+        if i.key_pressed(egui::Key::ArrowRight) {
+            dx += 1.0;
+            any = true;
+        }
+        if i.key_pressed(egui::Key::ArrowUp) {
+            dy += 1.0;
+            any = true;
+        }
+        if i.key_pressed(egui::Key::ArrowDown) {
+            dy -= 1.0;
+            any = true;
+        }
+        let step = if i.modifiers.command {
+            100.0
+        } else if i.modifiers.shift {
+            10.0
+        } else {
+            1.0
+        };
+        (dx, dy, step, any)
+    });
+    if nudged && !tab.selection.is_empty() {
+        if let Some(doc) = app.doc.as_mut() {
+            doc.snapshot();
+            doc.move_selection(tab.rune_id, tab.layer_id, &tab.selection, dx * step, dy * step);
+        }
+    }
+
+    if pressed {
+        match app.editor.tool {
+            Tool::Select => {
+                if let Some(layer) = layer {
+                    if let Some((si, ni, outgoing)) =
+                        hit_handle(layer, view, font_pos, &tab.selection)
+                    {
+                        app.editor.drag = Some(Drag::Handle {
+                            shape: si,
+                            node: ni,
+                            outgoing,
+                            snapshot: false,
+                        });
+                    } else if let Some((si, ni)) = hit_node(layer, view, font_pos) {
+                        let mut selection = tab.selection.clone();
+                        if modifiers.shift || modifiers.command {
+                            if let Some(index) = selection.iter().position(|p| *p == (si, ni)) {
+                                selection.remove(index);
+                            } else {
+                                selection.push((si, ni));
+                            }
+                        } else if !selection.contains(&(si, ni)) {
+                            selection = vec![(si, ni)];
+                        }
+                        if let Some(tab) = app.editor.current_mut() {
+                            tab.selection = selection;
+                        }
+                        app.editor.drag = Some(Drag::Node {
+                            start: font_pos,
+                            snapshot: false,
+                        });
+                    } else {
+                        app.editor.drag = Some(Drag::Marquee {
+                            start: font_pos,
+                            additive: modifiers.shift || modifiers.command,
+                        });
+                    }
+                }
+            }
+            Tool::Pen => {
+                let closed = pen_click(app, font_pos, view, &tab);
+                if closed {
+                    app.editor.pen_path = None;
+                } else if let Some(layer) = layer {
+                    if let Some((si, ni)) = hit_node(layer, view, font_pos) {
+                        app.editor.drag = Some(Drag::PenDrag {
+                            shape: si,
+                            node: ni,
+                            snapshot: false,
+                        });
+                    }
+                }
+            }
+            Tool::Pencil => {
+                app.editor.pencil = Some(vec![font_pos]);
+            }
+            Tool::Rectangle | Tool::Ellipse => {
+                app.editor.drag = Some(Drag::Primitive {
+                    start: font_pos,
+                    snapshot: false,
+                });
+            }
+            Tool::Hand => {
+                app.editor.drag = Some(Drag::Pan {
+                    start: pos,
+                    center: tab.center,
+                });
+            }
+            Tool::Measure => {
+                app.editor.measure = Some((font_pos, font_pos));
+                app.editor.drag = Some(Drag::Measure { start: font_pos });
+            }
+            Tool::Zoom => {
+                let factor = if modifiers.alt { 0.8 } else { 1.25 };
+                zoom_at(app, rect, pos, factor);
+            }
+            Tool::Rotate | Tool::Scale => {
+                let base = collect_selected_positions(layer, &tab.selection);
+                if base.is_empty() {
+                    app.notify("Select points to transform");
+                } else if let Some(origin) = selection_center(&base) {
+                    let distance = (font_pos.x - origin.x).hypot(font_pos.y - origin.y);
+                    if app.editor.tool == Tool::Rotate {
+                        app.editor.drag = Some(Drag::Rotate {
+                            origin,
+                            start_angle: (font_pos.y - origin.y)
+                                .atan2(font_pos.x - origin.x) as f32,
+                            base,
+                            snapshot: false,
+                        });
+                    } else {
+                        app.editor.drag = Some(Drag::Scale {
+                            origin,
+                            start_dist: distance.max(1.0) as f32,
+                            base,
+                            snapshot: false,
+                        });
+                    }
+                }
+            }
+        }
+    }
+
+    if double && app.editor.tool == Tool::Select {
+        if let Some(layer) = layer {
+            if let Some((si, ni)) = hit_node(layer, view, font_pos) {
+                let mut selection = vec![];
+                if let Some(Shape::Path { path }) = layer.shapes.get(si) {
+                    for index in 0..path.nodes.len() {
+                        selection.push((si, index));
+                    }
+                }
+                let _ = ni;
+                if let Some(tab) = app.editor.current_mut() {
+                    tab.selection = selection;
+                }
+            }
+        }
+    }
+
+    let mut drag = app.editor.drag.take();
+    if let Some(state) = drag.as_mut() {
+        match state {
+            Drag::Node { start, snapshot } => {
+                if ui.input(|i| i.pointer.any_down()) {
+                    let delta_x = font_pos.x - start.x;
+                    let delta_y = font_pos.y - start.y;
+                    if delta_x != 0.0 || delta_y != 0.0 {
+                        if !*snapshot {
+                            if let Some(doc) = app.doc.as_mut() {
+                                doc.snapshot();
+                            }
+                            *snapshot = true;
+                        }
+                        let current = app.editor.current().map(ViewTab::from_tab);
+                        if let Some(current) = current {
+                            if let Some(doc) = app.doc.as_mut() {
+                                doc.move_selection(
+                                    current.rune_id,
+                                    current.layer_id,
+                                    &current.selection,
+                                    delta_x,
+                                    delta_y,
+                                );
+                            }
+                        }
+                        *start = font_pos;
+                    }
+                }
+            }
+            Drag::Handle {
+                shape,
+                node,
+                outgoing,
+                snapshot,
+            } => {
+                let (si, ni, out) = (*shape, *node, *outgoing);
+                let node_data = layer.as_ref().and_then(|layer| {
+                    if let Some(Shape::Path { path }) = layer.shapes.get(si) {
+                        path.nodes.get(ni).map(|n| (n.pos, n.smooth))
+                    } else {
+                        None
+                    }
+                });
+                if let Some((node_pos, smooth)) = node_data {
+                    if ui.input(|i| i.pointer.any_down()) {
+                        let mut handle = font_pos.sub(node_pos);
+                        if modifiers.shift {
+                            if handle.x.abs() > handle.y.abs() {
+                                handle.y = 0.0;
+                            } else {
+                                handle.x = 0.0;
+                            }
+                        }
+                        if !*snapshot {
+                            if let Some(doc) = app.doc.as_mut() {
+                                doc.snapshot();
+                            }
+                            *snapshot = true;
+                        }
+                        if let Some(doc) = app.doc.as_mut() {
+                            if let Some(layer) = doc.layer_mut(tab.rune_id, tab.layer_id) {
+                                if let Some(Shape::Path { path }) = layer.shapes.get_mut(si) {
+                                    if let Some(node) = path.nodes.get_mut(ni) {
+                                        if out {
+                                            node.hout = handle;
+                                        } else {
+                                            node.hin = handle;
+                                        }
+                                        if smooth && !modifiers.alt {
+                                            if out {
+                                                node.hin = handle.mul(-1.0);
+                                            } else {
+                                                node.hout = handle.mul(-1.0);
+                                            }
+                                        }
+                                    }
+                                }
+                            }
+                            doc.touch();
+                        }
+                    }
+                }
+            }
+            Drag::Marquee { start, additive } => {
+                if released {
+                    let end = font_pos;
+                    let min_x = start.x.min(end.x);
+                    let max_x = start.x.max(end.x);
+                    let min_y = start.y.min(end.y);
+                    let max_y = start.y.max(end.y);
+                    let mut selection = if *additive { tab.selection.clone() } else { vec![] };
+                    if let Some(layer) = layer {
+                        for (si, shape) in layer.shapes.iter().enumerate() {
+                            let Shape::Path { path } = shape else { continue };
+                            for (ni, node) in path.nodes.iter().enumerate() {
+                                if node.pos.x >= min_x
+                                    && node.pos.x <= max_x
+                                    && node.pos.y >= min_y
+                                    && node.pos.y <= max_y
+                                    && !selection.contains(&(si, ni))
+                                {
+                                    selection.push((si, ni));
+                                }
+                            }
+                        }
+                    }
+                    if start.dist(end) * (view.scale as f64) < 3.0 && !*additive {
+                        selection.clear();
+                    }
+                    if let Some(tab) = app.editor.current_mut() {
+                        tab.selection = selection;
+                    }
+                    drag = None;
+                }
+            }
+            Drag::Primitive { start, .. } => {
+                if released {
+                    let delta_x = font_pos.x - start.x;
+                    let delta_y = font_pos.y - start.y;
+                    if delta_x.abs() * view.scale as f64 > 3.0
+                        || delta_y.abs() * view.scale as f64 > 3.0
+                    {
+                        let tool = app.editor.tool;
+                        if let Some(doc) = app.doc.as_mut() {
+                            if let Some(tab) = app.editor.current() {
+                                if tool == Tool::Rectangle {
+                                    let (x, y, w, h) =
+                                        primitive_rect(*start, font_pos, modifiers);
+                                    doc.add_rectangle(tab.rune_id, tab.layer_id, x, y, w, h);
+                                } else {
+                                    let (cx, cy, rx, ry) =
+                                        primitive_ellipse(*start, font_pos, modifiers);
+                                    doc.add_ellipse(tab.rune_id, tab.layer_id, cx, cy, rx, ry);
+                                }
+                            }
+                        }
+                    }
+                    drag = None;
+                    app.editor.tool = Tool::Select;
+                }
+            }
+            Drag::Pan { start, center } => {
+                if let Some(tab) = app.editor.current_mut() {
+                    let zoom = tab.zoom.max(0.01);
+                    tab.center = P::new(
+                        center.x - ((pos.x - start.x) / zoom) as f64,
+                        center.y + ((pos.y - start.y) / zoom) as f64,
+                    );
+                }
+                if released || !middle_down {
+                    drag = None;
+                }
+            }
+            Drag::Measure { start } => {
+                app.editor.measure = Some((*start, font_pos));
+                if released {
+                    drag = None;
+                }
+            }
+            Drag::Rotate {
+                origin,
+                start_angle,
+                base,
+                snapshot,
+            } => {
+                if !*snapshot {
+                    if let Some(doc) = app.doc.as_mut() {
+                        doc.snapshot();
+                    }
+                    *snapshot = true;
+                }
+                let mut angle = (font_pos.y - origin.y).atan2(font_pos.x - origin.x) as f32
+                    - *start_angle;
+                if modifiers.shift {
+                    let step = std::f32::consts::PI / 12.0;
+                    angle = (angle / step).round() * step;
+                }
+                let origin = *origin;
+                let base = base.clone();
+                apply_transform(app, &tab, &base, |p| {
+                    let v = p.sub(origin);
+                    let cos = angle.cos() as f64;
+                    let sin = angle.sin() as f64;
+                    P::new(
+                        origin.x + v.x * cos - v.y * sin,
+                        origin.y + v.x * sin + v.y * cos,
+                    )
+                });
+                if released {
+                    drag = None;
+                }
+            }
+            Drag::Scale {
+                origin,
+                start_dist,
+                base,
+                snapshot,
+            } => {
+                if !*snapshot {
+                    if let Some(doc) = app.doc.as_mut() {
+                        doc.snapshot();
+                    }
+                    *snapshot = true;
+                }
+                let distance = ((font_pos.x - origin.x).powi(2)
+                    + (font_pos.y - origin.y).powi(2))
+                .sqrt() as f32;
+                let factor = (distance / start_dist.max(1.0)).clamp(0.02, 40.0) as f64;
+                let origin = *origin;
+                let base = base.clone();
+                apply_transform(app, &tab, &base, |p| {
+                    P::new(
+                        origin.x + (p.x - origin.x) * factor,
+                        origin.y + (p.y - origin.y) * factor,
+                    )
+                });
+                if released {
+                    drag = None;
+                }
+            }
+            Drag::PenDrag {
+                shape,
+                node,
+                snapshot,
+            } => {
+                let node_pos = layer.as_ref().and_then(|layer| {
+                    if let Some(Shape::Path { path }) = layer.shapes.get(*shape) {
+                        path.nodes.get(*node).map(|n| n.pos)
+                    } else {
+                        None
+                    }
+                });
+                if let Some(node_pos) = node_pos {
+                    if ui.input(|i| i.pointer.any_down()) {
+                        let delta = font_pos.sub(node_pos);
+                        if delta.len() * view.scale as f64 > 2.0 {
+                            if !*snapshot {
+                                if let Some(doc) = app.doc.as_mut() {
+                                    doc.snapshot();
+                                }
+                                *snapshot = true;
+                            }
+                            if let Some(doc) = app.doc.as_mut() {
+                                if let Some(layer) = doc.layer_mut(tab.rune_id, tab.layer_id) {
+                                    if let Some(Shape::Path { path }) = layer.shapes.get_mut(*shape)
+                                    {
+                                        if let Some(node) = path.nodes.get_mut(*node) {
+                                            node.hout = delta;
+                                            node.hin = delta.mul(-1.0);
+                                            node.smooth = true;
+                                        }
+                                    }
+                                }
+                                doc.touch();
+                            }
+                        }
+                    }
+                }
+                if released {
+                    drag = None;
+                }
+            }
+        }
+    }
+    app.editor.drag = drag;
+
+    // Pencil strokes.
+    if let Some(points) = app.editor.pencil.clone() {
+        if ui.input(|i| i.pointer.primary_down()) {
+            let mut points = points;
+            if let Some(last) = points.last() {
+                if last.dist(font_pos) * view.scale as f64 > 3.0 {
+                    points.push(font_pos);
+                    app.editor.pencil = Some(points);
+                }
+            }
+        } else {
+            app.editor.pencil = None;
+            if points.len() >= 2 {
+                if let Some(doc) = app.doc.as_mut() {
+                    if let Some(tab) = app.editor.current() {
+                        doc.snapshot();
+                        let mut path = RPath::new(
+                            points
+                                .iter()
+                                .map(|p| crate::model::Node::corner(p.x, p.y))
+                                .collect(),
+                            false,
+                        );
+                        smooth_pencil(&mut path);
+                        if let Some(layer) = doc.layer_mut(tab.rune_id, tab.layer_id) {
+                            layer.shapes.push(Shape::Path { path });
+                        }
+                        doc.touch();
+                    }
+                }
+            }
+        }
+    }
+    let _ = (font, master);
+}
+
+fn pen_click(app: &mut RunesApp, pos: P, view: &ViewTransform, tab: &ViewTab) -> bool {
+    let tolerance = node_tolerance(view) as f64;
+    let mut closed = false;
+    if let Some(doc) = app.doc.as_mut() {
+        let pen_path = app.editor.pen_path;
+        if let Some(path_index) = pen_path {
+            if let Some(layer) = doc.layer_mut(tab.rune_id, tab.layer_id) {
+                if let Some(Shape::Path { path }) = layer.shapes.get_mut(path_index) {
+                    if path.nodes.len() > 1 && path.nodes[0].pos.dist(pos) <= tolerance {
+                        path.closed = true;
+                        closed = true;
+                    } else {
+                        path.nodes
+                            .push(crate::model::Node::corner(pos.x, pos.y));
+                    }
+                    doc.touch();
+                }
+            }
+            if closed {
+                app.editor.pen_path = None;
+            }
+            if closed || path_index < doc.layer(tab.rune_id, tab.layer_id).map(|l| l.shapes.len()).unwrap_or(0) {
+                return closed;
+            }
+        }
+        doc.snapshot();
+        if let Some(layer) = doc.layer_mut(tab.rune_id, tab.layer_id) {
+            layer.shapes.push(Shape::Path {
+                path: RPath::new(vec![crate::model::Node::corner(pos.x, pos.y)], false),
+            });
+            app.editor.pen_path = Some(layer.shapes.len() - 1);
+            doc.touch();
+        }
+    }
+    false
+}
+
+fn smooth_pencil(path: &mut RPath) {
+    let n = path.nodes.len();
+    if n < 3 {
+        return;
+    }
+    for i in 0..n {
+        let prev = path.nodes[(i + n - 1) % n].pos;
+        let next = path.nodes[(i + 1) % n].pos;
+        let tangent = next.sub(prev).mul(1.0 / 6.0);
+        path.nodes[i].hout = tangent;
+        path.nodes[i].hin = tangent.mul(-1.0);
+        path.nodes[i].smooth = true;
+    }
+    if !path.closed {
+        path.nodes[0].hin = P::ZERO;
+        path.nodes[n - 1].hout = P::ZERO;
+    }
+}
+
+fn primitive_rect(start: P, end: P, modifiers: egui::Modifiers) -> (f64, f64, f64, f64) {
+    let mut width = (end.x - start.x).abs();
+    let mut height = (end.y - start.y).abs();
+    if modifiers.shift {
+        let size = width.min(height);
+        width = size;
+        height = size;
+    }
+    if modifiers.alt {
+        (
+            start.x - width,
+            start.y - height,
+            width * 2.0,
+            height * 2.0,
+        )
+    } else {
+        (
+            start.x.min(end.x),
+            start.y.min(end.y),
+            width,
+            height,
+        )
+    }
+}
+
+fn primitive_ellipse(start: P, end: P, modifiers: egui::Modifiers) -> (f64, f64, f64, f64) {
+    let mut dx = end.x - start.x;
+    let mut dy = end.y - start.y;
+    if modifiers.shift {
+        let size = dx.abs().min(dy.abs());
+        dx = size * if dx < 0.0 { -1.0 } else { 1.0 };
+        dy = size * if dy < 0.0 { -1.0 } else { 1.0 };
+    }
+    if modifiers.alt {
+        (start.x, start.y, dx.abs(), dy.abs())
+    } else {
+        (
+            start.x + dx * 0.5,
+            start.y + dy * 0.5,
+            dx.abs() * 0.5,
+            dy.abs() * 0.5,
+        )
+    }
+}
+
+fn collect_selected_positions(
+    layer: &Option<Layer>,
+    selection: &[(usize, usize)],
+) -> Vec<((usize, usize), P)> {
+    let mut out = Vec::new();
+    let Some(layer) = layer else { return out };
+    for &(si, ni) in selection {
+        if let Some(Shape::Path { path }) = layer.shapes.get(si) {
+            if let Some(node) = path.nodes.get(ni) {
+                out.push(((si, ni), node.pos));
+            }
+        }
+    }
+    out
+}
+
+fn selection_center(base: &[((usize, usize), P)]) -> Option<P> {
+    if base.is_empty() {
+        return None;
+    }
+    let mut min = base[0].1;
+    let mut max = base[0].1;
+    for (_, p) in base {
+        min.x = min.x.min(p.x);
+        min.y = min.y.min(p.y);
+        max.x = max.x.max(p.x);
+        max.y = max.y.max(p.y);
+    }
+    Some(P::new((min.x + max.x) * 0.5, (min.y + max.y) * 0.5))
+}
+
+fn apply_transform(
+    app: &mut RunesApp,
+    tab: &ViewTab,
+    base: &[((usize, usize), P)],
+    transform: impl Fn(P) -> P,
+) {
+    let Some(doc) = app.doc.as_mut() else { return };
+    if let Some(layer) = doc.layer_mut(tab.rune_id, tab.layer_id) {
+        for ((si, ni), original) in base {
+            if let Some(Shape::Path { path }) = layer.shapes.get_mut(*si) {
+                if let Some(node) = path.nodes.get_mut(*ni) {
+                    node.pos = transform(*original);
+                }
+            }
+        }
+    }
+    doc.touch();
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::model::{Layer, Node, P, RPath, Shape};
+
+    fn layer_with_square() -> Layer {
+        let mut layer = Layer::new_master(1, "Regular", 0, 500.0);
+        layer.shapes.push(Shape::Path {
+            path: RPath::new(
+                vec![
+                    Node::corner(0.0, 0.0),
+                    Node::corner(100.0, 0.0),
+                    Node::corner(100.0, 100.0),
+                    Node::corner(0.0, 100.0),
+                ],
+                true,
+            ),
+        });
+        layer
+    }
+
+    #[test]
+    fn primitive_rect_draws_from_corner() {
+        let m = egui::Modifiers::default();
+        let (x, y, w, h) = primitive_rect(P::new(200.0, 300.0), P::new(100.0, 150.0), m);
+        assert_eq!((x, y, w, h), (100.0, 150.0, 100.0, 150.0));
+    }
+
+    #[test]
+    fn primitive_rect_shift_makes_square() {
+        let m = egui::Modifiers {
+            shift: true,
+            ..Default::default()
+        };
+        let (_, _, w, h) = primitive_rect(P::new(0.0, 0.0), P::new(200.0, 80.0), m);
+        assert_eq!(w, 80.0);
+        assert_eq!(h, 80.0);
+    }
+
+    #[test]
+    fn primitive_rect_alt_centers() {
+        let m = egui::Modifiers {
+            alt: true,
+            ..Default::default()
+        };
+        let (x, y, w, h) = primitive_rect(P::new(100.0, 100.0), P::new(150.0, 120.0), m);
+        assert_eq!((x, y, w, h), (50.0, 80.0, 100.0, 40.0));
+    }
+
+    #[test]
+    fn ellipse_uses_corner_box() {
+        let m = egui::Modifiers::default();
+        let (cx, cy, rx, ry) = primitive_ellipse(P::new(0.0, 0.0), P::new(100.0, 50.0), m);
+        assert_eq!((cx, cy, rx, ry), (50.0, 25.0, 50.0, 25.0));
+    }
+
+    #[test]
+    fn hit_testing_finds_node_and_handles() {
+        let layer = layer_with_square();
+        let view = ViewTransform::new(Pos2::new(0.0, 200.0), 1.0);
+        let hit = hit_node(&layer, &view, P::new(100.0, 100.0));
+        assert_eq!(hit, Some((0, 2)));
+        let miss = hit_node(&layer, &view, P::new(60.0, 60.0));
+        assert!(miss.is_none());
+
+        let mut layer = layer;
+        if let Shape::Path { path } = &mut layer.shapes[0] {
+            path.nodes[0].hout = P::new(40.0, 0.0);
+        }
+        let handle = hit_handle(&layer, &view, P::new(40.0, 0.0), &[(0, 0)]);
+        assert_eq!(handle, Some((0, 0, true)));
+    }
+
+    #[test]
+    fn pencil_smoothing_creates_handles() {
+        let mut path = RPath::new(
+            vec![
+                Node::corner(0.0, 0.0),
+                Node::corner(50.0, 60.0),
+                Node::corner(120.0, 10.0),
+            ],
+            false,
+        );
+        smooth_pencil(&mut path);
+        assert!(path.nodes[1].smooth);
+        assert!(!path.nodes[1].hout.is_zero());
+        assert!(path.nodes[0].hin.is_zero());
+        assert!(path.nodes[2].hout.is_zero());
+    }
+}

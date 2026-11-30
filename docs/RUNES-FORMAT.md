@@ -1,0 +1,217 @@
+# Das `.runes`-Dateiformat
+
+Version 1 · Stand Phase 1
+
+Eine `.runes`-Datei speichert ein vollständiges Font-Projekt: Metadaten,
+Master, Runen (Glyphen), Ebenen, Konturen, Komponenten, Anker und Kerning. Sie
+ist bewusst als offenes, lesbares JSON definiert, damit Projekte versioniert,
+diffbar und von Werkzeugen außerhalb von Runes gelesen werden können.
+
+## Container
+
+```json
+{
+  "format": "runes-document",
+  "formatVersion": 1,
+  "font": { }
+}
+```
+
+- **Endung:** `.runes`
+- **Encoding:** UTF-8, ohne BOM
+- **Formatkennung:** `"format"` muss `"runes-document"` sein.
+- **Version:** `formatVersion` ist eine Ganzzahl und wird erhöht, sobald sich
+  die Semantik ändert. Runes öffnet Dateien mit gleicher oder älterer Version
+  und verweigert neuere Versionen mit einer verständlichen Meldung.
+- **Schreiben:** atomar über eine temporäre Datei und `rename`, damit ein
+  Absturz beim Speichern keine halbe Datei hinterlässt.
+- **Unbekannte Felder** werden beim Lesen ignoriert (vorwärtskompatibel),
+  gehen beim erneuten Schreiben aber verloren. Erweiterungen gehören daher in
+  `font.customParameters` oder in eine neue Formatversion.
+
+## Koordinatensystem
+
+- Einheit: Font-Units (Integer oder Fließkomma), `unitsPerEm` meist 1000.
+- Ursprung: Grundlinie am linken Rand des Glyphen; **y zeigt nach oben**.
+- Ein Pfad mit `closed: false` ist offen; Segmente zwischen Knoten sind
+  kubische Bézierkurven, sobald einer der beteiligten Griffe ungleich null ist,
+  sonst Geraden.
+
+## Font
+
+| Feld | Typ | Bedeutung |
+|---|---|---|
+| `familyName` | String | Familienname |
+| `unitsPerEm` | Zahl | Designraster |
+| `versionMajor`, `versionMinor` | Zahl | Font-Version |
+| `copyright`, `designer`, `designerUrl`, `license`, `note` | String | Metadaten |
+| `creationDate` | String | ISO-Datum |
+| `masterOrder` | Zahl[] | Reihenfolge der Master (IDs) |
+| `axes` | Objekt | `weight`, `width`, `custom[]` (Achsen) |
+| `grid` | Objekt | `spacing`, `subdivision` |
+| `customParameters` | Array | `{ name, value }` |
+| `masters` | Array | Master |
+| `instances` | Array | statische Instanzen |
+| `runes` | Array | Glyphen |
+| `kerning` | Array | `{ left, right, value }` |
+| `nextId` | Zahl | nächste freie Objekt-ID |
+
+### Master
+
+```json
+{
+  "id": 1,
+  "name": "Regular",
+  "weight": 400,
+  "width": 100,
+  "ascender": 780,
+  "capHeight": 700,
+  "xHeight": 520,
+  "descender": -220,
+  "italicAngle": 0
+}
+```
+
+Mehrere Master sind im Modell bereits vorgesehen; Phase 1 bearbeitet den ersten
+Master. Interpolation folgt in Phase 4.
+
+### Rune
+
+```json
+{
+  "id": 12,
+  "name": "A",
+  "unicode": 65,
+  "category": "letter",
+  "script": "Latin",
+  "subCategory": "",
+  "export": true,
+  "color": "none",
+  "tags": [],
+  "note": "",
+  "productionName": "",
+  "leftGroup": "",
+  "rightGroup": "",
+  "locked": false,
+  "layers": []
+}
+```
+
+- `unicode` ist optional (`null` für unkodierte Runen wie Ligaturen oder
+  Varianten).
+- `category`: `letter`, `number`, `separator`, `punctuation`, `symbol`, `mark`,
+  `other`.
+- `color`: `none`, `red`, `orange`, `yellow`, `green`, `blue`, `purple`, `pink`,
+  `gray`.
+
+### Layer
+
+```json
+{
+  "id": 12001,
+  "name": "Regular",
+  "kind": "master",
+  "master": 0,
+  "associatedMaster": null,
+  "condition": "",
+  "width": 600,
+  "lsb": 0,
+  "color": null,
+  "shapes": [],
+  "anchors": [],
+  "guides": [],
+  "visible": true,
+  "locked": false
+}
+```
+
+`kind` ist `master`, `backup`, `intermediate`, `alternate`, `color` oder
+`background`. Jede Rune besitzt pro Master genau eine Masterebene; Backup- und
+Sonderebenen sind zusätzlich möglich. `width` ist die Laufweite, `lsb` der
+linke Seitenabstand als expliziter Wert.
+
+### Shapes
+
+Eine Ebene enthält eine geordnete Liste von Formen. Die Reihenfolge bestimmt
+die Schichtung und später die Interpolationskompatibilität.
+
+Pfad:
+
+```json
+{
+  "kind": "path",
+  "path": {
+    "closed": true,
+    "nodes": [
+      { "pos": { "x": 50, "y": 0 }, "hin": { "x": 0, "y": 0 },
+        "hout": { "x": 0, "y": 40 }, "smooth": false }
+    ]
+  }
+}
+```
+
+- `pos` ist die Position des Knotens.
+- `hin`/`hout` sind **relative** Griffvektoren zum Knoten; `{0,0}` bedeutet
+  „kein Griff“.
+- `smooth` markiert glatte Knoten, deren Griffe kollinear bleiben.
+- Konturen, deren Fläche sich überlappt, werden nach der Non-Zero-Regel
+  vereinigt; Zähler (Löcher) entstehen durch entgegengesetzte Laufrichtung.
+
+Komponente:
+
+```json
+{
+  "kind": "component",
+  "component": {
+    "base": "A",
+    "transform": { "a": 1, "b": 0, "c": 0, "d": 1, "tx": 0, "ty": 0 }
+  }
+}
+```
+
+`base` referenziert den Namen einer anderen Rune. `transform` ist eine affine
+Matrix (`x' = a·x + c·y + tx`, `y' = b·x + d·y + ty`). Komponenten dürfen
+verschachtelt sein; Runes löst sie rekursiv bis Tiefe 6 auf.
+
+### Anker und Hilfslinien
+
+```json
+{ "name": "top", "pos": { "x": 300, "y": 700 } }
+```
+
+```json
+{ "pos": { "x": 0, "y": 500 }, "angle": 0, "axis": "horizontal",
+  "name": "", "global": false, "locked": false }
+```
+
+`axis` ist `horizontal`, `vertical` oder `angled`. Globale Hilfslinien gelten
+für den ganzen Master, lokale nur für die Ebene.
+
+## Kerning
+
+```json
+{ "left": "A", "right": "V", "value": -80 }
+```
+
+Paare werden pro Schreibrichtung in Font-Units gespeichert. Gruppenkerning ist
+im Modell über `leftGroup`/`rightGroup` vorbereitet; das Kerning-Fenster folgt
+in Phase 3.
+
+## Validierung beim Laden
+
+1. `format` prüfen, `formatVersion` gegen die unterstützte Version abgleichen.
+2. Fehlende Masterebenen ergänzen, Ebenen entfernter Master verwerfen
+   (`Font::repair_layers`).
+3. Unbekannte Kategorien auf `other` abbilden (Serde-Default).
+4. Fehlerhafte Dateien werden nicht überschrieben; die Meldung nennt den Grund.
+
+## Beispiele
+
+Ein vollständiges, kleines Projekt liegt unter `samples/Runes Sans.runes` und
+lässt sich mit
+
+```bash
+cargo run -- --write-sample "samples/Runes Sans.runes"
+```
+
+neu erzeugen.

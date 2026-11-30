@@ -1,0 +1,533 @@
+//! Built-in rune sets (the "Rune Info" database of Runes).
+//!
+//! Names follow the Adobe Glyph List conventions so exported fonts get
+//! predictable glyph names.
+
+use crate::model::{Category, Font, Layer, Rune};
+
+#[derive(Clone)]
+struct Entry {
+    cp: u32,
+    name: String,
+    category: Category,
+}
+
+#[derive(Clone)]
+pub struct RuneSet {
+    pub id: &'static str,
+    pub name: &'static str,
+    pub script: &'static str,
+    pub description: &'static str,
+    pub entries: Vec<Entry>,
+}
+
+impl RuneSet {
+    pub fn count(&self) -> usize {
+        self.entries.len()
+    }
+
+    /// A short sample string used for the set tile in the New Document window.
+    pub fn sample_chars(&self) -> Vec<char> {
+        let mut out: Vec<char> = Vec::new();
+        let chars: Vec<char> = self
+            .entries
+            .iter()
+            .filter_map(|entry| char::from_u32(entry.cp))
+            .filter(|ch| !ch.is_control() && !ch.is_whitespace())
+            .collect();
+        // Prefer a representative triad: uppercase, lowercase, digit or symbol.
+        let mut push = |out: &mut Vec<char>, ch: char| {
+            if !out.contains(&ch) && out.len() < 3 {
+                out.push(ch);
+            }
+        };
+        if let Some(ch) = chars.iter().find(|ch| ch.is_uppercase()) {
+            push(&mut out, *ch);
+        }
+        if let Some(ch) = chars.iter().find(|ch| ch.is_lowercase()) {
+            push(&mut out, *ch);
+        }
+        if let Some(ch) = chars.iter().find(|ch| ch.is_numeric()) {
+            push(&mut out, *ch);
+        }
+        for ch in &chars {
+            if out.len() >= 3 {
+                break;
+            }
+            push(&mut out, *ch);
+        }
+        out
+    }
+}
+
+fn e(cp: u32, name: &str, category: Category) -> Entry {
+    Entry {
+        cp,
+        name: name.to_string(),
+        category,
+    }
+}
+
+fn latin_basic() -> Vec<Entry> {
+    let mut v = Vec::new();
+    v.push(e(0x20, "space", Category::Separator));
+    let punct = [
+        (0x21, "exclam"),
+        (0x22, "quotedbl"),
+        (0x23, "numbersign"),
+        (0x24, "dollar"),
+        (0x25, "percent"),
+        (0x26, "ampersand"),
+        (0x27, "quotesingle"),
+        (0x28, "parenleft"),
+        (0x29, "parenright"),
+        (0x2A, "asterisk"),
+        (0x2B, "plus"),
+        (0x2C, "comma"),
+        (0x2D, "hyphen"),
+        (0x2E, "period"),
+        (0x2F, "slash"),
+        (0x3A, "colon"),
+        (0x3B, "semicolon"),
+        (0x3C, "less"),
+        (0x3D, "equal"),
+        (0x3E, "greater"),
+        (0x3F, "question"),
+        (0x40, "at"),
+        (0x5B, "bracketleft"),
+        (0x5C, "backslash"),
+        (0x5D, "bracketright"),
+        (0x5E, "asciicircum"),
+        (0x5F, "underscore"),
+        (0x60, "grave"),
+        (0x7B, "braceleft"),
+        (0x7C, "bar"),
+        (0x7D, "braceright"),
+        (0x7E, "asciitilde"),
+    ];
+    for (cp, name) in punct {
+        v.push(e(cp, name, Category::Punctuation));
+    }
+    for cp in 0x30..=0x39u32 {
+        let name: &str = [
+            "zero", "one", "two", "three", "four", "five", "six", "seven", "eight", "nine",
+        ][(cp - 0x30) as usize];
+        v.push(e(cp, name, Category::Number));
+    }
+    for cp in 0x41..=0x5Au32 {
+        let name: &str = [
+            "A", "B", "C", "D", "E", "F", "G", "H", "I", "J", "K", "L", "M", "N", "O", "P", "Q",
+            "R", "S", "T", "U", "V", "W", "X", "Y", "Z",
+        ][(cp - 0x41) as usize];
+        v.push(e(cp, name, Category::Letter));
+    }
+    for cp in 0x61..=0x7Au32 {
+        let name: &str = [
+            "a", "b", "c", "d", "e", "f", "g", "h", "i", "j", "k", "l", "m", "n", "o", "p", "q",
+            "r", "s", "t", "u", "v", "w", "x", "y", "z",
+        ][(cp - 0x61) as usize];
+        v.push(e(cp, name, Category::Letter));
+    }
+    v.sort_by_key(|x| x.cp);
+    v
+}
+
+fn latin1() -> Vec<Entry> {
+    const NAMES: [&str; 96] = [
+        "nbspace",
+        "exclamdown",
+        "cent",
+        "sterling",
+        "currency",
+        "yen",
+        "brokenbar",
+        "section",
+        "dieresis",
+        "copyright",
+        "ordfeminine",
+        "guillemetleft",
+        "logicalnot",
+        "sfthyphen",
+        "registered",
+        "macron",
+        "degree",
+        "plusminus",
+        "twosuperior",
+        "threesuperior",
+        "acute",
+        "mu",
+        "paragraph",
+        "periodcentered",
+        "cedilla",
+        "onesuperior",
+        "ordmasculine",
+        "guillemetright",
+        "onequarter",
+        "onehalf",
+        "threequarters",
+        "questiondown",
+        "Agrave",
+        "Aacute",
+        "Acircumflex",
+        "Atilde",
+        "Adieresis",
+        "Aring",
+        "AE",
+        "Ccedilla",
+        "Egrave",
+        "Eacute",
+        "Ecircumflex",
+        "Edieresis",
+        "Igrave",
+        "Iacute",
+        "Icircumflex",
+        "Idieresis",
+        "Eth",
+        "Ntilde",
+        "Ograve",
+        "Oacute",
+        "Ocircumflex",
+        "Otilde",
+        "Odieresis",
+        "multiply",
+        "Oslash",
+        "Ugrave",
+        "Uacute",
+        "Ucircumflex",
+        "Udieresis",
+        "Yacute",
+        "Thorn",
+        "germandbls",
+        "agrave",
+        "aacute",
+        "acircumflex",
+        "atilde",
+        "adieresis",
+        "aring",
+        "ae",
+        "ccedilla",
+        "egrave",
+        "eacute",
+        "ecircumflex",
+        "edieresis",
+        "igrave",
+        "iacute",
+        "icircumflex",
+        "idieresis",
+        "eth",
+        "ntilde",
+        "ograve",
+        "oacute",
+        "ocircumflex",
+        "otilde",
+        "odieresis",
+        "divide",
+        "oslash",
+        "ugrave",
+        "uacute",
+        "ucircumflex",
+        "udieresis",
+        "yacute",
+        "thorn",
+        "ydieresis",
+    ];
+    let mut v = Vec::new();
+    for (i, name) in NAMES.iter().enumerate() {
+        let cp = 0xA0 + i as u32;
+        let category = match cp {
+            0xB2 | 0xB3 | 0xB9 | 0xBC..=0xBE => Category::Number,
+            0xA9 | 0xAE | 0xB0 | 0xB1 | 0xB5 | 0xB6 | 0xB7 | 0xD7 | 0xF7 => Category::Symbol,
+            0xA0 | 0xAD => Category::Separator,
+            0xA1 | 0xA7 | 0xAB | 0xBB | 0xBF | 0xB4 | 0xA8 | 0xB8 => Category::Punctuation,
+            _ => Category::Letter,
+        };
+        v.push(e(cp, name, category));
+    }
+    v
+}
+
+fn greek() -> Vec<Entry> {
+    let upper = [
+        "Alpha", "Beta", "Gamma", "Delta", "Epsilon", "Zeta", "Eta", "Theta", "Iota", "Kappa",
+        "Lambda", "Mu", "Nu", "Xi", "Omicron", "Pi", "Rho", "Sigma", "Tau", "Upsilon", "Phi",
+        "Chi", "Psi", "Omega",
+    ];
+    let lower = [
+        "alpha", "beta", "gamma", "delta", "epsilon", "zeta", "eta", "theta", "iota", "kappa",
+        "lambda", "mu", "nu", "xi", "omicron", "pi", "rho", "sigmafinal", "sigma", "tau",
+        "upsilon", "phi", "chi", "psi", "omega",
+    ];
+    let mut v = Vec::new();
+    for (i, name) in upper.iter().enumerate() {
+        v.push(e(0x391 + i as u32, name, Category::Letter));
+        v.push(e(0x3B1 + i as u32, lower[i], Category::Letter));
+    }
+    v.sort_by_key(|x| x.cp);
+    v
+}
+
+fn cyrillic() -> Vec<Entry> {
+    const NAMES: [&str; 32] = [
+        "A", "Be", "Ve", "Ghe", "De", "Ie", "Zhe", "Ze", "I", "ShortI", "Ka", "El", "Em", "En",
+        "O", "Pe", "Er", "Es", "Te", "U", "Ef", "Ha", "Tse", "Che", "Sha", "Shcha", "Hardsign",
+        "Yeru", "Softsign", "E", "Yu", "Ya",
+    ];
+    let mut v = Vec::new();
+    for (i, name) in NAMES.iter().enumerate() {
+        v.push(e(0x410 + i as u32, name, Category::Letter));
+    }
+    for (i, name) in NAMES.iter().enumerate() {
+        let lower = name.to_lowercase();
+        v.push(e(0x430 + i as u32, &lower, Category::Letter));
+    }
+    v.sort_by_key(|x| x.cp);
+    v
+}
+
+fn extras() -> Vec<Entry> {
+    let table: &[(u32, &str, Category)] = &[
+        (0x00A9, "copyright", Category::Symbol),
+        (0x20AC, "Euro", Category::Symbol),
+        (0x20BD, "ruble", Category::Symbol),
+        (0x20B9, "rupee", Category::Symbol),
+        (0x2116, "numero", Category::Symbol),
+        (0x2122, "trademark", Category::Symbol),
+        (0x2190, "arrowleft", Category::Symbol),
+        (0x2191, "arrowup", Category::Symbol),
+        (0x2192, "arrowright", Category::Symbol),
+        (0x2193, "arrowdown", Category::Symbol),
+        (0x2194, "arrowboth", Category::Symbol),
+        (0x2195, "arrowupdown", Category::Symbol),
+        (0x221E, "infinity", Category::Symbol),
+        (0x2260, "notequal", Category::Symbol),
+        (0x2264, "lessequal", Category::Symbol),
+        (0x2265, "greaterequal", Category::Symbol),
+        (0x2211, "summation", Category::Symbol),
+        (0x220F, "product", Category::Symbol),
+        (0x221A, "radical", Category::Symbol),
+        (0x222B, "integral", Category::Symbol),
+        (0x2202, "partialdiff", Category::Symbol),
+        (0x2206, "Delta", Category::Symbol),
+        (0x2205, "emptyset", Category::Symbol),
+        (0x2207, "nabla", Category::Symbol),
+        (0x221D, "proportional", Category::Symbol),
+        (0x2220, "angle", Category::Symbol),
+        (0x2248, "approxequal", Category::Symbol),
+        (0x2212, "minus", Category::Symbol),
+        (0x00B7, "periodcentered", Category::Punctuation),
+        (0x2013, "endash", Category::Punctuation),
+        (0x2014, "emdash", Category::Punctuation),
+        (0x2018, "quoteleft", Category::Punctuation),
+        (0x2019, "quoteright", Category::Punctuation),
+        (0x201C, "quotedblleft", Category::Punctuation),
+        (0x201D, "quotedblright", Category::Punctuation),
+        (0x2026, "ellipsis", Category::Punctuation),
+        (0x2022, "bullet", Category::Punctuation),
+        (0x2039, "guilsinglleft", Category::Punctuation),
+        (0x203A, "guilsinglright", Category::Punctuation),
+        (0x201A, "quotesinglbase", Category::Punctuation),
+        (0x201E, "quotedblbase", Category::Punctuation),
+        (0x2030, "perthousand", Category::Punctuation),
+        (0x00A7, "section", Category::Punctuation),
+        (0x2460, "uni2460", Category::Symbol),
+        (0x2461, "uni2461", Category::Symbol),
+        (0x2462, "uni2462", Category::Symbol),
+        (0x25A0, "blackSquare", Category::Symbol),
+        (0x25A1, "whiteSquare", Category::Symbol),
+        (0x25CF, "blackCircle", Category::Symbol),
+        (0x25CB, "whiteCircle", Category::Symbol),
+        (0x2713, "checkmark", Category::Symbol),
+    ];
+    table.iter().map(|(cp, name, cat)| e(*cp, name, *cat)).collect()
+}
+
+fn generated(start: u32, end: u32, category: Category) -> Vec<Entry> {
+    (start..=end)
+        .map(|cp| e(cp, &format!("uni{:04X}", cp), category))
+        .collect()
+}
+
+fn emoji() -> Vec<Entry> {
+    const ITEMS: &[(u32, &str)] = &[
+        (0x1F600, "grinningFace"),
+        (0x1F60A, "smilingFace"),
+        (0x1F914, "thinkingFace"),
+        (0x1F44D, "thumbsUp"),
+        (0x1F525, "fire"),
+        (0x1F680, "rocket"),
+        (0x1F4A1, "lightBulb"),
+        (0x1F3A8, "artistPalette"),
+    ];
+    ITEMS
+        .iter()
+        .map(|(cp, name)| e(*cp, *name, Category::Symbol))
+        .collect()
+}
+
+pub fn all_sets() -> Vec<RuneSet> {
+    vec![
+        RuneSet {
+            id: "basic-latin",
+            name: "Basic Latin",
+            script: "Latin",
+            description: "ASCII letters, digits and punctuation",
+            entries: latin_basic(),
+        },
+        RuneSet {
+            id: "latin-1",
+            name: "Latin-1 Supplement",
+            script: "Latin",
+            description: "Western European accents",
+            entries: latin1(),
+        },
+        RuneSet {
+            id: "latin-ext",
+            name: "Latin Extended-A",
+            script: "Latin",
+            description: "Central European accents",
+            entries: generated(0x100, 0x17F, Category::Letter),
+        },
+        RuneSet {
+            id: "greek",
+            name: "Greek",
+            script: "Greek",
+            description: "Greek and Coptic letters",
+            entries: greek(),
+        },
+        RuneSet {
+            id: "cyrillic",
+            name: "Cyrillic",
+            script: "Cyrillic",
+            description: "Russian and Slavic letters",
+            entries: cyrillic(),
+        },
+        RuneSet {
+            id: "punctuation",
+            name: "Punctuation",
+            script: "Common",
+            description: "Quotes, dashes and separators",
+            entries: extras()
+                .into_iter()
+                .filter(|x| x.category == Category::Punctuation)
+                .collect(),
+        },
+        RuneSet {
+            id: "symbols",
+            name: "Symbols",
+            script: "Common",
+            description: "Currency, arrows and shapes",
+            entries: extras()
+                .into_iter()
+                .filter(|x| x.category == Category::Symbol)
+                .collect(),
+        },
+        RuneSet {
+            id: "arrows",
+            name: "Arrows",
+            script: "Common",
+            description: "Directional arrows",
+            entries: generated(0x2190, 0x21FF, Category::Symbol),
+        },
+        RuneSet {
+            id: "math",
+            name: "Mathematical Operators",
+            script: "Common",
+            description: "Math symbols",
+            entries: generated(0x2200, 0x22FF, Category::Symbol),
+        },
+        RuneSet {
+            id: "geometric",
+            name: "Geometric Shapes",
+            script: "Common",
+            description: "Squares, circles and polygons",
+            entries: generated(0x25A0, 0x25FF, Category::Symbol),
+        },
+        RuneSet {
+            id: "emoji",
+            name: "Emoji",
+            script: "Common",
+            description: "Colour emoji samples",
+            entries: emoji(),
+        },
+    ]
+}
+
+pub fn set_by_id(id: &str) -> Option<RuneSet> {
+    all_sets().into_iter().find(|s| s.id == id)
+}
+
+pub fn category_for(cp: u32) -> Category {
+    match cp {
+        0x20 | 0xA0 | 0x2000..=0x200F | 0x2028..=0x202F | 0x205F | 0x3000 => Category::Separator,
+        _ => Category::Other,
+    }
+}
+
+/// Adds all runes of the selected sets to a font, one master layer per master.
+pub fn apply_sets(font: &mut Font, set_ids: &[String]) {
+    let sets = all_sets();
+    let existing: std::collections::HashSet<u32> =
+        font.runes.iter().filter_map(|r| r.unicode).collect();
+    for set in sets {
+        if !set_ids.iter().any(|id| id == set.id) {
+            continue;
+        }
+        for entry in set.entries {
+            if existing.contains(&entry.cp) {
+                continue;
+            }
+                            let mut rune = Rune::new(font.take_id(), entry.name.clone(), Some(entry.cp));
+            rune.category = entry.category;
+            rune.script = set.script.to_string();
+            let width = if entry.cp == 0x20 { 250.0 } else { 500.0 };
+            for (index, master) in font.masters.clone().iter().enumerate() {
+                let id = font.take_id();
+                let mut layer = Layer::new_master(id, &master.name, index, width);
+                layer.id = id;
+                rune.layers.push(layer);
+            }
+            font.runes.push(rune);
+        }
+    }
+    font.runes.sort_by(|a, b| match (a.unicode, b.unicode) {
+        (Some(x), Some(y)) => x.cmp(&y),
+        (Some(_), None) => std::cmp::Ordering::Less,
+        (None, Some(_)) => std::cmp::Ordering::Greater,
+        (None, None) => a.name.cmp(&b.name),
+    });
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn sets_are_consistent() {
+        for set in all_sets() {
+            assert!(!set.entries.is_empty(), "{} is empty", set.id);
+            let mut seen = std::collections::HashSet::new();
+            for entry in &set.entries {
+                assert!(seen.insert(entry.cp), "duplicate U+{:04X} in {}", entry.cp, set.id);
+            }
+        }
+    }
+
+    #[test]
+    fn basic_latin_has_ascii() {
+        let font_sets = all_sets();
+        let basic = font_sets.iter().find(|s| s.id == "basic-latin").unwrap();
+        assert_eq!(basic.count(), 95);
+        assert!(basic.entries.iter().any(|x| x.cp == 0x41));
+    }
+
+    #[test]
+    fn applying_sets_adds_layers() {
+        let mut font = Font::new("Test");
+        apply_sets(&mut font, &["basic-latin".to_string()]);
+        assert_eq!(font.runes.len(), 95);
+        assert!(font.runes.iter().all(|r| r.layers.len() == 1));
+        // Applying again does not duplicate.
+        apply_sets(&mut font, &["basic-latin".to_string()]);
+        assert_eq!(font.runes.len(), 95);
+    }
+}
