@@ -3,7 +3,7 @@
 use std::collections::{HashMap, HashSet};
 use std::path::PathBuf;
 
-use eframe::egui::{self, Align2, Color32, Pos2, Rect, Sense, Stroke, Vec2};
+use eframe::egui::{self, Align2, Pos2, Rect, Sense, Stroke, Vec2};
 use eframe::CreationContext;
 
 use crate::boolean::BooleanOp;
@@ -272,8 +272,8 @@ pub struct RunesApp {
 
 impl RunesApp {
     pub fn new(cc: &CreationContext<'_>) -> Self {
-        theme::install(&cc.egui_ctx);
         let prefs = Preferences::load();
+        theme::install(&cc.egui_ctx, prefs.palette);
         let screenshot_path = std::env::var("RUNES_SCREENSHOT").ok().map(PathBuf::from);
         let mut app = Self::build(prefs, screenshot_path);
         if app.screenshot_path.is_some() {
@@ -288,7 +288,7 @@ impl RunesApp {
     /// Editor state for tests and tools: no preferences are read from disk and
     /// file dialogs are scripted.
     pub fn headless(ctx: &egui::Context, mut prefs: Preferences) -> Self {
-        theme::install(ctx);
+        theme::install(ctx, prefs.palette);
         prefs.persist = false;
         let mut app = Self::build(prefs, None);
         app.dialogs = crate::fileio::FileDialogs::scripted();
@@ -297,6 +297,7 @@ impl RunesApp {
 
     fn build(prefs: Preferences, screenshot_path: Option<PathBuf>) -> Self {
         crate::i18n::set_lang(prefs.language);
+        theme::set_palette(prefs.palette);
         Self {
             prefs,
             doc: None,
@@ -739,6 +740,18 @@ impl RunesApp {
         self.prefs.language = language;
         crate::i18n::set_lang(language);
         self.prefs.save();
+    }
+
+    /// Switches the whole interface to another palette and rebuilds the egui
+    /// style immediately. The caller persists the preference.
+    pub fn set_palette(&mut self, palette: theme::Palette, ctx: &egui::Context) {
+        if self.prefs.palette == palette {
+            return;
+        }
+        self.prefs.palette = palette;
+        theme::set_palette(palette);
+        theme::apply_style(ctx);
+        ctx.request_repaint();
     }
 
     pub fn open_path(&mut self, path: PathBuf) {
@@ -2088,7 +2101,7 @@ impl RunesApp {
                     ui.label(
                         egui::RichText::new(title)
                             .font(theme::font(11.5))
-                            .color(ink::MUTED),
+                            .color(ink::muted()),
                     );
                 }
             });
@@ -2110,14 +2123,14 @@ impl RunesApp {
             .order(egui::Order::Tooltip)
             .show(ctx, |ui| {
                 egui::Frame::new()
-                    .fill(ink::TEXT)
+                    .fill(ink::text())
                     .corner_radius(theme::Radius::FULL)
                     .inner_margin(egui::Margin::symmetric(14, 7))
                     .show(ui, |ui| {
                         ui.label(
                             egui::RichText::new(text)
                                 .font(theme::font(11.5))
-                                .color(Color32::from_rgb(250, 248, 244)),
+                                .color(ink::on_accent()),
                         );
                     });
             });
@@ -2128,19 +2141,19 @@ impl RunesApp {
         egui::CentralPanel::default()
             .frame(
                 egui::Frame::new()
-                    .fill(surface::PAPER)
+                    .fill(surface::paper())
                     .inner_margin(egui::Margin::same(28)),
             )
             .show(ctx, |ui| {
                 ui.label(
                     egui::RichText::new(t("Icon audit"))
                         .font(theme::font_bold(18.0))
-                        .color(ink::TEXT_STRONG),
+                        .color(ink::text_strong()),
                 );
                 ui.label(
                     egui::RichText::new(t("24 px grid · drawn at 34 px for inspection"))
                         .font(theme::font(10.5))
-                        .color(ink::FAINT),
+                        .color(ink::faint()),
                 );
                 ui.add_space(18.0);
                 egui::Grid::new("icon-gallery")
@@ -2156,8 +2169,8 @@ impl RunesApp {
                             ui.painter().rect(
                                 rect,
                                 Radius::MD,
-                                surface::PANEL_RAISED,
-                                Stroke::new(1.0_f32, surface::BORDER_SOFT),
+                                surface::panel_raised(),
+                                Stroke::new(1.0_f32, surface::border_soft()),
                                 egui::StrokeKind::Inside,
                             );
                             crate::icons::paint(
@@ -2167,7 +2180,7 @@ impl RunesApp {
                                     Vec2::splat(34.0),
                                 ),
                                 *icon,
-                                ink::TEXT_STRONG,
+                                ink::text_strong(),
                                 1.6,
                             );
                             ui.painter().text(
@@ -2175,7 +2188,7 @@ impl RunesApp {
                                 Align2::CENTER_CENTER,
                                 icon.name(),
                                 theme::font(9.5),
-                                ink::MUTED,
+                                ink::muted(),
                             );
                         }
                     });
@@ -2249,13 +2262,13 @@ impl RunesApp {
             .exact_height(theme::Theme::default().menubar_height)
             .frame(
                 egui::Frame::new()
-                    .fill(surface::PANEL)
+                    .fill(surface::panel())
                     .inner_margin(egui::Margin::symmetric(8, 4)),
             )
             .show(ctx, |ui| {
                 let strip = ui.max_rect().expand2(Vec2::new(20.0, 0.0));
                 ui.painter()
-                    .rect_filled(strip, egui::CornerRadius::ZERO, surface::PANEL);
+                    .rect_filled(strip, egui::CornerRadius::ZERO, surface::panel());
                 ui.style_mut().spacing.button_padding = Vec2::new(8.0, 5.0);
                 ui.horizontal_centered(|ui| {
                     self.show_menu(ui);
@@ -2265,7 +2278,7 @@ impl RunesApp {
         let mut pending = std::mem::take(&mut self.actions);
 
         egui::CentralPanel::default()
-            .frame(egui::Frame::new().fill(surface::PAPER))
+            .frame(egui::Frame::new().fill(surface::paper()))
             .show(ctx, |ui| match self.mode {
                 Mode::Start => ui::start::show(self, ui),
                 Mode::Font => ui::fontview::show(self, ui),
@@ -2318,6 +2331,10 @@ fn with_extension(path: PathBuf, extension: &str) -> PathBuf {
 }
 
 pub fn run() -> eframe::Result<()> {
+    // The taskbar icon uses the saved palette; the window rebuilds the same
+    // colors after loading preferences.
+    let prefs = Preferences::load();
+    theme::set_palette(prefs.palette);
     let icon = egui::IconData {
         rgba: theme::app_icon_rgba(),
         width: 64,

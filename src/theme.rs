@@ -1,36 +1,299 @@
-//! Visual language of Runes: cool paper surfaces, graphite ink and a slate-blue
-//! accent. Everything is defined here so panels stay consistent.
+//! Visual language of Runes: tinted paper surfaces, graphite ink and a vivid
+//! accent. Four palettes are available; every role is derived from the three
+//! supplied colors so panels, text and controls stay consistent.
+
+use std::cell::Cell;
+use std::sync::OnceLock;
 
 use eframe::egui::{self, Color32, CornerRadius, FontFamily, FontId, Stroke, TextStyle};
+use serde::{Deserialize, Serialize};
+
+const LIGHT: Color32 = Color32::from_rgb(0xE0, 0xEC, 0xE8);
+const WHITE: Color32 = Color32::from_rgb(255, 255, 255);
+const BLACK: Color32 = Color32::from_rgb(0, 0, 0);
+
+/// A selectable appearance palette. The three source colors are the vivid
+/// accent, the dark tone and the light tone, in that order.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "kebab-case")]
+#[repr(u8)]
+pub enum Palette {
+    Lime = 0,
+    Magenta = 1,
+    #[default]
+    Cyan = 2,
+    Orange = 3,
+}
+
+impl Palette {
+    pub const ALL: [Self; 4] = [Self::Lime, Self::Magenta, Self::Cyan, Self::Orange];
+
+    pub fn key(self) -> &'static str {
+        match self {
+            Self::Lime => "lime",
+            Self::Magenta => "magenta",
+            Self::Cyan => "cyan",
+            Self::Orange => "orange",
+        }
+    }
+
+    /// Translation key for the palette name.
+    pub fn label_key(self) -> &'static str {
+        match self {
+            Self::Lime => "Lime",
+            Self::Magenta => "Magenta",
+            Self::Cyan => "Cyan",
+            Self::Orange => "Orange",
+        }
+    }
+
+    pub fn swatches(self) -> [Color32; 3] {
+        let c = self.colors();
+        [c.accent, c.text, c.paper]
+    }
+
+    pub fn colors(self) -> Colors {
+        match self {
+            Self::Lime => Colors::new(0x88E000, 0x1A2618),
+            Self::Magenta => Colors::new(0xF53D83, 0x3A2125),
+            Self::Cyan => Colors::new(0x0EB6E5, 0x1C333B),
+            Self::Orange => Colors::new(0xFF6300, 0x452818),
+        }
+    }
+}
+
+/// Complete set of roles derived from one palette.
+#[derive(Clone, Copy, Debug)]
+pub struct Colors {
+    pub accent: Color32,
+    /// Accessible accent for small text, icons and outlines on light surfaces.
+    pub accent_ink: Color32,
+    /// Accessible accent fill for primary buttons and selected chips.
+    pub accent_dark: Color32,
+    /// Darkest accent, used for pressed states.
+    pub accent_deep: Color32,
+    pub accent_soft: Color32,
+    /// Near-white text/icons on an `accent_dark` fill.
+    pub on_accent: Color32,
+    pub text: Color32,
+    pub text_strong: Color32,
+    pub muted: Color32,
+    pub faint: Color32,
+    pub paper: Color32,
+    pub panel: Color32,
+    pub panel_raised: Color32,
+    pub canvas: Color32,
+    pub border: Color32,
+    pub border_soft: Color32,
+    pub hover: Color32,
+    pub selected: Color32,
+    pub node_smooth: Color32,
+    pub node_corner: Color32,
+    pub node_selected: Color32,
+}
+
+impl Colors {
+    fn new(accent: u32, dark: u32) -> Self {
+        let accent = color(accent);
+        let dark = color(dark);
+        Self {
+            accent,
+            accent_ink: mix(accent, dark, 0.62),
+            accent_dark: mix(accent, dark, 0.55),
+            accent_deep: mix(accent, dark, 0.72),
+            accent_soft: mix(LIGHT, accent, 0.24),
+            on_accent: mix(WHITE, LIGHT, 0.12),
+            text: dark,
+            text_strong: mix(dark, BLACK, 0.14),
+            muted: mix(dark, LIGHT, 0.30),
+            faint: mix(dark, LIGHT, 0.53),
+            paper: LIGHT,
+            panel: mix(LIGHT, WHITE, 0.54),
+            panel_raised: mix(LIGHT, WHITE, 0.84),
+            canvas: mix(LIGHT, WHITE, 0.28),
+            border: mix(LIGHT, dark, 0.17),
+            border_soft: mix(LIGHT, dark, 0.09),
+            hover: mix(LIGHT, dark, 0.055),
+            selected: mix(LIGHT, accent, 0.15),
+            node_smooth: mix(accent, dark, 0.62),
+            node_corner: mix(dark, accent, 0.22),
+            node_selected: mix(accent, dark, 0.55),
+        }
+    }
+}
+
+const fn color(hex: u32) -> Color32 {
+    Color32::from_rgb(
+        ((hex >> 16) & 0xFF) as u8,
+        ((hex >> 8) & 0xFF) as u8,
+        (hex & 0xFF) as u8,
+    )
+}
+
+fn mix(from: Color32, to: Color32, t: f32) -> Color32 {
+    let blend = |a: u8, b: u8| (a as f32 + (b as f32 - a as f32) * t).round() as u8;
+    Color32::from_rgb(
+        blend(from.r(), to.r()),
+        blend(from.g(), to.g()),
+        blend(from.b(), to.b()),
+    )
+}
+
+// The editor draws on one thread; a thread-local palette also keeps parallel
+// interaction tests from changing each other's appearance.
+thread_local! {
+    static CURRENT: Cell<u8> = const { Cell::new(Palette::Cyan as u8) };
+}
+static PALETTE_COLORS: OnceLock<[Colors; 4]> = OnceLock::new();
+
+fn palette_table() -> &'static [Colors; 4] {
+    PALETTE_COLORS.get_or_init(|| {
+        [
+            Palette::Lime.colors(),
+            Palette::Magenta.colors(),
+            Palette::Cyan.colors(),
+            Palette::Orange.colors(),
+        ]
+    })
+}
+
+pub fn palette() -> Palette {
+    match CURRENT.with(|current| current.get()) {
+        0 => Palette::Lime,
+        1 => Palette::Magenta,
+        3 => Palette::Orange,
+        _ => Palette::Cyan,
+    }
+}
+
+pub fn set_palette(palette: Palette) {
+    CURRENT.with(|current| current.set(palette as u8));
+}
+
+pub fn colors() -> &'static Colors {
+    &palette_table()[CURRENT.with(|current| current.get()) as usize]
+}
 
 pub mod ink {
     use eframe::egui::Color32;
 
-    pub const TEXT: Color32 = Color32::from_rgb(31, 35, 39);
-    pub const TEXT_STRONG: Color32 = Color32::from_rgb(20, 24, 28);
-    pub const MUTED: Color32 = Color32::from_rgb(112, 120, 128);
-    pub const FAINT: Color32 = Color32::from_rgb(154, 162, 170);
-    pub const ACCENT: Color32 = Color32::from_rgb(53, 94, 128);
-    pub const ACCENT_SOFT: Color32 = Color32::from_rgb(231, 238, 245);
-    pub const ACCENT_DARK: Color32 = Color32::from_rgb(40, 72, 100);
-    pub const INK_BLUE: Color32 = Color32::from_rgb(45, 82, 112);
-    pub const NODE_SMOOTH: Color32 = Color32::from_rgb(54, 134, 90);
-    pub const NODE_CORNER: Color32 = Color32::from_rgb(56, 100, 148);
-    pub const NODE_SELECTED: Color32 = Color32::from_rgb(53, 94, 128);
+    use super::colors;
+
+    pub fn text() -> Color32 {
+        colors().text
+    }
+
+    pub fn text_strong() -> Color32 {
+        colors().text_strong
+    }
+
+    pub fn muted() -> Color32 {
+        colors().muted
+    }
+
+    pub fn faint() -> Color32 {
+        colors().faint
+    }
+
+    pub fn accent() -> Color32 {
+        colors().accent
+    }
+
+    pub fn accent_ink() -> Color32 {
+        colors().accent_ink
+    }
+
+    pub fn accent_soft() -> Color32 {
+        colors().accent_soft
+    }
+
+    pub fn accent_dark() -> Color32 {
+        colors().accent_dark
+    }
+
+    pub fn accent_deep() -> Color32 {
+        colors().accent_deep
+    }
+
+    pub fn on_accent() -> Color32 {
+        colors().on_accent
+    }
+
+    pub fn ink_blue() -> Color32 {
+        colors().accent_ink
+    }
+
+    pub fn node_smooth() -> Color32 {
+        colors().node_smooth
+    }
+
+    pub fn node_corner() -> Color32 {
+        colors().node_corner
+    }
+
+    pub fn node_selected() -> Color32 {
+        colors().node_selected
+    }
+
+    /// Premultiplied shadow in the palette's dark tone.
+    pub fn shadow(alpha: u8) -> Color32 {
+        let c = colors();
+        let scale = |channel: u8| (channel as u16 * alpha as u16 / 255) as u8;
+        Color32::from_rgba_premultiplied(
+            scale(c.text.r()),
+            scale(c.text.g()),
+            scale(c.text.b()),
+            alpha,
+        )
+    }
+
+    /// Unmultiplied dark veil for modal backgrounds.
+    pub fn veil(alpha: u8) -> Color32 {
+        let c = colors();
+        Color32::from_rgba_unmultiplied(c.text.r(), c.text.g(), c.text.b(), alpha)
+    }
 }
 
 pub mod surface {
     use eframe::egui::Color32;
 
-    pub const PAPER: Color32 = Color32::from_rgb(243, 245, 246);
-    pub const PANEL: Color32 = Color32::from_rgb(250, 251, 252);
-    pub const PANEL_RAISED: Color32 = Color32::from_rgb(255, 255, 255);
-    pub const CANVAS: Color32 = Color32::from_rgb(246, 248, 249);
-    pub const BORDER: Color32 = Color32::from_rgb(217, 223, 228);
-    pub const BORDER_SOFT: Color32 = Color32::from_rgb(235, 238, 241);
-    pub const HOVER: Color32 = Color32::from_rgb(236, 240, 243);
-    pub const SELECTED: Color32 = Color32::from_rgb(227, 234, 240);
-    pub const SHADOW: Color32 = Color32::from_rgba_premultiplied(30, 40, 50, 22);
+    use super::{colors, ink};
+
+    pub fn paper() -> Color32 {
+        colors().paper
+    }
+
+    pub fn panel() -> Color32 {
+        colors().panel
+    }
+
+    pub fn panel_raised() -> Color32 {
+        colors().panel_raised
+    }
+
+    pub fn canvas() -> Color32 {
+        colors().canvas
+    }
+
+    pub fn border() -> Color32 {
+        colors().border
+    }
+
+    pub fn border_soft() -> Color32 {
+        colors().border_soft
+    }
+
+    pub fn hover() -> Color32 {
+        colors().hover
+    }
+
+    pub fn selected() -> Color32 {
+        colors().selected
+    }
+
+    pub fn shadow() -> Color32 {
+        ink::shadow(24)
+    }
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -88,9 +351,15 @@ fn load_font(data: Vec<u8>) -> Option<egui::FontData> {
     Some(egui::FontData::from_owned(data))
 }
 
-/// Installs fonts and style. Uses the Windows UI font when available and falls
-/// back to egui's bundled fonts on other platforms.
-pub fn install(ctx: &egui::Context) {
+/// Installs fonts and style with the requested palette. Uses the Windows UI
+/// font when available and falls back to egui's bundled fonts elsewhere.
+pub fn install(ctx: &egui::Context, palette: Palette) {
+    set_palette(palette);
+    install_fonts(ctx);
+    apply_style(ctx);
+}
+
+fn install_fonts(ctx: &egui::Context) {
     let mut fonts = egui::FontDefinitions::default();
     let bold_data = if cfg!(windows) {
         std::fs::read("C:/Windows/Fonts/segoeuib.ttf").ok()
@@ -140,7 +409,10 @@ pub fn install(ctx: &egui::Context) {
     );
 
     ctx.set_fonts(fonts);
+}
 
+/// Rebuilds the egui style for the current palette without reloading fonts.
+pub fn apply_style(ctx: &egui::Context) {
     let mut style = (*ctx.style()).clone();
     style.text_styles = [
         (TextStyle::Heading, font_bold(17.0)),
@@ -156,60 +428,60 @@ pub fn install(ctx: &egui::Context) {
 
     let visuals = &mut style.visuals;
     visuals.dark_mode = false;
-    visuals.override_text_color = Some(ink::TEXT);
-    visuals.panel_fill = surface::PAPER;
-    visuals.window_fill = surface::PANEL_RAISED;
-    visuals.extreme_bg_color = surface::PANEL_RAISED;
-    visuals.faint_bg_color = surface::PAPER;
-    visuals.window_stroke = Stroke::new(1.0_f32, surface::BORDER);
-    visuals.selection.bg_fill = ink::ACCENT_SOFT;
-    visuals.selection.stroke = Stroke::new(1.0_f32, ink::ACCENT);
-    visuals.hyperlink_color = ink::INK_BLUE;
+    visuals.override_text_color = Some(ink::text());
+    visuals.panel_fill = surface::paper();
+    visuals.window_fill = surface::panel_raised();
+    visuals.extreme_bg_color = surface::panel_raised();
+    visuals.faint_bg_color = surface::paper();
+    visuals.window_stroke = Stroke::new(1.0_f32, surface::border());
+    visuals.selection.bg_fill = ink::accent_soft();
+    visuals.selection.stroke = Stroke::new(1.0_f32, ink::accent_ink());
+    visuals.hyperlink_color = ink::accent_ink();
     visuals.window_corner_radius = Radius::LG;
     visuals.menu_corner_radius = Radius::MD;
     visuals.window_shadow = egui::epaint::Shadow {
         offset: [0, 10],
         blur: 30,
         spread: 0,
-        color: Color32::from_rgba_premultiplied(30, 40, 50, 38),
+        color: ink::shadow(38),
     };
     visuals.popup_shadow = egui::epaint::Shadow {
         offset: [0, 6],
         blur: 18,
         spread: 0,
-        color: Color32::from_rgba_premultiplied(30, 40, 50, 30),
+        color: ink::shadow(30),
     };
 
     let widgets = &mut visuals.widgets;
-    widgets.noninteractive.bg_fill = surface::PANEL;
-    widgets.noninteractive.weak_bg_fill = surface::PANEL;
-    widgets.noninteractive.bg_stroke = Stroke::new(1.0_f32, surface::BORDER_SOFT);
+    widgets.noninteractive.bg_fill = surface::panel();
+    widgets.noninteractive.weak_bg_fill = surface::panel();
+    widgets.noninteractive.bg_stroke = Stroke::new(1.0_f32, surface::border_soft());
     widgets.noninteractive.corner_radius = Radius::SM;
-    widgets.noninteractive.fg_stroke = Stroke::new(1.0_f32, ink::TEXT);
+    widgets.noninteractive.fg_stroke = Stroke::new(1.0_f32, ink::text());
 
-    widgets.inactive.bg_fill = surface::PANEL_RAISED;
-    widgets.inactive.weak_bg_fill = surface::PANEL_RAISED;
-    widgets.inactive.bg_stroke = Stroke::new(1.0_f32, surface::BORDER);
+    widgets.inactive.bg_fill = surface::panel_raised();
+    widgets.inactive.weak_bg_fill = surface::panel_raised();
+    widgets.inactive.bg_stroke = Stroke::new(1.0_f32, surface::border());
     widgets.inactive.corner_radius = Radius::SM;
-    widgets.inactive.fg_stroke = Stroke::new(1.0_f32, ink::TEXT);
+    widgets.inactive.fg_stroke = Stroke::new(1.0_f32, ink::text());
 
-    widgets.hovered.bg_fill = surface::HOVER;
-    widgets.hovered.weak_bg_fill = surface::HOVER;
-    widgets.hovered.bg_stroke = Stroke::new(1.0_f32, surface::BORDER);
+    widgets.hovered.bg_fill = surface::hover();
+    widgets.hovered.weak_bg_fill = surface::hover();
+    widgets.hovered.bg_stroke = Stroke::new(1.0_f32, surface::border());
     widgets.hovered.corner_radius = Radius::SM;
-    widgets.hovered.fg_stroke = Stroke::new(1.0_f32, ink::TEXT_STRONG);
+    widgets.hovered.fg_stroke = Stroke::new(1.0_f32, ink::text_strong());
 
-    widgets.active.bg_fill = surface::SELECTED;
-    widgets.active.weak_bg_fill = surface::SELECTED;
-    widgets.active.bg_stroke = Stroke::new(1.0_f32, surface::BORDER);
+    widgets.active.bg_fill = surface::selected();
+    widgets.active.weak_bg_fill = surface::selected();
+    widgets.active.bg_stroke = Stroke::new(1.0_f32, surface::border());
     widgets.active.corner_radius = Radius::SM;
-    widgets.active.fg_stroke = Stroke::new(1.0_f32, ink::TEXT_STRONG);
+    widgets.active.fg_stroke = Stroke::new(1.0_f32, ink::text_strong());
 
-    widgets.open.bg_fill = surface::HOVER;
-    widgets.open.weak_bg_fill = surface::HOVER;
-    widgets.open.bg_stroke = Stroke::new(1.0_f32, surface::BORDER);
+    widgets.open.bg_fill = surface::hover();
+    widgets.open.weak_bg_fill = surface::hover();
+    widgets.open.bg_stroke = Stroke::new(1.0_f32, surface::border());
     widgets.open.corner_radius = Radius::SM;
-    widgets.open.fg_stroke = Stroke::new(1.0_f32, ink::TEXT_STRONG);
+    widgets.open.fg_stroke = Stroke::new(1.0_f32, ink::text_strong());
 
     style.spacing.item_spacing = egui::vec2(8.0, 6.0);
     style.spacing.button_padding = egui::vec2(10.0, 6.0);
@@ -222,7 +494,7 @@ pub fn install(ctx: &egui::Context) {
     ctx.set_style(style);
 }
 
-/// Draws the app icon: a raido rune cut from a slate-blue square.
+/// Draws the app icon: a raido rune cut from the palette's dark accent.
 pub fn paint_logo(painter: &egui::Painter, rect: egui::Rect, accent: Color32, mark: Color32) {
     painter.rect_filled(rect, Radius::LG, accent);
     let inner = rect.shrink(rect.width() * 0.24);
@@ -243,8 +515,17 @@ pub fn paint_logo(painter: &egui::Painter, rect: egui::Rect, accent: Color32, ma
 pub fn app_icon_rgba() -> Vec<u8> {
     const SIZE: u32 = 64;
     let mut out = vec![0u8; (SIZE * SIZE * 4) as usize];
-    let accent = [53.0f32, 94.0, 128.0];
-    let cream = [247.0f32, 250.0, 252.0];
+    let c = colors();
+    let accent = [
+        c.accent_dark.r() as f32,
+        c.accent_dark.g() as f32,
+        c.accent_dark.b() as f32,
+    ];
+    let cream = [
+        c.on_accent.r() as f32,
+        c.on_accent.g() as f32,
+        c.on_accent.b() as f32,
+    ];
     let radius = 14.0f32;
     let n = SIZE as f32;
     let segments = [
@@ -301,4 +582,74 @@ pub fn app_icon_rgba() -> Vec<u8> {
         }
     }
     out
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn luminance(color: Color32) -> f32 {
+        let channel = |value: u8| {
+            let value = value as f32 / 255.0;
+            if value <= 0.04045 {
+                value / 12.92
+            } else {
+                ((value + 0.055) / 1.055).powf(2.4)
+            }
+        };
+        0.2126 * channel(color.r()) + 0.7152 * channel(color.g()) + 0.0722 * channel(color.b())
+    }
+
+    fn contrast(a: Color32, b: Color32) -> f32 {
+        let (light, dark) = if luminance(a) >= luminance(b) {
+            (luminance(a), luminance(b))
+        } else {
+            (luminance(b), luminance(a))
+        };
+        (light + 0.05) / (dark + 0.05)
+    }
+
+    #[test]
+    fn every_palette_is_readable() {
+        for palette in Palette::ALL {
+            let c = palette.colors();
+            assert!(
+                contrast(c.text, c.paper) >= 7.0,
+                "{} body text must stay strong",
+                palette.key()
+            );
+            assert!(
+                contrast(c.accent_ink, c.paper) >= 4.5,
+                "{} accent text needs AA contrast",
+                palette.key()
+            );
+            assert!(
+                contrast(c.on_accent, c.accent_dark) >= 4.5,
+                "{} primary buttons need AA contrast",
+                palette.key()
+            );
+            assert!(
+                contrast(c.muted, c.paper) >= 4.0,
+                "{} secondary text must remain legible",
+                palette.key()
+            );
+            assert!(
+                contrast(c.faint, c.paper) >= 2.0,
+                "{} hints must remain visible",
+                palette.key()
+            );
+        }
+    }
+
+    #[test]
+    fn palettes_are_distinct_and_default_is_cyan() {
+        assert_eq!(Palette::default(), Palette::Cyan);
+        let accents: Vec<Color32> = Palette::ALL.iter().map(|p| p.colors().accent).collect();
+        for (index, accent) in accents.iter().enumerate() {
+            assert!(!accents[..index].contains(accent), "accents must differ");
+        }
+        let cyan = Palette::Cyan.colors();
+        assert_eq!(cyan.accent, Color32::from_rgb(0x0E, 0xB6, 0xE5));
+        assert_eq!(cyan.paper, LIGHT);
+    }
 }

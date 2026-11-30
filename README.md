@@ -16,7 +16,7 @@ Dateiauswahl; Grafik, Layout und Geometrie sind plattformneutral.
 
 ```bash
 cargo run            # startet Runes
-cargo test           # 117 Tests, davon 29 UI-Interaktionstests
+cargo test           # 120 Tests, davon 30 UI-Interaktionstests
 cargo build --release
 ```
 
@@ -164,12 +164,24 @@ Komponenten, Ankern, einer Sicherungsebene und Kerning liegt unter
 
 - Live-Vorschau im Inspector.
 
+**Darstellung**
+- Vier Farbpaletten in Einstellungen → Darstellung → Farbpalette: **Limette**,
+  **Magenta**, **Cyan** (Standard) und **Orange**. Jede Palette übernimmt die
+  gelieferte Akzent-, Dunkel- und Hellfarbe für Flächen, Text und Bedienelemente.
+  Für Text, kleine Icons und feine Linien werden kontraststarke Varianten der
+  Akzentfarbe abgeleitet; der Wechsel wirkt sofort und wird in den
+  Benutzereinstellungen gespeichert. Auch Fenster-/Taskbar-Icon und Logo
+  übernehmen die gewählte Palette beim nächsten Start.
+
+  ![Vier Farbpaletten in den Einstellungen](docs/preferences-palettes.png)
+
 **Export**
 - Glyphen als SVG mit echter Kurvengeometrie (`fill-rule="evenodd"`).
 
 **Bedienung**
 - Menüleiste, kontextsensitive Aktionen, Tastenkürzel (Windows: Ctrl statt Cmd),
-  Tooltips, eigene Vektor-Icons und ein kühles, reduziertes Erscheinungsbild.
+  Tooltips, eigene Vektor-Icons und ein ruhiges, reduziertes Erscheinungsbild
+  mit vier wählbaren Farbpaletten.
 
 ## Tastenkürzel (Auswahl)
 
@@ -274,6 +286,11 @@ Abgedeckt sind:
   Befehl, ein Klick darauf ändert nichts. Dokumenttests prüfen Außenkontur
   plus Zähler, offene/geschlossene Pfade, Richtungssignatur, Auswahl-Mapping
   und No-op ohne Historie.
+- Farbpaletten: die Einstellungen zeigen alle vier Paletten als klickbare
+  Vorschau; ein Klick stellt das egui-Theme sofort um, die Präferenz wird
+  gespeichert und alte Einstellungsdateien ohne `palette`-Feld fallen auf Cyan
+  zurück. Unit-Tests prüfen für jede Palette Text-, Akzent- und Button-Kontrast
+  sowie die Unterscheidbarkeit der Akzente.
 - Beispielprojekt: `docs/examples/specimen.runes` wird über den echten
   Lade-/Speicherpfad geöffnet, in eine temporäre Kopie gespeichert und erneut
   geöffnet. Der Font-Zustand inklusive IDs, Ebenen, Konturen und Ankern bleibt

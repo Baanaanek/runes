@@ -25,7 +25,7 @@ pub fn show(app: &mut RunesApp, ui: &mut Ui) {
         .exact_height(52.0)
         .frame(
             egui::Frame::new()
-                .fill(surface::PANEL)
+                .fill(surface::panel())
                 .inner_margin(Margin::symmetric(14, 8)),
         )
         .show_inside(ui, |ui| toolbar(app, ui));
@@ -34,7 +34,7 @@ pub fn show(app: &mut RunesApp, ui: &mut Ui) {
         .exact_height(26.0)
         .frame(
             egui::Frame::new()
-                .fill(surface::PANEL)
+                .fill(surface::panel())
                 .inner_margin(Margin::symmetric(14, 4)),
         )
         .show_inside(ui, |ui| status_bar(app, ui));
@@ -45,7 +45,7 @@ pub fn show(app: &mut RunesApp, ui: &mut Ui) {
             .resizable(false)
             .frame(
                 egui::Frame::new()
-                    .fill(surface::PANEL)
+                    .fill(surface::panel())
                     .inner_margin(Margin::symmetric(12, 12)),
             )
             .show_inside(ui, |ui| sidebar(app, ui));
@@ -57,7 +57,7 @@ pub fn show(app: &mut RunesApp, ui: &mut Ui) {
             .resizable(false)
             .frame(
                 egui::Frame::new()
-                    .fill(surface::PANEL)
+                    .fill(surface::panel())
                     .inner_margin(Margin::symmetric(14, 12)),
             )
             .show_inside(ui, |ui| {
@@ -68,7 +68,7 @@ pub fn show(app: &mut RunesApp, ui: &mut Ui) {
     egui::CentralPanel::default()
         .frame(
             egui::Frame::new()
-                .fill(surface::PAPER)
+                .fill(surface::paper())
                 .inner_margin(Margin::symmetric(16, 14)),
         )
         .show_inside(ui, |ui| {
@@ -95,12 +95,12 @@ fn toolbar(app: &mut RunesApp, ui: &mut Ui) {
             ui.label(
                 egui::RichText::new(title)
                     .font(theme::font_bold(13.0))
-                    .color(ink::TEXT_STRONG),
+                    .color(ink::text_strong()),
             );
             ui.label(
                 egui::RichText::new(tr!("{} · {} runes", subtitle, count))
                     .font(theme::font(10.5))
-                    .color(ink::FAINT),
+                    .color(ink::faint()),
             );
         });
         ui.add_space(14.0);
@@ -160,7 +160,7 @@ fn sidebar(app: &mut RunesApp, ui: &mut Ui) {
                 None,
                 total,
                 app.font_view.category.is_none() && app.font_view.script.is_none(),
-                ink::TEXT,
+                ink::text(),
             ) {
                 app.font_view.category = None;
                 app.font_view.script = None;
@@ -192,7 +192,7 @@ fn sidebar(app: &mut RunesApp, ui: &mut Ui) {
             for script in scripts {
                 let count = font.runes.iter().filter(|r| r.script == script).count();
                 let active = app.font_view.script.as_deref() == Some(script.as_str());
-                if side_row(ui, &script, None, count, active, ink::TEXT) {
+                if side_row(ui, &script, None, count, active, ink::text()) {
                     app.font_view.script = Some(script.clone());
                     app.font_view.category = None;
                 }
@@ -206,11 +206,11 @@ fn sidebar(app: &mut RunesApp, ui: &mut Ui) {
                     ui.allocate_exact_size(Vec2::new(ui.available_width(), 24.0), Sense::click());
                 if active {
                     ui.painter()
-                        .rect_filled(rect, Radius::SM, surface::SELECTED);
+                        .rect_filled(rect, Radius::SM, surface::selected());
                 } else if response.hovered() {
-                    ui.painter().rect_filled(rect, Radius::SM, surface::HOVER);
+                    ui.painter().rect_filled(rect, Radius::SM, surface::hover());
                 }
-                let color = if active { ink::TEXT_STRONG } else { ink::MUTED };
+                let color = if active { ink::text_strong() } else { ink::muted() };
                 ui.painter().text(
                     Pos2::new(rect.left() + 6.0, rect.center().y),
                     Align2::LEFT_CENTER,
@@ -221,7 +221,7 @@ fn sidebar(app: &mut RunesApp, ui: &mut Ui) {
                 ui.painter().circle_stroke(
                     Pos2::new(rect.right() - 14.0, rect.center().y),
                     4.5,
-                    Stroke::new(1.2_f32, if active { ink::ACCENT } else { surface::BORDER }),
+                    Stroke::new(1.2_f32, if active { ink::accent_ink() } else { surface::border() }),
                 );
                 if response.clicked() {
                     if let Some(doc) = app.doc.as_mut() {
@@ -246,13 +246,13 @@ fn category_icon(category: Category) -> Icon {
 
 fn category_color(category: Category) -> Color32 {
     match category {
-        Category::Letter => ink::INK_BLUE,
+        Category::Letter => ink::ink_blue(),
         Category::Number => Color32::from_rgb(120, 110, 96),
         Category::Punctuation => Color32::from_rgb(146, 118, 78),
         Category::Symbol => Color32::from_rgb(122, 106, 150),
         Category::Separator => Color32::from_rgb(140, 140, 130),
         Category::Mark => Color32::from_rgb(150, 120, 90),
-        Category::Other => ink::MUTED,
+        Category::Other => ink::muted(),
     }
 }
 
@@ -269,9 +269,9 @@ fn side_row(
     crate::ui::hits::record(ui, label, rect);
     if active {
         ui.painter()
-            .rect_filled(rect, Radius::SM, surface::SELECTED);
+            .rect_filled(rect, Radius::SM, surface::selected());
     } else if response.hovered() {
-        ui.painter().rect_filled(rect, Radius::SM, surface::HOVER);
+        ui.painter().rect_filled(rect, Radius::SM, surface::hover());
     }
     let mut text_x = rect.left() + 8.0;
     if let Some(icon) = icon {
@@ -282,7 +282,7 @@ fn side_row(
                 Vec2::splat(13.0),
             ),
             icon,
-            if active { accent } else { ink::FAINT },
+            if active { accent } else { ink::faint() },
             1.5,
         );
         text_x += 18.0;
@@ -292,21 +292,21 @@ fn side_row(
         Align2::LEFT_CENTER,
         label,
         theme::font(if active { 11.5 } else { 11.5 }),
-        if active { ink::TEXT_STRONG } else { ink::MUTED },
+        if active { ink::text_strong() } else { ink::muted() },
     );
     ui.painter().text(
         Pos2::new(rect.right() - 8.0, rect.center().y),
         Align2::RIGHT_CENTER,
         count.to_string(),
         theme::font(9.5),
-        ink::FAINT,
+        ink::faint(),
     );
     if active {
         let bar = Rect::from_min_size(
             Pos2::new(rect.left(), rect.center().y - 7.0),
             Vec2::new(2.0, 14.0),
         );
-        ui.painter().rect_filled(bar, Radius::FULL, ink::ACCENT);
+        ui.painter().rect_filled(bar, Radius::FULL, ink::accent_ink());
     }
     response
         .on_hover_cursor(egui::CursorIcon::PointingHand)
@@ -372,7 +372,7 @@ fn grid(app: &mut RunesApp, ui: &mut Ui) {
                 _ => tr!("{} runes", visible.len()),
             })
             .font(theme::font(10.5))
-            .color(ink::FAINT),
+            .color(ink::faint()),
         );
     });
     ui.add_space(6.0);
@@ -383,7 +383,7 @@ fn grid(app: &mut RunesApp, ui: &mut Ui) {
             ui.label(
                 egui::RichText::new(t("No runes match this filter"))
                     .font(theme::font(12.0))
-                    .color(ink::FAINT),
+                    .color(ink::faint()),
             );
         });
         return;
@@ -419,7 +419,7 @@ fn grid(app: &mut RunesApp, ui: &mut Ui) {
                         ui.label(
                             egui::RichText::new(group_label.to_uppercase())
                                 .font(theme::font_bold(9.0))
-                                .color(ink::FAINT),
+                                .color(ink::faint()),
                         );
                         let line_start = ui.cursor().left();
                         let _ = line_start;
@@ -493,18 +493,18 @@ fn cell_widget(
     crate::ui::hits::record(ui, format!("rune.{}", rune.name), rect);
     let hovered = response.hovered();
     let fill = if selected {
-        Color32::from_rgb(232, 238, 244)
+        surface::selected()
     } else if hovered {
-        surface::HOVER
+        surface::hover()
     } else {
-        surface::PANEL_RAISED
+        surface::panel_raised()
     };
     let stroke = if selected {
-        Stroke::new(1.0_f32, ink::ACCENT.linear_multiply(0.75))
+        Stroke::new(1.0_f32, ink::accent_ink().linear_multiply(0.75))
     } else if hovered {
-        Stroke::new(1.0_f32, surface::BORDER)
+        Stroke::new(1.0_f32, surface::border())
     } else {
-        Stroke::new(1.0_f32, surface::BORDER_SOFT)
+        Stroke::new(1.0_f32, surface::border_soft())
     };
     ui.painter()
         .rect(rect, Radius::MD, fill, stroke, egui::StrokeKind::Inside);
@@ -526,7 +526,7 @@ fn cell_widget(
                 Vec2::splat(9.0),
             ),
             Icon::Lock,
-            ink::FAINT,
+            ink::faint(),
             1.4,
         );
     }
@@ -549,9 +549,9 @@ fn cell_widget(
             master,
             &view,
             if selected {
-                ink::TEXT_STRONG
+                ink::text_strong()
             } else {
-                ink::TEXT
+                ink::text()
             },
         );
     } else if show_empty {
@@ -561,7 +561,7 @@ fn cell_widget(
                 Pos2::new(glyph_area.left() + 8.0, baseline_y),
                 Pos2::new(glyph_area.right() - 8.0, baseline_y),
             ],
-            Stroke::new(1.0_f32, surface::BORDER),
+            Stroke::new(1.0_f32, surface::border()),
         );
         let _ = upem;
     }
@@ -572,7 +572,7 @@ fn cell_widget(
         Align2::LEFT_CENTER,
         label,
         theme::font(8.0),
-        ink::FAINT,
+        ink::faint(),
     );
     ui.painter().text(
         Pos2::new(rect.center().x, rect.bottom() - 12.0),
@@ -580,9 +580,9 @@ fn cell_widget(
         &rune.name,
         theme::font(9.5),
         if selected {
-            ink::TEXT_STRONG
+            ink::text_strong()
         } else {
-            ink::MUTED
+            ink::muted()
         },
     );
 
@@ -605,7 +605,7 @@ fn cell_widget(
                     size.round()
                 ))
                 .font(theme::font(10.0))
-                .color(ink::MUTED),
+                .color(ink::muted()),
             );
         })
 }
@@ -639,7 +639,7 @@ fn list(app: &mut RunesApp, ui: &mut Ui) {
             Align2::LEFT_CENTER,
             label,
             theme::font(8.5),
-            ink::FAINT,
+            ink::faint(),
         );
     }
     let _ = columns;
@@ -656,23 +656,23 @@ fn list(app: &mut RunesApp, ui: &mut Ui) {
                     ui.allocate_exact_size(Vec2::new(ui.available_width(), 30.0), Sense::click());
                 if is_selected {
                     ui.painter()
-                        .rect_filled(rect, Radius::SM, Color32::from_rgb(232, 238, 244));
+                        .rect_filled(rect, Radius::SM, surface::selected());
                 } else if response.hovered() {
-                    ui.painter().rect_filled(rect, Radius::SM, surface::HOVER);
+                    ui.painter().rect_filled(rect, Radius::SM, surface::hover());
                 }
                 let glyph_rect = Rect::from_center_size(
                     Pos2::new(rect.left() + 24.0, rect.center().y),
                     Vec2::splat(22.0),
                 );
                 let view = render::em_transform(&font, master, glyph_rect, 1.0);
-                render::draw_rune(ui.painter(), &font, rune, master, &view, ink::TEXT);
+                render::draw_rune(ui.painter(), &font, rune, master, &view, ink::text());
                 let painter = ui.painter();
                 painter.text(
                     Pos2::new(rect.left() + rect.width() * 0.10, rect.center().y),
                     Align2::LEFT_CENTER,
                     &rune.name,
                     theme::font(11.5),
-                    ink::TEXT,
+                    ink::text(),
                 );
                 let ch = rune
                     .display_char()
@@ -683,7 +683,7 @@ fn list(app: &mut RunesApp, ui: &mut Ui) {
                     Align2::LEFT_CENTER,
                     format!("{}  {}", rune.unicode_string(), ch),
                     theme::font(10.5),
-                    ink::MUTED,
+                    ink::muted(),
                 );
                 painter.text(
                     Pos2::new(rect.left() + rect.width() * 0.64, rect.center().y),
@@ -695,14 +695,14 @@ fn list(app: &mut RunesApp, ui: &mut Ui) {
                             .unwrap_or(0.0)
                     ),
                     theme::font(10.5),
-                    ink::MUTED,
+                    ink::muted(),
                 );
                 painter.text(
                     Pos2::new(rect.left() + rect.width() * 0.80, rect.center().y),
                     Align2::LEFT_CENTER,
                     rune.category.label(),
                     theme::font(10.5),
-                    ink::MUTED,
+                    ink::muted(),
                 );
 
                 if response.clicked() {
@@ -739,7 +739,7 @@ fn status_bar(app: &mut RunesApp, ui: &mut Ui) {
                 t(tn(total, "rune", "runes"))
             ))
             .font(theme::font(10.5))
-            .color(ink::MUTED),
+            .color(ink::muted()),
         );
         ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
             let modified = if doc.dirty {
@@ -750,13 +750,13 @@ fn status_bar(app: &mut RunesApp, ui: &mut Ui) {
             ui.label(
                 egui::RichText::new(modified)
                     .font(theme::font(10.0))
-                    .color(if doc.dirty { ink::ACCENT } else { ink::FAINT }),
+                    .color(if doc.dirty { ink::accent_ink() } else { ink::faint() }),
             );
             ui.add_space(12.0);
             ui.label(
                 egui::RichText::new(t("Double-click a rune to edit"))
                     .font(theme::font(10.0))
-                    .color(ink::FAINT),
+                    .color(ink::faint()),
             );
         });
     });

@@ -1840,6 +1840,42 @@ fn layer_mask_toggles_clips_undoes_and_survives_reload() {
 }
 
 #[test]
+fn appearance_palette_switches_live_and_returns_to_default() {
+    let mut ui = Ui::new();
+    ui.app.modal = Modal::Preferences;
+    // The auto-sized preferences window settles over a few frames.
+    ui.frame();
+    ui.frame();
+    assert_eq!(ui.app.prefs.palette, crate::theme::Palette::Cyan);
+
+    ui.click("prefs.palette.magenta");
+    assert_eq!(ui.app.prefs.palette, crate::theme::Palette::Magenta);
+    assert_eq!(
+        ui.ctx.style().visuals.panel_fill,
+        crate::theme::Palette::Magenta.colors().paper,
+        "egui's style is rebuilt for the new palette"
+    );
+
+    ui.click("prefs.palette.orange");
+    assert_eq!(ui.app.prefs.palette, crate::theme::Palette::Orange);
+    ui.click("prefs.palette.cyan");
+    assert_eq!(ui.app.prefs.palette, crate::theme::Palette::Cyan);
+
+    // A saved palette is applied during startup, before the first frame.
+    let ctx = egui::Context::default();
+    let prefs = Preferences {
+        palette: crate::theme::Palette::Orange,
+        ..Preferences::default()
+    };
+    let restored = RunesApp::headless(&ctx, prefs);
+    assert_eq!(restored.prefs.palette, crate::theme::Palette::Orange);
+    assert_eq!(
+        ctx.style().visuals.panel_fill,
+        crate::theme::Palette::Orange.colors().paper
+    );
+}
+
+#[test]
 fn select_tool_clears_the_anchor_selection_before_deleting() {
     let mut ui = Ui::new();
     ui.open_demo();

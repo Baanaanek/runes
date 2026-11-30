@@ -667,9 +667,9 @@ pub fn icon_button(
 ) -> egui::Response {
     let (rect, response) = ui.allocate_exact_size(egui::vec2(size, size), egui::Sense::click());
     let bg = if active {
-        surface::SELECTED
+        surface::selected()
     } else if response.hovered() {
-        surface::HOVER
+        surface::hover()
     } else {
         Color32::TRANSPARENT
     };
@@ -677,11 +677,11 @@ pub fn icon_button(
         ui.painter().rect_filled(rect, crate::theme::Radius::SM, bg);
     }
     let color = if active {
-        crate::theme::ink::ACCENT
+        crate::theme::ink::accent_ink()
     } else if response.hovered() {
-        crate::theme::ink::TEXT_STRONG
+        crate::theme::ink::text_strong()
     } else {
-        crate::theme::ink::TEXT
+        crate::theme::ink::text()
     };
     paint(ui.painter(), rect.shrink(size * 0.22), icon, color, 1.45);
     crate::ui::hits::record(ui, tooltip, rect);

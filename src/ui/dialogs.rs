@@ -3,8 +3,8 @@
 use std::collections::HashSet;
 
 use eframe::egui::{
-    self, Align, Align2, Color32, CornerRadius, Id, Layout, Margin, Pos2, Rect, ScrollArea, Sense,
-    Stroke, Ui, Vec2,
+    self, Align, Align2, CornerRadius, Id, Layout, Margin, Pos2, Rect, ScrollArea, Sense, Stroke, Ui,
+    Vec2,
 };
 
 use crate::app::{Modal, RunesApp};
@@ -14,7 +14,7 @@ use crate::i18n::{t, tn};
 use crate::tr;
 use crate::icons::{self, Icon};
 use crate::model::Font;
-use crate::theme::{self, ink, surface, Radius};
+use crate::theme::{self, ink, surface, Palette, Radius};
 use crate::ui::widgets;
 
 pub struct NewDocumentState {
@@ -135,7 +135,7 @@ pub fn show(app: &mut RunesApp, ctx: &egui::Context) {
                     ui.label(
                         egui::RichText::new(t("Appearance"))
                             .font(theme::font_bold(12.0))
-                            .color(ink::TEXT_STRONG),
+                            .color(ink::text_strong()),
                     );
                     ui.add_space(6.0);
                     let mut show = app.prefs.show_start_window;
@@ -144,7 +144,28 @@ pub fn show(app: &mut RunesApp, ctx: &egui::Context) {
                         app.prefs.show_start_window = show;
                         changed = true;
                     }
-                    ui.add_space(4.0);
+                    ui.add_space(10.0);
+                    widgets::field_label(ui, t("Color palette"));
+                    ui.add_space(3.0);
+                    ui.horizontal(|ui| {
+                        ui.spacing_mut().item_spacing.x = 6.0;
+                        for palette in Palette::ALL {
+                            let selected = app.prefs.palette == palette;
+                            if palette_tile(ui, palette, selected).clicked() && !selected {
+                                app.set_palette(palette, ctx);
+                                changed = true;
+                            }
+                        }
+                    });
+                    ui.add_space(3.0);
+                    ui.label(
+                        egui::RichText::new(t(
+                            "Palette changes apply immediately to the whole interface.",
+                        ))
+                        .font(theme::font(10.0))
+                        .color(ink::faint()),
+                    );
+                    ui.add_space(6.0);
                     ui.horizontal(|ui| {
                         widgets::field_label(ui, t("Node size"));
                         let mut size = app.prefs.node_size;
@@ -162,7 +183,7 @@ pub fn show(app: &mut RunesApp, ctx: &egui::Context) {
                         ui.label(
                             egui::RichText::new(format!("{:.1}×", app.prefs.node_size))
                                 .font(theme::font(10.0))
-                                .color(ink::FAINT),
+                                .color(ink::faint()),
                         );
                     });
 
@@ -172,7 +193,7 @@ pub fn show(app: &mut RunesApp, ctx: &egui::Context) {
                     ui.label(
                         egui::RichText::new(t("Language"))
                             .font(theme::font_bold(12.0))
-                            .color(ink::TEXT_STRONG),
+                            .color(ink::text_strong()),
                     );
                     ui.add_space(4.0);
                     ui.horizontal(|ui| {
@@ -192,13 +213,13 @@ pub fn show(app: &mut RunesApp, ctx: &egui::Context) {
                     ui.label(
                         egui::RichText::new(t("Recent documents"))
                             .font(theme::font_bold(12.0))
-                            .color(ink::TEXT_STRONG),
+                            .color(ink::text_strong()),
                     );
                     if app.prefs.recent.is_empty() {
                         ui.label(
                             egui::RichText::new(t("No recent documents"))
                                 .font(theme::font(10.5))
-                                .color(ink::FAINT),
+                                .color(ink::faint()),
                         );
                     }
                     let recent = app.prefs.recent.clone();
@@ -207,14 +228,14 @@ pub fn show(app: &mut RunesApp, ctx: &egui::Context) {
                             ui.label(
                                 egui::RichText::new(&entry.name)
                                     .font(theme::font(10.5))
-                                    .color(ink::MUTED),
+                                    .color(ink::muted()),
                             );
                             ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
                                 if ui
                                     .add(egui::Button::new(
                                         egui::RichText::new(t("Remove"))
                                             .font(theme::font(9.5))
-                                            .color(ink::FAINT),
+                                            .color(ink::faint()),
                                     ))
                                     .clicked()
                                 {
@@ -230,7 +251,7 @@ pub fn show(app: &mut RunesApp, ctx: &egui::Context) {
                             t("Runes stores preferences in your user profile. Documents are plain JSON inside a .runes file."),
                         )
                         .font(theme::font(10.0))
-                        .color(ink::FAINT),
+                        .color(ink::faint()),
                     );
                 });
             if changed {
@@ -278,12 +299,12 @@ pub fn show(app: &mut RunesApp, ctx: &egui::Context) {
                                 ui.label(
                                     egui::RichText::new(t(label))
                                         .font(theme::font(11.0))
-                                        .color(ink::MUTED),
+                                        .color(ink::muted()),
                                 );
                                 ui.label(
                                     egui::RichText::new(t(keys))
                                         .font(theme::font(11.0))
-                                        .color(ink::TEXT),
+                                        .color(ink::text()),
                                 );
                                 ui.end_row();
                             }
@@ -309,7 +330,7 @@ pub fn show(app: &mut RunesApp, ctx: &egui::Context) {
                     ui.label(
                         egui::RichText::new(t("Save the changes to your font before closing?"))
                             .font(theme::font(12.0))
-                            .color(ink::TEXT),
+                            .color(ink::text()),
                     );
                     ui.add_space(4.0);
                     ui.label(
@@ -317,7 +338,7 @@ pub fn show(app: &mut RunesApp, ctx: &egui::Context) {
                             t("Your document has unsaved edits. Closing without saving discards them."),
                         )
                         .font(theme::font(10.5))
-                        .color(ink::FAINT),
+                        .color(ink::faint()),
                     );
                     ui.add_space(14.0);
                     ui.horizontal(|ui| {
@@ -371,19 +392,19 @@ pub fn show(app: &mut RunesApp, ctx: &egui::Context) {
                         theme::paint_logo(
                             ui.painter(),
                             rect,
-                            ink::ACCENT,
-                            Color32::from_rgb(247, 250, 252),
+                            ink::accent_dark(),
+                            ink::on_accent(),
                         );
                         ui.add_space(8.0);
                         ui.label(
                             egui::RichText::new(t("Runes"))
                                 .font(theme::font_bold(16.0))
-                                .color(ink::TEXT_STRONG),
+                                .color(ink::text_strong()),
                         );
                         ui.label(
                             egui::RichText::new(tr!("Version {} · Phase 1", env!("CARGO_PKG_VERSION")))
                                 .font(theme::font(10.5))
-                                .color(ink::FAINT),
+                                .color(ink::faint()),
                         );
                         ui.add_space(8.0);
                         ui.label(
@@ -391,7 +412,7 @@ pub fn show(app: &mut RunesApp, ctx: &egui::Context) {
                                 t("A font editor for drawing, spacing and exporting type.\nBuilt in Rust with egui."),
                             )
                             .font(theme::font(11.0))
-                            .color(ink::MUTED),
+                            .color(ink::muted()),
                         );
                     });
                     ui.add_space(12.0);
@@ -431,7 +452,7 @@ fn new_document_window(
                 ui.label(
                     egui::RichText::new(t("Choose rune sets"))
                         .font(theme::font_bold(13.0))
-                        .color(ink::TEXT_STRONG),
+                        .color(ink::text_strong()),
                 );
                 ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
                     ui.add_sized(
@@ -447,7 +468,7 @@ fn new_document_window(
                     t("Runes creates an empty rune for every character in the selected sets. Add more later from the Font View."),
                 )
                 .font(theme::font(10.5))
-                .color(ink::FAINT),
+                .color(ink::faint()),
             );
             ui.add_space(10.0);
 
@@ -484,11 +505,11 @@ fn new_document_window(
                                     rect,
                                 );
                                 let fill = if selected {
-                                    Color32::from_rgb(236, 242, 248)
+                                    ink::accent_soft()
                                 } else if response.hovered() {
-                                    surface::HOVER
+                                    surface::hover()
                                 } else {
-                                    surface::PANEL_RAISED
+                                    surface::panel_raised()
                                 };
                                 ui.painter().rect(
                                     rect,
@@ -497,9 +518,9 @@ fn new_document_window(
                                     Stroke::new(
                                         1.0_f32,
                                         if selected {
-                                            ink::ACCENT.linear_multiply(0.7)
+                                            ink::accent_ink().linear_multiply(0.7)
                                         } else {
-                                            surface::BORDER_SOFT
+                                            surface::border_soft()
                                         },
                                     ),
                                     egui::StrokeKind::Inside,
@@ -510,33 +531,33 @@ fn new_document_window(
                                     Align2::CENTER_CENTER,
                                     if sample.is_empty() { "Aa" } else { &sample },
                                     theme::font(26.0),
-                                    if selected { ink::ACCENT } else { ink::TEXT },
+                                    if selected { ink::accent_ink() } else { ink::text() },
                                 );
                                 ui.painter().text(
                                     Pos2::new(rect.center().x, rect.bottom() - 24.0),
                                     Align2::CENTER_CENTER,
                                     set.name,
                                     theme::font(10.5),
-                                    ink::TEXT,
+                                    ink::text(),
                                 );
                                 ui.painter().text(
                                     Pos2::new(rect.center().x, rect.bottom() - 11.0),
                                     Align2::CENTER_CENTER,
                                     tr!("{} characters", set.count()),
                                     theme::font(8.5),
-                                    ink::FAINT,
+                                    ink::faint(),
                                 );
                                 if selected {
                                     let check = Rect::from_center_size(
                                         Pos2::new(rect.right() - 14.0, rect.top() + 14.0),
                                         Vec2::splat(16.0),
                                     );
-                                    ui.painter().circle_filled(check.center(), 8.0, ink::ACCENT);
+                                    ui.painter().circle_filled(check.center(), 8.0, ink::accent_dark());
                                     icons::paint(
                                         ui.painter(),
                                         check.shrink(3.0),
                                         Icon::Check,
-                                        Color32::WHITE,
+                                        ink::on_accent(),
                                         2.0,
                                     );
                                 }
@@ -571,7 +592,7 @@ fn new_document_window(
                         state.selected.len()
                     ))
                     .font(theme::font(10.0))
-                    .color(ink::FAINT),
+                    .color(ink::faint()),
                 );
                 ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
                     if widgets::button_enabled(
@@ -772,7 +793,7 @@ fn font_info_body(app: &mut RunesApp, ui: &mut Ui, state: &mut FontInfoState) ->
                 font.masters.len()
             ))
             .font(theme::font(10.0))
-            .color(ink::FAINT),
+            .color(ink::faint()),
         );
         ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
             if widgets::button(ui, t("Done"), widgets::ButtonKind::Primary).clicked() {
@@ -786,17 +807,71 @@ fn font_info_body(app: &mut RunesApp, ui: &mut Ui, state: &mut FontInfoState) ->
     FontInfoResult { apply, close }
 }
 
+fn palette_tile(ui: &mut Ui, palette: Palette, selected: bool) -> egui::Response {
+    let (rect, response) = ui.allocate_exact_size(Vec2::new(86.0, 58.0), Sense::click());
+    crate::ui::hits::record(
+        ui,
+        format!("prefs.palette.{}", palette.key()),
+        rect,
+    );
+    let colors = palette.colors();
+    let fill = if selected {
+        colors.accent_soft
+    } else if response.hovered() {
+        surface::hover()
+    } else {
+        surface::panel_raised()
+    };
+    let stroke = if selected {
+        Stroke::new(1.5_f32, ink::accent_ink())
+    } else {
+        Stroke::new(1.0_f32, surface::border())
+    };
+    ui.painter()
+        .rect(rect, Radius::MD, fill, stroke, egui::StrokeKind::Inside);
+
+    let dots_y = rect.top() + 20.0;
+    for (index, swatch) in palette.swatches().iter().enumerate() {
+        let center = Pos2::new(rect.left() + 20.0 + index as f32 * 17.0, dots_y);
+        ui.painter().circle_filled(center, 5.5, *swatch);
+        ui.painter().circle_stroke(
+            center,
+            5.5,
+            Stroke::new(1.0_f32, surface::border()),
+        );
+    }
+    if selected {
+        let check = Pos2::new(rect.right() - 12.0, rect.top() + 12.0);
+        ui.painter().circle_filled(check, 7.0, ink::accent_dark());
+        icons::paint(
+            ui.painter(),
+            Rect::from_center_size(check, Vec2::splat(10.0)),
+            Icon::Check,
+            ink::on_accent(),
+            1.8,
+        );
+    }
+    ui.painter().text(
+        Pos2::new(rect.center().x, rect.bottom() - 13.0),
+        Align2::CENTER_CENTER,
+        t(palette.label_key()),
+        theme::font(10.5),
+        if selected { ink::text_strong() } else { ink::muted() },
+    );
+    response.on_hover_cursor(egui::CursorIcon::PointingHand)
+}
+
 fn window_frame() -> egui::Frame {
     egui::Frame::new()
-        .fill(surface::PANEL_RAISED)
-        .stroke(Stroke::new(1.0_f32, surface::BORDER))
+        .fill(surface::panel_raised())
+        .stroke(Stroke::new(1.0_f32, surface::border()))
         .corner_radius(Radius::LG)
         .inner_margin(Margin::same(18))
         .shadow(egui::epaint::Shadow {
             offset: [0, 18],
             blur: 40,
             spread: 0,
-            color: Color32::from_rgba_premultiplied(30, 40, 50, 40),
+            color: ink::shadow(40),
         })
 }
 
@@ -808,6 +883,6 @@ fn dim_background(ctx: &egui::Context) {
     .rect_filled(
         ctx.screen_rect(),
         CornerRadius::ZERO,
-        Color32::from_rgba_unmultiplied(30, 40, 50, 30),
+        ink::veil(30),
     );
 }

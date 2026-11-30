@@ -23,6 +23,9 @@ pub struct Preferences {
     /// Interface language. German is the default.
     #[serde(default)]
     pub language: crate::i18n::Lang,
+    /// Interface color palette. Cyan is the default.
+    #[serde(default)]
+    pub palette: crate::theme::Palette,
     /// Whether preferences may touch the disk. Tests disable this.
     #[serde(skip)]
     pub persist: bool,
@@ -43,6 +46,7 @@ impl Default for Preferences {
             show_start_window: true,
             node_size: 1.0,
             language: crate::i18n::Lang::De,
+            palette: crate::theme::Palette::Cyan,
             persist: true,
         }
     }
@@ -198,14 +202,18 @@ mod tests {
         let mut prefs = Preferences::default();
         assert_eq!(prefs.language, crate::i18n::Lang::De);
         prefs.language = crate::i18n::Lang::En;
+        prefs.palette = crate::theme::Palette::Orange;
         let json = serde_json::to_string(&prefs).unwrap();
         let back: Preferences = serde_json::from_str(&json).unwrap();
         assert_eq!(back.language, crate::i18n::Lang::En);
+        assert_eq!(back.palette, crate::theme::Palette::Orange);
 
-        // Older preference files have no language field and default to German.
+        // Older preference files have no language or palette field and use the
+        // German, Cyan defaults.
         let old = r#"{"recent":[],"show_start_window":true,"node_size":1.0}"#;
         let parsed: Preferences = serde_json::from_str(old).unwrap();
         assert_eq!(parsed.language, crate::i18n::Lang::De);
+        assert_eq!(parsed.palette, crate::theme::Palette::Cyan);
     }
 
     #[test]
