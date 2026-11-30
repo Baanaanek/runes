@@ -317,9 +317,6 @@ pub fn edit_panel(app: &mut RunesApp, ui: &mut Ui) {
                     }
                 }
                 ui.horizontal(|ui| {
-                    if widgets::button(ui, t("Reverse"), widgets::ButtonKind::Ghost).clicked() {
-                        app.actions.push(Action::ReversePaths);
-                    }
                     if widgets::button(ui, t("Delete"), widgets::ButtonKind::Ghost).clicked() {
                         app.actions.push(Action::Delete);
                     }
@@ -361,8 +358,11 @@ pub fn edit_panel(app: &mut RunesApp, ui: &mut Ui) {
             let mut chosen = None;
             let mut overlap_chosen = false;
             let mut fit_chosen = false;
+            let mut direction_chosen = false;
             let overlap_ready = app.remove_overlap_ready();
             let fit_ready = app.fit_curve_ready();
+            let direction_targets = app.path_direction_targets();
+            let direction_ready = !direction_targets.is_empty();
             ui.horizontal(|ui| {
                 ui.spacing_mut().item_spacing.x = 6.0;
                 for (op, icon, label, tip, hit) in [
@@ -431,6 +431,18 @@ pub fn edit_panel(app: &mut RunesApp, ui: &mut Ui) {
                 ) {
                     fit_chosen = true;
                 }
+                ui.add_space(4.0);
+                if boolean_button(
+                    ui,
+                    Icon::ReverseDirection,
+                    t("Reverse Direction"),
+                    t("Flip the selected contours while keeping their geometry"),
+                    direction_ready,
+                    "reverse_direction",
+                    t("Select at least one path with two nodes."),
+                ) {
+                    direction_chosen = true;
+                }
             });
             if let Some(op) = chosen {
                 app.actions.push(Action::Boolean(op));
@@ -441,14 +453,50 @@ pub fn edit_panel(app: &mut RunesApp, ui: &mut Ui) {
             if fit_chosen {
                 app.actions.push(Action::FitCurve);
             }
-            let (hint, hint_accent) = if boolean_ready {
-                (t("The first selected path is the base."), false)
+            if direction_chosen {
+                app.actions.push(Action::ReverseDirection);
+            }
+            let (hint, hint_accent): (String, bool) = if boolean_ready {
+                (t("The first selected path is the base.").to_string(), false)
             } else if fit_ready {
-                (t("Selected segments get smooth Bézier handles."), false)
+                (
+                    t("Selected segments get smooth Bézier handles.").to_string(),
+                    false,
+                )
+            } else if direction_ready {
+                let closed: Vec<bool> = direction_targets
+                    .iter()
+                    .filter_map(|(_, clockwise)| *clockwise)
+                    .collect();
+                let direction = if closed.len() == direction_targets.len() {
+                    if closed.iter().all(|clockwise| *clockwise) {
+                        t("clockwise")
+                    } else if closed.iter().all(|clockwise| !*clockwise) {
+                        t("counter-clockwise")
+                    } else {
+                        t("mixed directions")
+                    }
+                } else if direction_targets.len() == 1 && closed.is_empty() {
+                    t("open contour")
+                } else {
+                    t("mixed directions")
+                };
+                (
+                    tr!(
+                        "{} {} · {}",
+                        direction_targets.len(),
+                        t(tn(direction_targets.len(), "contour", "contours")),
+                        direction
+                    ),
+                    false,
+                )
             } else if overlap_ready {
-                (t("Scope: selection or whole layer."), false)
+                (t("Scope: selection or whole layer.").to_string(), false)
             } else {
-                (t("Select at least one segment (two adjacent nodes)."), true)
+                (
+                    t("Select at least one path with two nodes.").to_string(),
+                    true,
+                )
             };
             ui.label(
                 egui::RichText::new(hint)

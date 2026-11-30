@@ -332,6 +332,38 @@ impl RPath {
         }
     }
 
+    /// Whether a contour has enough nodes for a meaningful direction change.
+    pub fn can_reverse_direction(&self) -> bool {
+        self.nodes.len() >= if self.closed { 3 } else { 2 }
+    }
+
+    /// Reverses traversal while keeping the start node of a closed contour, so
+    /// the direction arrow stays at the same point and selected nodes remain
+    /// recognisable. Open contours simply swap their endpoints.
+    pub fn reverse_direction(&mut self) {
+        if !self.can_reverse_direction() {
+            return;
+        }
+        self.reverse();
+        if self.closed {
+            self.nodes.rotate_right(1);
+        }
+    }
+
+    /// Index of `index` after `reverse_direction`. Closed contours keep node 0
+    /// in place; every other node moves to its mirrored slot.
+    pub fn direction_reversed_index(&self, index: usize) -> Option<usize> {
+        let count = self.nodes.len();
+        if index >= count {
+            return None;
+        }
+        if self.closed {
+            Some(if index == 0 { 0 } else { count - index })
+        } else {
+            Some(count - 1 - index)
+        }
+    }
+
     /// Rotates a closed contour so the given node becomes its start point.
     /// Open contours keep their endpoints and return `false`.
     pub fn make_first(&mut self, index: usize) -> bool {
@@ -1290,6 +1322,86 @@ mod tests {
             (area - std::f64::consts::PI * 10_000.0).abs() < 300.0,
             "{area}"
         );
+    }
+
+    #[test]
+    fn reverse_direction_preserves_closed_geometry_and_start_node() {
+        let mut path = RPath::ellipse(0.0, 0.0, 120.0, 80.0);
+        let before = path.clone();
+        let area = path.signed_area();
+        let start = path.nodes[0].pos;
+        let last = path.nodes[path.nodes.len() - 1].pos;
+        path.reverse_direction();
+        assert_eq!(path.nodes[0].pos, start, "closed start node stays put");
+        assert_eq!(path.nodes[1].pos, last, "the contour now runs backwards");
+        assert!((area + path.signed_area()).abs() < 1e-6);
+        assert!(path.closed);
+        assert!(shape_is_preserved(&before, &path));
+        assert_eq!(
+            (0..before.nodes.len())
+                .map(|index| before.direction_reversed_index(index).unwrap())
+                .collect::<Vec<_>>(),
+            vec![0, 3, 2, 1]
+        );
+    }
+
+    #[test]
+    fn reverse_direction_swaps_open_endpoints_without_moving_curves() {
+        let mut path = RPath::new(
+            vec![
+                Node::curve(P::new(0.0, 0.0), P::ZERO, P::new(30.0, 0.0)),
+                Node::curve(
+                    P::new(100.0, 0.0),
+                    P::new(-20.0, 30.0),
+                    P::new(20.0, 30.0),
+                ),
+                Node::curve(P::new(200.0, 0.0), P::new(-30.0, 0.0), P::ZERO),
+            ],
+            false,
+        );
+        let before = path.clone();
+        let start = path.nodes[0].pos;
+        let end = path.nodes[2].pos;
+        path.reverse_direction();
+        assert!(!path.closed);
+        assert_eq!(path.nodes[0].pos, end);
+        assert_eq!(path.nodes[2].pos, start);
+        assert_eq!(
+            (0..3)
+                .map(|index| before.direction_reversed_index(index).unwrap())
+                .collect::<Vec<_>>(),
+            vec![2, 1, 0]
+        );
+        assert!(shape_is_preserved(&before, &path));
+    }
+
+    #[test]
+    fn reverse_direction_needs_a_real_contour() {
+        let mut single = RPath::new(vec![Node::corner(0.0, 0.0)], false);
+        assert!(!single.can_reverse_direction());
+        let before = single.clone();
+        single.reverse_direction();
+        assert_eq!(single, before);
+
+        let mut two_closed = RPath::new(
+            vec![Node::corner(0.0, 0.0), Node::corner(100.0, 0.0)],
+            true,
+        );
+        assert!(!two_closed.can_reverse_direction());
+        let before = two_closed.clone();
+        two_closed.reverse_direction();
+        assert_eq!(two_closed, before);
+
+        let mut two_open = RPath::new(
+            vec![Node::corner(0.0, 0.0), Node::corner(100.0, 0.0)],
+            false,
+        );
+        assert!(two_open.can_reverse_direction());
+        two_open.reverse_direction();
+        assert_eq!(two_open.nodes[0].pos, P::new(100.0, 0.0));
+
+        let closed = RPath::rectangle(0.0, 0.0, 10.0, 10.0);
+        assert!(closed.can_reverse_direction());
     }
 
     #[test]

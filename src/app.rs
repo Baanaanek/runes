@@ -229,7 +229,7 @@ pub enum Action {
     ToggleMetrics,
     ToggleGrid,
     ToggleNodes,
-    ReversePaths,
+    ReverseDirection,
     CorrectDirection,
     TidyPaths,
     ClosePaths,
@@ -633,6 +633,64 @@ impl RunesApp {
                         tab.anchor = None;
                         tab.initialized = false;
                         tab.zoom = 0.0;
+                    }
+                }
+            }
+            self.mode = Mode::Edit;
+        }
+        if view == "path-direction" {
+            self.screenshot_scroll_inspector = true;
+            if let Some(id) = self
+                .doc
+                .as_ref()
+                .and_then(|d| d.font.runes.iter().find(|r| r.name == "A").map(|r| r.id))
+            {
+                let doc_ref = self.doc.as_ref().unwrap();
+                self.editor.open_rune(doc_ref, id);
+                let layer_id = self
+                    .doc
+                    .as_ref()
+                    .and_then(|d| d.active_layer_id(id))
+                    .unwrap_or(0);
+                if let Some(doc) = self.doc.as_mut() {
+                    let points = [
+                        (150.0, 520.0),
+                        (240.0, 500.0),
+                        (220.0, 180.0),
+                        (80.0, 100.0),
+                        (60.0, 500.0),
+                    ];
+                    let nodes = points
+                        .iter()
+                        .map(|(x, y)| crate::model::Node::corner(*x, *y))
+                        .collect();
+                    let before_path = crate::model::RPath::new(nodes, true);
+                    let mut after_path = before_path.clone();
+                    after_path.translated(320.0, 0.0);
+                    if let Some(layer) = doc.layer_mut(id, layer_id) {
+                        layer.shapes.clear();
+                        layer.shapes.push(crate::model::Shape::Path {
+                            path: before_path,
+                        });
+                        layer.shapes.push(crate::model::Shape::Path { path: after_path });
+                    }
+                    let selection = vec![(1, 0)];
+                    let before = SelectionSnapshot {
+                        rune_id: id,
+                        layer_id,
+                        paths: selection.clone(),
+                    };
+                    if let Some((_, new_selection)) =
+                        doc.reverse_path_directions(id, layer_id, &selection, before)
+                    {
+                        if let Some(tab) = self.editor.current_mut() {
+                            tab.layer_id = layer_id;
+                            tab.selection = new_selection;
+                            tab.anchor = None;
+                            tab.center = crate::model::P::new(300.0, 350.0);
+                            tab.initialized = true;
+                            tab.zoom = 0.7;
+                        }
                     }
                 }
             }
@@ -1121,10 +1179,32 @@ impl RunesApp {
             Action::ToggleMetrics => self.editor.show_metrics = !self.editor.show_metrics,
             Action::ToggleGrid => self.editor.show_grid = !self.editor.show_grid,
             Action::ToggleNodes => self.editor.show_nodes = !self.editor.show_nodes,
-            Action::ReversePaths => self.with_active_layer(|doc, rune, layer, selection| {
-                let shapes: Vec<usize> = selection.iter().map(|(shape, _)| *shape).collect();
-                doc.reverse_paths(rune, layer, selection.is_empty(), &shapes);
-            }),
+            Action::ReverseDirection => {
+                let Some(tab) = self.editor.current().cloned() else {
+                    return;
+                };
+                let before = SelectionSnapshot {
+                    rune_id: tab.rune_id,
+                    layer_id: tab.layer_id,
+                    paths: tab.selection.clone(),
+                };
+                let result = self.doc.as_mut().and_then(|doc| {
+                    doc.reverse_path_directions(tab.rune_id, tab.layer_id, &tab.selection, before)
+                });
+                match result {
+                    Some((count, selection)) => {
+                        if let Some(tab) = self.editor.current_mut() {
+                            tab.selection = selection;
+                        }
+                        self.notify(tr!(
+                            "{} {}",
+                            count,
+                            t(tn(count, "contour reversed", "contours reversed"))
+                        ));
+                    }
+                    None => self.notify(t("Nothing to reverse.")),
+                }
+            }
             Action::CorrectDirection => self.with_active_layer(|doc, rune, layer, _| {
                 doc.correct_path_direction(rune, layer);
             }),
@@ -1423,6 +1503,40 @@ impl RunesApp {
                 })
             })
             .unwrap_or(false)
+    }
+
+    /// Selected contours that can meaningfully reverse direction. Closed paths
+    /// report their winding; open paths have no fill orientation.
+    pub fn path_direction_targets(&self) -> Vec<(usize, Option<bool>)> {
+        if self.mode != Mode::Edit {
+            return Vec::new();
+        }
+        let Some(tab) = self.editor.current() else {
+            return Vec::new();
+        };
+        let Some(layer) = self
+            .doc
+            .as_ref()
+            .and_then(|doc| doc.layer(tab.rune_id, tab.layer_id))
+        else {
+            return Vec::new();
+        };
+        let mut shapes: Vec<usize> = tab.selection.iter().map(|(shape, _)| *shape).collect();
+        shapes.sort_unstable();
+        shapes.dedup();
+        shapes
+            .into_iter()
+            .filter_map(|index| match layer.shapes.get(index) {
+                Some(crate::model::Shape::Path { path }) if path.can_reverse_direction() => {
+                    Some((index, path.closed.then(|| path.signed_area() < 0.0)))
+                }
+                _ => None,
+            })
+            .collect()
+    }
+
+    pub fn path_direction_ready(&self) -> bool {
+        !self.path_direction_targets().is_empty()
     }
 
     /// Fit Curve needs a selected segment, i.e. two adjacent nodes on a path
@@ -1831,8 +1945,17 @@ impl RunesApp {
                     actions.push(Action::DecomposeComponents);
                     ui.close();
                 }
-                if ui.button(t("Reverse Contours")).clicked() {
-                    actions.push(Action::ReversePaths);
+                let direction_ready = self.path_direction_ready();
+                let reverse = ui
+                    .add_enabled(direction_ready, egui::Button::new(t("Reverse Direction")))
+                    .on_hover_text(if direction_ready {
+                        t("Flip the selected contours while keeping their geometry")
+                    } else {
+                        t("Select at least one path with two nodes.")
+                    });
+                crate::ui::hits::record(ui, "path.reverse_direction", reverse.rect);
+                if reverse.clicked() {
+                    actions.push(Action::ReverseDirection);
                     ui.close();
                 }
                 if ui.button(t("Correct Path Direction")).clicked() {

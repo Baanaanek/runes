@@ -46,6 +46,7 @@ pub enum Icon {
     BooleanExclude,
     RemoveOverlap,
     FitCurve,
+    ReverseDirection,
     Mask,
     Dot,
     Align,
@@ -97,6 +98,7 @@ impl Icon {
         Icon::BooleanExclude,
         Icon::RemoveOverlap,
         Icon::FitCurve,
+        Icon::ReverseDirection,
         Icon::Mask,
         Icon::Dot,
         Icon::Align,
@@ -147,6 +149,7 @@ impl Icon {
             Icon::BooleanExclude => "BooleanExclude",
             Icon::RemoveOverlap => "RemoveOverlap",
             Icon::FitCurve => "FitCurve",
+            Icon::ReverseDirection => "ReverseDirection",
             Icon::Mask => "Mask",
             Icon::Dot => "Dot",
             Icon::Align => "Align",
@@ -550,6 +553,33 @@ pub fn paint(painter: &Painter, rect: Rect, icon: Icon, color: Color32, weight: 
             );
             rounded(
                 Rect::from_center_size(Pos2::new(20.0, 5.5), Vec2::splat(3.6)),
+                0.7,
+                false,
+            );
+        }
+        Icon::ReverseDirection => {
+            // A hairpin contour with a start node and an arrowhead at the other
+            // end: traversal along the path, not a generic refresh arrow.
+            poly(&[
+                p(6.0, 4.2),
+                p(6.0, 13.6),
+                p(7.0, 16.6),
+                p(9.4, 18.6),
+                p(12.0, 19.2),
+                p(14.6, 18.6),
+                p(17.0, 16.6),
+                p(18.0, 13.6),
+                p(18.0, 6.0),
+            ]);
+            let tip = p(18.0, 2.6);
+            let base = p(18.0, 6.4);
+            painter.add(egui::Shape::convex_polygon(
+                vec![to(tip), to(base + Vec2::new(2.6, 0.0)), to(base + Vec2::new(-2.6, 0.0))],
+                color,
+                Stroke::NONE,
+            ));
+            rounded(
+                Rect::from_center_size(Pos2::new(6.0, 4.2), Vec2::splat(3.4)),
                 0.7,
                 false,
             );

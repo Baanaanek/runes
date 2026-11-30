@@ -1628,6 +1628,114 @@ fn fit_curve_button_smooths_selected_segments_and_undo_restores() {
 }
 
 #[test]
+fn reverse_direction_button_keeps_nodes_and_undo_restores_selection() {
+    let mut ui = Ui::new();
+    ui.open_demo();
+    ui.open_edit("A");
+    let tab = ui.app.editor.current().unwrap().clone();
+    let rune_id = tab.rune_id;
+    let layer_id = tab.layer_id;
+    let selection = vec![(0, 0), (0, 1)];
+    if let Some(tab) = ui.app.editor.current_mut() {
+        tab.selection = selection.clone();
+    }
+    ui.frame();
+    assert!(ui.app.path_direction_ready());
+    let font_before = ui.app.doc.as_ref().unwrap().font.clone();
+    let (nodes_before, area_before, closed_before) = match &ui
+        .app
+        .doc
+        .as_ref()
+        .unwrap()
+        .layer(rune_id, layer_id)
+        .unwrap()
+        .shapes[0]
+    {
+        crate::model::Shape::Path { path } => {
+            (path.nodes.clone(), path.signed_area(), path.closed)
+        }
+        _ => panic!("expected the demo outline"),
+    };
+
+    ui.click("boolean.reverse_direction");
+
+    let layer = ui
+        .app
+        .doc
+        .as_ref()
+        .unwrap()
+        .layer(rune_id, layer_id)
+        .unwrap();
+    match &layer.shapes[0] {
+        crate::model::Shape::Path { path } => {
+            assert_eq!(path.nodes.len(), nodes_before.len());
+            assert_eq!(path.closed, closed_before);
+            assert_eq!(path.nodes[0].pos, nodes_before[0].pos);
+            assert_eq!(path.nodes[1].pos, nodes_before[nodes_before.len() - 1].pos);
+            assert_eq!(
+                path.nodes[nodes_before.len() - 1].pos,
+                nodes_before[1].pos
+            );
+            assert!(
+                path.signed_area() * area_before < 0.0,
+                "the contour now runs the other way"
+            );
+        }
+        _ => panic!("expected the demo outline"),
+    }
+    assert!(ui.app.doc.as_ref().unwrap().dirty);
+    let expected_selection = vec![(0, 0), (0, nodes_before.len() - 1)];
+    assert_eq!(
+        ui.app.editor.current().unwrap().selection,
+        expected_selection,
+        "the selected nodes keep their identity"
+    );
+
+    ui.key(Key::Z, command());
+    assert_eq!(ui.app.doc.as_ref().unwrap().font, font_before);
+    assert_eq!(
+        ui.app.editor.current().unwrap().selection,
+        selection,
+        "undo restores the original node selection"
+    );
+
+    ui.click("menu.path");
+    ui.click("path.reverse_direction");
+    let area_after_menu = match &ui
+        .app
+        .doc
+        .as_ref()
+        .unwrap()
+        .layer(rune_id, layer_id)
+        .unwrap()
+        .shapes[0]
+    {
+        crate::model::Shape::Path { path } => path.signed_area(),
+        _ => panic!("expected the demo outline"),
+    };
+    assert!(area_after_menu * area_before < 0.0, "the Path menu works too");
+    ui.key(Key::Z, command());
+    assert_eq!(ui.app.doc.as_ref().unwrap().font, font_before);
+    assert_eq!(ui.app.editor.current().unwrap().selection, selection);
+
+    if let Some(tab) = ui.app.editor.current_mut() {
+        tab.selection.clear();
+    }
+    ui.frame();
+    assert!(
+        !ui.app.path_direction_ready(),
+        "no selected contour disables the assistant"
+    );
+    let font_before_disabled = ui.app.doc.as_ref().unwrap().font.clone();
+    ui.click("boolean.reverse_direction");
+    assert_eq!(
+        ui.app.doc.as_ref().unwrap().font,
+        font_before_disabled,
+        "a disabled click changes nothing"
+    );
+}
+
+#[test]
 fn layer_mask_toggles_clips_undoes_and_survives_reload() {
     let mut ui = Ui::new();
     ui.open_demo();

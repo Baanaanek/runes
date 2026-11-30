@@ -900,11 +900,25 @@ fn draw_nodes(
                 let delta = next - center;
                 if delta.length() > 0.1 {
                     let dir = delta.normalized();
-                    let tip = center - dir * 12.0;
-                    let normal = Vec2::new(-dir.y, dir.x) * 3.5;
+                    let path_selected = path
+                        .nodes
+                        .iter()
+                        .enumerate()
+                        .any(|(index, _)| selection.contains(&(si, index)));
+                    let (length, width) = if path_selected {
+                        (16.0, 4.8)
+                    } else {
+                        (12.0, 3.5)
+                    };
+                    let tip = center - dir * length;
+                    let normal = Vec2::new(-dir.y, dir.x) * width;
                     painter.add(egui::Shape::convex_polygon(
-                        vec![tip + dir * 6.0, tip + normal, tip - normal],
-                        ink::FAINT,
+                        vec![tip + dir * (length * 0.5), tip + normal, tip - normal],
+                        if path_selected {
+                            ink::ACCENT
+                        } else {
+                            ink::FAINT
+                        },
                         Stroke::NONE,
                     ));
                 }

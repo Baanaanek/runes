@@ -278,18 +278,56 @@ impl Document {
 
     // -- path operations ---------------------------------------------------
 
-    pub fn reverse_paths(&mut self, rune_id: u64, layer_id: u64, all: bool, selection: &[usize]) {
-        self.snapshot();
-        if let Some(layer) = self.layer_mut(rune_id, layer_id) {
-            for (index, shape) in layer.shapes.iter_mut().enumerate() {
-                if let Shape::Path { path } = shape {
-                    if all || selection.contains(&index) {
-                        path.reverse();
-                    }
+    /// Reverses the travel direction of every selected contour. Node positions
+    /// and curve geometry stay in place; closed contours keep their start node
+    /// and open contours swap endpoints. Returns the number of reversed
+    /// contours together with a selection that refers to the same nodes.
+    /// A no-op creates no history entry.
+    pub fn reverse_path_directions(
+        &mut self,
+        rune_id: u64,
+        layer_id: u64,
+        selection: &[(usize, usize)],
+        before: SelectionSnapshot,
+    ) -> Option<(usize, Vec<(usize, usize)>)> {
+        if selection.is_empty() {
+            return None;
+        }
+        let mut layer = self.layer(rune_id, layer_id)?.clone();
+        let mut shapes: Vec<usize> = selection.iter().map(|(shape, _)| *shape).collect();
+        shapes.sort_unstable();
+        shapes.dedup();
+        let mut reversed = 0;
+        for index in shapes {
+            if let Some(Shape::Path { path }) = layer.shapes.get_mut(index) {
+                if path.can_reverse_direction() {
+                    path.reverse_direction();
+                    reversed += 1;
                 }
             }
         }
-        self.dirty = true;
+        if reversed == 0 {
+            return None;
+        }
+        let mut new_selection = Vec::with_capacity(selection.len());
+        for (shape, node) in selection {
+            let mapped = match layer.shapes.get(*shape) {
+                Some(Shape::Path { path }) if path.can_reverse_direction() => {
+                    path.direction_reversed_index(*node).map(|index| (*shape, index))
+                }
+                Some(Shape::Path { .. }) => Some((*shape, *node)),
+                _ => None,
+            };
+            if let Some(mapped) = mapped {
+                new_selection.push(mapped);
+            }
+        }
+        self.snapshot_with_selection(before);
+        if let Some(target) = self.layer_mut(rune_id, layer_id) {
+            *target = layer;
+        }
+        self.refresh_dirty();
+        Some((reversed, new_selection))
     }
 
     /// Makes all outer contours run clockwise and counters counter-clockwise.
@@ -1412,6 +1450,126 @@ mod tests {
         assert_eq!(doc.fit_curve(rune_id, layer_id, &selection, before), 0);
         assert_eq!(doc.font, font_before);
         assert!(!doc.dirty);
+        assert_eq!(doc.undo.len(), undo_before);
+    }
+
+    #[test]
+    fn reverse_direction_reverses_selected_contours_once_and_undo_restores_selection() {
+        let mut doc = Document::new(build_demo_font());
+        let rune_id = doc.rune_by_name_id("A");
+        let layer_id = doc.active_layer_id(rune_id).unwrap();
+        let font_before = doc.font.clone();
+        let (outer_nodes, counter_nodes) = match &doc.layer(rune_id, layer_id).unwrap().shapes[..] {
+            [Shape::Path { path: outer }, Shape::Path { path: counter }, ..] => {
+                (outer.nodes.len(), counter.nodes.len())
+            }
+            _ => panic!("demo A has an outline and a counter"),
+        };
+        let mut selection: Vec<(usize, usize)> =
+            (0..outer_nodes).map(|node| (0, node)).collect();
+        selection.extend((0..counter_nodes).map(|node| (1, node)));
+        let before = SelectionSnapshot {
+            rune_id,
+            layer_id,
+            paths: selection.clone(),
+        };
+        let areas_before: Vec<f64> = match &doc.layer(rune_id, layer_id).unwrap().shapes[..] {
+            [Shape::Path { path: outer }, Shape::Path { path: counter }, ..] => {
+                vec![outer.signed_area(), counter.signed_area()]
+            }
+            _ => panic!("demo A has an outline and a counter"),
+        };
+        let start = match &doc.layer(rune_id, layer_id).unwrap().shapes[0] {
+            Shape::Path { path } => path.nodes[0].pos,
+            _ => panic!("outer path"),
+        };
+        let undo_before = doc.undo.len();
+
+        let (count, new_selection) = doc
+            .reverse_path_directions(rune_id, layer_id, &selection, before.clone())
+            .expect("both contours reverse");
+        assert_eq!(count, 2);
+        assert_eq!(doc.undo.len(), undo_before + 1, "one history entry");
+        assert!(doc.dirty);
+        let font_after = doc.font.clone();
+        let layer = doc.layer(rune_id, layer_id).unwrap();
+        match &layer.shapes[..] {
+            [Shape::Path { path: outer }, Shape::Path { path: counter }, ..] => {
+                assert!(outer.closed && counter.closed);
+                assert_eq!(outer.nodes.len(), outer_nodes);
+                assert_eq!(counter.nodes.len(), counter_nodes);
+                assert_eq!(outer.nodes[0].pos, start, "the start node stays put");
+                assert!(outer.signed_area() * areas_before[0] < 0.0);
+                assert!(counter.signed_area() * areas_before[1] < 0.0);
+                assert!(
+                    outer.signed_area() * counter.signed_area() < 0.0,
+                    "outline and counter keep their relative orientation"
+                );
+            }
+            _ => panic!("both contours remain paths"),
+        }
+        let mut expected = vec![(0, 0)];
+        expected.extend((1..outer_nodes).rev().map(|node| (0, node)));
+        expected.push((1, 0));
+        expected.extend((1..counter_nodes).rev().map(|node| (1, node)));
+        assert_eq!(new_selection, expected, "the same nodes stay selected");
+
+        let restored = doc
+            .undo_with_selection(Some(SelectionSnapshot {
+                rune_id,
+                layer_id,
+                paths: new_selection.clone(),
+            }))
+            .expect("undo works")
+            .expect("recorded selection");
+        assert_eq!(restored, before);
+        assert_eq!(doc.font, font_before);
+
+        let redone = doc
+            .redo_with_selection(Some(before.clone()))
+            .expect("redo works")
+            .expect("recorded selection");
+        assert_eq!(redone.paths, new_selection);
+        assert_eq!(doc.font, font_after);
+    }
+
+    #[test]
+    fn reverse_direction_noop_keeps_history_and_dirty_clean() {
+        let mut doc = Document::new(build_demo_font());
+        let rune_id = doc.font.runes[0].id;
+        let layer_id = doc.active_layer_id(rune_id).unwrap();
+        if let Some(layer) = doc.layer_mut(rune_id, layer_id) {
+            layer.shapes.push(Shape::Path {
+                path: RPath::new(vec![Node::corner(0.0, 0.0)], false),
+            });
+        }
+        doc.dirty = false;
+        let font_before = doc.font.clone();
+        let undo_before = doc.undo.len();
+        let index = doc.layer(rune_id, layer_id).unwrap().shapes.len() - 1;
+        let selection = vec![(index, 0)];
+        let before = SelectionSnapshot {
+            rune_id,
+            layer_id,
+            paths: selection.clone(),
+        };
+        assert!(
+            doc.reverse_path_directions(rune_id, layer_id, &selection, before.clone())
+                .is_none()
+        );
+        assert_eq!(doc.font, font_before);
+        assert!(!doc.dirty);
+        assert_eq!(doc.undo.len(), undo_before);
+
+        let empty = SelectionSnapshot {
+            rune_id,
+            layer_id,
+            paths: Vec::new(),
+        };
+        assert!(doc
+            .reverse_path_directions(rune_id, layer_id, &[], empty)
+            .is_none());
+        assert_eq!(doc.font, font_before);
         assert_eq!(doc.undo.len(), undo_before);
     }
 

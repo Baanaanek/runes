@@ -16,7 +16,7 @@ Dateiauswahl; Grafik, Layout und Geometrie sind plattformneutral.
 
 ```bash
 cargo run            # startet Runes
-cargo test           # 111 Tests, davon 28 UI-Interaktionstests
+cargo test           # 117 Tests, davon 29 UI-Interaktionstests
 cargo build --release
 ```
 
@@ -148,6 +148,20 @@ Komponenten, Ankern, einer Sicherungsebene und Kerning liegt unter
 
   ![Fit Curve: links die spitze Ausgangskontur, rechts dieselben sechs Knoten mit glatten Bézier-Griffen](docs/fit-curve.png)
 
+- Richtung umkehren (Inspector „Pfadoperationen“ oder Path-Menü): kehrt die
+  Laufrichtung der ausgewählten Konturen um. Knotenpositionen und Kurvenform
+  bleiben unverändert; geschlossene Konturen behalten ihren Startknoten,
+  offene Pfade tauschen nur die Endpunkte. Die Auswahl bleibt an denselben
+  Knoten (ihre Indizes werden gespiegelt), und die Hinweiszeile nennt die
+  aktuelle Outline-Orientierung (Uhrzeigersinn, Gegenuhrzeigersinn oder
+  gemischt). Werden Außenkontur und Zähler gemeinsam ausgewählt, bleiben ihre
+  relativen Richtungen und damit die Non-Zero-Füllung erhalten. Ohne
+  ausreichende Auswahl ist der Befehl deaktiviert; zu kurze Konturen sind ein
+  No-op ohne Historieneintrag. Undo/Redo stellt Reihenfolge, Griffe und
+  Auswahl exakt wieder her, das Dateiformat bleibt unverändert.
+
+  ![Richtung umkehren: links Ausgangsrichtung, rechts dieselbe Kontur gegenläufig; der Pfeil am Startknoten zeigt die Laufrichtung](docs/path-direction.png)
+
 - Live-Vorschau im Inspector.
 
 **Export**
@@ -253,6 +267,13 @@ Abgedeckt sind:
   einzelner Knoten deaktiviert den Befehl. Unit- und Dokumenttests decken
   offene und geschlossene Pfade, das Nahtsegment, Endpunkte, kollineare
   No-ops ohne Historieneintrag sowie Undo und Auswahl ab.
+- Richtung umkehren: der Inspector-Button dreht die Laufrichtung einer
+  ausgewählten Demo-Kontur um, lässt Startknoten, Geometrie und die Auswahl
+  an denselben Knoten und macht genau einen Undo-Schritt; Undo stellt Font
+  und Auswahl wieder her. Ein leerer oder zu kurzer Pfad deaktiviert den
+  Befehl, ein Klick darauf ändert nichts. Dokumenttests prüfen Außenkontur
+  plus Zähler, offene/geschlossene Pfade, Richtungssignatur, Auswahl-Mapping
+  und No-op ohne Historie.
 - Beispielprojekt: `docs/examples/specimen.runes` wird über den echten
   Lade-/Speicherpfad geöffnet, in eine temporäre Kopie gespeichert und erneut
   geöffnet. Der Font-Zustand inklusive IDs, Ebenen, Konturen und Ankern bleibt
@@ -313,7 +334,10 @@ Schritten.
    Zähler als Löcher und lässt nicht betroffene Pfade unangetastet.
    **Fit Curve** glättet ausgewählte Segmente in-place, behält Endpunkte und
    den offen/geschlossen-Zustand bei und schreibt ausschließlich normale
-   Bézier-Griffe. **Als Nächstes offen: Pfadrichtungs-Assistent.**
+   Bézier-Griffe. Der **Pfadrichtungs-Assistent** kehrt ausgewählte Konturen
+   in-place um, erhält Startknoten, Geometrie und Auswahlidentität, zeigt die
+   Outline-Orientierung im Inspector und fasst die Änderung in genau einen
+   Undo-Schritt. **Als Nächstes offen: Hintergrundbilder.**
 3. **Phase 3 — Metriken & Kerning:** Kerning-Fenster mit Gruppen und Ausnahmen,
    Metrik-Schlüssel, automatische Ausrichtung, vertikale Metriken.
 4. **Phase 4 — Fonts:** Font Info (Exports, Features, Custom Parameters),
