@@ -6,6 +6,8 @@ use eframe::egui::{
 };
 
 use crate::app::{Action, FontViewState, RunesApp};
+use crate::i18n::{t, tn};
+use crate::tr;
 use crate::icons::{self, Icon};
 use crate::model::{Category, Font, Rune};
 use crate::render;
@@ -96,7 +98,7 @@ fn toolbar(app: &mut RunesApp, ui: &mut Ui) {
                     .color(ink::TEXT_STRONG),
             );
             ui.label(
-                egui::RichText::new(format!("{} · {} runes", subtitle, count))
+                egui::RichText::new(tr!("{} · {} runes", subtitle, count))
                     .font(theme::font(10.5))
                     .color(ink::FAINT),
             );
@@ -106,22 +108,22 @@ fn toolbar(app: &mut RunesApp, ui: &mut Ui) {
         ui.add_space(6.0);
         widgets::segmented_icons(
             ui,
-            &[(Icon::Grid, "Grid view"), (Icon::List, "List view")],
+            &[(Icon::Grid, t("Grid view")), (Icon::List, t("List view"))],
             &mut app.font_view.grid_mode,
         );
 
         ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
-            if widgets::button(ui, "Edit Rune", widgets::ButtonKind::Primary).clicked() {
+            if widgets::button(ui, t("Edit Rune"), widgets::ButtonKind::Primary).clicked() {
                 app.actions.push(Action::ShowEditView);
             }
             ui.add_space(6.0);
-            if widgets::icon_button(ui, Icon::Trash, 28.0, "Delete selected runes").clicked() {
+            if widgets::icon_button(ui, Icon::Trash, 28.0, t("Delete selected runes")).clicked() {
                 app.actions.push(Action::Delete);
             }
-            if widgets::icon_button(ui, Icon::Layers, 28.0, "Duplicate selected runes").clicked() {
+            if widgets::icon_button(ui, Icon::Layers, 28.0, t("Duplicate selected runes")).clicked() {
                 app.actions.push(Action::Duplicate);
             }
-            if widgets::icon_button(ui, Icon::Plus, 28.0, "Add rune").clicked() {
+            if widgets::icon_button(ui, Icon::Plus, 28.0, t("Add rune")).clicked() {
                 app.actions.push(Action::AddRune);
             }
             ui.add_space(10.0);
@@ -142,7 +144,7 @@ fn sidebar(app: &mut RunesApp, ui: &mut Ui) {
     widgets::search_input(
         ui,
         &mut app.font_view.search,
-        "Search runes",
+        t("Search runes"),
         SIDEBAR - 24.0,
     );
     ui.add_space(10.0);
@@ -154,7 +156,7 @@ fn sidebar(app: &mut RunesApp, ui: &mut Ui) {
             let total = font.runes.len();
             if side_row(
                 ui,
-                "All",
+                t("All"),
                 None,
                 total,
                 app.font_view.category.is_none() && app.font_view.script.is_none(),
@@ -184,7 +186,7 @@ fn sidebar(app: &mut RunesApp, ui: &mut Ui) {
             }
 
             ui.add_space(14.0);
-            widgets::section_label(ui, "Scripts");
+            widgets::section_label(ui, t("Scripts"));
             let mut scripts = font.sorted_scripts();
             scripts.sort();
             for script in scripts {
@@ -197,7 +199,7 @@ fn sidebar(app: &mut RunesApp, ui: &mut Ui) {
             }
 
             ui.add_space(14.0);
-            widgets::section_label(ui, "Masters");
+            widgets::section_label(ui, t("Masters"));
             for (index, master) in font.masters.iter().enumerate() {
                 let active = active_master == index;
                 let (rect, response) =
@@ -365,9 +367,9 @@ fn grid(app: &mut RunesApp, ui: &mut Ui) {
     ui.horizontal(|ui| {
         ui.label(
             egui::RichText::new(match (&app.font_view.search, &app.font_view.script) {
-                (q, _) if !q.is_empty() => format!("{} results", visible.len()),
+                (q, _) if !q.is_empty() => tr!("{} results", visible.len()),
                 (_, Some(script)) => format!("{} · {}", script, visible.len()),
-                _ => format!("{} runes", visible.len()),
+                _ => tr!("{} runes", visible.len()),
             })
             .font(theme::font(10.5))
             .color(ink::FAINT),
@@ -379,7 +381,7 @@ fn grid(app: &mut RunesApp, ui: &mut Ui) {
         ui.vertical_centered(|ui| {
             ui.add_space(60.0);
             ui.label(
-                egui::RichText::new("No runes match this filter")
+                egui::RichText::new(t("No runes match this filter"))
                     .font(theme::font(12.0))
                     .color(ink::FAINT),
             );
@@ -593,22 +595,13 @@ fn cell_widget(
                 rune.unicode_string()
             )));
             let size = rune.master_layer(master).map(|l| l.width).unwrap_or(0.0);
+            let points = rune.master_layer(master).map(|l| l.point_count()).unwrap_or(0);
             ui.label(
-                egui::RichText::new(format!(
-                    "{} point{} · width {}",
-                    rune.master_layer(master)
-                        .map(|l| l.point_count())
-                        .unwrap_or(0),
-                    if rune
-                        .master_layer(master)
-                        .map(|l| l.point_count())
-                        .unwrap_or(0)
-                        == 1
-                    {
-                        ""
-                    } else {
-                        "s"
-                    },
+                egui::RichText::new(tr!(
+                    "{} {} · {} {}",
+                    points,
+                    t(tn(points, "point", "points")),
+                    t("width"),
                     size.round()
                 ))
                 .font(theme::font(10.0))
@@ -635,11 +628,11 @@ fn list(app: &mut RunesApp, ui: &mut Ui) {
     let x_of = |frac: f32| header.left() + header.width() * frac;
     let painter = ui.painter();
     for (label, x) in [
-        ("RUN", x_of(0.0) + 6.0),
-        ("NAME", x_of(0.10)),
-        ("UNICODE", x_of(0.46)),
-        ("WIDTH", x_of(0.64)),
-        ("CATEGORY", x_of(0.80)),
+        (t("RUN"), x_of(0.0) + 6.0),
+        (t("NAME"), x_of(0.10)),
+        (t("UNICODE"), x_of(0.46)),
+        (t("WIDTH"), x_of(0.64)),
+        (t("CATEGORY"), x_of(0.80)),
     ] {
         painter.text(
             Pos2::new(x, header.center().y),
@@ -739,20 +732,20 @@ fn status_bar(app: &mut RunesApp, ui: &mut Ui) {
     let selected = app.font_view.selected.len();
     ui.horizontal_centered(|ui| {
         ui.label(
-            egui::RichText::new(format!(
-                "{} of {} rune{} selected",
+            egui::RichText::new(tr!(
+                "{} of {} {} selected",
                 selected,
                 total,
-                if total == 1 { "" } else { "s" }
+                t(tn(total, "rune", "runes"))
             ))
             .font(theme::font(10.5))
             .color(ink::MUTED),
         );
         ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
             let modified = if doc.dirty {
-                "Unsaved changes"
+                t("Unsaved changes")
             } else {
-                "All changes saved"
+                t("All changes saved")
             };
             ui.label(
                 egui::RichText::new(modified)
@@ -761,7 +754,7 @@ fn status_bar(app: &mut RunesApp, ui: &mut Ui) {
             );
             ui.add_space(12.0);
             ui.label(
-                egui::RichText::new("Double-click a rune to edit")
+                egui::RichText::new(t("Double-click a rune to edit"))
                     .font(theme::font(10.0))
                     .color(ink::FAINT),
             );

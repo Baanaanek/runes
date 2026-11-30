@@ -1,0 +1,491 @@
+//! Small localization layer. English phrases are the stable resource keys;
+//! German is the default and the table below provides the display text.
+
+use std::sync::atomic::{AtomicU8, Ordering};
+
+use serde::{Deserialize, Serialize};
+
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum Lang {
+    #[default]
+    De,
+    En,
+}
+
+impl Lang {
+    pub fn native_name(self) -> &'static str {
+        match self {
+            Lang::De => "Deutsch",
+            Lang::En => "English",
+        }
+    }
+}
+
+static LANG: AtomicU8 = AtomicU8::new(0);
+
+pub fn lang() -> Lang {
+    if LANG.load(Ordering::Relaxed) == 0 {
+        Lang::De
+    } else {
+        Lang::En
+    }
+}
+
+pub fn set_lang(lang: Lang) {
+    LANG.store(
+        match lang {
+            Lang::De => 0,
+            Lang::En => 1,
+        },
+        Ordering::Relaxed,
+    );
+}
+
+/// Returns the display text for a stable English key.
+pub fn t(key: &'static str) -> &'static str {
+    if lang() == Lang::En {
+        return key;
+    }
+    match DE.iter().find(|(english, _)| *english == key) {
+        Some((_, german)) => german,
+        None => key,
+    }
+}
+
+/// Singular/plural helper for short nouns.
+pub fn tn(n: usize, one: &'static str, many: &'static str) -> &'static str {
+    if n == 1 {
+        t(one)
+    } else {
+        t(many)
+    }
+}
+
+/// Fills a translated template with positional `{}` arguments.
+pub fn tf(key: &'static str, args: &[String]) -> String {
+    let mut out = String::new();
+    let mut rest = t(key);
+    for arg in args {
+        match rest.find("{}") {
+            Some(pos) => {
+                out.push_str(&rest[..pos]);
+                out.push_str(arg);
+                rest = &rest[pos + 2..];
+            }
+            None => break,
+        }
+    }
+    out.push_str(rest);
+    out
+}
+
+/// Localized `format!` for templates with positional arguments.
+#[macro_export]
+macro_rules! tr {
+    ($key:expr $(, $arg:expr)* $(,)?) => {
+        $crate::i18n::tf($key, &[$($arg.to_string()),*])
+    };
+}
+
+const DE: &[(&str, &str)] = &[
+    // Shell and menus
+    ("Runes", "Runes"),
+    ("File", "Datei"),
+    ("Edit", "Bearbeiten"),
+    ("View", "Ansicht"),
+    ("Rune", "Rune"),
+    ("Layer", "Ebene"),
+    ("Path", "Pfad"),
+    ("Window", "Fenster"),
+    ("Help", "Hilfe"),
+    ("About Runes", "Über Runes"),
+    ("Preferences", "Einstellungen"),
+    ("Preferences…", "Einstellungen…"),
+    ("Quit Runes", "Runes beenden"),
+    ("New", "Neu"),
+    ("New from Rune Sets…", "Neu aus Runensätzen…"),
+    ("Open…", "Öffnen…"),
+    ("Open", "Öffnen"),
+    ("Save", "Speichern"),
+    ("Save As…", "Speichern unter…"),
+    ("Export as SVG…", "Als SVG exportieren…"),
+    ("Font Info", "Font-Info"),
+    ("Font Info…", "Font-Info…"),
+    ("Close", "Schließen"),
+    ("Close document", "Dokument schließen"),
+    ("Undo", "Rückgängig"),
+    ("Redo", "Wiederholen"),
+    ("Cut", "Ausschneiden"),
+    ("Copy", "Kopieren"),
+    ("Paste", "Einfügen"),
+    ("Duplicate", "Duplizieren"),
+    ("Select All", "Alles auswählen"),
+    ("Deselect All", "Auswahl aufheben"),
+    ("Delete", "Löschen"),
+    ("Font View", "Font-Ansicht"),
+    ("Edit View", "Edit-Ansicht"),
+    ("Zoom In", "Vergrößern"),
+    ("Zoom Out", "Verkleinern"),
+    ("Zoom to Fit", "Auf Fenster einpassen"),
+    ("Show Metrics", "Metriken anzeigen"),
+    ("Show Grid", "Raster anzeigen"),
+    ("Show Nodes", "Knoten anzeigen"),
+    ("Add Rune", "Rune hinzufügen"),
+    ("Duplicate Rune", "Rune duplizieren"),
+    ("Create Component from Selection", "Komponente aus Auswahl erstellen"),
+    (
+        "Move the selected paths into a new base rune and link it as a component",
+        "Verschiebt die ausgewählten Pfade in eine neue Basisrune und verknüpft sie als Komponente",
+    ),
+    ("Add Backup Layer", "Sicherungsebene hinzufügen"),
+    ("Remove Layer", "Ebene entfernen"),
+    ("Force Extremes", "Extrempunkte erzwingen"),
+    ("Add Extremes", "Extrempunkte hinzufügen"),
+    (
+        "Alt-click: also split very short segments",
+        "Alt-Klick: auch sehr kurze Segmente teilen",
+    ),
+    ("Make Node First", "Knoten an den Anfang"),
+    ("Decompose Components", "Komponenten auflösen"),
+    (
+        "Expand every component of the active layer into paths",
+        "Jede Komponente der aktiven Ebene in Pfade umwandeln",
+    ),
+    ("Reverse Contours", "Konturen umkehren"),
+    ("Correct Path Direction", "Pfadrichtung korrigieren"),
+    ("Tidy up Paths", "Pfade aufräumen"),
+    ("Close Open Paths", "Offene Pfade schließen"),
+    ("Start Window", "Startfenster"),
+    ("Toggle Sidebar", "Seitenleiste umschalten"),
+    ("Toggle Inspector", "Inspektor umschalten"),
+    ("Keyboard Shortcuts", "Tastenkürzel"),
+    ("A font editor for people who draw letters.", "Ein Font-Editor für alle, die Buchstaben zeichnen."),
+
+    // Tools
+    ("Select", "Auswahl"),
+    ("Pen", "Stift"),
+    ("Pencil", "Bleistift"),
+    ("Rectangle", "Rechteck"),
+    ("Ellipse", "Ellipse"),
+    ("Zoom", "Zoom"),
+    ("Hand", "Hand"),
+    ("Measure", "Messen"),
+    ("Rotate", "Drehen"),
+    ("Scale", "Skalieren"),
+    ("Back to Font View", "Zurück zur Font-Ansicht"),
+    ("Fit", "Einpassen"),
+    ("Metrics", "Metriken"),
+    ("Nodes", "Knoten"),
+    ("Grid", "Raster"),
+    ("Open a rune from the Font View", "Rune aus der Font-Ansicht öffnen"),
+    ("No rune open", "Keine Rune geöffnet"),
+    (
+        "Use the pen (P), pencil (B) or shape tools to draw",
+        "Zeichne mit Stift (P), Bleistift (B) oder Formwerkzeugen",
+    ),
+    ("Select points to transform", "Punkte zum Transformieren auswählen"),
+    ("Undo (Ctrl+Z)", "Rückgängig (Strg+Z)"),
+    ("Redo (Ctrl+Shift+Z)", "Wiederholen (Strg+Umschalt+Z)"),
+    ("Zoom out", "Verkleinern"),
+    ("Zoom in", "Vergrößern"),
+
+    // Start window
+    ("Recent", "Zuletzt verwendet"),
+    ("Document", "Dokument"),
+    ("Documents", "Dokumente"),
+    ("Nothing here yet — start with a new document.", "Noch nichts vorhanden – beginne mit einem neuen Dokument."),
+    (
+        "Runes saves projects as .runes files. Use Font Info to configure masters, metrics and feature code.",
+        "Runes speichert Projekte als .runes-Dateien. Font-Info verwaltet Master, Metriken und Feature-Code.",
+    ),
+    ("Welcome to Runes", "Willkommen bei Runes"),
+    ("Getting Started", "Erste Schritte"),
+    ("Font Settings", "Font-Einstellungen"),
+    ("Show window on startup", "Startfenster beim Start anzeigen"),
+    ("New Document", "Neues Dokument"),
+    ("Basic Latin, ready to draw", "Basis-Latein, bereit zum Zeichnen"),
+    ("Missing file", "Datei fehlt"),
+
+    // Font view
+    ("Grid view", "Rasteransicht"),
+    ("List view", "Listenansicht"),
+    ("Edit Rune", "Rune bearbeiten"),
+    ("Delete selected runes", "Ausgewählte Runen löschen"),
+    ("Duplicate selected runes", "Ausgewählte Runen duplizieren"),
+    ("Add rune", "Rune hinzufügen"),
+    ("Search runes", "Runen suchen"),
+    ("All", "Alle"),
+    ("Scripts", "Schriftsysteme"),
+    ("Masters", "Master"),
+    ("{} results", "{} Treffer"),
+    ("{} runes", "{} Runen"),
+    ("No runes match this filter", "Keine Runen passen zu diesem Filter"),
+    ("RUN", "RUN"),
+    ("NAME", "NAME"),
+    ("UNICODE", "UNICODE"),
+    ("WIDTH", "BREITE"),
+    ("CATEGORY", "KATEGORIE"),
+    ("Unsaved changes", "Ungespeicherte Änderungen"),
+    ("All changes saved", "Alle Änderungen gespeichert"),
+    ("Double-click a rune to edit", "Doppelklicke eine Rune zum Bearbeiten"),
+    ("Letters", "Buchstaben"),
+    ("Numbers", "Zahlen"),
+    ("Separators", "Trenner"),
+    ("Punctuation", "Satzzeichen"),
+    ("Symbols", "Symbole"),
+    ("Marks", "Marken"),
+    ("Other", "Sonstige"),
+    ("Letter", "Buchstabe"),
+    ("Number", "Zahl"),
+    ("Separator", "Trenner"),
+    ("Symbol", "Symbol"),
+    ("Mark", "Marke"),
+    ("Custom", "Benutzerdefiniert"),
+    ("Unencoded", "Unkodiert"),
+    ("Master", "Master"),
+    ("Backup", "Sicherung"),
+    ("Intermediate", "Zwischenebene"),
+    ("Alternate", "Alternative"),
+    ("Color", "Farbe"),
+    ("Background", "Hintergrund"),
+
+    // Inspector
+    ("Name", "Name"),
+    ("Rune name", "Runenname"),
+    ("Unicode", "Unicode"),
+    ("Width", "Breite"),
+    ("LSB", "LSB"),
+    ("Kerning", "Kerning"),
+    ("left group", "links"),
+    ("right group", "rechts"),
+    ("Colour", "Farbe"),
+    ("Category", "Kategorie"),
+    ("Paths & layers", "Pfade & Ebenen"),
+    ("Contours", "Konturen"),
+    ("Points", "Punkte"),
+    ("Components", "Komponenten"),
+    ("Layers", "Ebenen"),
+    ("Note", "Notiz"),
+    ("Selection", "Auswahl"),
+    ("Nothing selected", "Nichts ausgewählt"),
+    ("Size", "Größe"),
+    ("Reverse", "Umkehren"),
+    ("Remove layer", "Ebene entfernen"),
+    ("Add backup layer", "Sicherungsebene hinzufügen"),
+    ("{} pts · {}", "{} Punkte · {}"),
+    ("closed", "geschlossen"),
+    ("open", "offen"),
+    ("Component", "Komponente"),
+    ("No outlines in this layer", "Keine Konturen in dieser Ebene"),
+    ("Tidy up", "Aufräumen"),
+    ("Correct direction", "Richtung korrigieren"),
+    ("{} runes selected", "{} Runen ausgewählt"),
+    ("Changes apply to every selected rune.", "Änderungen gelten für alle ausgewählten Runen."),
+    ("Batch width", "Breite für Auswahl"),
+    ("units", "Einheiten"),
+    ("Duplicate selection", "Auswahl duplizieren"),
+    ("Delete selection", "Auswahl löschen"),
+    ("empty", "leer"),
+    ("No rune selected", "Keine Rune ausgewählt"),
+    ("Pick a rune from the overview.", "Wähle eine Rune in der Übersicht."),
+
+    // Editing canvas / metrics
+    ("Ascender", "Oberlänge"),
+    ("Cap Height", "Versalhöhe"),
+    ("x-Height", "x-Höhe"),
+    ("Descender", "Unterlänge"),
+    ("{:.0} units · {:.1}°", "{:.0} Einheiten · {:.1}°"),
+
+    // Dialogs
+    ("New document created", "Neues Dokument erstellt"),
+    ("Font info updated", "Font-Info aktualisiert"),
+    ("Appearance", "Darstellung"),
+    ("Language", "Sprache"),
+    ("Show the start window on launch", "Startfenster beim Start anzeigen"),
+    ("Node size", "Knotengröße"),
+    ("Recent documents", "Zuletzt verwendete Dokumente"),
+    ("No recent documents", "Keine zuletzt verwendeten Dokumente"),
+    ("Remove", "Entfernen"),
+    (
+        "Runes stores preferences in your user profile. Documents are plain JSON inside a .runes file.",
+        "Runes speichert Einstellungen im Benutzerprofil. Dokumente sind reines JSON in einer .runes-Datei.",
+    ),
+    ("New document", "Neues Dokument"),
+    ("Save / Save as", "Speichern / Speichern unter"),
+    ("Close document", "Dokument schließen"),
+    ("Undo / Redo", "Rückgängig / Wiederholen"),
+    ("Select all", "Alles auswählen"),
+    ("Copy / Paste", "Kopieren / Einfügen"),
+    ("Next tab", "Nächster Tab"),
+    ("Close tab", "Tab schließen"),
+    ("Zoom in / out", "Vergrößern / Verkleinern"),
+    ("Zoom to fit", "Auf Fenster einpassen"),
+    ("Tools", "Werkzeuge"),
+    ("Nudge points", "Punkte verschieben"),
+    ("Arrows (Shift ×10, Ctrl ×100)", "Pfeiltasten (Umschalt ×10, Strg ×100)"),
+    ("Constrain handle", "Griff begrenzen"),
+    ("Shift while dragging", "Umschalt beim Ziehen"),
+    ("Independent handle", "Unabhängiger Griff"),
+    ("Alt while dragging", "Alt beim Ziehen"),
+    ("Unsaved Changes", "Ungespeicherte Änderungen"),
+    ("Save the changes to your font before closing?", "Änderungen am Font vor dem Schließen speichern?"),
+    (
+        "Your document has unsaved edits. Closing without saving discards them.",
+        "Das Dokument enthält ungespeicherte Änderungen. Schließen ohne Speichern verwirft sie.",
+    ),
+    ("Save and Quit", "Speichern und beenden"),
+    ("Discard", "Verwerfen"),
+    ("Cancel", "Abbrechen"),
+    (
+        "A font editor for drawing, spacing and exporting type.\nBuilt in Rust with egui.",
+        "Ein Font-Editor zum Zeichnen, Spationieren und Exportieren von Schrift.\nGebaut in Rust mit egui.",
+    ),
+    ("Choose rune sets", "Runensätze wählen"),
+    ("Search sets", "Sätze suchen"),
+    (
+        "Runes creates an empty rune for every character in the selected sets. Add more later from the Font View.",
+        "Runes legt für jedes Zeichen der gewählten Sätze eine leere Rune an. Weitere folgen später in der Font-Ansicht.",
+    ),
+    ("{} characters", "{} Zeichen"),
+    ("Font name", "Font-Name"),
+    ("Untitled", "Unbenannt"),
+    ("Create Document", "Dokument erstellen"),
+    ("Notes", "Notizen"),
+    ("Family name", "Familienname"),
+    ("Family", "Familie"),
+    ("Designer", "Designer"),
+    ("Your name", "Dein Name"),
+    ("Units per em", "Einheiten pro Em"),
+    ("Version", "Version"),
+    ("Copyright", "Copyright"),
+    ("Master name", "Master-Name"),
+    ("Regular", "Regular"),
+    ("Cap height", "Versalhöhe"),
+    ("Weight", "Gewicht"),
+    ("Notes are stored in the document and never exported.", "Notizen werden im Dokument gespeichert und nie exportiert."),
+    ("{} runes · {} masters · .runes format", "{} Runen · {} Master · .runes-Format"),
+    ("Done", "Fertig"),
+
+    // Status / errors
+    ("{} opened", "{} geöffnet"),
+    ("Saved", "Gespeichert"),
+    ("Select a rune to export", "Wähle eine Rune zum Exportieren"),
+    ("{} glyphs exported as SVG", "{} Glyphen als SVG exportiert"),
+    ("Nothing to undo", "Nichts rückgängig zu machen"),
+    ("Nothing to redo", "Nichts zu wiederholen"),
+    ("Rune copied", "Rune kopiert"),
+    ("{} runes copied", "{} Runen kopiert"),
+    ("{} runes pasted", "{} Runen eingefügt"),
+    ("Rune duplicated", "Rune dupliziert"),
+    ("{} runes deleted", "{} Runen gelöscht"),
+    ("{} components decomposed", "{} Komponenten zerlegt"),
+    ("Created {} from {} paths", "{} aus {} Pfaden erstellt"),
+    ("Rune added", "Rune hinzugefügt"),
+    ("Backup layer added", "Sicherungsebene hinzugefügt"),
+    ("Master layers cannot be removed", "Master-Ebenen können nicht entfernt werden"),
+    ("No rune", "Keine Rune"),
+    ("Nothing here yet", "Noch nichts vorhanden"),
+    ("This file is not a Runes document.", "Diese Datei ist kein Runes-Dokument."),
+    (
+        "This document was created with a newer version of Runes (file format {}).",
+        "Dieses Dokument wurde mit einer neueren Version von Runes erstellt (Dateiformat {}).",
+    ),
+    ("Could not read {}: {}", "{} konnte nicht gelesen werden: {}"),
+    ("{} (unsaved)", "{} (ungespeichert)"),
+    ("Runes File", "Runes-Datei"),
+
+    // Relative dates
+    ("Just now", "Gerade eben"),
+    ("Today", "Heute"),
+    ("Yesterday", "Gestern"),
+    ("{} min ago", "vor {} Min."),
+    ("Today, {:02}:{:02}", "Heute, {:02}:{:02}"),
+    ("Yesterday, {:02}:{:02}", "Gestern, {:02}:{:02}"),
+
+    // Development-only icon sheet
+    ("Icon audit", "Icon-Prüfung"),
+    ("Metrics", "Metriken"),
+    ("Glyphs", "Glyphen"),
+    ("Font", "Schrift"),
+    ("document", "Dokument"),
+    ("documents", "Dokumente"),
+    ("Version {} · Phase 1", "Version {} · Phase 1"),
+    ("{} {} · {} sets", "{} {} · {} Sätze"),
+    ("Ctrl+N", "Strg+N"),
+    ("Ctrl+O", "Strg+O"),
+    ("Ctrl+S / Ctrl+Shift+S", "Strg+S / Strg+Umschalt+S"),
+    ("Ctrl+Shift+W", "Strg+Umschalt+W"),
+    ("Ctrl+I", "Strg+I"),
+    ("Ctrl+Z / Ctrl+Shift+Z", "Strg+Z / Strg+Umschalt+Z"),
+    ("Ctrl+A", "Strg+A"),
+    ("Ctrl+C / Ctrl+V", "Strg+C / Strg+V"),
+    ("Del", "Entf"),
+    ("Ctrl+1", "Strg+1"),
+    ("Ctrl+Tab", "Strg+Tab"),
+    ("Ctrl+W", "Strg+W"),
+    ("Ctrl++ / Ctrl+-", "Strg++ / Strg+-"),
+    ("Ctrl+0", "Strg+0"),
+    ("Arrows (Shift ×10, Ctrl ×100)", "Pfeiltasten (Umschalt ×10, Strg ×100)"),
+    ("Shift while dragging", "Umschalt beim Ziehen"),
+    ("Alt while dragging", "Alt beim Ziehen"),
+    ("Path {}", "Pfad {}"),
+    ("{} · {} runes", "{} · {} Runen"),
+    ("{} of {} {} selected", "{} von {} {} ausgewählt"),
+    ("{} {} exported as SVG", "{} {} als SVG exportiert"),
+    ("{} {} copied", "{} {} kopiert"),
+    ("{} {} pasted", "{} {} eingefügt"),
+    ("{} {} deleted", "{} {} gelöscht"),
+    ("{} {} decomposed", "{} {} zerlegt"),
+    ("{} created from {} {}", "{} aus {} {} erstellt"),
+    ("point", "Punkt"),
+    ("points", "Punkte"),
+    ("width", "Breite"),
+    ("rune", "Rune"),
+    ("runes", "Runen"),
+    ("glyph", "Glyphe"),
+    ("glyphs", "Glyphen"),
+    ("component", "Komponente"),
+    ("components", "Komponenten"),
+    ("path", "Pfad"),
+    ("paths", "Pfade"),
+
+    // Menu shortcuts
+    ("Open…\tCtrl+O", "Öffnen…\tStrg+O"),
+    ("Save\tCtrl+S", "Speichern\tStrg+S"),
+    ("Font Info…\tCtrl+I", "Font-Info…\tStrg+I"),
+    ("Undo\tCtrl+Z", "Rückgängig\tStrg+Z"),
+    ("Redo\tCtrl+Shift+Z", "Wiederholen\tStrg+Umschalt+Z"),
+    ("Cut\tCtrl+X", "Ausschneiden\tStrg+X"),
+    ("Copy\tCtrl+C", "Kopieren\tStrg+C"),
+    ("Paste\tCtrl+V", "Einfügen\tStrg+V"),
+    ("Select All\tCtrl+A", "Alles auswählen\tStrg+A"),
+    ("Delete\tDel", "Löschen\tEntf"),
+    ("Font View\tCtrl+1", "Font-Ansicht\tStrg+1"),
+    ("Zoom In\tCtrl++", "Vergrößern\tStrg++"),
+    ("Zoom Out\tCtrl+-", "Verkleinern\tStrg+-"),
+    ("Zoom to Fit\tCtrl+0", "Auf Fenster einpassen\tStrg+0"),
+    ("24 px grid · drawn at 34 px for inspection", "24-px-Raster · zur Kontrolle bei 34 px gezeichnet"),
+];
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn german_is_default_and_english_is_available() {
+        set_lang(Lang::De);
+        assert_eq!(t("File"), "Datei");
+        assert_eq!(t("Save and Quit"), "Speichern und beenden");
+        set_lang(Lang::En);
+        assert_eq!(t("File"), "File");
+        set_lang(Lang::De);
+    }
+
+    #[test]
+    fn language_roundtrips_through_serde() {
+        let json = serde_json::to_string(&Lang::En).unwrap();
+        assert_eq!(serde_json::from_str::<Lang>(&json).unwrap(), Lang::En);
+        assert_eq!(Lang::default(), Lang::De);
+    }
+}

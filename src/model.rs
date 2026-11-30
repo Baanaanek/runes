@@ -541,12 +541,12 @@ pub enum LayerKind {
 impl LayerKind {
     pub fn label(self) -> &'static str {
         match self {
-            LayerKind::Master => "Master",
-            LayerKind::Backup => "Backup",
-            LayerKind::Intermediate => "Intermediate",
-            LayerKind::Alternate => "Alternate",
-            LayerKind::Color => "Color",
-            LayerKind::Background => "Background",
+            LayerKind::Master => crate::i18n::t("Master"),
+            LayerKind::Backup => crate::i18n::t("Backup"),
+            LayerKind::Intermediate => crate::i18n::t("Intermediate"),
+            LayerKind::Alternate => crate::i18n::t("Alternate"),
+            LayerKind::Color => crate::i18n::t("Color"),
+            LayerKind::Background => crate::i18n::t("Background"),
         }
     }
 
@@ -673,25 +673,25 @@ impl Category {
 
     pub fn label(self) -> &'static str {
         match self {
-            Category::Letter => "Letter",
-            Category::Number => "Number",
-            Category::Separator => "Separator",
-            Category::Punctuation => "Punctuation",
-            Category::Symbol => "Symbol",
-            Category::Mark => "Mark",
-            Category::Other => "Other",
+            Category::Letter => crate::i18n::t("Letter"),
+            Category::Number => crate::i18n::t("Number"),
+            Category::Separator => crate::i18n::t("Separator"),
+            Category::Punctuation => crate::i18n::t("Punctuation"),
+            Category::Symbol => crate::i18n::t("Symbol"),
+            Category::Mark => crate::i18n::t("Mark"),
+            Category::Other => crate::i18n::t("Other"),
         }
     }
 
     pub fn plural(self) -> &'static str {
         match self {
-            Category::Letter => "Letters",
-            Category::Number => "Numbers",
-            Category::Separator => "Separators",
-            Category::Punctuation => "Punctuation",
-            Category::Symbol => "Symbols",
-            Category::Mark => "Marks",
-            Category::Other => "Other",
+            Category::Letter => crate::i18n::t("Letters"),
+            Category::Number => crate::i18n::t("Numbers"),
+            Category::Separator => crate::i18n::t("Separators"),
+            Category::Punctuation => crate::i18n::t("Punctuation"),
+            Category::Symbol => crate::i18n::t("Symbols"),
+            Category::Mark => crate::i18n::t("Marks"),
+            Category::Other => crate::i18n::t("Other"),
         }
     }
 }

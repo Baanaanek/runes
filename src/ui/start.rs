@@ -5,6 +5,8 @@ use eframe::egui::{
 };
 
 use crate::app::{Action, RunesApp};
+use crate::i18n::{t, tn};
+use crate::tr;
 use crate::icons::{self, Icon};
 use crate::model::Font;
 use crate::render;
@@ -42,23 +44,23 @@ pub fn show(app: &mut RunesApp, ui: &mut Ui) {
         ui.vertical(|ui| {
             ui.horizontal(|ui| {
                 ui.label(
-                    egui::RichText::new("Recent")
+                    egui::RichText::new(t("Recent"))
                         .font(theme::font_bold(13.0))
                         .color(ink::TEXT_STRONG),
                 );
                 ui.add_space(4.0);
                 let count = app.prefs.recent.len();
                 ui.label(
-                    egui::RichText::new(format!(
-                        "{} document{}",
+                    egui::RichText::new(tr!(
+                        "{} {}",
                         count,
-                        if count == 1 { "" } else { "s" }
+                        t(tn(count, "document", "documents"))
                     ))
                     .font(theme::font(11.0))
                     .color(ink::FAINT),
                 );
                 ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
-                    if widgets::button(ui, "Open…", widgets::ButtonKind::Ghost).clicked() {
+                    if widgets::button(ui, t("Open…"), widgets::ButtonKind::Ghost).clicked() {
                         app.actions.push(Action::OpenDialog);
                     }
                 });
@@ -99,7 +101,7 @@ pub fn show(app: &mut RunesApp, ui: &mut Ui) {
                         ui.add_space(24.0);
                         ui.vertical_centered(|ui| {
                             ui.label(
-                                egui::RichText::new("Nothing here yet — start with a new document.")
+                                egui::RichText::new(t("Nothing here yet — start with a new document."))
                                     .font(theme::font(11.5))
                                     .color(ink::FAINT),
                             );
@@ -108,7 +110,7 @@ pub fn show(app: &mut RunesApp, ui: &mut Ui) {
                     ui.add_space(24.0);
                     ui.label(
                         egui::RichText::new(
-                            "Runes saves projects as .runes files. Use Font Info to configure masters, metrics and feature code.",
+                            t("Runes saves projects as .runes files. Use Font Info to configure masters, metrics and feature code."),
                         )
                         .font(theme::font(10.5))
                         .color(ink::FAINT),
@@ -137,33 +139,33 @@ pub fn show(app: &mut RunesApp, ui: &mut Ui) {
                 ui.add_space(14.0);
                 ui.vertical_centered(|ui| {
                     ui.label(
-                        egui::RichText::new("Welcome to Runes")
+                        egui::RichText::new(t("Welcome to Runes"))
                             .font(theme::font_bold(15.0))
                             .color(ink::TEXT_STRONG),
                     );
                     ui.add_space(2.0);
                     ui.label(
-                        egui::RichText::new(format!("Version {} · Phase 1", env!("CARGO_PKG_VERSION")))
+                        egui::RichText::new(tr!("Version {} · Phase 1", env!("CARGO_PKG_VERSION")))
                             .font(theme::font(10.5))
                             .color(ink::FAINT),
                     );
                 });
 
                 ui.add_space(26.0);
-                link_row(app, ui, "Getting Started", Action::NewFromSets);
-                link_row(app, ui, "Keyboard Shortcuts", Action::Shortcuts);
-                link_row(app, ui, "Font Settings", Action::FontInfo);
-                link_row(app, ui, "About Runes", Action::About);
+                link_row(app, ui, t("Getting Started"), Action::NewFromSets);
+                link_row(app, ui, t("Keyboard Shortcuts"), Action::Shortcuts);
+                link_row(app, ui, t("Font Settings"), Action::FontInfo);
+                link_row(app, ui, t("About Runes"), Action::About);
 
                 ui.with_layout(Layout::bottom_up(Align::Min), |ui| {
                     let mut show = app.prefs.show_start_window;
-                    if widgets::checkbox(ui, &mut show, "Show window on startup").changed() {
+                    if widgets::checkbox(ui, &mut show, t("Show window on startup")).changed() {
                         app.prefs.show_start_window = show;
                         app.prefs.save();
                     }
                     ui.add_space(6.0);
                     ui.label(
-                        egui::RichText::new("A font editor for people who draw letters.")
+                        egui::RichText::new(t("A font editor for people who draw letters."))
                             .font(theme::font(10.0))
                             .color(ink::FAINT),
                     );
@@ -253,14 +255,14 @@ fn new_document_tile(app: &mut RunesApp, ui: &mut Ui, size: Vec2) {
     ui.painter().text(
         Pos2::new(rect.center().x, rect.top() + 104.0),
         Align2::CENTER_CENTER,
-        "New Document",
+        t("New Document"),
         theme::font_bold(12.0),
         ink::TEXT,
     );
     ui.painter().text(
         Pos2::new(rect.center().x, rect.top() + 124.0),
         Align2::CENTER_CENTER,
-        "Basic Latin, ready to draw",
+        t("Basic Latin, ready to draw"),
         theme::font(10.0),
         ink::FAINT,
     );
@@ -324,7 +326,7 @@ fn recent_tile(app: &mut RunesApp, ui: &mut Ui, entry: &crate::store::RecentDoc,
         ui.painter().text(
             preview.center(),
             Align2::CENTER_CENTER,
-            "Missing file",
+            t("Missing file"),
             theme::font(10.5),
             ink::FAINT,
         );

@@ -16,7 +16,7 @@ Dateiauswahl; Grafik, Layout und Geometrie sind plattformneutral.
 
 ```bash
 cargo run            # startet Runes
-cargo test           # 64 Tests, davon 19 UI-Interaktionstests
+cargo test           # 67 Tests, davon 19 UI-Interaktionstests
 cargo build --release
 ```
 

@@ -6,6 +6,7 @@ pub mod document;
 pub mod export;
 pub mod fileio;
 pub mod glyphsets;
+pub mod i18n;
 pub mod icons;
 pub mod model;
 pub mod render;

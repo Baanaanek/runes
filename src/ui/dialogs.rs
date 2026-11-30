@@ -10,6 +10,8 @@ use eframe::egui::{
 use crate::app::{Modal, RunesApp};
 use crate::document::Document;
 use crate::glyphsets;
+use crate::i18n::{t, tn};
+use crate::tr;
 use crate::icons::{self, Icon};
 use crate::model::Font;
 use crate::theme::{self, ink, surface, Radius};
@@ -26,7 +28,7 @@ impl NewDocumentState {
         let mut selected = HashSet::new();
         selected.insert("basic-latin".to_string());
         Self {
-            name: "Untitled".to_string(),
+            name: t("Untitled").to_string(),
             selected,
             search: String::new(),
         }
@@ -83,7 +85,7 @@ pub fn show(app: &mut RunesApp, ctx: &egui::Context) {
                 app.mode = crate::app::Mode::Font;
                 app.font_view = crate::app::FontViewState::new();
                 app.editor = crate::app::EditorState::default();
-                app.notify("New document created");
+                app.notify(t("New document created"));
                 return;
             }
             app.modal = Modal::NewDocument(state);
@@ -92,7 +94,7 @@ pub fn show(app: &mut RunesApp, ctx: &egui::Context) {
             let mut open = true;
             let mut apply = false;
             let mut close = false;
-            egui::Window::new("Font Info")
+            egui::Window::new(t("Font Info"))
                 .id(Id::new("font-info"))
                 .open(&mut open)
                 .collapsible(false)
@@ -114,7 +116,7 @@ pub fn show(app: &mut RunesApp, ctx: &egui::Context) {
                     doc.font.repair_layers();
                     doc.dirty = true;
                 }
-                app.notify("Font info updated");
+                app.notify(t("Font info updated"));
                 return;
             }
             app.modal = Modal::FontInfo(state);
@@ -122,7 +124,7 @@ pub fn show(app: &mut RunesApp, ctx: &egui::Context) {
         Modal::Preferences => {
             let mut open = true;
             let mut changed = false;
-            egui::Window::new("Preferences")
+            egui::Window::new(t("Preferences"))
                 .open(&mut open)
                 .collapsible(false)
                 .resizable(false)
@@ -131,20 +133,20 @@ pub fn show(app: &mut RunesApp, ctx: &egui::Context) {
                 .frame(window_frame())
                 .show(ctx, |ui| {
                     ui.label(
-                        egui::RichText::new("Appearance")
+                        egui::RichText::new(t("Appearance"))
                             .font(theme::font_bold(12.0))
                             .color(ink::TEXT_STRONG),
                     );
                     ui.add_space(6.0);
                     let mut show = app.prefs.show_start_window;
-                    if widgets::checkbox(ui, &mut show, "Show the start window on launch").changed()
+                    if widgets::checkbox(ui, &mut show, t("Show the start window on launch")).changed()
                     {
                         app.prefs.show_start_window = show;
                         changed = true;
                     }
                     ui.add_space(4.0);
                     ui.horizontal(|ui| {
-                        widgets::field_label(ui, "Node size");
+                        widgets::field_label(ui, t("Node size"));
                         let mut size = app.prefs.node_size;
                         if ui
                             .add(
@@ -168,13 +170,33 @@ pub fn show(app: &mut RunesApp, ctx: &egui::Context) {
                     widgets::hairline(ui);
                     ui.add_space(6.0);
                     ui.label(
-                        egui::RichText::new("Recent documents")
+                        egui::RichText::new(t("Language"))
+                            .font(theme::font_bold(12.0))
+                            .color(ink::TEXT_STRONG),
+                    );
+                    ui.add_space(4.0);
+                    ui.horizontal(|ui| {
+                        for language in [crate::i18n::Lang::De, crate::i18n::Lang::En] {
+                            let active = app.prefs.language == language;
+                            if widgets::chip(ui, language.native_name(), active).clicked() && !active
+                            {
+                                app.set_language(language);
+                                changed = true;
+                            }
+                        }
+                    });
+
+                    ui.add_space(12.0);
+                    widgets::hairline(ui);
+                    ui.add_space(6.0);
+                    ui.label(
+                        egui::RichText::new(t("Recent documents"))
                             .font(theme::font_bold(12.0))
                             .color(ink::TEXT_STRONG),
                     );
                     if app.prefs.recent.is_empty() {
                         ui.label(
-                            egui::RichText::new("No recent documents")
+                            egui::RichText::new(t("No recent documents"))
                                 .font(theme::font(10.5))
                                 .color(ink::FAINT),
                         );
@@ -190,7 +212,7 @@ pub fn show(app: &mut RunesApp, ctx: &egui::Context) {
                             ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
                                 if ui
                                     .add(egui::Button::new(
-                                        egui::RichText::new("Remove")
+                                        egui::RichText::new(t("Remove"))
                                             .font(theme::font(9.5))
                                             .color(ink::FAINT),
                                     ))
@@ -205,7 +227,7 @@ pub fn show(app: &mut RunesApp, ctx: &egui::Context) {
                     ui.add_space(12.0);
                     ui.label(
                         egui::RichText::new(
-                            "Runes stores preferences in your user profile. Documents are plain JSON inside a .runes file.",
+                            t("Runes stores preferences in your user profile. Documents are plain JSON inside a .runes file."),
                         )
                         .font(theme::font(10.0))
                         .color(ink::FAINT),
@@ -220,7 +242,7 @@ pub fn show(app: &mut RunesApp, ctx: &egui::Context) {
         }
         Modal::Shortcuts => {
             let mut open = true;
-            egui::Window::new("Keyboard Shortcuts")
+            egui::Window::new(t("Keyboard Shortcuts"))
                 .open(&mut open)
                 .collapsible(false)
                 .resizable(false)
@@ -254,12 +276,12 @@ pub fn show(app: &mut RunesApp, ctx: &egui::Context) {
                         .show(ui, |ui| {
                             for (label, keys) in rows {
                                 ui.label(
-                                    egui::RichText::new(label)
+                                    egui::RichText::new(t(label))
                                         .font(theme::font(11.0))
                                         .color(ink::MUTED),
                                 );
                                 ui.label(
-                                    egui::RichText::new(keys)
+                                    egui::RichText::new(t(keys))
                                         .font(theme::font(11.0))
                                         .color(ink::TEXT),
                                 );
@@ -276,7 +298,7 @@ pub fn show(app: &mut RunesApp, ctx: &egui::Context) {
             let mut close_after = false;
             let mut save_first = false;
             let mut cancel = false;
-            egui::Window::new("Unsaved Changes")
+            egui::Window::new(t("Unsaved Changes"))
                 .open(&mut window_open)
                 .collapsible(false)
                 .resizable(false)
@@ -285,31 +307,31 @@ pub fn show(app: &mut RunesApp, ctx: &egui::Context) {
                 .frame(window_frame())
                 .show(ctx, |ui| {
                     ui.label(
-                        egui::RichText::new("Save the changes to your font before closing?")
+                        egui::RichText::new(t("Save the changes to your font before closing?"))
                             .font(theme::font(12.0))
                             .color(ink::TEXT),
                     );
                     ui.add_space(4.0);
                     ui.label(
                         egui::RichText::new(
-                            "Your document has unsaved edits. Closing without saving discards them.",
+                            t("Your document has unsaved edits. Closing without saving discards them."),
                         )
                         .font(theme::font(10.5))
                         .color(ink::FAINT),
                     );
                     ui.add_space(14.0);
                     ui.horizontal(|ui| {
-                        if widgets::button(ui, "Save and Quit", widgets::ButtonKind::Primary)
+                        if widgets::button(ui, t("Save and Quit"), widgets::ButtonKind::Primary)
                             .clicked()
                         {
                             save_first = true;
                         }
-                        if widgets::button(ui, "Discard", widgets::ButtonKind::Secondary).clicked()
+                        if widgets::button(ui, t("Discard"), widgets::ButtonKind::Secondary).clicked()
                         {
                             close_after = true;
                         }
                         ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
-                            if widgets::button(ui, "Cancel", widgets::ButtonKind::Ghost).clicked()
+                            if widgets::button(ui, t("Cancel"), widgets::ButtonKind::Ghost).clicked()
                             {
                                 cancel = true;
                             }
@@ -336,7 +358,7 @@ pub fn show(app: &mut RunesApp, ctx: &egui::Context) {
         }
         Modal::About => {
             let mut open = true;
-            egui::Window::new("About Runes")
+            egui::Window::new(t("About Runes"))
                 .open(&mut open)
                 .collapsible(false)
                 .resizable(false)
@@ -354,26 +376,26 @@ pub fn show(app: &mut RunesApp, ctx: &egui::Context) {
                         );
                         ui.add_space(8.0);
                         ui.label(
-                            egui::RichText::new("Runes")
+                            egui::RichText::new(t("Runes"))
                                 .font(theme::font_bold(16.0))
                                 .color(ink::TEXT_STRONG),
                         );
                         ui.label(
-                            egui::RichText::new(format!("Version {} · Phase 1", env!("CARGO_PKG_VERSION")))
+                            egui::RichText::new(tr!("Version {} · Phase 1", env!("CARGO_PKG_VERSION")))
                                 .font(theme::font(10.5))
                                 .color(ink::FAINT),
                         );
                         ui.add_space(8.0);
                         ui.label(
                             egui::RichText::new(
-                                "A font editor for drawing, spacing and exporting type.\nBuilt in Rust with egui.",
+                                t("A font editor for drawing, spacing and exporting type.\nBuilt in Rust with egui."),
                             )
                             .font(theme::font(11.0))
                             .color(ink::MUTED),
                         );
                     });
                     ui.add_space(12.0);
-                    if widgets::button(ui, "Close", widgets::ButtonKind::Secondary).clicked() {
+                    if widgets::button(ui, t("Close"), widgets::ButtonKind::Secondary).clicked() {
                         ui.close();
                     }
                 });
@@ -397,7 +419,7 @@ fn new_document_window(
 ) -> DialogResult {
     let mut created = false;
     let mut closed = false;
-    egui::Window::new("New Document")
+    egui::Window::new(t("New Document"))
         .open(open)
         .collapsible(false)
         .resizable(false)
@@ -407,7 +429,7 @@ fn new_document_window(
         .show(ctx, |ui| {
             ui.horizontal(|ui| {
                 ui.label(
-                    egui::RichText::new("Choose rune sets")
+                    egui::RichText::new(t("Choose rune sets"))
                         .font(theme::font_bold(13.0))
                         .color(ink::TEXT_STRONG),
                 );
@@ -415,14 +437,14 @@ fn new_document_window(
                     ui.add_sized(
                         Vec2::new(150.0, 24.0),
                         egui::TextEdit::singleline(&mut state.search)
-                            .hint_text("Search sets")
+                            .hint_text(t("Search sets"))
                             .font(theme::font(11.0)),
                     );
                 });
             });
             ui.label(
                 egui::RichText::new(
-                    "Runes creates an empty rune for every character in the selected sets. Add more later from the Font View.",
+                    t("Runes creates an empty rune for every character in the selected sets. Add more later from the Font View."),
                 )
                 .font(theme::font(10.5))
                 .color(ink::FAINT),
@@ -500,7 +522,7 @@ fn new_document_window(
                                 ui.painter().text(
                                     Pos2::new(rect.center().x, rect.bottom() - 11.0),
                                     Align2::CENTER_CENTER,
-                                    format!("{} characters", set.count()),
+                                    tr!("{} characters", set.count()),
                                     theme::font(8.5),
                                     ink::FAINT,
                                 );
@@ -538,14 +560,14 @@ fn new_document_window(
                 .map(|s| s.count())
                 .sum();
             ui.horizontal(|ui| {
-                widgets::field_label(ui, "Font name");
-                widgets::text_input(ui, &mut state.name, "Untitled", 170.0);
+                widgets::field_label(ui, t("Font name"));
+                widgets::text_input(ui, &mut state.name, t("Untitled"), 170.0);
                 ui.add_space(10.0);
                 ui.label(
-                    egui::RichText::new(format!(
-                        "{} rune{} · {} sets",
+                    egui::RichText::new(tr!(
+                        "{} {} · {} sets",
                         total,
-                        if total == 1 { "" } else { "s" },
+                        t(tn(total, "rune", "runes")),
                         state.selected.len()
                     ))
                     .font(theme::font(10.0))
@@ -554,7 +576,7 @@ fn new_document_window(
                 ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
                     if widgets::button_enabled(
                         ui,
-                        "Create Document",
+                        t("Create Document"),
                         widgets::ButtonKind::Primary,
                         !state.selected.is_empty(),
                     )
@@ -562,7 +584,7 @@ fn new_document_window(
                     {
                         created = true;
                     }
-                    if widgets::button(ui, "Cancel", widgets::ButtonKind::Secondary).clicked() {
+                    if widgets::button(ui, t("Cancel"), widgets::ButtonKind::Secondary).clicked() {
                         closed = true;
                     }
                 });
@@ -590,7 +612,7 @@ fn font_info_body(app: &mut RunesApp, ui: &mut Ui, state: &mut FontInfoState) ->
         };
     }
 
-    let tabs = ["Font", "Masters", "Notes"];
+    let tabs = [t("Font"), t("Masters"), t("Notes")];
     ui.horizontal(|ui| {
         for (index, label) in tabs.iter().enumerate() {
             if widgets::chip(ui, label, state.tab == index).clicked() {
@@ -612,28 +634,28 @@ fn font_info_body(app: &mut RunesApp, ui: &mut Ui, state: &mut FontInfoState) ->
             let mut copyright = font.copyright.clone();
             ui.horizontal(|ui| {
                 ui.vertical(|ui| {
-                    widgets::field_label(ui, "Family name");
-                    widgets::text_input(ui, &mut family, "Family", 240.0);
+                    widgets::field_label(ui, t("Family name"));
+                    widgets::text_input(ui, &mut family, t("Family"), 240.0);
                     ui.add_space(6.0);
-                    widgets::field_label(ui, "Designer");
-                    widgets::text_input(ui, &mut designer, "Your name", 240.0);
+                    widgets::field_label(ui, t("Designer"));
+                    widgets::text_input(ui, &mut designer, t("Your name"), 240.0);
                 });
                 ui.add_space(20.0);
                 ui.vertical(|ui| {
                     ui.horizontal(|ui| {
-                        widgets::field_label(ui, "Units per em");
+                        widgets::field_label(ui, t("Units per em"));
                         widgets::number_input(ui, &mut upem, "", 74.0);
                     });
                     ui.add_space(4.0);
                     ui.horizontal(|ui| {
-                        widgets::field_label(ui, "Version");
+                        widgets::field_label(ui, t("Version"));
                         widgets::number_input(ui, &mut major, "", 52.0);
                         widgets::number_input(ui, &mut minor, "", 52.0);
                     });
                 });
             });
             ui.add_space(10.0);
-            widgets::field_label(ui, "Copyright");
+            widgets::field_label(ui, t("Copyright"));
             widgets::text_input(ui, &mut copyright, "© 2026", 480.0);
             if family != font.family_name
                 || (upem - font.units_per_em).abs() > 0.01
@@ -679,22 +701,22 @@ fn font_info_body(app: &mut RunesApp, ui: &mut Ui, state: &mut FontInfoState) ->
                 .num_columns(4)
                 .spacing(Vec2::new(14.0, 8.0))
                 .show(ui, |ui| {
-                    widgets::field_label(ui, "Master name");
-                    widgets::text_input(ui, &mut name, "Regular", 140.0);
+                    widgets::field_label(ui, t("Master name"));
+                    widgets::text_input(ui, &mut name, t("Regular"), 140.0);
                     ui.end_row();
-                    widgets::field_label(ui, "Ascender");
-                    widgets::number_input(ui, &mut ascender, "units", 90.0);
-                    widgets::field_label(ui, "Descender");
-                    widgets::number_input(ui, &mut descender, "units", 90.0);
+                    widgets::field_label(ui, t("Ascender"));
+                    widgets::number_input(ui, &mut ascender, t("units"), 90.0);
+                    widgets::field_label(ui, t("Descender"));
+                    widgets::number_input(ui, &mut descender, t("units"), 90.0);
                     ui.end_row();
-                    widgets::field_label(ui, "Cap height");
-                    widgets::number_input(ui, &mut cap, "units", 90.0);
-                    widgets::field_label(ui, "x-Height");
-                    widgets::number_input(ui, &mut x_height, "units", 90.0);
+                    widgets::field_label(ui, t("Cap height"));
+                    widgets::number_input(ui, &mut cap, t("units"), 90.0);
+                    widgets::field_label(ui, t("x-Height"));
+                    widgets::number_input(ui, &mut x_height, t("units"), 90.0);
                     ui.end_row();
-                    widgets::field_label(ui, "Weight");
+                    widgets::field_label(ui, t("Weight"));
                     widgets::number_input(ui, &mut weight, "", 90.0);
-                    widgets::field_label(ui, "Width");
+                    widgets::field_label(ui, t("Width"));
                     widgets::number_input(ui, &mut width, "", 90.0);
                     ui.end_row();
                 });
@@ -728,7 +750,7 @@ fn font_info_body(app: &mut RunesApp, ui: &mut Ui, state: &mut FontInfoState) ->
                     .desired_rows(12)
                     .desired_width(f32::INFINITY)
                     .font(theme::font(11.5))
-                    .hint_text("Notes are stored in the document and never exported."),
+                    .hint_text(t("Notes are stored in the document and never exported.")),
             );
             if response.changed() {
                 if let Some(doc) = app.doc.as_mut() {
@@ -744,7 +766,7 @@ fn font_info_body(app: &mut RunesApp, ui: &mut Ui, state: &mut FontInfoState) ->
     ui.add_space(6.0);
     ui.horizontal(|ui| {
         ui.label(
-            egui::RichText::new(format!(
+            egui::RichText::new(tr!(
                 "{} runes · {} masters · .runes format",
                 font.runes.len(),
                 font.masters.len()
@@ -753,10 +775,10 @@ fn font_info_body(app: &mut RunesApp, ui: &mut Ui, state: &mut FontInfoState) ->
             .color(ink::FAINT),
         );
         ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
-            if widgets::button(ui, "Done", widgets::ButtonKind::Primary).clicked() {
+            if widgets::button(ui, t("Done"), widgets::ButtonKind::Primary).clicked() {
                 apply = true;
             }
-            if widgets::button(ui, "Cancel", widgets::ButtonKind::Secondary).clicked() {
+            if widgets::button(ui, t("Cancel"), widgets::ButtonKind::Secondary).clicked() {
                 close = true;
             }
         });

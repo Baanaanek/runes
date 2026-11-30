@@ -6,6 +6,7 @@ use eframe::egui::{
 };
 
 use crate::app::{Action, RunesApp, Tool};
+use crate::i18n::t;
 use crate::icons::{self, Icon};
 use crate::model::{Font, Layer, Master, RPath, Shape, P};
 use crate::render::{self, ViewTransform};
@@ -133,7 +134,7 @@ pub fn show(app: &mut RunesApp, ui: &mut Ui) {
 
 fn toolbar(app: &mut RunesApp, ui: &mut Ui) {
     ui.horizontal_centered(|ui| {
-        if widgets::icon_button(ui, Icon::ChevronLeft, 28.0, "Back to Font View").clicked() {
+        if widgets::icon_button(ui, Icon::ChevronLeft, 28.0, t("Back to Font View")).clicked() {
             app.actions.push(Action::ShowFontView);
         }
         ui.add_space(4.0);
@@ -181,15 +182,15 @@ fn toolbar(app: &mut RunesApp, ui: &mut Ui) {
         ui.add_space(6.0);
         ui.separator();
         ui.add_space(4.0);
-        if widgets::icon_button(ui, Icon::Undo, 28.0, "Undo (Ctrl+Z)").clicked() {
+        if widgets::icon_button(ui, Icon::Undo, 28.0, t("Undo (Ctrl+Z)")).clicked() {
             app.actions.push(Action::Undo);
         }
-        if widgets::icon_button(ui, Icon::Redo, 28.0, "Redo (Ctrl+Shift+Z)").clicked() {
+        if widgets::icon_button(ui, Icon::Redo, 28.0, t("Redo (Ctrl+Shift+Z)")).clicked() {
             app.actions.push(Action::Redo);
         }
 
         ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
-            if widgets::button(ui, "Fit", widgets::ButtonKind::Ghost).clicked() {
+            if widgets::button(ui, t("Fit"), widgets::ButtonKind::Ghost).clicked() {
                 app.actions.push(Action::ZoomFit);
             }
             ui.add_space(4.0);
@@ -205,18 +206,18 @@ fn toolbar(app: &mut RunesApp, ui: &mut Ui) {
                 Icon::Ruler,
                 28.0,
                 app.editor.show_metrics,
-                "Metrics",
+                t("Metrics"),
             )
             .clicked()
             {
                 app.actions.push(Action::ToggleMetrics);
             }
-            if widgets::toggle_icon_button(ui, Icon::Node, 28.0, app.editor.show_nodes, "Nodes")
+            if widgets::toggle_icon_button(ui, Icon::Node, 28.0, app.editor.show_nodes, t("Nodes"))
                 .clicked()
             {
                 app.actions.push(Action::ToggleNodes);
             }
-            if widgets::toggle_icon_button(ui, Icon::Grid, 28.0, app.editor.show_grid, "Grid")
+            if widgets::toggle_icon_button(ui, Icon::Grid, 28.0, app.editor.show_grid, t("Grid"))
                 .clicked()
             {
                 app.actions.push(Action::ToggleGrid);
@@ -311,7 +312,7 @@ fn tab_strip(app: &mut RunesApp, ui: &mut Ui) {
                 select = Some(index);
             }
         }
-        if widgets::icon_button(ui, Icon::Plus, 24.0, "Open a rune from the Font View").clicked() {
+        if widgets::icon_button(ui, Icon::Plus, 24.0, t("Open a rune from the Font View")).clicked() {
             app.actions.push(Action::ShowFontView);
         }
     });
@@ -337,7 +338,7 @@ fn canvas(app: &mut RunesApp, ui: &mut Ui) {
         painter.text(
             rect.center(),
             Align2::CENTER_CENTER,
-            "No rune open",
+            t("No rune open"),
             theme::font(12.0),
             ink::FAINT,
         );
@@ -504,7 +505,7 @@ fn canvas(app: &mut RunesApp, ui: &mut Ui) {
         painter.text(
             rect.center_bottom() - Vec2::new(0.0, 36.0),
             Align2::CENTER_CENTER,
-            "Use the pen (P), pencil (B) or shape tools to draw",
+            t("Use the pen (P), pencil (B) or shape tools to draw"),
             theme::font(10.5),
             ink::FAINT,
         );
@@ -655,10 +656,10 @@ fn draw_metrics(painter: &egui::Painter, view: &ViewTransform, m: &Master, width
         Stroke::new(1.2_f32, metric),
     );
     for (value, label) in [
-        (m.ascender, "Ascender"),
-        (m.cap_height, "Cap Height"),
-        (m.x_height, "x-Height"),
-        (m.descender, "Descender"),
+        (m.ascender, t("Ascender")),
+        (m.cap_height, t("Cap Height")),
+        (m.x_height, t("x-Height")),
+        (m.descender, t("Descender")),
     ] {
         let y = view.to_screen(P::new(0.0, value)).y;
         dashed_line(
@@ -676,7 +677,7 @@ fn draw_metrics(painter: &egui::Painter, view: &ViewTransform, m: &Master, width
             faint,
         );
     }
-    for (x, label) in [(left, "0"), (right, "Width")] {
+    for (x, label) in [(left, "0"), (right, t("Width"))] {
         dashed_line(
             painter,
             Pos2::new(x, view.to_screen(P::new(0.0, m.ascender + 80.0)).y),
@@ -1068,7 +1069,7 @@ fn handle_input(
                 Tool::Rotate | Tool::Scale => {
                     let base = collect_selected_positions(layer, &tab.selection);
                     if base.is_empty() {
-                        app.notify("Select points to transform");
+                        app.notify(t("Select points to transform"));
                     } else if let Some(origin) = selection_center(&base) {
                         let distance = (font_pos.x - origin.x).hypot(font_pos.y - origin.y);
                         if app.editor.tool == Tool::Rotate {

@@ -5,6 +5,8 @@ use eframe::egui::{
 };
 
 use crate::app::{Action, RunesApp};
+use crate::i18n::t;
+use crate::tr;
 use crate::icons::{self, Icon};
 use crate::model::{LayerKind, RuneColor};
 use crate::render;
@@ -47,7 +49,7 @@ pub fn font_panel(app: &mut RunesApp, ui: &mut Ui) {
             ui.add_space(10.0);
             ui.horizontal(|ui| {
                 ui.label(
-                    egui::RichText::new("Rune")
+                    egui::RichText::new(t("Rune"))
                         .font(theme::font_bold(12.0))
                         .color(ink::TEXT_STRONG),
                 );
@@ -67,41 +69,41 @@ pub fn font_panel(app: &mut RunesApp, ui: &mut Ui) {
             let mut right_group = rune.right_group.clone();
             let mut mutation = false;
 
-            labelled(ui, "Name", |ui| {
-                if widgets::text_input(ui, &mut name, "Rune name", 170.0).lost_focus() {
+            labelled(ui, t("Name"), |ui| {
+                if widgets::text_input(ui, &mut name, t("Rune name"), 170.0).lost_focus() {
                     mutation = true;
                 }
             });
-            labelled(ui, "Unicode", |ui| {
+            labelled(ui, t("Unicode"), |ui| {
                 if widgets::text_input(ui, &mut unicode, "0041", 80.0).lost_focus() {
                     mutation = true;
                 }
             });
             ui.add_space(4.0);
             ui.horizontal(|ui| {
-                widgets::field_label(ui, "Width");
+                widgets::field_label(ui, t("Width"));
                 if widgets::number_input(ui, &mut width, "", 62.0).changed() {
                     mutation = true;
                 }
                 ui.add_space(8.0);
-                widgets::field_label(ui, "LSB");
+                widgets::field_label(ui, t("LSB"));
                 if widgets::number_input(ui, &mut lsb, "", 48.0).changed() {
                     mutation = true;
                 }
             });
 
             ui.add_space(4.0);
-            labelled(ui, "Kerning", |ui| {
-                if widgets::text_input(ui, &mut left_group, "left group", 72.0).lost_focus() {
+            labelled(ui, t("Kerning"), |ui| {
+                if widgets::text_input(ui, &mut left_group, t("left group"), 72.0).lost_focus() {
                     mutation = true;
                 }
-                if widgets::text_input(ui, &mut right_group, "right group", 72.0).lost_focus() {
+                if widgets::text_input(ui, &mut right_group, t("right group"), 72.0).lost_focus() {
                     mutation = true;
                 }
             });
 
             ui.add_space(4.0);
-            widgets::field_label(ui, "Colour");
+            widgets::field_label(ui, t("Colour"));
             ui.horizontal(|ui| {
                 ui.spacing_mut().item_spacing.x = 3.0;
                 for color in RuneColor::ALL {
@@ -121,7 +123,7 @@ pub fn font_panel(app: &mut RunesApp, ui: &mut Ui) {
 
             ui.add_space(8.0);
             let mut category = rune.category;
-            labelled(ui, "Category", |ui| {
+            labelled(ui, t("Category"), |ui| {
                 egui::ComboBox::from_id_salt("inspector-category")
                     .selected_text(category.label())
                     .width(132.0)
@@ -164,10 +166,10 @@ pub fn font_panel(app: &mut RunesApp, ui: &mut Ui) {
 
             ui.add_space(10.0);
             ui.horizontal(|ui| {
-                if widgets::button(ui, "Edit Rune", widgets::ButtonKind::Primary).clicked() {
+                if widgets::button(ui, t("Edit Rune"), widgets::ButtonKind::Primary).clicked() {
                     app.open_in_editor(id);
                 }
-                if widgets::button(ui, "Duplicate", widgets::ButtonKind::Secondary).clicked() {
+                if widgets::button(ui, t("Duplicate"), widgets::ButtonKind::Secondary).clicked() {
                     app.font_view.selected = vec![id];
                     app.actions.push(Action::Duplicate);
                 }
@@ -176,7 +178,7 @@ pub fn font_panel(app: &mut RunesApp, ui: &mut Ui) {
             ui.add_space(12.0);
             widgets::hairline(ui);
             ui.add_space(4.0);
-            widgets::section_label(ui, "Paths & layers");
+            widgets::section_label(ui, t("Paths & layers"));
             let (paths, points, components) = rune
                 .master_layer(master)
                 .map(|l| {
@@ -188,14 +190,14 @@ pub fn font_panel(app: &mut RunesApp, ui: &mut Ui) {
                     (l.path_count(), l.point_count(), components)
                 })
                 .unwrap_or((0, 0, 0));
-            info_row(ui, "Contours", &paths.to_string());
-            info_row(ui, "Points", &points.to_string());
-            info_row(ui, "Components", &components.to_string());
-            info_row(ui, "Layers", &rune.layers.len().to_string());
+            info_row(ui, t("Contours"), &paths.to_string());
+            info_row(ui, t("Points"), &points.to_string());
+            info_row(ui, t("Components"), &components.to_string());
+            info_row(ui, t("Layers"), &rune.layers.len().to_string());
 
             if !rune.note.is_empty() {
                 ui.add_space(8.0);
-                widgets::section_label(ui, "Note");
+                widgets::section_label(ui, t("Note"));
                 ui.label(
                     egui::RichText::new(&rune.note)
                         .font(theme::font(10.5))
@@ -245,17 +247,17 @@ pub fn edit_panel(app: &mut RunesApp, ui: &mut Ui) {
             );
 
             ui.add_space(10.0);
-            widgets::section_label(ui, "Metrics");
+            widgets::section_label(ui, t("Metrics"));
             let mut width = layer.as_ref().map(|l| l.width).unwrap_or(500.0);
             let mut lsb = layer.as_ref().map(|l| l.lsb).unwrap_or(0.0);
             let mut changed_width = false;
             ui.horizontal(|ui| {
-                widgets::field_label(ui, "Width");
+                widgets::field_label(ui, t("Width"));
                 if widgets::number_input(ui, &mut width, "", 66.0).changed() {
                     changed_width = true;
                 }
                 ui.add_space(6.0);
-                widgets::field_label(ui, "LSB");
+                widgets::field_label(ui, t("LSB"));
                 if widgets::number_input(ui, &mut lsb, "", 48.0).changed() {
                     changed_width = true;
                 }
@@ -271,16 +273,16 @@ pub fn edit_panel(app: &mut RunesApp, ui: &mut Ui) {
             }
 
             ui.add_space(8.0);
-            widgets::section_label(ui, "Selection");
+            widgets::section_label(ui, t("Selection"));
             let selection = tab.selection.len();
             if selection == 0 {
                 ui.label(
-                    egui::RichText::new("Nothing selected")
+                    egui::RichText::new(t("Nothing selected"))
                         .font(theme::font(10.5))
                         .color(ink::FAINT),
                 );
             } else {
-                info_row(ui, "Points", &selection.to_string());
+                info_row(ui, t("Points"), &selection.to_string());
                 if selection >= 2 {
                     if let Some(layer) = &layer {
                         let mut min = crate::model::P::new(f64::MAX, f64::MAX);
@@ -299,7 +301,7 @@ pub fn edit_panel(app: &mut RunesApp, ui: &mut Ui) {
                         if min.x <= max.x {
                             info_row(
                                 ui,
-                                "Size",
+                                t("Size"),
                                 &format!(
                                     "{} × {}",
                                     (max.x - min.x).round(),
@@ -310,10 +312,10 @@ pub fn edit_panel(app: &mut RunesApp, ui: &mut Ui) {
                     }
                 }
                 ui.horizontal(|ui| {
-                    if widgets::button(ui, "Reverse", widgets::ButtonKind::Ghost).clicked() {
+                    if widgets::button(ui, t("Reverse"), widgets::ButtonKind::Ghost).clicked() {
                         app.actions.push(Action::ReversePaths);
                     }
-                    if widgets::button(ui, "Delete", widgets::ButtonKind::Ghost).clicked() {
+                    if widgets::button(ui, t("Delete"), widgets::ButtonKind::Ghost).clicked() {
                         app.actions.push(Action::Delete);
                     }
                 });
@@ -323,12 +325,12 @@ pub fn edit_panel(app: &mut RunesApp, ui: &mut Ui) {
             widgets::hairline(ui);
             ui.add_space(4.0);
             ui.horizontal(|ui| {
-                widgets::section_label(ui, "Layers");
+                widgets::section_label(ui, t("Layers"));
                 ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
-                    if widgets::icon_button(ui, Icon::Minus, 22.0, "Remove layer").clicked() {
+                    if widgets::icon_button(ui, Icon::Minus, 22.0, t("Remove layer")).clicked() {
                         app.actions.push(Action::RemoveLayer);
                     }
-                    if widgets::icon_button(ui, Icon::Plus, 22.0, "Add backup layer").clicked() {
+                    if widgets::icon_button(ui, Icon::Plus, 22.0, t("Add backup layer")).clicked() {
                         app.actions.push(Action::AddBackupLayer);
                     }
                 });
@@ -377,7 +379,7 @@ pub fn edit_panel(app: &mut RunesApp, ui: &mut Ui) {
             }
 
             ui.add_space(10.0);
-            widgets::section_label(ui, "Contours");
+            widgets::section_label(ui, t("Contours"));
             if let Some(layer) = &layer {
                 let mut index = 0;
                 for shape in &layer.shapes {
@@ -385,23 +387,23 @@ pub fn edit_panel(app: &mut RunesApp, ui: &mut Ui) {
                         crate::model::Shape::Path { path } => {
                             info_row(
                                 ui,
-                                &format!("Path {}", index + 1),
-                                &format!(
+                                &tr!("Path {}", index + 1),
+                                &tr!(
                                     "{} pts · {}",
                                     path.nodes.len(),
-                                    if path.closed { "closed" } else { "open" }
+                                    t(if path.closed { "closed" } else { "open" })
                                 ),
                             );
                         }
                         crate::model::Shape::Component { component } => {
-                            info_row(ui, "Component", &component.base);
+                            info_row(ui, t("Component"), &component.base);
                         }
                     }
                     index += 1;
                 }
                 if layer.shapes.is_empty() {
                     ui.label(
-                        egui::RichText::new("No outlines in this layer")
+                        egui::RichText::new(t("No outlines in this layer"))
                             .font(theme::font(10.5))
                             .color(ink::FAINT),
                     );
@@ -410,10 +412,10 @@ pub fn edit_panel(app: &mut RunesApp, ui: &mut Ui) {
 
             ui.add_space(8.0);
             ui.horizontal(|ui| {
-                if widgets::button(ui, "Tidy up", widgets::ButtonKind::Ghost).clicked() {
+                if widgets::button(ui, t("Tidy up"), widgets::ButtonKind::Ghost).clicked() {
                     app.actions.push(Action::TidyPaths);
                 }
-                if widgets::button(ui, "Correct direction", widgets::ButtonKind::Ghost).clicked() {
+                if widgets::button(ui, t("Correct direction"), widgets::ButtonKind::Ghost).clicked() {
                     app.actions.push(Action::CorrectDirection);
                 }
             });
@@ -426,36 +428,36 @@ fn multi_selection(app: &mut RunesApp, ui: &mut Ui, ids: &[u64]) {
         .auto_shrink([false, false])
         .show(ui, |ui| {
             ui.label(
-                egui::RichText::new(format!("{} runes selected", ids.len()))
+                egui::RichText::new(tr!("{} runes selected", ids.len()))
                     .font(theme::font_bold(13.0))
                     .color(ink::TEXT_STRONG),
             );
             ui.label(
-                egui::RichText::new("Changes apply to every selected rune.")
+                egui::RichText::new(t("Changes apply to every selected rune."))
                     .font(theme::font(10.5))
                     .color(ink::FAINT),
             );
             ui.add_space(12.0);
-            widgets::section_label(ui, "Batch width");
+            widgets::section_label(ui, t("Batch width"));
             let mut width = 500.0;
             let mut apply = false;
             ui.horizontal(|ui| {
-                if widgets::number_input(ui, &mut width, "units", 90.0).changed() {
+                if widgets::number_input(ui, &mut width, t("units"), 90.0).changed() {
                     apply = true;
                 }
             });
             let _ = apply;
             ui.add_space(12.0);
-            if widgets::button(ui, "Duplicate selection", widgets::ButtonKind::Secondary).clicked()
+            if widgets::button(ui, t("Duplicate selection"), widgets::ButtonKind::Secondary).clicked()
             {
                 app.actions.push(Action::Duplicate);
             }
             ui.add_space(6.0);
-            if widgets::button(ui, "Delete selection", widgets::ButtonKind::Ghost).clicked() {
+            if widgets::button(ui, t("Delete selection"), widgets::ButtonKind::Ghost).clicked() {
                 app.actions.push(Action::Delete);
             }
             ui.add_space(18.0);
-            widgets::section_label(ui, "Runes");
+            widgets::section_label(ui, t("Glyphs"));
             for id in ids.iter().take(40) {
                 if let Some(doc) = &app.doc {
                     if let Some(rune) = doc.font.runes.iter().find(|r| r.id == *id) {
@@ -521,7 +523,7 @@ fn preview_card(ui: &mut Ui, font: &crate::model::Font, rune: &crate::model::Run
             ui.painter().text(
                 inner.center(),
                 Align2::CENTER_CENTER,
-                "empty",
+                t("empty"),
                 theme::font(10.0),
                 ink::FAINT,
             );
@@ -587,12 +589,12 @@ fn empty_state(ui: &mut Ui) {
         );
         ui.add_space(6.0);
         ui.label(
-            egui::RichText::new("No rune selected")
+            egui::RichText::new(t("No rune selected"))
                 .font(theme::font(11.5))
                 .color(ink::MUTED),
         );
         ui.label(
-            egui::RichText::new("Pick a rune from the overview.")
+            egui::RichText::new(t("Pick a rune from the overview."))
                 .font(theme::font(10.0))
                 .color(ink::FAINT),
         );

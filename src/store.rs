@@ -20,6 +20,9 @@ pub struct Preferences {
     pub show_start_window: bool,
     #[serde(default = "default_node_size")]
     pub node_size: f32,
+    /// Interface language. German is the default.
+    #[serde(default)]
+    pub language: crate::i18n::Lang,
     /// Whether preferences may touch the disk. Tests disable this.
     #[serde(skip)]
     pub persist: bool,
@@ -39,6 +42,7 @@ impl Default for Preferences {
             recent: Vec::new(),
             show_start_window: true,
             node_size: 1.0,
+            language: crate::i18n::Lang::De,
             persist: true,
         }
     }
@@ -131,14 +135,14 @@ pub fn now_secs() -> u64 {
 pub fn relative_time(then: u64) -> String {
     let now = now_secs();
     if now < then {
-        return "Just now".to_string();
+        return crate::i18n::t("Just now").to_string();
     }
     let delta = now - then;
     if delta < 90 {
-        return "Just now".to_string();
+        return crate::i18n::t("Just now").to_string();
     }
     if delta < 60 * 60 {
-        return format!("{} min ago", delta / 60);
+        return crate::tr!("{} min ago", delta / 60);
     }
     let date = civil_from_days((then / 86_400) as i64);
     let now_date = civil_from_days((now / 86_400) as i64);
@@ -147,9 +151,9 @@ pub fn relative_time(then: u64) -> String {
     let carrots = (then % 86_400) / 3600;
     let minutes = (then % 3600) / 60;
     if date == now_date {
-        format!("Today, {:02}:{:02}", carrots, minutes)
+        format!("{}, {:02}:{:02}", crate::i18n::t("Today"), carrots, minutes)
     } else if now_date.1 == date.1 && now_date.0 == date.0 && now_date.2 - date.2 == 1 {
-        format!("Yesterday, {:02}:{:02}", carrots, minutes)
+        format!("{}, {:02}:{:02}", crate::i18n::t("Yesterday"), carrots, minutes)
     } else {
         format!("{:04}-{:02}-{:02}", date.0, date.1, date.2)
     }
@@ -180,9 +184,28 @@ mod tests {
 
     #[test]
     fn relative_time_formats() {
+        crate::i18n::set_lang(crate::i18n::Lang::En);
         let now = now_secs();
         assert_eq!(relative_time(now), "Just now");
         assert!(relative_time(now.saturating_sub(7200)).starts_with("Today"));
+        crate::i18n::set_lang(crate::i18n::Lang::De);
+        assert_eq!(relative_time(now), "Gerade eben");
+        assert!(relative_time(now.saturating_sub(7200)).starts_with("Heute"));
+    }
+
+    #[test]
+    fn language_preference_roundtrips() {
+        let mut prefs = Preferences::default();
+        assert_eq!(prefs.language, crate::i18n::Lang::De);
+        prefs.language = crate::i18n::Lang::En;
+        let json = serde_json::to_string(&prefs).unwrap();
+        let back: Preferences = serde_json::from_str(&json).unwrap();
+        assert_eq!(back.language, crate::i18n::Lang::En);
+
+        // Older preference files have no language field and default to German.
+        let old = r#"{"recent":[],"show_start_window":true,"node_size":1.0}"#;
+        let parsed: Preferences = serde_json::from_str(old).unwrap();
+        assert_eq!(parsed.language, crate::i18n::Lang::De);
     }
 
     #[test]

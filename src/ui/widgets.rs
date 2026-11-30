@@ -464,13 +464,13 @@ pub fn zoom_control(ui: &mut Ui, zoom: f32) -> i32 {
         egui::Layout::left_to_right(egui::Align::Center),
         |ui| {
             ui.spacing_mut().item_spacing.x = 2.0;
-            if icons::icon_button(ui, Icon::Minus, 24.0, false, "Zoom out").clicked() {
+            if icons::icon_button(ui, Icon::Minus, 24.0, false, crate::i18n::t("Zoom out")).clicked() {
                 change = -1;
             }
             let text = if zoom > 0.0 {
                 format!("{:.0}%", zoom * 100.0)
             } else {
-                "Fit".to_string()
+                crate::i18n::t("Fit").to_string()
             };
             let (label_rect, _) = ui.allocate_exact_size(Vec2::new(36.0, 20.0), Sense::hover());
             ui.painter().text(
@@ -480,7 +480,7 @@ pub fn zoom_control(ui: &mut Ui, zoom: f32) -> i32 {
                 crate::theme::font(10.0),
                 ink::MUTED,
             );
-            if icons::icon_button(ui, Icon::Plus, 24.0, false, "Zoom in").clicked() {
+            if icons::icon_button(ui, Icon::Plus, 24.0, false, crate::i18n::t("Zoom in")).clicked() {
                 change = 1;
             }
         },

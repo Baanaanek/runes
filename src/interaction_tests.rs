@@ -253,7 +253,7 @@ fn start_window_creates_document_from_rune_sets() {
     assert_eq!(ui.app.mode, Mode::Start);
     assert!(ui.app.doc.is_none());
 
-    ui.click("Getting Started");
+    ui.click("Erste Schritte");
     assert!(matches!(ui.app.modal, Modal::NewDocument(_)));
 
     let greek = crate::glyphsets::all_sets()
@@ -268,12 +268,12 @@ fn start_window_creates_document_from_rune_sets() {
     ui.click(&format!("newdoc.set.{}", basic.id));
     let expected = greek.count();
     ui.click(&format!("newdoc.set.{}", greek.id));
-    ui.click("Create Document");
+    ui.click("Dokument erstellen");
 
     assert_eq!(ui.app.mode, Mode::Font);
     assert!(matches!(ui.app.modal, Modal::None));
     let doc = ui.app.doc.as_ref().unwrap();
-    assert_eq!(doc.font.family_name, "Untitled");
+    assert_eq!(doc.font.family_name, "Unbenannt");
     assert_eq!(doc.font.runes.len(), expected);
     assert!(
         doc.font.runes.iter().all(|rune| rune.unicode.is_some()),
@@ -320,7 +320,7 @@ fn font_view_selects_filters_switches_views_and_zooms() {
     assert_eq!(ui.app.font_view.selected.len(), 2);
     assert!(ui.app.font_view.selected.contains(&a_id));
 
-    ui.click("Search runes");
+    ui.click("Runen suchen");
     ui.type_text("period");
     assert_eq!(ui.app.font_view.search, "period");
     assert!(
@@ -331,7 +331,7 @@ fn font_view_selects_filters_switches_views_and_zooms() {
 
     ui.app.font_view.search.clear();
     ui.frame();
-    ui.click("Letters");
+    ui.click("Buchstaben");
     assert_eq!(
         ui.app.font_view.category,
         Some(crate::model::Category::Letter)
@@ -341,16 +341,16 @@ fn font_view_selects_filters_switches_views_and_zooms() {
         hits::get("rune.period").is_none(),
         "punctuation is filtered out"
     );
-    ui.click("All");
+    ui.click("Alle");
     assert!(ui.app.font_view.category.is_none());
 
-    ui.click("List view");
+    ui.click("Listenansicht");
     assert_eq!(ui.app.font_view.grid_mode, 1);
-    ui.click("Grid view");
+    ui.click("Rasteransicht");
     assert_eq!(ui.app.font_view.grid_mode, 0);
 
     let zoom = ui.app.font_view.zoom;
-    ui.click("Zoom in");
+    ui.click("Vergrößern");
     assert!(ui.app.font_view.zoom > zoom);
 }
 
@@ -362,7 +362,7 @@ fn edit_view_tools_react_to_toolbar_and_letter_shortcuts() {
     assert_eq!(ui.app.mode, Mode::Edit);
     assert_eq!(ui.app.editor.tabs.len(), 1);
 
-    ui.click("Pencil (B)");
+    ui.click("Bleistift (B)");
     assert_eq!(ui.app.editor.tool, Tool::Pencil);
 
     ui.key(Key::P, Modifiers::default());
@@ -645,7 +645,7 @@ fn unsaved_changes_guard_blocks_the_ui_until_a_choice_is_made() {
     ui.click("rune.A");
     assert_eq!(ui.app.font_view.selected, selected);
 
-    ui.click("Discard");
+    ui.click("Verwerfen");
     assert!(matches!(ui.app.modal, Modal::None));
     assert!(ui.app.forced_quit);
 }
@@ -862,7 +862,7 @@ fn dirty_flag_follows_saved_state_through_undo_redo_and_save() {
         ui.app.font_view.selected, selected,
         "the guard blocks clicks"
     );
-    ui.click("Cancel");
+    ui.click("Abbrechen");
     assert!(matches!(ui.app.modal, Modal::None));
     assert!(!ui.app.forced_quit);
 
