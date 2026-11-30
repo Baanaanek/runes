@@ -17,7 +17,7 @@ Dateiauswahl; Grafik, Layout und Geometrie sind plattformneutral.
 
 ```bash
 cargo run            # startet Runes
-cargo test           # 59 Tests, davon 18 UI-Interaktionstests
+cargo test           # 63 Tests, davon 19 UI-Interaktionstests
 cargo build --release
 ```
 
@@ -71,6 +71,11 @@ Benutzerprofil an und zeigt sie im Startfenster.
   der aktiven Masterebene durch die transformierten Pfade ihrer BasisRunen,
   inklusive verschachtelter Komponenten. Fehlende Basen und Zyklen bleiben
   unverändert; Anker-Ausrichtung wird (wie beim Rendern) nicht angewendet.
+- Komponenten anlegen (Rune → Create Component from Selection): verschiebt die
+  ausgewählten Pfade der aktiven Ebene in eine neue, nicht exportierte
+  BasisRune `<Rune>.part` und ersetzt sie an der Position des ersten Pfades
+  durch eine Komponente. Alle ausgewählten Pfade landen in einer Komponente;
+  nur die aktive Masterebene wird verändert.
 - Live-Vorschau im Inspector.
 
 **Export**
@@ -145,6 +150,9 @@ Abgedeckt sind:
 - Path → Decompose Components: die beiden Komponenten der Demo-Rune „colon“
   werden zu Pfaden an den erwarteten Positionen, Undo stellt die Komponenten
   wieder her, Redo die Pfade, und der Speichern-Neuladen-Round-Trip erhält sie.
+- Rune → Create Component from Selection: ein ausgewählter Pfad wird zur
+  Komponente mit neuer BasisRune, Auswahl und Undo/Redo verhalten sich korrekt,
+  und BasisRune plus Komponente überstehen Speichern und Neuladen.
 - Dirty-Flag und Speicherstand: Zeichnen markiert das Dokument als geändert,
   Undo bis zum geladenen/gespeicherten Stand räumt die Markierung wieder ab
   (der Font wird dafür mit dem Stand der letzten Speicherung verglichen), und
@@ -186,9 +194,11 @@ Schritten.
    und auflösen, Masken, Boolesche Operationen, Remove Overlap, Fit Curve,
    Pfadrichtungs-Assistent, Hintergrundbilder, Messhilfslinien. **Fertig:
    Extrempunkte inklusive Force Extremes (Path → Add Extremes, Alt-Klick)** und
-   **Make Node First für geschlossene Konturen** und **Decompose Components** –
-   zunächst nur in der aktiven Masterebene. Komponenten lassen sich noch nicht
-   über die UI anlegen; Decompose wendet keine Anker-Ausrichtung an.
+   **Make Node First für geschlossene Konturen**, **Decompose Components** und
+   **Create Component from Selection** – jeweils nur in der aktiven Masterebene.
+   Komponenten entstehen ausschließlich aus ausgewählten Pfaden (keine Auswahl
+   einer bestehenden BasisRune), und weder Anlegen noch Auflösen wendet eine
+   Anker-Ausrichtung an.
 3. **Phase 3 — Metriken & Kerning:** Kerning-Fenster mit Gruppen und Ausnahmen,
    Metrik-Schlüssel, automatische Ausrichtung, vertikale Metriken.
 4. **Phase 4 — Fonts:** Font Info (Exports, Features, Custom Parameters),

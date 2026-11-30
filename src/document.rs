@@ -2,7 +2,7 @@
 
 use std::path::{Path, PathBuf};
 
-use crate::model::{DocumentFile, Font, Layer, LayerKind, RPath, Rune, Shape, P};
+use crate::model::{Component, DocumentFile, Font, Layer, LayerKind, RPath, Rune, Shape, P};
 
 const UNDO_LIMIT: usize = 80;
 
@@ -300,6 +300,78 @@ impl Document {
             }
         }
         self.dirty = true;
+    }
+
+    /// Moves the selected paths of the active master layer into a new,
+    /// non-exporting base rune and replaces them with one component at the
+    /// position of the first selected path. Only the active master layer is
+    /// touched. Returns the base rune's name and the number of moved paths.
+    pub fn create_component_from_selection(
+        &mut self,
+        rune_id: u64,
+        layer_id: u64,
+        selection: &[(usize, usize)],
+    ) -> Option<(String, usize)> {
+        let Some(layer) = self.layer(rune_id, layer_id) else {
+            return None;
+        };
+        let mut selected: Vec<usize> = selection.iter().map(|(shape, _)| *shape).collect();
+        selected.sort_unstable();
+        selected.dedup();
+        let paths: Vec<RPath> = selected
+            .iter()
+            .filter_map(|index| match layer.shapes.get(*index) {
+                Some(Shape::Path { path }) => Some(path.clone()),
+                _ => None,
+            })
+            .collect();
+        if paths.is_empty() {
+            return None;
+        }
+
+        let parent = self.rune(rune_id)?;
+        let base_name = self.font.unique_name(&format!("{}.part", parent.name));
+        let script = parent.script.clone();
+        let master_name = self.font.master_at(self.active_master).name.clone();
+        let width = layer.width;
+        let lsb = layer.lsb;
+
+        let mut shapes = Vec::with_capacity(layer.shapes.len());
+        let mut inserted = false;
+        for (index, shape) in layer.shapes.iter().enumerate() {
+            if selected.contains(&index) && matches!(shape, Shape::Path { .. }) {
+                if !inserted {
+                    shapes.push(Shape::Component {
+                        component: Component {
+                            base: base_name.clone(),
+                            transform: crate::model::Affine::IDENTITY,
+                        },
+                    });
+                    inserted = true;
+                }
+                continue;
+            }
+            shapes.push(shape.clone());
+        }
+
+        let moved = paths.len();
+        self.snapshot();
+        let base_id = self.font.take_id();
+        let base_layer_id = self.font.take_id();
+        let mut base = Rune::new(base_id, base_name.clone(), None);
+        base.export = false;
+        base.script = script;
+        let mut base_layer =
+            Layer::new_master(base_layer_id, &master_name, self.active_master, width);
+        base_layer.lsb = lsb;
+        base_layer.shapes = paths.into_iter().map(|path| Shape::Path { path }).collect();
+        base.layers.push(base_layer);
+        self.font.runes.push(base);
+        if let Some(target) = self.layer_mut(rune_id, layer_id) {
+            target.shapes = shapes;
+        }
+        self.refresh_dirty();
+        Some((base_name, moved))
     }
 
     /// Expands every top-level component of the active master layer into the
@@ -608,6 +680,90 @@ mod tests {
         doc.add_rectangle(id, layer, 0.0, 0.0, 100.0, 100.0);
         doc.add_ellipse(id, layer, 200.0, 200.0, 50.0, 50.0);
         assert_eq!(doc.layer(id, layer).unwrap().shapes.len(), 2);
+    }
+
+    #[test]
+    fn create_component_moves_paths_into_a_base_rune() {
+        let mut doc = Document::new(build_demo_font());
+        let id = doc.rune_by_name_id("n");
+        let layer_id = doc.active_layer_id(id).unwrap();
+        let before = match &doc.layer(id, layer_id).unwrap().shapes[0] {
+            Shape::Path { path } => path.nodes.clone(),
+            _ => panic!("expected a path"),
+        };
+        let rune_count = doc.font.runes.len();
+
+        let (base, moved) = doc
+            .create_component_from_selection(id, layer_id, &[(0, 0)])
+            .unwrap();
+        assert_eq!(moved, 1);
+        assert_eq!(base, "n.part");
+        assert_eq!(doc.font.runes.len(), rune_count + 1);
+        let parent_layer = doc.layer(id, layer_id).unwrap();
+        assert_eq!(parent_layer.shapes.len(), 1);
+        let Shape::Component { component } = &parent_layer.shapes[0] else {
+            panic!("selected path should become a component");
+        };
+        assert_eq!(component.base, base);
+        assert!(component.transform.is_identity());
+
+        let base_rune = doc.font.rune_by_name(&base).unwrap();
+        assert!(!base_rune.export);
+        let base_layer = base_rune.master_layer(0).unwrap();
+        let Shape::Path { path } = &base_layer.shapes[0] else {
+            panic!("base rune should contain the path");
+        };
+        assert_eq!(path.nodes, before);
+        assert!(doc.dirty);
+
+        assert!(doc.undo());
+        assert!(doc.font.rune_by_name(&base).is_none());
+        assert!(matches!(
+            doc.layer(id, layer_id).unwrap().shapes[0],
+            Shape::Path { .. }
+        ));
+        assert!(doc.redo());
+        assert!(matches!(
+            doc.layer(id, layer_id).unwrap().shapes[0],
+            Shape::Component { .. }
+        ));
+    }
+
+    #[test]
+    fn create_component_groups_multiple_paths_at_the_first_slot() {
+        let mut doc = Document::new(build_demo_font());
+        let id = doc.rune_by_name_id("H");
+        let layer_id = doc.active_layer_id(id).unwrap();
+        assert_eq!(doc.layer(id, layer_id).unwrap().shapes.len(), 3);
+
+        let (base, moved) = doc
+            .create_component_from_selection(id, layer_id, &[(0, 0), (2, 0)])
+            .unwrap();
+        assert_eq!(moved, 2);
+        let layer = doc.layer(id, layer_id).unwrap();
+        assert_eq!(layer.shapes.len(), 2);
+        assert!(matches!(layer.shapes[0], Shape::Component { .. }));
+        assert!(matches!(layer.shapes[1], Shape::Path { .. }));
+        let base_rune = doc.font.rune_by_name(&base).unwrap();
+        assert_eq!(base_rune.master_layer(0).unwrap().shapes.len(), 2);
+    }
+
+    #[test]
+    fn create_component_without_paths_is_a_clean_noop() {
+        let mut doc = Document::new(build_demo_font());
+        let id = doc.rune_by_name_id("colon");
+        let layer_id = doc.active_layer_id(id).unwrap();
+        assert!(doc
+            .create_component_from_selection(id, layer_id, &[])
+            .is_none());
+        let rune_count = doc.font.runes.len();
+        let undo_before = doc.undo.len();
+        assert!(doc
+            .create_component_from_selection(id, layer_id, &[(0, 0)])
+            .is_none());
+        assert_eq!(doc.font.runes.len(), rune_count);
+        assert_eq!(doc.undo.len(), undo_before);
+        assert!(!doc.dirty);
     }
 
     #[test]

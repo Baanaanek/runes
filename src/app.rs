@@ -227,6 +227,7 @@ pub enum Action {
     AddExtremes { force: bool },
     MakeNodeFirst,
     DecomposeComponents,
+    CreateComponent,
     AddRune,
     AddBackupLayer,
     RemoveLayer,
@@ -857,6 +858,21 @@ impl RunesApp {
                     self.notify(format!("Decomposed {count} component{suffix}"));
                 }
             }
+            Action::CreateComponent => {
+                let Some(tab) = self.editor.current().cloned() else {
+                    return;
+                };
+                let result = self.doc.as_mut().and_then(|doc| {
+                    doc.create_component_from_selection(tab.rune_id, tab.layer_id, &tab.selection)
+                });
+                if let Some((base, moved)) = result {
+                    if let Some(tab) = self.editor.current_mut() {
+                        tab.selection.clear();
+                    }
+                    let paths = if moved == 1 { "path" } else { "paths" };
+                    self.notify(format!("Created {base} from {moved} {paths}"));
+                }
+            }
             Action::AddRune => {
                 if let Some(doc) = self.doc.as_mut() {
                     let id = doc.add_rune("newRune", None);
@@ -910,6 +926,31 @@ impl RunesApp {
             }
             Action::SaveWindowPreferences => self.prefs.save(),
         }
+    }
+
+    fn selected_path_count(&self) -> usize {
+        let Some(tab) = self.editor.current() else {
+            return 0;
+        };
+        let Some(layer) = self
+            .doc
+            .as_ref()
+            .and_then(|doc| doc.layer(tab.rune_id, tab.layer_id))
+        else {
+            return 0;
+        };
+        let mut selected: Vec<usize> = tab.selection.iter().map(|(shape, _)| *shape).collect();
+        selected.sort_unstable();
+        selected.dedup();
+        selected
+            .iter()
+            .filter(|index| {
+                matches!(
+                    layer.shapes.get(**index),
+                    Some(crate::model::Shape::Path { .. })
+                )
+            })
+            .count()
     }
 
     fn active_layer_has_components(&self) -> bool {
@@ -1157,7 +1198,7 @@ impl RunesApp {
                     ui.close();
                 }
             });
-            ui.menu_button("Rune", |ui| {
+            let rune_menu = ui.menu_button("Rune", |ui| {
                 if ui.button("Add Rune").clicked() {
                     actions.push(Action::AddRune);
                     ui.close();
@@ -1166,11 +1207,25 @@ impl RunesApp {
                     actions.push(Action::Duplicate);
                     ui.close();
                 }
+                let create_component = ui
+                    .add_enabled(
+                        self.mode == Mode::Edit && self.selected_path_count() > 0,
+                        egui::Button::new("Create Component from Selection"),
+                    )
+                    .on_hover_text(
+                        "Move the selected paths into a new base rune and link it as a component",
+                    );
+                crate::ui::hits::record(ui, "rune.create_component", create_component.rect);
+                if create_component.clicked() {
+                    actions.push(Action::CreateComponent);
+                    ui.close();
+                }
                 if ui.button("Font Info…").clicked() {
                     actions.push(Action::FontInfo);
                     ui.close();
                 }
             });
+            crate::ui::hits::record(ui, "menu.rune", rune_menu.response.rect);
             ui.menu_button("Layer", |ui| {
                 if ui.button("Add Backup Layer").clicked() {
                     actions.push(Action::AddBackupLayer);

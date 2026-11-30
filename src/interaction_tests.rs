@@ -1094,3 +1094,87 @@ fn decompose_components_from_path_menu_is_undoable_and_survives_reload() {
     assert_eq!(reloaded, vec![P::new(60.0, 0.0), P::new(60.0, 260.0)]);
     assert!(!ui.app.doc.as_ref().unwrap().dirty);
 }
+
+#[test]
+fn create_component_from_selection_is_undoable_and_survives_reload() {
+    let mut ui = Ui::new();
+    ui.open_demo();
+    ui.open_edit("n");
+    ui.key(Key::V, Modifiers::default());
+
+    let before = match &ui.layer().shapes[0] {
+        crate::model::Shape::Path { path } => path.nodes.clone(),
+        _ => panic!("expected a path"),
+    };
+    let (_, view) = ui.canvas_view();
+    ui.click_at(view.to_screen(before[3].pos), Modifiers::default());
+    assert_eq!(ui.app.editor.current().unwrap().selection, vec![(0, 3)]);
+
+    ui.click("menu.rune");
+    ui.click("rune.create_component");
+
+    let base = {
+        let layer = ui.layer();
+        assert_eq!(layer.shapes.len(), 1);
+        let crate::model::Shape::Component { component } = &layer.shapes[0] else {
+            panic!("the selected path should become a component");
+        };
+        assert!(component.transform.is_identity());
+        assert!(ui.app.editor.current().unwrap().selection.is_empty());
+        component.base.clone()
+    };
+    assert_eq!(base, "n.part");
+    assert!(ui.app.doc.as_ref().unwrap().dirty);
+
+    let doc = ui.app.doc.as_ref().unwrap();
+    let base_rune = doc.font.rune_by_name(&base).unwrap();
+    assert!(!base_rune.export);
+    let crate::model::Shape::Path { path } = &base_rune.master_layer(0).unwrap().shapes[0] else {
+        panic!("base rune should own the path");
+    };
+    assert_eq!(path.nodes, before);
+
+    ui.key(Key::Z, command());
+    assert!(ui
+        .app
+        .doc
+        .as_ref()
+        .unwrap()
+        .font
+        .rune_by_name(&base)
+        .is_none());
+    assert!(matches!(
+        ui.layer().shapes[0],
+        crate::model::Shape::Path { .. }
+    ));
+    assert!(!ui.app.doc.as_ref().unwrap().dirty);
+    ui.key(Key::Z, command_shift());
+    assert!(ui
+        .app
+        .doc
+        .as_ref()
+        .unwrap()
+        .font
+        .rune_by_name(&base)
+        .is_some());
+    assert!(matches!(
+        ui.layer().shapes[0],
+        crate::model::Shape::Component { .. }
+    ));
+
+    let path = sample_path("create-component.runes");
+    ui.app.dialogs.set_save(&path);
+    ui.key(Key::S, command_shift());
+    assert!(path.exists());
+
+    ui.app.open_path(path);
+    ui.frame();
+    ui.open_edit("n");
+    let doc = ui.app.doc.as_ref().unwrap();
+    assert!(doc.font.rune_by_name("n.part").is_some());
+    let crate::model::Shape::Component { component } = &ui.layer().shapes[0] else {
+        panic!("component must survive reload");
+    };
+    assert_eq!(component.base, "n.part");
+    assert!(!doc.dirty);
+}
