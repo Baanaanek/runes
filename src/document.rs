@@ -302,6 +302,45 @@ impl Document {
         self.dirty = true;
     }
 
+    /// Expands every top-level component of the active master layer into the
+    /// paths of its base rune, applying the component transform (and nested
+    /// transforms). Components with a missing base or a reference cycle are
+    /// left untouched. Returns the number of decomposed components.
+    pub fn decompose_components(&mut self, rune_id: u64, layer_id: u64) -> usize {
+        let Some(layer) = self.layer(rune_id, layer_id).cloned() else {
+            return 0;
+        };
+        let mut shapes = Vec::with_capacity(layer.shapes.len());
+        let mut decomposed = 0;
+        for shape in &layer.shapes {
+            if let Shape::Component { component } = shape {
+                let mut paths = Vec::new();
+                if collect_component_paths(
+                    &self.font,
+                    &component.base,
+                    self.active_master,
+                    component.transform,
+                    0,
+                    &mut paths,
+                ) {
+                    decomposed += 1;
+                    shapes.extend(paths.into_iter().map(|path| Shape::Path { path }));
+                    continue;
+                }
+            }
+            shapes.push(shape.clone());
+        }
+        if decomposed == 0 {
+            return 0;
+        }
+        self.snapshot();
+        if let Some(target) = self.layer_mut(rune_id, layer_id) {
+            target.shapes = shapes;
+        }
+        self.refresh_dirty();
+        decomposed
+    }
+
     /// Makes `node` the start point of a closed contour. Returns whether the
     /// contour order actually changed.
     pub fn make_node_first(
@@ -475,10 +514,59 @@ impl Document {
     }
 }
 
+/// Appends the paths of `base`'s master layer, transformed into the parent
+/// coordinate space. Returns `false` when the base is missing or the nesting
+/// is too deep, so callers can leave the original component in place.
+fn collect_component_paths(
+    font: &Font,
+    base: &str,
+    master: usize,
+    transform: crate::model::Affine,
+    depth: usize,
+    out: &mut Vec<RPath>,
+) -> bool {
+    if depth > 8 {
+        return false;
+    }
+    let Some(rune) = font.rune_by_name(base) else {
+        return false;
+    };
+    let Some(layer) = rune.master_layer(master) else {
+        return false;
+    };
+    let mut paths = Vec::new();
+    for shape in &layer.shapes {
+        match shape {
+            Shape::Path { path } => {
+                let mut path = path.clone();
+                if !transform.is_identity() {
+                    path.transform(transform);
+                }
+                paths.push(path);
+            }
+            Shape::Component { component } => {
+                if !collect_component_paths(
+                    font,
+                    &component.base,
+                    master,
+                    transform.mul(component.transform),
+                    depth + 1,
+                    &mut paths,
+                ) {
+                    return false;
+                }
+            }
+        }
+    }
+    out.extend(paths);
+    true
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
     use crate::demo::build_demo_font;
+    use crate::model::{Affine, Component, Node};
 
     #[test]
     fn undo_redo_restores_font() {
@@ -520,6 +608,97 @@ mod tests {
         doc.add_rectangle(id, layer, 0.0, 0.0, 100.0, 100.0);
         doc.add_ellipse(id, layer, 200.0, 200.0, 50.0, 50.0);
         assert_eq!(doc.layer(id, layer).unwrap().shapes.len(), 2);
+    }
+
+    #[test]
+    fn decompose_expands_components_in_place() {
+        let mut doc = Document::new(build_demo_font());
+        let id = doc.rune_by_name_id("colon");
+        let layer_id = doc.active_layer_id(id).unwrap();
+        assert_eq!(doc.layer(id, layer_id).unwrap().shapes.len(), 2);
+
+        assert_eq!(doc.decompose_components(id, layer_id), 2);
+        let layer = doc.layer(id, layer_id).unwrap();
+        assert_eq!(layer.shapes.len(), 2);
+        let mut positions = Vec::new();
+        for shape in &layer.shapes {
+            let Shape::Path { path } = shape else {
+                panic!("component should become a path");
+            };
+            positions.push(path.nodes[0].pos);
+        }
+        assert_eq!(positions[0], P::new(60.0, 0.0));
+        assert_eq!(positions[1], P::new(60.0, 260.0));
+        assert!(doc.dirty);
+
+        assert!(doc.undo());
+        assert!(matches!(
+            doc.layer(id, layer_id).unwrap().shapes[0],
+            Shape::Component { .. }
+        ));
+        assert!(doc.redo());
+        assert!(matches!(
+            doc.layer(id, layer_id).unwrap().shapes[0],
+            Shape::Path { .. }
+        ));
+    }
+
+    #[test]
+    fn decompose_nested_components_composes_transforms() {
+        let mut font = build_demo_font();
+        let mut rune = Rune::new(font.take_id(), "nested", None);
+        let layer_id = font.take_id();
+        let mut layer = Layer::new_master(layer_id, &font.masters[0].name, 0, 500.0);
+        layer.shapes = vec![Shape::Component {
+            component: Component {
+                base: "period".to_string(),
+                transform: Affine::translate(0.0, 260.0),
+            },
+        }];
+        rune.layers.push(layer);
+        font.runes.push(rune);
+
+        let mut paths = Vec::new();
+        assert!(collect_component_paths(
+            &font,
+            "nested",
+            0,
+            Affine::translate(100.0, 0.0),
+            0,
+            &mut paths,
+        ));
+        assert_eq!(paths.len(), 1);
+        let (min, max) = paths[0].bbox().unwrap();
+        assert_eq!(min, P::new(160.0, 260.0));
+        assert_eq!(max, P::new(242.0, 342.0));
+    }
+
+    #[test]
+    fn decompose_missing_base_is_a_clean_noop() {
+        let mut doc = Document::new(build_demo_font());
+        let id = doc.add_rune("orphan", None);
+        let layer_id = doc.active_layer_id(id).unwrap();
+        {
+            let layer = doc.layer_mut(id, layer_id).unwrap();
+            layer.shapes = vec![
+                Shape::Component {
+                    component: Component {
+                        base: "does-not-exist".to_string(),
+                        transform: Affine::IDENTITY,
+                    },
+                },
+                Shape::Path {
+                    path: RPath::new(vec![Node::corner(0.0, 0.0), Node::corner(10.0, 0.0)], false),
+                },
+            ];
+        }
+        doc.save_as(&std::env::temp_dir().join("runes-orphan.runes"))
+            .unwrap();
+        let undo_before = doc.undo.len();
+        assert_eq!(doc.decompose_components(id, layer_id), 0);
+        assert_eq!(doc.undo.len(), undo_before);
+        assert!(!doc.dirty);
+        assert_eq!(doc.layer(id, layer_id).unwrap().shapes.len(), 2);
     }
 
     #[test]

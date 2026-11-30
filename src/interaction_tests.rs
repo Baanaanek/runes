@@ -1036,3 +1036,61 @@ fn make_node_first_from_path_menu_is_undoable_and_survives_reload() {
     assert_eq!(ui.node_pos(0, 0), before[3]);
     assert!(!ui.app.doc.as_ref().unwrap().dirty);
 }
+
+#[test]
+fn decompose_components_from_path_menu_is_undoable_and_survives_reload() {
+    let mut ui = Ui::new();
+    ui.open_demo();
+    ui.open_edit("colon");
+
+    let components = |ui: &Ui| {
+        ui.layer()
+            .shapes
+            .iter()
+            .filter(|shape| matches!(shape, crate::model::Shape::Component { .. }))
+            .count()
+    };
+    assert_eq!(components(&ui), 2);
+
+    ui.click("menu.path");
+    ui.click("path.decompose");
+
+    let positions: Vec<P> = ui
+        .layer()
+        .shapes
+        .iter()
+        .map(|shape| match shape {
+            crate::model::Shape::Path { path } => path.nodes[0].pos,
+            _ => panic!("every colon component should become a path"),
+        })
+        .collect();
+    assert_eq!(positions, vec![P::new(60.0, 0.0), P::new(60.0, 260.0)]);
+    assert_eq!(components(&ui), 0);
+    assert!(ui.app.doc.as_ref().unwrap().dirty);
+
+    ui.key(Key::Z, command());
+    assert_eq!(components(&ui), 2, "undo restores the components");
+    assert!(!ui.app.doc.as_ref().unwrap().dirty);
+    ui.key(Key::Z, command_shift());
+    assert_eq!(components(&ui), 0);
+
+    let path = sample_path("decompose.runes");
+    ui.app.dialogs.set_save(&path);
+    ui.key(Key::S, command_shift());
+    assert!(path.exists());
+
+    ui.app.open_path(path);
+    ui.frame();
+    ui.open_edit("colon");
+    let reloaded: Vec<P> = ui
+        .layer()
+        .shapes
+        .iter()
+        .map(|shape| match shape {
+            crate::model::Shape::Path { path } => path.nodes[0].pos,
+            _ => panic!("decomposed paths must survive reload"),
+        })
+        .collect();
+    assert_eq!(reloaded, vec![P::new(60.0, 0.0), P::new(60.0, 260.0)]);
+    assert!(!ui.app.doc.as_ref().unwrap().dirty);
+}

@@ -226,6 +226,7 @@ pub enum Action {
     ClosePaths,
     AddExtremes { force: bool },
     MakeNodeFirst,
+    DecomposeComponents,
     AddRune,
     AddBackupLayer,
     RemoveLayer,
@@ -839,6 +840,23 @@ impl RunesApp {
                     }
                 }
             }
+            Action::DecomposeComponents => {
+                let Some(tab) = self.editor.current().cloned() else {
+                    return;
+                };
+                let count = self
+                    .doc
+                    .as_mut()
+                    .map(|doc| doc.decompose_components(tab.rune_id, tab.layer_id))
+                    .unwrap_or(0);
+                if count > 0 {
+                    if let Some(tab) = self.editor.current_mut() {
+                        tab.selection.clear();
+                    }
+                    let suffix = if count == 1 { "" } else { "s" };
+                    self.notify(format!("Decomposed {count} component{suffix}"));
+                }
+            }
             Action::AddRune => {
                 if let Some(doc) = self.doc.as_mut() {
                     let id = doc.add_rune("newRune", None);
@@ -892,6 +910,22 @@ impl RunesApp {
             }
             Action::SaveWindowPreferences => self.prefs.save(),
         }
+    }
+
+    fn active_layer_has_components(&self) -> bool {
+        let Some(tab) = self.editor.current() else {
+            return false;
+        };
+        self.doc
+            .as_ref()
+            .and_then(|doc| doc.layer(tab.rune_id, tab.layer_id))
+            .map(|layer| {
+                layer
+                    .shapes
+                    .iter()
+                    .any(|shape| matches!(shape, crate::model::Shape::Component { .. }))
+            })
+            .unwrap_or(false)
     }
 
     /// The single selected node that can become a contour's start point.
@@ -1169,6 +1203,17 @@ impl RunesApp {
                 crate::ui::hits::record(ui, "path.make_node_first", make_first.rect);
                 if make_first.clicked() {
                     actions.push(Action::MakeNodeFirst);
+                    ui.close();
+                }
+                let decompose = ui
+                    .add_enabled(
+                        self.active_layer_has_components(),
+                        egui::Button::new("Decompose Components"),
+                    )
+                    .on_hover_text("Expand every component of the active layer into paths");
+                crate::ui::hits::record(ui, "path.decompose", decompose.rect);
+                if decompose.clicked() {
+                    actions.push(Action::DecomposeComponents);
                     ui.close();
                 }
                 if ui.button("Reverse Contours").clicked() {

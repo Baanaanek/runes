@@ -17,7 +17,7 @@ Dateiauswahl; Grafik, Layout und Geometrie sind plattformneutral.
 
 ```bash
 cargo run            # startet Runes
-cargo test           # 55 Tests, davon 17 UI-Interaktionstests
+cargo test           # 59 Tests, davon 18 UI-Interaktionstests
 cargo build --release
 ```
 
@@ -67,6 +67,10 @@ Benutzerprofil an und zeigt sie im Startfenster.
 - Startpunkt einer geschlossenen Kontur setzen (Path → Make Node First): der
   ausgewählte Knoten wird zum ersten Knoten, die Auswahl folgt ihm, und die
   Konturrichtung bleibt erhalten. Bei offenen Pfaden ist der Befehl deaktiviert.
+- Komponenten auflösen (Path → Decompose Components): ersetzt alle Komponenten
+  der aktiven Masterebene durch die transformierten Pfade ihrer BasisRunen,
+  inklusive verschachtelter Komponenten. Fehlende Basen und Zyklen bleiben
+  unverändert; Anker-Ausrichtung wird (wie beim Rendern) nicht angewendet.
 - Live-Vorschau im Inspector.
 
 **Export**
@@ -138,6 +142,9 @@ Abgedeckt sind:
 - Path → Make Node First: der angeklickte Knoten wird zum Startpunkt, die
   Auswahl wandert mit, Undo/Redo stellt die Reihenfolge wieder her, und nach
   Speichern und erneutem Öffnen ist der neue Startpunkt erhalten.
+- Path → Decompose Components: die beiden Komponenten der Demo-Rune „colon“
+  werden zu Pfaden an den erwarteten Positionen, Undo stellt die Komponenten
+  wieder her, Redo die Pfade, und der Speichern-Neuladen-Round-Trip erhält sie.
 - Dirty-Flag und Speicherstand: Zeichnen markiert das Dokument als geändert,
   Undo bis zum geladenen/gespeicherten Stand räumt die Markierung wieder ab
   (der Font wird dafür mit dem Stand der letzten Speicherung verglichen), und
@@ -179,8 +186,9 @@ Schritten.
    und auflösen, Masken, Boolesche Operationen, Remove Overlap, Fit Curve,
    Pfadrichtungs-Assistent, Hintergrundbilder, Messhilfslinien. **Fertig:
    Extrempunkte inklusive Force Extremes (Path → Add Extremes, Alt-Klick)** und
-   **Make Node First für geschlossene Konturen** – zunächst nur in der aktiven
-   Masterebene.
+   **Make Node First für geschlossene Konturen** und **Decompose Components** –
+   zunächst nur in der aktiven Masterebene. Komponenten lassen sich noch nicht
+   über die UI anlegen; Decompose wendet keine Anker-Ausrichtung an.
 3. **Phase 3 — Metriken & Kerning:** Kerning-Fenster mit Gruppen und Ausnahmen,
    Metrik-Schlüssel, automatische Ausrichtung, vertikale Metriken.
 4. **Phase 4 — Fonts:** Font Info (Exports, Features, Custom Parameters),
