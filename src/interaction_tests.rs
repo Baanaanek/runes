@@ -976,3 +976,63 @@ fn force_extremes_splits_short_segments_via_alt_click() {
     assert_eq!(nodes(&ui), 3, "the forced node survives save and reload");
     assert!(!ui.app.doc.as_ref().unwrap().dirty);
 }
+
+#[test]
+fn make_node_first_from_path_menu_is_undoable_and_survives_reload() {
+    let mut ui = Ui::new();
+    ui.open_demo();
+    ui.open_edit("n");
+    ui.key(Key::V, Modifiers::default());
+
+    let (_, view) = ui.canvas_view();
+    let node = ui.node_pos(0, 3);
+    ui.click_at(view.to_screen(node), Modifiers::default());
+    assert_eq!(ui.app.editor.current().unwrap().selection, vec![(0, 3)]);
+
+    let before: Vec<P> = match &ui.layer().shapes[0] {
+        crate::model::Shape::Path { path } => path.nodes.iter().map(|n| n.pos).collect(),
+        _ => panic!("expected a path"),
+    };
+    assert!(before.len() > 3 && before[3] != before[0]);
+
+    ui.click("menu.path");
+    ui.click("path.make_node_first");
+
+    let (first, selection, closed) = {
+        let tab = ui.app.editor.current().unwrap();
+        match &ui.layer().shapes[0] {
+            crate::model::Shape::Path { path } => {
+                (path.nodes[0].pos, tab.selection.clone(), path.closed)
+            }
+            _ => panic!("expected a path"),
+        }
+    };
+    assert!(closed);
+    assert_eq!(first, before[3], "the clicked node becomes the start node");
+    assert_eq!(selection, vec![(0, 0)], "the selection follows the node");
+    let order: Vec<P> = match &ui.layer().shapes[0] {
+        crate::model::Shape::Path { path } => path.nodes.iter().map(|n| n.pos).collect(),
+        _ => unreachable!(),
+    };
+    assert_eq!(order.len(), before.len());
+    assert_eq!(&order[..before.len() - 3], &before[3..]);
+    assert_eq!(&order[before.len() - 3..], &before[..3]);
+    assert!(ui.app.doc.as_ref().unwrap().dirty);
+
+    ui.key(Key::Z, command());
+    assert_eq!(ui.node_pos(0, 0), before[0]);
+    assert_eq!(ui.node_pos(0, 3), before[3]);
+    ui.key(Key::Z, command_shift());
+    assert_eq!(ui.node_pos(0, 0), before[3]);
+
+    let path = sample_path("make-first.runes");
+    ui.app.dialogs.set_save(&path);
+    ui.key(Key::S, command_shift());
+    assert!(path.exists());
+
+    ui.app.open_path(path);
+    ui.frame();
+    ui.open_edit("n");
+    assert_eq!(ui.node_pos(0, 0), before[3]);
+    assert!(!ui.app.doc.as_ref().unwrap().dirty);
+}

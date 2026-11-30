@@ -332,6 +332,16 @@ impl RPath {
         }
     }
 
+    /// Rotates a closed contour so the given node becomes its start point.
+    /// Open contours keep their endpoints and return `false`.
+    pub fn make_first(&mut self, index: usize) -> bool {
+        if !self.closed || index == 0 || index >= self.nodes.len() {
+            return false;
+        }
+        self.nodes.rotate_left(index);
+        true
+    }
+
     /// Inserts on-curve nodes at every interior horizontal and vertical
     /// extremum of the cubic segments, splitting the curves without changing
     /// their shape. Segments whose control polygon is shorter than
@@ -1219,6 +1229,32 @@ mod tests {
             }
         }
         true
+    }
+
+    #[test]
+    fn make_first_rotates_closed_contours_only() {
+        let mut path = RPath::new(
+            vec![
+                Node::corner(0.0, 0.0),
+                Node::corner(100.0, 0.0),
+                Node::corner(100.0, 100.0),
+                Node::corner(0.0, 100.0),
+            ],
+            true,
+        );
+        assert!(path.make_first(2));
+        assert_eq!(path.nodes[0].pos, P::new(100.0, 100.0));
+        assert_eq!(path.nodes[1].pos, P::new(0.0, 100.0));
+        assert_eq!(path.nodes[3].pos, P::new(100.0, 0.0));
+        assert!(!path.make_first(0));
+        assert!(!path.make_first(99));
+
+        let mut open = RPath::new(
+            vec![Node::corner(0.0, 0.0), Node::corner(10.0, 10.0)],
+            false,
+        );
+        assert!(!open.make_first(1));
+        assert_eq!(open.nodes[0].pos, P::new(0.0, 0.0));
     }
 
     #[test]

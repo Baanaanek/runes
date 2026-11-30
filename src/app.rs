@@ -225,6 +225,7 @@ pub enum Action {
     TidyPaths,
     ClosePaths,
     AddExtremes { force: bool },
+    MakeNodeFirst,
     AddRune,
     AddBackupLayer,
     RemoveLayer,
@@ -824,6 +825,20 @@ impl RunesApp {
                     doc.add_extremes(rune, layer, &shapes, force);
                 });
             }
+            Action::MakeNodeFirst => {
+                if let Some((shape, node)) = self.make_node_first_target() {
+                    let Some(tab) = self.editor.current().cloned() else {
+                        return;
+                    };
+                    if let Some(doc) = self.doc.as_mut() {
+                        if doc.make_node_first(tab.rune_id, tab.layer_id, shape, node) {
+                            if let Some(tab) = self.editor.current_mut() {
+                                tab.selection = vec![(shape, 0)];
+                            }
+                        }
+                    }
+                }
+            }
             Action::AddRune => {
                 if let Some(doc) = self.doc.as_mut() {
                     let id = doc.add_rune("newRune", None);
@@ -876,6 +891,24 @@ impl RunesApp {
                 }
             }
             Action::SaveWindowPreferences => self.prefs.save(),
+        }
+    }
+
+    /// The single selected node that can become a contour's start point.
+    fn make_node_first_target(&self) -> Option<(usize, usize)> {
+        let tab = self.editor.current()?;
+        if tab.selection.len() != 1 {
+            return None;
+        }
+        let (shape, node) = tab.selection[0];
+        let layer = self.doc.as_ref()?.layer(tab.rune_id, tab.layer_id)?;
+        match layer.shapes.get(shape)? {
+            crate::model::Shape::Path { path }
+                if path.closed && node > 0 && node < path.nodes.len() =>
+            {
+                Some((shape, node))
+            }
+            _ => None,
         }
     }
 
@@ -1127,6 +1160,15 @@ impl RunesApp {
                 crate::ui::hits::record(ui, "path.add_extremes", add_extremes.rect);
                 if add_extremes.clicked() {
                     actions.push(Action::AddExtremes { force });
+                    ui.close();
+                }
+                let make_first = ui.add_enabled(
+                    self.make_node_first_target().is_some(),
+                    egui::Button::new("Make Node First"),
+                );
+                crate::ui::hits::record(ui, "path.make_node_first", make_first.rect);
+                if make_first.clicked() {
+                    actions.push(Action::MakeNodeFirst);
                     ui.close();
                 }
                 if ui.button("Reverse Contours").clicked() {

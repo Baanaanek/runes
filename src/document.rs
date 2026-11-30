@@ -302,6 +302,33 @@ impl Document {
         self.dirty = true;
     }
 
+    /// Makes `node` the start point of a closed contour. Returns whether the
+    /// contour order actually changed.
+    pub fn make_node_first(
+        &mut self,
+        rune_id: u64,
+        layer_id: u64,
+        shape_index: usize,
+        node_index: usize,
+    ) -> bool {
+        let Some(mut layer) = self.layer(rune_id, layer_id).cloned() else {
+            return false;
+        };
+        let changed = if let Some(Shape::Path { path }) = layer.shapes.get_mut(shape_index) {
+            path.make_first(node_index)
+        } else {
+            false
+        };
+        if changed {
+            self.snapshot();
+            if let Some(target) = self.layer_mut(rune_id, layer_id) {
+                *target = layer;
+            }
+            self.refresh_dirty();
+        }
+        changed
+    }
+
     /// Inserts extreme points into the selected paths, or into every path when
     /// nothing is selected. The curve shape is preserved exactly. Regular Add
     /// Extremes skips very short segments; `force` also splits those.

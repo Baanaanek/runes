@@ -17,7 +17,7 @@ Dateiauswahl; Grafik, Layout und Geometrie sind plattformneutral.
 
 ```bash
 cargo run            # startet Runes
-cargo test           # 53 Tests, davon 16 UI-Interaktionstests
+cargo test           # 55 Tests, davon 17 UI-Interaktionstests
 cargo build --release
 ```
 
@@ -64,6 +64,9 @@ Benutzerprofil an und zeigt sie im Startfenster.
   ausgelassen; **Alt-Klick auf den Eintrag** („Force Extremes“) teilt auch
   diese. Auf die Auswahl begrenzt oder – ohne Auswahl – auf alle Pfade der
   aktiven Ebene; mit Undo und Dirty-Flag verbunden.
+- Startpunkt einer geschlossenen Kontur setzen (Path → Make Node First): der
+  ausgewählte Knoten wird zum ersten Knoten, die Auswahl folgt ihm, und die
+  Konturrichtung bleibt erhalten. Bei offenen Pfaden ist der Befehl deaktiviert.
 - Live-Vorschau im Inspector.
 
 **Export**
@@ -132,6 +135,9 @@ Abgedeckt sind:
 - Force Extremes per Alt-Klick: ein sehr kurzes Segment, das regulär
   übersprungen wird, erhält den Extrempunkt; ohne Änderung bleibt das Dokument
   sauber, mit Änderung greifen Undo/Redo und der Speichern-Neuladen-Round-Trip.
+- Path → Make Node First: der angeklickte Knoten wird zum Startpunkt, die
+  Auswahl wandert mit, Undo/Redo stellt die Reihenfolge wieder her, und nach
+  Speichern und erneutem Öffnen ist der neue Startpunkt erhalten.
 - Dirty-Flag und Speicherstand: Zeichnen markiert das Dokument als geändert,
   Undo bis zum geladenen/gespeicherten Stand räumt die Markierung wieder ab
   (der Font wird dafür mit dem Stand der letzten Speicherung verglichen), und
@@ -172,8 +178,9 @@ Schritten.
 2. **Phase 2 — Professionelles Zeichnen:** Anker-Editor, Komponenten anlegen
    und auflösen, Masken, Boolesche Operationen, Remove Overlap, Fit Curve,
    Pfadrichtungs-Assistent, Hintergrundbilder, Messhilfslinien. **Fertig:
-   Extrempunkte inklusive Force Extremes (Path → Add Extremes, Alt-Klick)** –
-   zunächst nur in der aktiven Masterebene.
+   Extrempunkte inklusive Force Extremes (Path → Add Extremes, Alt-Klick)** und
+   **Make Node First für geschlossene Konturen** – zunächst nur in der aktiven
+   Masterebene.
 3. **Phase 3 — Metriken & Kerning:** Kerning-Fenster mit Gruppen und Ausnahmen,
    Metrik-Schlüssel, automatische Ausrichtung, vertikale Metriken.
 4. **Phase 4 — Fonts:** Font Info (Exports, Features, Custom Parameters),
