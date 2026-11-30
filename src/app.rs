@@ -6,15 +6,16 @@ use std::path::PathBuf;
 use eframe::egui::{self, Align2, Color32, Pos2, Rect, Sense, Stroke, Vec2};
 use eframe::CreationContext;
 
+use crate::boolean::BooleanOp;
 use crate::demo;
-use crate::document::Document;
+use crate::document::{Document, SelectionSnapshot};
 use crate::glyphsets;
 use crate::i18n::{t, tn};
-use crate::tr;
 use crate::icons::Icon;
 use crate::model::Font;
 use crate::store::Preferences;
 use crate::theme::{self, ink, surface, Radius};
+use crate::tr;
 use crate::ui;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -233,6 +234,7 @@ pub enum Action {
     TidyPaths,
     ClosePaths,
     AddExtremes { force: bool },
+    Boolean(BooleanOp),
     MakeNodeFirst,
     DecomposeComponents,
     CreateComponent,
@@ -376,7 +378,8 @@ impl RunesApp {
                     .and_then(|d| d.active_layer_id(id))
                     .unwrap_or(0);
                 if let Some(doc) = self.doc.as_mut() {
-                    if let Some(index) = doc.add_anchor(id, layer_id, crate::model::P::new(300.0, 700.0))
+                    if let Some(index) =
+                        doc.add_anchor(id, layer_id, crate::model::P::new(300.0, 700.0))
                     {
                         doc.rename_anchor(id, layer_id, index, "top");
                     }
@@ -434,6 +437,77 @@ impl RunesApp {
                     tab.anchor = None;
                     tab.initialized = false;
                     tab.zoom = 0.0;
+                }
+            }
+            self.mode = Mode::Edit;
+        }
+        if view.starts_with("boolean-") {
+            if let Some(id) = self
+                .doc
+                .as_ref()
+                .and_then(|d| d.font.runes.iter().find(|r| r.name == "A").map(|r| r.id))
+            {
+                let doc_ref = self.doc.as_ref().unwrap();
+                self.editor.open_rune(doc_ref, id);
+                let layer_id = self
+                    .doc
+                    .as_ref()
+                    .and_then(|d| d.active_layer_id(id))
+                    .unwrap_or(0);
+                if let Some(doc) = self.doc.as_mut() {
+                    if let Some(layer) = doc.layer_mut(id, layer_id) {
+                        if layer.shapes.len() > 1 {
+                            layer.shapes.remove(1);
+                        }
+                    }
+                    let (x, y, w, h, op) = match view.as_str() {
+                        "boolean-union" => (250.0, 100.0, 300.0, 300.0, BooleanOp::Union),
+                        "boolean-subtract" => (250.0, 100.0, 300.0, 300.0, BooleanOp::Subtract),
+                        "boolean-intersect" => (250.0, 100.0, 300.0, 300.0, BooleanOp::Intersect),
+                        "boolean-exclude" => (250.0, 100.0, 300.0, 300.0, BooleanOp::Exclude),
+                        _ => (50.0, -50.0, 600.0, 800.0, BooleanOp::Subtract),
+                    };
+                    doc.add_rectangle(id, layer_id, x, y, w, h);
+                    let rect = doc
+                        .layer(id, layer_id)
+                        .map(|layer| layer.shapes.len().saturating_sub(1))
+                        .unwrap_or(0);
+                    let shapes = vec![0, rect];
+                    let before = SelectionSnapshot {
+                        rune_id: id,
+                        layer_id,
+                        paths: shapes.iter().map(|shape| (*shape, 0)).collect(),
+                    };
+                    let result = doc
+                        .boolean_paths(id, layer_id, &shapes, op, before)
+                        .unwrap_or_default();
+                    let after: Vec<(usize, usize)> = doc
+                        .layer(id, layer_id)
+                        .map(|layer| {
+                            result
+                                .iter()
+                                .flat_map(|shape| {
+                                    let nodes = match layer.shapes.get(*shape) {
+                                        Some(crate::model::Shape::Path { path }) => {
+                                            path.nodes.len()
+                                        }
+                                        _ => 0,
+                                    };
+                                    (0..nodes).map(move |node| (*shape, node))
+                                })
+                                .collect()
+                        })
+                        .unwrap_or_default();
+                    if let Some(tab) = self.editor.current_mut() {
+                        tab.layer_id = layer_id;
+                        tab.selection = after;
+                        tab.anchor = None;
+                        tab.initialized = false;
+                        tab.zoom = 0.0;
+                    }
+                    if result.is_empty() {
+                        self.notify(t("The result is empty"));
+                    }
                 }
             }
             self.mode = Mode::Edit;
@@ -722,20 +796,28 @@ impl RunesApp {
                 let is_edit = self.mode == Mode::Edit;
                 let ctx = ctx.clone();
                 let _ = ctx;
-                if let Some(doc) = self.doc.as_mut() {
-                    if !doc.undo() {
-                        self.notify(t("Nothing to undo"));
-                    }
+                let current = self.current_selection_snapshot();
+                let restored = self
+                    .doc
+                    .as_mut()
+                    .and_then(|doc| doc.undo_with_selection(current));
+                match restored {
+                    Some(selection) => self.apply_selection_snapshot(selection),
+                    None => self.notify(t("Nothing to undo")),
                 }
                 if is_edit {
                     self.clamp_editor_selection();
                 }
             }
             Action::Redo => {
-                if let Some(doc) = self.doc.as_mut() {
-                    if !doc.redo() {
-                        self.notify(t("Nothing to redo"));
-                    }
+                let current = self.current_selection_snapshot();
+                let restored = self
+                    .doc
+                    .as_mut()
+                    .and_then(|doc| doc.redo_with_selection(current));
+                match restored {
+                    Some(selection) => self.apply_selection_snapshot(selection),
+                    None => self.notify(t("Nothing to redo")),
                 }
                 self.clamp_editor_selection();
             }
@@ -766,7 +848,11 @@ impl RunesApp {
                 };
                 if !new_ids.is_empty() {
                     self.font_view.selected = new_ids.clone();
-                    self.notify(tr!("{} {} pasted", new_ids.len(), t(tn(new_ids.len(), "rune", "runes"))));
+                    self.notify(tr!(
+                        "{} {} pasted",
+                        new_ids.len(),
+                        t(tn(new_ids.len(), "rune", "runes"))
+                    ));
                 }
             }
             Action::Duplicate => {
@@ -816,7 +902,11 @@ impl RunesApp {
                     let removed = doc.delete_runes(&self.font_view.selected.clone());
                     if removed > 0 {
                         self.font_view.selected.clear();
-                        self.notify(tr!("{} {} deleted", removed, t(tn(removed, "rune", "runes"))));
+                        self.notify(tr!(
+                            "{} {} deleted",
+                            removed,
+                            t(tn(removed, "rune", "runes"))
+                        ));
                     }
                 }
             }
@@ -927,6 +1017,52 @@ impl RunesApp {
                     doc.add_extremes(rune, layer, &shapes, force);
                 });
             }
+            Action::Boolean(op) => {
+                let Some(tab) = self.editor.current().cloned() else {
+                    return;
+                };
+                let shapes = self.boolean_shape_indices();
+                if shapes.len() < 2 {
+                    self.notify(t("Select at least two closed paths."));
+                    return;
+                }
+                let before = SelectionSnapshot {
+                    rune_id: tab.rune_id,
+                    layer_id: tab.layer_id,
+                    paths: tab.selection.clone(),
+                };
+                let result = self.doc.as_mut().and_then(|doc| {
+                    doc.boolean_paths(tab.rune_id, tab.layer_id, &shapes, op, before)
+                });
+                let Some(result) = result else {
+                    return;
+                };
+                let selection: Vec<(usize, usize)> = self
+                    .doc
+                    .as_ref()
+                    .and_then(|doc| doc.layer(tab.rune_id, tab.layer_id))
+                    .map(|layer| {
+                        result
+                            .iter()
+                            .flat_map(|shape| {
+                                let nodes = match layer.shapes.get(*shape) {
+                                    Some(crate::model::Shape::Path { path }) => path.nodes.len(),
+                                    _ => 0,
+                                };
+                                (0..nodes).map(move |node| (*shape, node))
+                            })
+                            .collect()
+                    })
+                    .unwrap_or_default();
+                if let Some(tab) = self.editor.current_mut() {
+                    tab.selection = selection;
+                }
+                if result.is_empty() {
+                    self.notify(t("The result is empty"));
+                } else {
+                    self.notify(t("Boolean operation applied"));
+                }
+            }
             Action::MakeNodeFirst => {
                 if let Some((shape, node)) = self.make_node_first_target() {
                     let Some(tab) = self.editor.current().cloned() else {
@@ -1032,6 +1168,61 @@ impl RunesApp {
                 }
             }
             Action::SaveWindowPreferences => self.prefs.save(),
+        }
+    }
+
+    /// Unique selected shape indices that are closed paths.
+    pub fn boolean_shape_indices(&self) -> Vec<usize> {
+        let Some(tab) = self.editor.current() else {
+            return Vec::new();
+        };
+        let Some(layer) = self
+            .doc
+            .as_ref()
+            .and_then(|doc| doc.layer(tab.rune_id, tab.layer_id))
+        else {
+            return Vec::new();
+        };
+        let mut shapes: Vec<usize> = Vec::new();
+        for (shape, _) in &tab.selection {
+            if !shapes.contains(shape) {
+                shapes.push(*shape);
+            }
+        }
+        shapes.retain(|index| {
+            matches!(
+                layer.shapes.get(*index),
+                Some(crate::model::Shape::Path { path }) if path.closed && path.nodes.len() >= 3
+            )
+        });
+        shapes
+    }
+
+    pub fn boolean_ready(&self) -> bool {
+        self.mode == Mode::Edit && self.boolean_shape_indices().len() >= 2
+    }
+
+    fn current_selection_snapshot(&self) -> Option<SelectionSnapshot> {
+        let tab = self.editor.current()?;
+        Some(SelectionSnapshot {
+            rune_id: tab.rune_id,
+            layer_id: tab.layer_id,
+            paths: tab.selection.clone(),
+        })
+    }
+
+    fn apply_selection_snapshot(&mut self, selection: Option<SelectionSnapshot>) {
+        let Some(selection) = selection else {
+            return;
+        };
+        if let Some(tab) = self
+            .editor
+            .tabs
+            .iter_mut()
+            .find(|tab| tab.rune_id == selection.rune_id)
+        {
+            tab.layer_id = selection.layer_id;
+            tab.selection = selection.paths;
         }
     }
 
@@ -1206,7 +1397,10 @@ impl RunesApp {
                     ui.close();
                 }
                 if ui
-                    .add_enabled(self.doc.is_some(), egui::Button::new(t("Font Info…\tCtrl+I")))
+                    .add_enabled(
+                        self.doc.is_some(),
+                        egui::Button::new(t("Font Info…\tCtrl+I")),
+                    )
                     .clicked()
                 {
                     actions.push(Action::FontInfo);
@@ -1319,9 +1513,9 @@ impl RunesApp {
                         self.mode == Mode::Edit && self.selected_path_count() > 0,
                         egui::Button::new(t("Create Component from Selection")),
                     )
-                    .on_hover_text(
-                        t("Move the selected paths into a new base rune and link it as a component"),
-                    );
+                    .on_hover_text(t(
+                        "Move the selected paths into a new base rune and link it as a component",
+                    ));
                 crate::ui::hits::record(ui, "rune.create_component", create_component.rect);
                 if create_component.clicked() {
                     actions.push(Action::CreateComponent);
@@ -1393,6 +1587,48 @@ impl RunesApp {
                 if ui.button(t("Close Open Paths")).clicked() {
                     actions.push(Action::ClosePaths);
                     ui.close();
+                }
+                ui.separator();
+                ui.label(t("Boolean Operations"));
+                let boolean_ready = self.boolean_ready();
+                for (op, label, tip, hit) in [
+                    (
+                        BooleanOp::Union,
+                        t("Union"),
+                        t("Merge the selected paths into one shape"),
+                        "union",
+                    ),
+                    (
+                        BooleanOp::Subtract,
+                        t("Subtract"),
+                        t("Remove the other selected paths from the first one"),
+                        "subtract",
+                    ),
+                    (
+                        BooleanOp::Intersect,
+                        t("Intersect"),
+                        t("Keep only the area shared by the selected paths"),
+                        "intersect",
+                    ),
+                    (
+                        BooleanOp::Exclude,
+                        t("Exclude"),
+                        t("Keep only the areas that do not overlap"),
+                        "exclude",
+                    ),
+                ] {
+                    let item = ui
+                        .add_enabled(boolean_ready, egui::Button::new(label))
+                        .on_hover_text(if boolean_ready {
+                            tip
+                        } else {
+                            t("Select at least two closed paths.")
+                        });
+                    crate::ui::hits::record(ui, format!("path.{hit}"), item.rect);
+                    if item.clicked() {
+                        actions.push(Action::Boolean(op));
+                        ui.close();
+                    }
                 }
             });
             crate::ui::hits::record(ui, "menu.path", path_menu.response.rect);

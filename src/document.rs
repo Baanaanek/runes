@@ -2,9 +2,26 @@
 
 use std::path::{Path, PathBuf};
 
-use crate::model::{Anchor, Component, DocumentFile, Font, Layer, LayerKind, RPath, Rune, Shape, P};
+use crate::boolean::BooleanOp;
+use crate::model::{
+    Anchor, Component, DocumentFile, Font, Layer, LayerKind, RPath, Rune, Shape, P,
+};
 
 const UNDO_LIMIT: usize = 80;
+
+/// Selection to restore with an undo or redo step. The boolean operations use
+/// it so the original node selection comes back exactly.
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct SelectionSnapshot {
+    pub rune_id: u64,
+    pub layer_id: u64,
+    pub paths: Vec<(usize, usize)>,
+}
+
+struct HistoryEntry {
+    font: Font,
+    selection: Option<SelectionSnapshot>,
+}
 
 pub struct Document {
     pub font: Font,
@@ -13,8 +30,8 @@ pub struct Document {
     saved_font: Font,
     pub path: Option<PathBuf>,
     pub dirty: bool,
-    undo: Vec<Font>,
-    redo: Vec<Font>,
+    undo: Vec<HistoryEntry>,
+    redo: Vec<HistoryEntry>,
     pub clipboard: Vec<Rune>,
     /// Master currently being edited.
     pub active_master: usize,
@@ -48,14 +65,26 @@ impl Document {
         format!("{} — Runes", self.font.family_name)
     }
 
-    /// Takes a snapshot before a mutation. Consecutive calls within a drag are
-    /// prevented by the caller.
-    pub fn snapshot(&mut self) {
-        self.undo.push(self.font.clone());
+    fn push_history(&mut self, selection: Option<SelectionSnapshot>) {
+        self.undo.push(HistoryEntry {
+            font: self.font.clone(),
+            selection,
+        });
         if self.undo.len() > UNDO_LIMIT {
             self.undo.remove(0);
         }
         self.redo.clear();
+    }
+
+    /// Takes a snapshot before a mutation. Consecutive calls within a drag are
+    /// prevented by the caller.
+    pub fn snapshot(&mut self) {
+        self.push_history(None);
+    }
+
+    /// Takes a snapshot that also restores a selection on undo.
+    pub fn snapshot_with_selection(&mut self, selection: SelectionSnapshot) {
+        self.push_history(Some(selection));
     }
 
     pub fn touch(&mut self) {
@@ -76,21 +105,40 @@ impl Document {
     }
 
     pub fn undo(&mut self) -> bool {
-        let Some(previous) = self.undo.pop() else {
-            return false;
-        };
-        self.redo.push(std::mem::replace(&mut self.font, previous));
+        self.undo_with_selection(None).is_some()
+    }
+
+    /// Undoes one step and returns the selection that belongs to the restored
+    /// state, if that step recorded one. `current` is kept for redo.
+    pub fn undo_with_selection(
+        &mut self,
+        current: Option<SelectionSnapshot>,
+    ) -> Option<Option<SelectionSnapshot>> {
+        let previous = self.undo.pop()?;
+        self.redo.push(HistoryEntry {
+            font: std::mem::replace(&mut self.font, previous.font),
+            selection: current,
+        });
         self.refresh_dirty();
-        true
+        Some(previous.selection)
     }
 
     pub fn redo(&mut self) -> bool {
-        let Some(next) = self.redo.pop() else {
-            return false;
-        };
-        self.undo.push(std::mem::replace(&mut self.font, next));
+        self.redo_with_selection(None).is_some()
+    }
+
+    /// Redoes one step and returns its recorded selection, if any.
+    pub fn redo_with_selection(
+        &mut self,
+        current: Option<SelectionSnapshot>,
+    ) -> Option<Option<SelectionSnapshot>> {
+        let next = self.redo.pop()?;
+        self.undo.push(HistoryEntry {
+            font: std::mem::replace(&mut self.font, next.font),
+            selection: current,
+        });
         self.refresh_dirty();
-        true
+        Some(next.selection)
     }
 
     pub fn save_as(&mut self, path: &Path) -> Result<(), String> {
@@ -592,6 +640,57 @@ impl Document {
         true
     }
 
+    /// Replaces the given closed paths with the result of a boolean operation.
+    /// Returns the result path indices, or `None` when the input is not valid.
+    pub fn boolean_paths(
+        &mut self,
+        rune_id: u64,
+        layer_id: u64,
+        shapes: &[usize],
+        op: BooleanOp,
+        before: SelectionSnapshot,
+    ) -> Option<Vec<usize>> {
+        let mut unique: Vec<usize> = Vec::new();
+        for shape in shapes {
+            if !unique.contains(shape) {
+                unique.push(*shape);
+            }
+        }
+        if unique.len() < 2 {
+            return None;
+        }
+        let layer_state = self.layer(rune_id, layer_id)?;
+        let mut paths = Vec::new();
+        for index in &unique {
+            match layer_state.shapes.get(*index) {
+                Some(Shape::Path { path }) if path.closed && path.nodes.len() >= 3 => {
+                    paths.push(path.clone());
+                }
+                _ => return None,
+            }
+        }
+
+        let result = crate::boolean::combine(&paths, op, self.font.units_per_em);
+        let insert_at = unique.iter().copied().min()?;
+        self.snapshot_with_selection(before);
+        let layer = self.layer_mut(rune_id, layer_id)?;
+        let mut remove = unique.clone();
+        remove.sort_unstable();
+        for index in remove.into_iter().rev() {
+            if index < layer.shapes.len() {
+                layer.shapes.remove(index);
+            }
+        }
+        let mut indices = Vec::new();
+        for (offset, path) in result.into_iter().enumerate() {
+            let index = insert_at + offset;
+            layer.shapes.insert(index, Shape::Path { path });
+            indices.push(index);
+        }
+        self.dirty = true;
+        Some(indices)
+    }
+
     pub fn remove_anchor(&mut self, rune_id: u64, layer_id: u64, index: usize) -> bool {
         let present = self
             .layer(rune_id, layer_id)
@@ -995,6 +1094,99 @@ mod tests {
         assert_eq!(again.font.runes.len(), opened.font.runes.len());
     }
 
+    #[test]
+    fn boolean_paths_replace_shapes_and_restore_selection_on_undo() {
+        let mut doc = Document::new(build_demo_font());
+        let rune_id = doc.font.runes[0].id;
+        let layer_id = doc.active_layer_id(rune_id).unwrap();
+        doc.add_rectangle(rune_id, layer_id, 0.0, 0.0, 100.0, 100.0);
+        doc.add_rectangle(rune_id, layer_id, 50.0, 50.0, 100.0, 100.0);
+        let count = doc.layer(rune_id, layer_id).unwrap().shapes.len();
+        let first = count - 2;
+        let second = count - 1;
+        let before = SelectionSnapshot {
+            rune_id,
+            layer_id,
+            paths: vec![(first, 0), (second, 2)],
+        };
+        let result = doc
+            .boolean_paths(
+                rune_id,
+                layer_id,
+                &[first, second],
+                BooleanOp::Union,
+                before.clone(),
+            )
+            .expect("valid boolean input");
+        assert_eq!(result.len(), 1);
+        assert_eq!(
+            doc.layer(rune_id, layer_id).unwrap().shapes.len(),
+            count - 1
+        );
+        assert!(doc.dirty);
+
+        let after = SelectionSnapshot {
+            rune_id,
+            layer_id,
+            paths: result.iter().map(|index| (*index, 0)).collect(),
+        };
+        let restored = doc
+            .undo_with_selection(Some(after.clone()))
+            .expect("undo works")
+            .expect("recorded selection");
+        assert_eq!(restored, before);
+        assert_eq!(doc.layer(rune_id, layer_id).unwrap().shapes.len(), count);
+
+        let redone = doc.redo_with_selection(Some(before)).expect("redo works");
+        assert_eq!(redone, Some(after));
+
+        #[test]
+        fn an_empty_boolean_result_can_be_undone_with_its_selection() {
+            let mut doc = Document::new(build_demo_font());
+            let rune_id = doc.font.runes[0].id;
+            let layer_id = doc.active_layer_id(rune_id).unwrap();
+            let count = doc.layer(rune_id, layer_id).unwrap().shapes.len();
+            let before = SelectionSnapshot {
+                rune_id,
+                layer_id,
+                paths: (0..count).map(|index| (index, 0)).collect(),
+            };
+            doc.add_rectangle(rune_id, layer_id, -50.0, -50.0, 1000.0, 1200.0);
+            let outer = doc.layer(rune_id, layer_id).unwrap().shapes.len() - 1;
+            let result = doc
+                .boolean_paths(
+                    rune_id,
+                    layer_id,
+                    &[0, outer],
+                    BooleanOp::Subtract,
+                    SelectionSnapshot {
+                        rune_id,
+                        layer_id,
+                        paths: vec![(0, 0), (outer, 0)],
+                    },
+                )
+                .expect("valid boolean input");
+            assert!(result.is_empty());
+            assert!(doc.layer(rune_id, layer_id).unwrap().shapes.is_empty());
+            let restored = doc
+                .undo_with_selection(Some(SelectionSnapshot {
+                    rune_id,
+                    layer_id,
+                    paths: vec![],
+                }))
+                .expect("undo works")
+                .expect("selection restored");
+            assert_eq!(restored, before);
+            assert_eq!(
+                doc.layer(rune_id, layer_id).unwrap().shapes.len(),
+                count + 1
+            );
+        }
+        assert_eq!(
+            doc.layer(rune_id, layer_id).unwrap().shapes.len(),
+            count - 1
+        );
+    }
 }
 
 impl Document {

@@ -16,7 +16,7 @@ Dateiauswahl; Grafik, Layout und Geometrie sind plattformneutral.
 
 ```bash
 cargo run            # startet Runes
-cargo test           # 78 Tests, davon 22 UI-Interaktionstests
+cargo test           # 92 Tests, davon 24 UI-Interaktionstests
 cargo build --release
 ```
 
@@ -107,6 +107,22 @@ Dokumente entstehen über „New Document“, bestehende `.runes`-Dateien über
 
   ![Maske beschneidet die Masterebene im Canvas](docs/masks.png)
 
+- Boolesche Operationen (Inspector „Boolesche Operationen“ oder Path-Menü):
+  Vereinigen, Subtrahieren, Schnittmenge und Ausschluss ausgewählter
+  geschlossener Pfade; der zuerst ausgewählte Pfad ist die Basis. Das Ergebnis
+  besteht aus normalen, voll ausgewählten Pfaden – eine Kontur je Ergebnisform,
+  Löcher bleiben als gegenläufig gewundene Konturen erhalten – und lässt sich
+  wie jeder andere Pfad bearbeiten. Bei nicht überlappenden Eingaben bleibt
+  Vereinigen eine Vereinigung getrennter Formen, Subtrahieren entfernt nur die
+  tatsächliche Überlappung; ein leeres Subtraktionsergebnis wird als Toast
+  gemeldet. Ohne mindestens zwei geschlossene Pfade sind die Aktionen
+  deaktiviert und nennen den Grund. Undo/Redo stellt Pfadmenge und Auswahl
+  exakt wieder her; das Dateiformat bleibt unverändert.
+
+  ![Vereinigen zweier ausgewählter Pfade](docs/boolean-union.png)
+
+  ![Subtrahieren mit zwei Ergebnis-Konturen](docs/boolean-subtract.png)
+
 - Live-Vorschau im Inspector.
 
 **Export**
@@ -136,6 +152,7 @@ src/model.rs      Datenmodell (Font, Master, Rune, Layer, Path, Affine)
 src/document.rs   Dokument, Undo/Redo, Datei-I/O, Rune-Operationen
 src/glyphsets.rs  Eingebaute Rune-Sets und Unicode-Namen
 src/render.rs     Flattening, Konturzähler, Non-Zero-Scanline-Füllung
+src/boolean.rs    Boolesche Pfadoperationen (i_overlay, Non-Zero)
 src/export.rs     SVG-Export
 src/theme.rs      Farben, Typografie, Icons-Grundlage, App-Icon
 src/icons.rs      Vektor-Icons (24×24-Designraster)
@@ -193,6 +210,12 @@ Abgedeckt sind:
   unverändert, und der Export wandelt die Maske in einen `clipPath` um. Der
   Persistenz-Round-Trip prüft zusätzlich, dass eine alte Datei ohne
   `mask`-Feld weiterhin lädt und sich erneut speichern lässt.
+- Boolesche Operationen: alle vier Operationen über die Inspector-Buttons auf
+  zwei ausgewählten Pfaden, Auswahl und Pfadmenge des Ergebnisses, Undo/Redo
+  inklusive Auswahl, deaktivierte Buttons ohne bzw. mit nur einem Pfad und ein
+  ziehbarer Knoten des Ergebnisses; ein leerer Subtraktionsfall lässt sich
+  samt Auswahl rückgängig machen. Der SVG-Export wird für ein Ergebnis mit
+  Loch geprüft.
 - Dirty-Flag und Speicherstand: Zeichnen markiert das Dokument als geändert,
   Undo bis zum geladenen/gespeicherten Stand räumt die Markierung wieder ab
   (der Font wird dafür mit dem Stand der letzten Speicherung verglichen), und
@@ -235,14 +258,18 @@ Schritten.
    Pfadrichtungs-Assistent, Hintergrundbilder, Messhilfslinien. **Fertig:
    Extrempunkte inklusive Force Extremes (Path → Add Extremes, Alt-Klick)**,
    **Make Node First für geschlossene Konturen**, **Decompose Components**,
-   **Create Component from Selection**, der **Anker-Editor** und **Masken** –
-   Anker werden pro Ebene gespeichert, per Werkzeug platziert/verschoben/
-   gelöscht und im Inspector verwaltet. Masken beschneiden die Ebenen unter
-   ihnen in Canvas, Vorschau und Export und bleiben im Ebenen-Bereich
-   umschaltbar; Komponenten entstehen ausschließlich aus ausgewählten Pfaden,
-   und weder Anlegen noch Auflösen wendet eine Anker-Ausrichtung an.
-   **Als Nächstes offen: Boolesche Operationen** (Vereinigen, Subtrahieren,
-   Schnittmenge und Ausschluss ausgewählter Pfade).
+   **Create Component from Selection**, der **Anker-Editor**, **Masken** und
+   **Boolesche Operationen** – Anker werden pro Ebene gespeichert, per Werkzeug
+   platziert/verschoben/gelöscht und im Inspector verwaltet. Masken beschneiden
+   die Ebenen unter ihnen in Canvas, Vorschau und Export und bleiben im
+   Ebenen-Bereich umschaltbar; Komponenten entstehen ausschließlich aus
+   ausgewählten Pfaden, und weder Anlegen noch Auflösen wendet eine
+   Anker-Ausrichtung an. Vereinigen, Subtrahieren, Schnittmenge und Ausschluss
+   liefern normale, editierbare Pfade inklusive Löchern und getrennten
+   Konturen; Auswahl, Undo/Redo und Dirty-Flag verhalten sich wie bei jeder
+   anderen Pfadbearbeitung.
+   **Als Nächstes offen: Remove Overlap** (überlappende Konturen einer Form
+   verschmelzen).
 3. **Phase 3 — Metriken & Kerning:** Kerning-Fenster mit Gruppen und Ausnahmen,
    Metrik-Schlüssel, automatische Ausrichtung, vertikale Metriken.
 4. **Phase 4 — Fonts:** Font Info (Exports, Features, Custom Parameters),

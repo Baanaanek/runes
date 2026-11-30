@@ -40,6 +40,10 @@ pub enum Icon {
     Layers,
     Info,
     Anchor,
+    BooleanUnion,
+    BooleanSubtract,
+    BooleanIntersect,
+    BooleanExclude,
     Mask,
     Dot,
     Align,
@@ -85,6 +89,10 @@ impl Icon {
         Icon::Layers,
         Icon::Info,
         Icon::Anchor,
+        Icon::BooleanUnion,
+        Icon::BooleanSubtract,
+        Icon::BooleanIntersect,
+        Icon::BooleanExclude,
         Icon::Mask,
         Icon::Dot,
         Icon::Align,
@@ -129,6 +137,10 @@ impl Icon {
             Icon::Layers => "Layers",
             Icon::Info => "Info",
             Icon::Anchor => "Anchor",
+            Icon::BooleanUnion => "BooleanUnion",
+            Icon::BooleanSubtract => "BooleanSubtract",
+            Icon::BooleanIntersect => "BooleanIntersect",
+            Icon::BooleanExclude => "BooleanExclude",
             Icon::Mask => "Mask",
             Icon::Dot => "Dot",
             Icon::Align => "Align",
@@ -246,10 +258,7 @@ pub fn paint(painter: &Painter, rect: Rect, icon: Icon, color: Color32, weight: 
             for i in 0..=30 {
                 let t = i as f32 / 30.0;
                 let a = start + (end - start) * t;
-                arc.push(p(
-                    center.x + radius * a.cos(),
-                    center.y + radius * a.sin(),
-                ));
+                arc.push(p(center.x + radius * a.cos(), center.y + radius * a.sin()));
             }
             poly(&arc);
             let tip = p(
@@ -450,6 +459,63 @@ pub fn paint(painter: &Painter, rect: Rect, icon: Icon, color: Color32, weight: 
                 p(19.0, 17.6),
                 p(19.6, 14.2),
             ]);
+        }
+        Icon::BooleanUnion => {
+            rounded(
+                Rect::from_min_max(Pos2::new(3.4, 8.0), Pos2::new(13.4, 18.0)),
+                1.5,
+                false,
+            );
+            rounded(
+                Rect::from_min_max(Pos2::new(10.0, 5.0), Pos2::new(20.0, 15.0)),
+                1.5,
+                false,
+            );
+            circle(p(11.7, 11.5), 2.3, true);
+        }
+        Icon::BooleanSubtract => {
+            rounded(
+                Rect::from_min_max(Pos2::new(3.4, 8.0), Pos2::new(13.4, 18.0)),
+                1.5,
+                false,
+            );
+            rounded(
+                Rect::from_min_max(Pos2::new(10.0, 5.0), Pos2::new(20.0, 15.0)),
+                1.5,
+                false,
+            );
+            line(p(7.8, 11.5), p(15.6, 11.5));
+        }
+        Icon::BooleanIntersect => {
+            rounded(
+                Rect::from_min_max(Pos2::new(3.4, 8.0), Pos2::new(13.4, 18.0)),
+                1.5,
+                false,
+            );
+            rounded(
+                Rect::from_min_max(Pos2::new(10.0, 5.0), Pos2::new(20.0, 15.0)),
+                1.5,
+                false,
+            );
+            rounded(
+                Rect::from_min_max(Pos2::new(9.4, 9.4), Pos2::new(14.0, 14.0)),
+                0.6,
+                true,
+            );
+        }
+        Icon::BooleanExclude => {
+            rounded(
+                Rect::from_min_max(Pos2::new(3.4, 8.0), Pos2::new(13.4, 18.0)),
+                1.5,
+                false,
+            );
+            rounded(
+                Rect::from_min_max(Pos2::new(10.0, 5.0), Pos2::new(20.0, 15.0)),
+                1.5,
+                false,
+            );
+            line(p(8.8, 9.0), p(14.6, 14.8));
+            line(p(14.6, 9.0), p(8.8, 14.8));
         }
         Icon::Mask => {
             rounded(

@@ -5,12 +5,13 @@ use eframe::egui::{
 };
 
 use crate::app::{Action, RunesApp};
-use crate::i18n::t;
-use crate::tr;
+use crate::boolean::BooleanOp;
+use crate::i18n::{t, tn};
 use crate::icons::{self, Icon};
 use crate::model::{LayerKind, RuneColor};
 use crate::render;
 use crate::theme::{self, ink, surface, Radius};
+use crate::tr;
 use crate::ui::widgets;
 
 pub fn font_panel(app: &mut RunesApp, ui: &mut Ui) {
@@ -321,6 +322,93 @@ pub fn edit_panel(app: &mut RunesApp, ui: &mut Ui) {
                 });
             }
 
+            let boolean_count = {
+                let mut shapes: Vec<usize> =
+                    tab.selection.iter().map(|(shape, _)| *shape).collect();
+                shapes.sort_unstable();
+                shapes.dedup();
+                shapes.retain(|index| {
+                    matches!(
+                        layer.as_ref().and_then(|l| l.shapes.get(*index)),
+                        Some(crate::model::Shape::Path { path })
+                            if path.closed && path.nodes.len() >= 3
+                    )
+                });
+                shapes.len()
+            };
+            let boolean_ready = boolean_count >= 2;
+            ui.add_space(10.0);
+            widgets::hairline(ui);
+            ui.add_space(4.0);
+            ui.horizontal(|ui| {
+                widgets::section_label(ui, t("Boolean Operations"));
+                ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
+                    widgets::badge(
+                        ui,
+                        &tr!(
+                            "{} {}",
+                            boolean_count,
+                            t(tn(boolean_count, "closed path", "closed paths"))
+                        ),
+                        ink::FAINT,
+                    );
+                });
+            });
+            let mut chosen = None;
+            ui.horizontal(|ui| {
+                ui.spacing_mut().item_spacing.x = 6.0;
+                for (op, icon, label, tip, hit) in [
+                    (
+                        BooleanOp::Union,
+                        Icon::BooleanUnion,
+                        t("Union"),
+                        t("Merge the selected paths into one shape"),
+                        "union",
+                    ),
+                    (
+                        BooleanOp::Subtract,
+                        Icon::BooleanSubtract,
+                        t("Subtract"),
+                        t("Remove the other selected paths from the first one"),
+                        "subtract",
+                    ),
+                    (
+                        BooleanOp::Intersect,
+                        Icon::BooleanIntersect,
+                        t("Intersect"),
+                        t("Keep only the area shared by the selected paths"),
+                        "intersect",
+                    ),
+                    (
+                        BooleanOp::Exclude,
+                        Icon::BooleanExclude,
+                        t("Exclude"),
+                        t("Keep only the areas that do not overlap"),
+                        "exclude",
+                    ),
+                ] {
+                    if boolean_button(ui, icon, label, tip, boolean_ready, hit) {
+                        chosen = Some(op);
+                    }
+                }
+            });
+            if let Some(op) = chosen {
+                app.actions.push(Action::Boolean(op));
+            }
+            ui.label(
+                egui::RichText::new(if boolean_ready {
+                    t("The first selected path is the base.")
+                } else {
+                    t("Select at least two closed paths.")
+                })
+                .font(theme::font(9.5))
+                .color(if boolean_ready {
+                    ink::FAINT
+                } else {
+                    ink::ACCENT
+                }),
+            );
+
             ui.add_space(10.0);
             widgets::hairline(ui);
             ui.add_space(4.0);
@@ -328,7 +416,8 @@ pub fn edit_panel(app: &mut RunesApp, ui: &mut Ui) {
                 widgets::section_label(ui, t("Anchors"));
                 ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
                     if let Some(index) = app.editor.current().and_then(|t| t.anchor) {
-                        if widgets::icon_button(ui, Icon::Trash, 22.0, t("Delete anchor")).clicked() {
+                        if widgets::icon_button(ui, Icon::Trash, 22.0, t("Delete anchor")).clicked()
+                        {
                             if let Some(doc) = app.doc.as_mut() {
                                 doc.remove_anchor(tab.rune_id, tab.layer_id, index);
                             }
@@ -345,9 +434,9 @@ pub fn edit_panel(app: &mut RunesApp, ui: &mut Ui) {
                 .unwrap_or_default();
             if anchors.is_empty() {
                 ui.label(
-                    egui::RichText::new(
-                        t("No anchors. Pick the anchor tool (A) and click the canvas."),
-                    )
+                    egui::RichText::new(t(
+                        "No anchors. Pick the anchor tool (A) and click the canvas.",
+                    ))
                     .font(theme::font(10.0))
                     .color(ink::FAINT),
                 );
@@ -359,7 +448,8 @@ pub fn edit_panel(app: &mut RunesApp, ui: &mut Ui) {
                         .allocate_exact_size(Vec2::new(ui.available_width(), 24.0), Sense::click());
                     crate::ui::hits::record(ui, format!("anchor.{index}"), rect);
                     if active {
-                        ui.painter().rect_filled(rect, Radius::SM, surface::SELECTED);
+                        ui.painter()
+                            .rect_filled(rect, Radius::SM, surface::SELECTED);
                     } else if response.hovered() {
                         ui.painter().rect_filled(rect, Radius::SM, surface::HOVER);
                     }
@@ -484,11 +574,8 @@ pub fn edit_panel(app: &mut RunesApp, ui: &mut Ui) {
                     ui.painter().rect_filled(rect, Radius::SM, surface::HOVER);
                 }
                 if layer.mask {
-                    ui.painter().rect_filled(
-                        mask_rect.shrink(1.0),
-                        Radius::SM,
-                        surface::SELECTED,
-                    );
+                    ui.painter()
+                        .rect_filled(mask_rect.shrink(1.0), Radius::SM, surface::SELECTED);
                 }
                 icons::paint(
                     ui.painter(),
@@ -620,7 +707,8 @@ pub fn edit_panel(app: &mut RunesApp, ui: &mut Ui) {
                 if widgets::button(ui, t("Tidy up"), widgets::ButtonKind::Ghost).clicked() {
                     app.actions.push(Action::TidyPaths);
                 }
-                if widgets::button(ui, t("Correct direction"), widgets::ButtonKind::Ghost).clicked() {
+                if widgets::button(ui, t("Correct direction"), widgets::ButtonKind::Ghost).clicked()
+                {
                     app.actions.push(Action::CorrectDirection);
                 }
             });
@@ -653,7 +741,8 @@ fn multi_selection(app: &mut RunesApp, ui: &mut Ui, ids: &[u64]) {
             });
             let _ = apply;
             ui.add_space(12.0);
-            if widgets::button(ui, t("Duplicate selection"), widgets::ButtonKind::Secondary).clicked()
+            if widgets::button(ui, t("Duplicate selection"), widgets::ButtonKind::Secondary)
+                .clicked()
             {
                 app.actions.push(Action::Duplicate);
             }
@@ -760,6 +849,41 @@ fn labelled(ui: &mut Ui, label: &str, add: impl FnOnce(&mut Ui)) {
         );
         add(ui);
     });
+}
+
+fn boolean_button(
+    ui: &mut Ui,
+    icon: Icon,
+    label: &str,
+    tooltip: &str,
+    enabled: bool,
+    hit: &str,
+) -> bool {
+    let (rect, response) = ui.allocate_exact_size(Vec2::splat(32.0), Sense::click());
+    crate::ui::hits::record(ui, format!("boolean.{hit}"), rect);
+    if enabled && response.hovered() {
+        ui.painter().rect_filled(rect, Radius::SM, surface::HOVER);
+    }
+    icons::paint(
+        ui.painter(),
+        rect.shrink(4.0),
+        icon,
+        if !enabled {
+            ink::FAINT
+        } else if response.hovered() {
+            ink::TEXT_STRONG
+        } else {
+            ink::TEXT
+        },
+        1.6,
+    );
+    let text = if enabled {
+        format!("{label} — {tooltip}")
+    } else {
+        format!("{label} — {}", t("Select at least two closed paths."))
+    };
+    let response = response.on_hover_text(text);
+    enabled && response.clicked()
 }
 
 fn info_row(ui: &mut Ui, label: &str, value: &str) {

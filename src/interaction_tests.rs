@@ -1196,7 +1196,11 @@ fn anchor_editor_places_moves_deletes_and_persists_anchors() {
 
     let anchors = ui.layer().anchors.clone();
     assert_eq!(anchors.len(), 1, "one click places one anchor");
-    assert_eq!(anchors[0].pos, P::new(140.0, 321.0), "anchor snaps to integers");
+    assert_eq!(
+        anchors[0].pos,
+        P::new(140.0, 321.0),
+        "anchor snaps to integers"
+    );
     assert_eq!(ui.app.editor.current().unwrap().anchor, Some(0));
 
     // Clicking the same anchor selects it instead of adding another.
@@ -1237,6 +1241,177 @@ fn anchor_editor_places_moves_deletes_and_persists_anchors() {
     assert_eq!(layer.anchors[0].pos, P::new(140.0, 321.0));
 }
 
+#[test]
+fn boolean_result_nodes_remain_draggable() {
+    let mut ui = Ui::new();
+    ui.open_demo();
+    ui.open_edit("A");
+    let tab = ui.app.editor.current().unwrap().clone();
+    let rune_id = tab.rune_id;
+    let layer_id = tab.layer_id;
+    let base = ui
+        .app
+        .doc
+        .as_ref()
+        .unwrap()
+        .layer(rune_id, layer_id)
+        .unwrap()
+        .shapes
+        .len();
+    ui.app
+        .doc
+        .as_mut()
+        .unwrap()
+        .add_rectangle(rune_id, layer_id, 250.0, 100.0, 300.0, 300.0);
+    if let Some(tab) = ui.app.editor.current_mut() {
+        tab.selection = vec![(0, 0), (base, 0)];
+    }
+    ui.frame();
+    ui.click("boolean.union");
+    let selected = ui.app.editor.current().unwrap().selection.clone();
+    assert!(!selected.is_empty());
+    let (shape, node) = selected[0];
+    let before = ui.node_pos(shape, node);
+    let (_, view) = ui.canvas_view();
+    let from = view.to_screen(before);
+    ui.drag(from, from + Vec2::new(12.0, -8.0), Modifiers::default());
+    let after = ui.node_pos(shape, node);
+    assert_ne!(before, after, "a result node can be dragged");
+    assert!(ui.app.doc.as_ref().unwrap().dirty);
+}
+
+#[test]
+fn boolean_buttons_apply_all_four_operations_and_undo_restores_selection() {
+    let mut ui = Ui::new();
+    ui.open_demo();
+    ui.open_edit("A");
+    let tab = ui.app.editor.current().unwrap().clone();
+    let rune_id = tab.rune_id;
+    let layer_id = tab.layer_id;
+    let base_count = ui
+        .app
+        .doc
+        .as_ref()
+        .unwrap()
+        .layer(rune_id, layer_id)
+        .unwrap()
+        .shapes
+        .len();
+    assert!(!ui.app.boolean_ready(), "no selection means no boolean");
+    ui.click("boolean.union");
+    assert_eq!(
+        ui.app
+            .doc
+            .as_ref()
+            .unwrap()
+            .layer(rune_id, layer_id)
+            .unwrap()
+            .shapes
+            .len(),
+        base_count,
+        "a disabled boolean button does nothing"
+    );
+    if let Some(tab) = ui.app.editor.current_mut() {
+        tab.selection = vec![(0, 0)];
+    }
+    ui.frame();
+    assert!(!ui.app.boolean_ready(), "one path is not enough");
+    ui.click("boolean.union");
+    assert_eq!(
+        ui.app
+            .doc
+            .as_ref()
+            .unwrap()
+            .layer(rune_id, layer_id)
+            .unwrap()
+            .shapes
+            .len(),
+        base_count
+    );
+
+    ui.app
+        .doc
+        .as_mut()
+        .unwrap()
+        .add_rectangle(rune_id, layer_id, 250.0, 100.0, 300.0, 300.0);
+    let rect_index = base_count;
+    ui.frame();
+    if let Some(tab) = ui.app.editor.current_mut() {
+        tab.selection = vec![(rect_index, 0), (0, 0)];
+    }
+    ui.frame();
+    assert_eq!(
+        ui.app.boolean_shape_indices(),
+        vec![rect_index, 0],
+        "the first selected path stays the base"
+    );
+    let base_selection = vec![(0, 0), (rect_index, 0)];
+    if let Some(tab) = ui.app.editor.current_mut() {
+        tab.selection = base_selection.clone();
+    }
+    ui.frame();
+    assert!(ui.app.boolean_ready());
+
+    for (op, hit) in [
+        (crate::boolean::BooleanOp::Union, "union"),
+        (crate::boolean::BooleanOp::Subtract, "subtract"),
+        (crate::boolean::BooleanOp::Intersect, "intersect"),
+        (crate::boolean::BooleanOp::Exclude, "exclude"),
+    ] {
+        let before = ui
+            .app
+            .doc
+            .as_ref()
+            .unwrap()
+            .layer(rune_id, layer_id)
+            .unwrap()
+            .shapes
+            .len();
+        let before_selection = ui.app.editor.current().unwrap().selection.clone();
+        ui.click(&format!("boolean.{hit}"));
+        let layer = ui
+            .app
+            .doc
+            .as_ref()
+            .unwrap()
+            .layer(rune_id, layer_id)
+            .unwrap();
+        let selected = &ui.app.editor.current().unwrap().selection;
+        assert!(!selected.is_empty(), "{op:?} leaves a selected result path");
+        assert!(ui.app.doc.as_ref().unwrap().dirty);
+        assert!(
+            selected
+                .iter()
+                .all(|(shape, _)| *shape < layer.shapes.len()),
+            "{op:?} selects valid result paths"
+        );
+        let after = layer.shapes.len();
+        assert!(after > 0, "{op:?} produced paths");
+        let _ = before;
+
+        ui.key(Key::Z, command());
+        assert_eq!(
+            ui.app
+                .doc
+                .as_ref()
+                .unwrap()
+                .layer(rune_id, layer_id)
+                .unwrap()
+                .shapes
+                .len(),
+            base_count + 1,
+            "{op:?} undo restores the original paths"
+        );
+        assert_eq!(
+            ui.app.editor.current().unwrap().selection,
+            before_selection,
+            "{op:?} undo restores the previous selection"
+        );
+        ui.key(Key::Y, command());
+        assert!(!ui.app.editor.current().unwrap().selection.is_empty());
+        ui.key(Key::Z, command());
+    }
+}
 
 #[test]
 fn layer_mask_toggles_clips_undoes_and_survives_reload() {
@@ -1259,7 +1434,11 @@ fn layer_mask_toggles_clips_undoes_and_survives_reload() {
         .find(|l| l.kind == crate::model::LayerKind::Backup)
         .map(|l| l.id)
         .expect("backup layer");
-    ui.app.doc.as_mut().unwrap().add_ellipse(rune_id, backup_id, 310.0, 360.0, 175.0, 320.0);
+    ui.app
+        .doc
+        .as_mut()
+        .unwrap()
+        .add_ellipse(rune_id, backup_id, 310.0, 360.0, 175.0, 320.0);
     ui.frame();
     let active_before = ui.app.editor.current().unwrap().layer_id;
 
@@ -1324,7 +1503,12 @@ fn layer_mask_toggles_clips_undoes_and_survives_reload() {
     );
 
     let path = sample_path("masks.runes");
-    ui.app.doc.as_mut().unwrap().save_as(&path).expect("save mask");
+    ui.app
+        .doc
+        .as_mut()
+        .unwrap()
+        .save_as(&path)
+        .expect("save mask");
     let reopened = Document::open(&path).expect("reopen mask");
     let layer = reopened.layer(rune_id, backup_id).expect("mask layer");
     assert!(layer.mask, "mask survives save and reload");

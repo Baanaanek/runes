@@ -105,6 +105,11 @@ fn flatten(path: &RPath, upem: f64) -> Vec<P> {
     points
 }
 
+/// Flattens a path into a polyline in font units.
+pub fn flatten_path(path: &RPath, upem: f64) -> Vec<P> {
+    flatten(path, upem)
+}
+
 fn point_in_polygon(pt: P, poly: &[P]) -> bool {
     let mut inside = false;
     let n = poly.len();
@@ -439,14 +444,8 @@ fn fill_masked(
                     color,
                 });
             }
-            mesh.indices.extend_from_slice(&[
-                base,
-                base + 1,
-                base + 2,
-                base,
-                base + 2,
-                base + 3,
-            ]);
+            mesh.indices
+                .extend_from_slice(&[base, base + 1, base + 2, base, base + 2, base + 3]);
         }
     }
 
@@ -700,7 +699,12 @@ mod tests {
         };
         let fill = vec![square(0.0, 0.0, 100.0, 100.0)];
         let mask = vec![square(25.0, 25.0, 75.0, 75.0)];
-        let clipped = clip_spans(spans(&fill, 25.0, 75.0), &spans(&mask, 25.0, 75.0), 25.0, 75.0);
+        let clipped = clip_spans(
+            spans(&fill, 25.0, 75.0),
+            &spans(&mask, 25.0, 75.0),
+            25.0,
+            75.0,
+        );
         assert_eq!(clipped.len(), 1);
         assert!((edge_x(clipped[0].left, 50.0) - 25.0).abs() < 0.01);
         assert!((edge_x(clipped[0].right, 50.0) - 75.0).abs() < 0.01);
@@ -734,5 +738,4 @@ mod tests {
         assert!(stack[1].mask);
         assert_eq!(stack[1].id, id);
     }
-
 }

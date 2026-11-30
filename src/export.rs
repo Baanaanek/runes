@@ -101,7 +101,9 @@ pub fn rune_svg(font: &Font, rune: &Rune, master: usize) -> String {
     let layers: Vec<&crate::model::Layer> = rune
         .layers
         .iter()
-        .filter(|l| l.master == master && l.visible && l.kind != crate::model::LayerKind::Background)
+        .filter(|l| {
+            l.master == master && l.visible && l.kind != crate::model::LayerKind::Background
+        })
         .collect();
 
     let mut defs = String::new();
@@ -218,7 +220,10 @@ mod tests {
         let (font, mut rune) = rune_with_mask_layer();
         rune.layers.last_mut().unwrap().shapes.clear();
         let svg = rune_svg(&font, &rune, 0);
-        assert!(svg.contains("<clipPath id=\"mask-0\" clipPathUnits=\"userSpaceOnUse\"></clipPath>"), "{svg}");
+        assert!(
+            svg.contains("<clipPath id=\"mask-0\" clipPathUnits=\"userSpaceOnUse\"></clipPath>"),
+            "{svg}"
+        );
     }
 
     #[test]
@@ -229,4 +234,37 @@ mod tests {
         assert!(!svg.contains("clipPath"), "{svg}");
     }
 
+    #[test]
+    fn boolean_results_export_with_holes() {
+        let font = build_demo_font();
+        let mut rune = font.rune_by_name("A").unwrap().clone();
+        let layer = &mut rune.layers[0];
+        layer.shapes = vec![
+            Shape::Path {
+                path: RPath::rectangle(0.0, 0.0, 300.0, 300.0),
+            },
+            Shape::Path {
+                path: RPath::rectangle(100.0, 100.0, 100.0, 100.0),
+            },
+        ];
+        let paths: Vec<RPath> = layer
+            .shapes
+            .iter()
+            .filter_map(|shape| match shape {
+                Shape::Path { path } => Some(path.clone()),
+                _ => None,
+            })
+            .collect();
+        let result = crate::boolean::combine(&paths, crate::boolean::BooleanOp::Subtract, 1000.0);
+        layer.shapes = result
+            .into_iter()
+            .map(|path| Shape::Path { path })
+            .collect();
+        let svg = rune_svg(&font, &rune, 0);
+        assert!(
+            svg.matches("M ").count() >= 2,
+            "outer contour and hole: {svg}"
+        );
+        assert!(svg.contains("fill-rule=\"evenodd\""), "{svg}");
+    }
 }

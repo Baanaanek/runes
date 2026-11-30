@@ -182,6 +182,10 @@ Pfad:
 - `smooth` markiert glatte Knoten, deren Griffe kollinear bleiben.
 - Konturen, deren Fläche sich überlappt, werden nach der Non-Zero-Regel
   vereinigt; Zähler (Löcher) entstehen durch entgegengesetzte Laufrichtung.
+- Boolesche Operationen erzeugen ausschließlich gewöhnliche Pfade dieses
+  Schemas: eine Kontur pro Ergebnisform, Löcher als eigene, gegenläufig
+  gewundene Pfade. Es gibt keine zusätzlichen Felder; ältere Dateien bleiben
+  unverändert lesbar, das Format bleibt bei `formatVersion: 1`.
 
 Komponente:
 
