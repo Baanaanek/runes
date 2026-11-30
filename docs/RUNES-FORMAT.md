@@ -207,11 +207,6 @@ in Phase 3.
 
 ## Beispiele
 
-Ein vollständiges, kleines Projekt liegt unter `samples/Runes Sans.runes` und
-lässt sich mit
-
-```bash
-cargo run -- --write-sample "samples/Runes Sans.runes"
-```
-
-neu erzeugen.
+Ein vollständiges Beispielprojekt wird nicht mitgeliefert; neue Dokumente legt
+die Anwendung über „New Document“ an und speichert sie als UTF-8-JSON nach dem
+oben beschriebenen Schema.

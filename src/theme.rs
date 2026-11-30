@@ -1,4 +1,4 @@
-//! Visual language of Runes: warm paper surfaces, graphite ink and a vermilion
+//! Visual language of Runes: cool paper surfaces, graphite ink and a slate-blue
 //! accent. Everything is defined here so panels stay consistent.
 
 use eframe::egui::{self, Color32, CornerRadius, FontFamily, FontId, Stroke, TextStyle};
@@ -6,31 +6,31 @@ use eframe::egui::{self, Color32, CornerRadius, FontFamily, FontId, Stroke, Text
 pub mod ink {
     use eframe::egui::Color32;
 
-    pub const TEXT: Color32 = Color32::from_rgb(32, 30, 27);
-    pub const TEXT_STRONG: Color32 = Color32::from_rgb(22, 20, 18);
-    pub const MUTED: Color32 = Color32::from_rgb(138, 132, 123);
-    pub const FAINT: Color32 = Color32::from_rgb(178, 172, 162);
-    pub const ACCENT: Color32 = Color32::from_rgb(191, 78, 45);
-    pub const ACCENT_SOFT: Color32 = Color32::from_rgb(246, 231, 224);
-    pub const ACCENT_DARK: Color32 = Color32::from_rgb(158, 60, 32);
-    pub const INK_BLUE: Color32 = Color32::from_rgb(51, 88, 129);
-    pub const NODE_SMOOTH: Color32 = Color32::from_rgb(58, 138, 92);
+    pub const TEXT: Color32 = Color32::from_rgb(31, 35, 39);
+    pub const TEXT_STRONG: Color32 = Color32::from_rgb(20, 24, 28);
+    pub const MUTED: Color32 = Color32::from_rgb(112, 120, 128);
+    pub const FAINT: Color32 = Color32::from_rgb(154, 162, 170);
+    pub const ACCENT: Color32 = Color32::from_rgb(53, 94, 128);
+    pub const ACCENT_SOFT: Color32 = Color32::from_rgb(231, 238, 245);
+    pub const ACCENT_DARK: Color32 = Color32::from_rgb(40, 72, 100);
+    pub const INK_BLUE: Color32 = Color32::from_rgb(45, 82, 112);
+    pub const NODE_SMOOTH: Color32 = Color32::from_rgb(54, 134, 90);
     pub const NODE_CORNER: Color32 = Color32::from_rgb(56, 100, 148);
-    pub const NODE_SELECTED: Color32 = Color32::from_rgb(191, 78, 45);
+    pub const NODE_SELECTED: Color32 = Color32::from_rgb(53, 94, 128);
 }
 
 pub mod surface {
     use eframe::egui::Color32;
 
-    pub const PAPER: Color32 = Color32::from_rgb(244, 242, 238);
-    pub const PANEL: Color32 = Color32::from_rgb(251, 250, 248);
+    pub const PAPER: Color32 = Color32::from_rgb(243, 245, 246);
+    pub const PANEL: Color32 = Color32::from_rgb(250, 251, 252);
     pub const PANEL_RAISED: Color32 = Color32::from_rgb(255, 255, 255);
-    pub const CANVAS: Color32 = Color32::from_rgb(246, 244, 240);
-    pub const BORDER: Color32 = Color32::from_rgb(224, 219, 210);
-    pub const BORDER_SOFT: Color32 = Color32::from_rgb(235, 231, 224);
-    pub const HOVER: Color32 = Color32::from_rgb(238, 235, 229);
-    pub const SELECTED: Color32 = Color32::from_rgb(233, 228, 219);
-    pub const SHADOW: Color32 = Color32::from_rgba_premultiplied(40, 34, 28, 22);
+    pub const CANVAS: Color32 = Color32::from_rgb(246, 248, 249);
+    pub const BORDER: Color32 = Color32::from_rgb(217, 223, 228);
+    pub const BORDER_SOFT: Color32 = Color32::from_rgb(235, 238, 241);
+    pub const HOVER: Color32 = Color32::from_rgb(236, 240, 243);
+    pub const SELECTED: Color32 = Color32::from_rgb(227, 234, 240);
+    pub const SHADOW: Color32 = Color32::from_rgba_premultiplied(30, 40, 50, 22);
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -171,13 +171,13 @@ pub fn install(ctx: &egui::Context) {
         offset: [0, 10],
         blur: 30,
         spread: 0,
-        color: Color32::from_rgba_premultiplied(30, 24, 18, 38),
+        color: Color32::from_rgba_premultiplied(30, 40, 50, 38),
     };
     visuals.popup_shadow = egui::epaint::Shadow {
         offset: [0, 6],
         blur: 18,
         spread: 0,
-        color: Color32::from_rgba_premultiplied(30, 24, 18, 30),
+        color: Color32::from_rgba_premultiplied(30, 40, 50, 30),
     };
 
     let widgets = &mut visuals.widgets;
@@ -222,7 +222,7 @@ pub fn install(ctx: &egui::Context) {
     ctx.set_style(style);
 }
 
-/// Draws the app icon: a raido rune cut from a warm vermilion square.
+/// Draws the app icon: a raido rune cut from a slate-blue square.
 pub fn paint_logo(painter: &egui::Painter, rect: egui::Rect, accent: Color32, mark: Color32) {
     painter.rect_filled(rect, Radius::LG, accent);
     let inner = rect.shrink(rect.width() * 0.24);
@@ -243,8 +243,8 @@ pub fn paint_logo(painter: &egui::Painter, rect: egui::Rect, accent: Color32, ma
 pub fn app_icon_rgba() -> Vec<u8> {
     const SIZE: u32 = 64;
     let mut out = vec![0u8; (SIZE * SIZE * 4) as usize];
-    let accent = [191.0f32, 78.0, 45.0];
-    let cream = [252.0f32, 245.0, 239.0];
+    let accent = [53.0f32, 94.0, 128.0];
+    let cream = [247.0f32, 250.0, 252.0];
     let radius = 14.0f32;
     let n = SIZE as f32;
     let segments = [

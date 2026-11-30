@@ -14,7 +14,6 @@ pub enum Icon {
     Pencil,
     Square,
     Circle,
-    Knife,
     Eraser,
     Rotate,
     Scale,
@@ -41,7 +40,6 @@ pub enum Icon {
     Layers,
     Info,
     Anchor,
-    Gear,
     Dot,
     Align,
     ArrowRight,
@@ -50,6 +48,95 @@ pub enum Icon {
     Interpolate,
     Sparkle,
     Node,
+}
+
+impl Icon {
+    /// Every icon in the set, for the visual audit sheet.
+    pub const ALL: &'static [Icon] = &[
+        Icon::Cursor,
+        Icon::Pen,
+        Icon::Pencil,
+        Icon::Square,
+        Icon::Circle,
+        Icon::Eraser,
+        Icon::Rotate,
+        Icon::Scale,
+        Icon::Text,
+        Icon::Hand,
+        Icon::Zoom,
+        Icon::Ruler,
+        Icon::Undo,
+        Icon::Redo,
+        Icon::Grid,
+        Icon::List,
+        Icon::Plus,
+        Icon::Minus,
+        Icon::ChevronDown,
+        Icon::ChevronRight,
+        Icon::ChevronLeft,
+        Icon::Search,
+        Icon::Folder,
+        Icon::Document,
+        Icon::Close,
+        Icon::Check,
+        Icon::Eye,
+        Icon::Lock,
+        Icon::Layers,
+        Icon::Info,
+        Icon::Anchor,
+        Icon::Dot,
+        Icon::Align,
+        Icon::ArrowRight,
+        Icon::Trash,
+        Icon::Export,
+        Icon::Interpolate,
+        Icon::Sparkle,
+        Icon::Node,
+    ];
+
+    pub fn name(self) -> &'static str {
+        match self {
+            Icon::Cursor => "Cursor",
+            Icon::Pen => "Pen",
+            Icon::Pencil => "Pencil",
+            Icon::Square => "Square",
+            Icon::Circle => "Circle",
+            Icon::Eraser => "Eraser",
+            Icon::Rotate => "Rotate",
+            Icon::Scale => "Scale",
+            Icon::Text => "Text",
+            Icon::Hand => "Hand",
+            Icon::Zoom => "Zoom",
+            Icon::Ruler => "Ruler",
+            Icon::Undo => "Undo",
+            Icon::Redo => "Redo",
+            Icon::Grid => "Grid",
+            Icon::List => "List",
+            Icon::Plus => "Plus",
+            Icon::Minus => "Minus",
+            Icon::ChevronDown => "ChevronDown",
+            Icon::ChevronRight => "ChevronRight",
+            Icon::ChevronLeft => "ChevronLeft",
+            Icon::Search => "Search",
+            Icon::Folder => "Folder",
+            Icon::Document => "Document",
+            Icon::Close => "Close",
+            Icon::Check => "Check",
+            Icon::Eye => "Eye",
+            Icon::Lock => "Lock",
+            Icon::Layers => "Layers",
+            Icon::Info => "Info",
+            Icon::Anchor => "Anchor",
+            Icon::Dot => "Dot",
+            Icon::Align => "Align",
+            Icon::ArrowRight => "ArrowRight",
+            Icon::Trash => "Trash",
+            Icon::Export => "Export",
+            Icon::Interpolate => "Interpolate",
+            Icon::Sparkle => "Sparkle",
+            Icon::Node => "Node",
+        }
+    }
 }
 
 fn p(x: f32, y: f32) -> Vec2 {
@@ -136,16 +223,6 @@ pub fn paint(painter: &Painter, rect: Rect, icon: Icon, color: Color32, weight: 
             false,
         ),
         Icon::Circle => circle(p(12.0, 12.0), 7.0, false),
-        Icon::Knife => {
-            poly(&[p(4.0, 20.0), p(9.0, 15.0)]);
-            poly(&[
-                p(9.4, 14.6),
-                p(18.4, 3.6),
-                p(20.4, 5.6),
-                p(11.4, 16.6),
-                p(9.4, 14.6),
-            ]);
-        }
         Icon::Eraser => {
             poly(&[
                 p(3.6, 16.4),
@@ -158,8 +235,32 @@ pub fn paint(painter: &Painter, rect: Rect, icon: Icon, color: Color32, weight: 
             line(p(9.6, 6.4), p(19.4, 16.2));
         }
         Icon::Rotate => {
-            painter.circle_stroke(to(p(12.0, 12.5)), 7.0 * scale, stroke);
-            poly(&[p(15.4, 3.0), p(19.4, 5.6), p(16.4, 9.2)]);
+            let center = p(12.0, 12.2);
+            let radius = 6.4;
+            let start = 0.9_f32;
+            let end = 5.3_f32;
+            let mut arc = Vec::new();
+            for i in 0..=30 {
+                let t = i as f32 / 30.0;
+                let a = start + (end - start) * t;
+                arc.push(p(
+                    center.x + radius * a.cos(),
+                    center.y + radius * a.sin(),
+                ));
+            }
+            poly(&arc);
+            let tip = p(
+                center.x + (radius + 1.6) * end.cos(),
+                center.y + (radius + 1.6) * end.sin(),
+            );
+            let tangent = Vec2::new(-end.sin(), end.cos());
+            let normal = Vec2::new(-tangent.y, tangent.x);
+            let back = tip - tangent * 4.6;
+            painter.add(egui::Shape::convex_polygon(
+                vec![to(tip), to(back + normal * 2.6), to(back - normal * 2.6)],
+                color,
+                Stroke::NONE,
+            ));
         }
         Icon::Scale => {
             rounded(
@@ -180,23 +281,26 @@ pub fn paint(painter: &Painter, rect: Rect, icon: Icon, color: Color32, weight: 
         }
         Icon::Hand => {
             poly(&[
-                p(7.0, 13.0),
-                p(7.0, 7.4),
-                p(9.4, 7.4),
-                p(9.4, 10.4),
-                p(9.4, 4.4),
-                p(11.8, 4.4),
-                p(11.8, 10.0),
-                p(11.8, 3.6),
-                p(14.2, 3.6),
-                p(14.2, 10.0),
-                p(14.2, 5.2),
-                p(16.6, 5.2),
-                p(16.6, 14.0),
-                p(14.8, 19.8),
-                p(9.2, 19.8),
-                p(5.0, 14.6),
-                p(7.0, 13.0),
+                p(7.4, 20.2),
+                p(5.0, 16.4),
+                p(4.8, 14.2),
+                p(6.2, 13.6),
+                p(6.2, 4.8),
+                p(8.2, 4.8),
+                p(8.2, 11.4),
+                p(8.2, 3.2),
+                p(10.2, 3.2),
+                p(10.2, 11.4),
+                p(10.2, 4.0),
+                p(12.2, 4.0),
+                p(12.2, 11.4),
+                p(12.2, 6.4),
+                p(14.2, 6.4),
+                p(14.2, 13.4),
+                p(15.4, 16.2),
+                p(14.4, 18.6),
+                p(12.6, 20.2),
+                p(7.4, 20.2),
             ]);
         }
         Icon::Zoom => {
@@ -209,8 +313,9 @@ pub fn paint(painter: &Painter, rect: Rect, icon: Icon, color: Color32, weight: 
                 1.4,
                 false,
             );
-            for x in [7.0, 11.0, 15.0, 19.0] {
-                line(p(x, 8.6), p(x, 11.6));
+            for (i, x) in [7.0, 11.0, 15.0, 19.0].iter().enumerate() {
+                let depth = if i % 2 == 0 { 4.0 } else { 2.4 };
+                line(p(*x, 8.6), p(*x, 8.6 + depth));
             }
         }
         Icon::Undo => {
@@ -342,21 +447,6 @@ pub fn paint(painter: &Painter, rect: Rect, icon: Icon, color: Color32, weight: 
                 p(19.0, 17.6),
                 p(19.6, 14.2),
             ]);
-        }
-        Icon::Gear => {
-            circle(p(12.0, 12.0), 3.2, false);
-            let mut points = Vec::new();
-            for i in 0..8 {
-                let a = i as f32 * std::f32::consts::TAU / 8.0;
-                let r1 = 6.2;
-                let r2 = 8.4;
-                let a1 = a - 0.16;
-                let a2 = a + 0.16;
-                points.push(Vec2::new(12.0 + r1 * a1.cos(), 12.0 + r1 * a1.sin()));
-                points.push(Vec2::new(12.0 + r2 * a2.cos(), 12.0 + r2 * a2.sin()));
-            }
-            points.push(points[0]);
-            poly(&points);
         }
         Icon::Dot => circle(p(12.0, 12.0), 2.4, true),
         Icon::Align => {

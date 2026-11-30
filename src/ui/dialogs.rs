@@ -350,7 +350,7 @@ pub fn show(app: &mut RunesApp, ctx: &egui::Context) {
                             ui.painter(),
                             rect,
                             ink::ACCENT,
-                            Color32::from_rgb(252, 245, 239),
+                            Color32::from_rgb(247, 250, 252),
                         );
                         ui.add_space(8.0);
                         ui.label(
@@ -359,7 +359,7 @@ pub fn show(app: &mut RunesApp, ctx: &egui::Context) {
                                 .color(ink::TEXT_STRONG),
                         );
                         ui.label(
-                            egui::RichText::new("Version 0.1 · Phase 1")
+                            egui::RichText::new(format!("Version {} · Phase 1", env!("CARGO_PKG_VERSION")))
                                 .font(theme::font(10.5))
                                 .color(ink::FAINT),
                         );
@@ -462,7 +462,7 @@ fn new_document_window(
                                     rect,
                                 );
                                 let fill = if selected {
-                                    Color32::from_rgb(252, 243, 237)
+                                    Color32::from_rgb(236, 242, 248)
                                 } else if response.hovered() {
                                     surface::HOVER
                                 } else {
@@ -774,7 +774,7 @@ fn window_frame() -> egui::Frame {
             offset: [0, 18],
             blur: 40,
             spread: 0,
-            color: Color32::from_rgba_premultiplied(30, 24, 18, 40),
+            color: Color32::from_rgba_premultiplied(30, 40, 50, 40),
         })
 }
 
@@ -786,6 +786,6 @@ fn dim_background(ctx: &egui::Context) {
     .rect_filled(
         ctx.screen_rect(),
         CornerRadius::ZERO,
-        Color32::from_rgba_unmultiplied(30, 26, 20, 30),
+        Color32::from_rgba_unmultiplied(30, 40, 50, 30),
     );
 }

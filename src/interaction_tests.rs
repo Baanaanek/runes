@@ -293,7 +293,7 @@ fn opens_existing_runes_from_the_start_window() {
 
     assert_eq!(ui.app.mode, Mode::Font);
     let loaded = ui.app.doc.as_ref().expect("document");
-    assert_eq!(loaded.font.family_name, "Runes Sans");
+    assert_eq!(loaded.font.family_name, "Runes Test");
     assert_eq!(loaded.path.as_deref(), Some(path.as_path()));
     assert!(!loaded.dirty);
 }

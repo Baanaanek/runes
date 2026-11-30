@@ -9,3 +9,5 @@ Thumbs.db
 /.cloud-attachments/
 /build.log
 *.log
+
+/dist/

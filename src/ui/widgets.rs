@@ -38,11 +38,11 @@ pub fn button_enabled(ui: &mut Ui, label: &str, kind: ButtonKind, enabled: bool)
     let (bg, fg, stroke) = match kind {
         ButtonKind::Primary => {
             let bg = if !enabled {
-                Color32::from_rgb(219, 199, 190)
+                Color32::from_rgb(205, 214, 222)
             } else if pressed {
                 ink::ACCENT_DARK
             } else if hovered {
-                Color32::from_rgb(178, 68, 38)
+                ink::ACCENT_DARK
             } else {
                 ink::ACCENT
             };
@@ -446,7 +446,7 @@ pub fn soft_shadow(painter: &egui::Painter, rect: Rect, corner: egui::CornerRadi
     painter.rect_filled(
         shadow,
         egui::CornerRadius::same((corner.nw as f32 + blur * 0.5) as u8),
-        Color32::from_rgba_premultiplied(48, 40, 32, 12),
+        Color32::from_rgba_premultiplied(30, 40, 50, 12),
     );
 }
 

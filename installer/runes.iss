@@ -1,0 +1,60 @@
+; Runes installer. Build the release binary first:
+;   cargo build --release
+; then compile this file with Inno Setup 6:
+;   "%LOCALAPPDATA%\Programs\Inno Setup 6\ISCC.exe" installer\runes.iss
+;
+; The AppId is deliberately stable: installing a newer setup over an existing
+; Runes installation updates that installation in place.
+
+#define AppName "Runes"
+#define AppVersion "0.2.0"
+#define AppExe "runes.exe"
+
+[Setup]
+AppId={{6F2C1B7E-3A4D-4E8B-9C51-7D2A8F4E6B90}
+AppName={#AppName}
+AppVersion={#AppVersion}
+AppVerName={#AppName} {#AppVersion}
+AppPublisher=Runes
+AppPublisherURL=https://github.com/Baanaanek/runes
+DefaultDirName={autopf}\Runes
+DefaultGroupName=Runes
+DisableProgramGroupPage=yes
+PrivilegesRequired=lowest
+OutputDir=..\dist
+OutputBaseFilename=Runes-Setup-{#AppVersion}
+SetupIconFile=..\assets\runes.ico
+UninstallDisplayIcon={app}\{#AppExe}
+UninstallDisplayName={#AppName}
+Compression=lzma2
+SolidCompression=yes
+WizardStyle=modern
+ArchitecturesAllowed=x64compatible
+ArchitecturesInstallIn64BitMode=x64compatible
+UsePreviousAppDir=yes
+CloseApplications=yes
+RestartApplications=no
+VersionInfoVersion=0.2.0.0
+VersionInfoCompany=Runes
+VersionInfoDescription=Runes font editor installer
+VersionInfoProductName=Runes
+VersionInfoProductVersion={#AppVersion}
+
+[Languages]
+Name: "german"; MessagesFile: "compiler:Languages\German.isl"
+Name: "english"; MessagesFile: "compiler:Default.isl"
+
+[Tasks]
+Name: "desktopicon"; Description: "{cm:CreateDesktopIcon}"; GroupDescription: "{cm:AdditionalIcons}"; Flags: unchecked
+
+[Files]
+Source: "..\target\release\{#AppExe}"; DestDir: "{app}"; Flags: ignoreversion
+Source: "..\README.md"; DestDir: "{app}"; Flags: ignoreversion isreadme
+Source: "..\LICENSE"; DestDir: "{app}"; Flags: ignoreversion
+
+[Icons]
+Name: "{autoprograms}\Runes"; Filename: "{app}\{#AppExe}"
+Name: "{autodesktop}\Runes"; Filename: "{app}\{#AppExe}"; Tasks: desktopicon
+
+[Run]
+Filename: "{app}\{#AppExe}"; Description: "{cm:LaunchProgram,Runes}"; Flags: nowait postinstall skipifsilent

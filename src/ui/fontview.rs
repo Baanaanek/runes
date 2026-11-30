@@ -491,7 +491,7 @@ fn cell_widget(
     crate::ui::hits::record(ui, format!("rune.{}", rune.name), rect);
     let hovered = response.hovered();
     let fill = if selected {
-        Color32::from_rgb(252, 243, 237)
+        Color32::from_rgb(232, 238, 244)
     } else if hovered {
         surface::HOVER
     } else {
@@ -663,7 +663,7 @@ fn list(app: &mut RunesApp, ui: &mut Ui) {
                     ui.allocate_exact_size(Vec2::new(ui.available_width(), 30.0), Sense::click());
                 if is_selected {
                     ui.painter()
-                        .rect_filled(rect, Radius::SM, Color32::from_rgb(252, 243, 237));
+                        .rect_filled(rect, Radius::SM, Color32::from_rgb(232, 238, 244));
                 } else if response.hovered() {
                     ui.painter().rect_filled(rect, Radius::SM, surface::HOVER);
                 }

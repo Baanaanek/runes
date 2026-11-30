@@ -866,7 +866,7 @@ mod tests {
         doc.save_as(&path).unwrap();
         let reopened = Document::open(&path).unwrap();
         assert_eq!(reopened.font.runes.len(), doc.font.runes.len());
-        assert_eq!(reopened.font.family_name, "Runes Sans");
+        assert_eq!(reopened.font.family_name, "Runes Test");
         let _ = std::fs::remove_file(path);
     }
 

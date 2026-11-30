@@ -10,14 +10,13 @@ Dateiauswahl; Grafik, Layout und Geometrie sind plattformneutral.
 > Der Funktionsumfang der Projektplanung wird schrittweise ergänzt — siehe
 > [Roadmap](#roadmap).
 
-![Font View](docs/screenshot-font.png)
-![Edit View](docs/screenshot-edit.png)
+![Startfenster](docs/screenshot-start.png)
 
 ## Starten
 
 ```bash
 cargo run            # startet Runes
-cargo test           # 63 Tests, davon 19 UI-Interaktionstests
+cargo test           # 64 Tests, davon 19 UI-Interaktionstests
 cargo build --release
 ```
 
@@ -25,8 +24,23 @@ Voraussetzung ist eine Rust-Toolchain (stable). Das Projekt baut auf Windows
 mit dem GNU- wie mit dem MSVC-Host; unter Debian genügen die üblichen
 `libx11`/`libxkbcommon`-Pakete, sobald die Plattform freigeschaltet wird.
 
-Beim ersten Start legt Runes eine Beispieldatei `Runes Sans.runes` im
-Benutzerprofil an und zeigt sie im Startfenster.
+## Installation (Windows)
+
+Fertige Installationsdateien liegen unter
+[Releases](https://github.com/Baanaanek/runes/releases). Der Installer richtet
+Runes pro Benutzer ein; eine neuere Version aktualisiert eine bestehende
+Installation an derselben Stelle. Zum Selbstbauen:
+
+```bat
+cargo build --release
+"%LOCALAPPDATA%\Programs\Inno Setup 6\ISCC.exe" installer\runes.iss
+```
+
+Das erzeugt `dist/Runes-Setup-<Version>.exe`.
+
+Beim ersten Start zeigt Runes das Startfenster mit leerem Verlauf; neue
+Dokumente entstehen über „New Document“, bestehende `.runes`-Dateien über
+„Open…“.
 
 ## Funktionen (Phase 1)
 
@@ -83,7 +97,7 @@ Benutzerprofil an und zeigt sie im Startfenster.
 
 **Bedienung**
 - Menüleiste, kontextsensitive Aktionen, Tastenkürzel (Windows: Ctrl statt Cmd),
-  Tooltips, eigene Vektor-Icons und ein warmes, reduziertes Erscheinungsbild.
+  Tooltips, eigene Vektor-Icons und ein kühles, reduziertes Erscheinungsbild.
 
 ## Tastenkürzel (Auswahl)
 

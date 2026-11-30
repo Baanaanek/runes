@@ -132,7 +132,7 @@ pub fn show(app: &mut RunesApp, ui: &mut Ui) {
                     ui.painter(),
                     logo,
                     ink::ACCENT,
-                    Color32::from_rgb(252, 245, 239),
+                    Color32::from_rgb(247, 250, 252),
                 );
                 ui.add_space(14.0);
                 ui.vertical_centered(|ui| {
@@ -143,7 +143,7 @@ pub fn show(app: &mut RunesApp, ui: &mut Ui) {
                     );
                     ui.add_space(2.0);
                     ui.label(
-                        egui::RichText::new("Version 0.1 · Phase 1")
+                        egui::RichText::new(format!("Version {} · Phase 1", env!("CARGO_PKG_VERSION")))
                             .font(theme::font(10.5))
                             .color(ink::FAINT),
                     );
@@ -379,7 +379,7 @@ fn draw_font_preview(ui: &Ui, font: &Font, rect: Rect) {
         &text,
         0,
         rect,
-        Color32::from_rgb(48, 45, 40),
+        Color32::from_rgb(31, 35, 39),
         6.0,
     );
 }

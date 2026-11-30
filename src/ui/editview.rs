@@ -12,7 +12,7 @@ use crate::render::{self, ViewTransform};
 use crate::theme::{self, ink, surface, Radius};
 use crate::ui::widgets;
 
-const GLYPH_INK: Color32 = Color32::from_rgb(38, 35, 31);
+const GLYPH_INK: Color32 = Color32::from_rgb(31, 35, 39);
 
 pub enum Drag {
     Node {
@@ -413,7 +413,7 @@ fn canvas(app: &mut RunesApp, ui: &mut Ui) {
         &view,
         &contours,
         GLYPH_INK,
-        Some(Stroke::new(1.0_f32, Color32::from_rgb(28, 25, 22))),
+        Some(Stroke::new(1.0_f32, Color32::from_rgb(24, 28, 32))),
     );
 
     if app.editor.show_metrics {
@@ -454,7 +454,7 @@ fn canvas(app: &mut RunesApp, ui: &mut Ui) {
             painter.rect_filled(
                 marquee,
                 CornerRadius::ZERO,
-                Color32::from_rgba_unmultiplied(191, 78, 45, 14),
+                Color32::from_rgba_unmultiplied(53, 94, 128, 16),
             );
             painter.rect_stroke(
                 marquee,
@@ -614,7 +614,7 @@ fn zoom_at(app: &mut RunesApp, rect: Rect, pointer: Pos2, factor: f32) {
 
 fn draw_grid(painter: &egui::Painter, view: &ViewTransform, m: &Master, width: f64) {
     let spacing = 50.0;
-    let color = Color32::from_rgba_unmultiplied(90, 84, 76, 24);
+    let color = Color32::from_rgba_unmultiplied(60, 70, 80, 24);
     let top = view.to_screen(P::new(0.0, m.ascender)).y;
     let bottom = view.to_screen(P::new(0.0, m.descender)).y;
     let mut x = 0.0;
@@ -647,12 +647,12 @@ fn draw_metrics(painter: &egui::Painter, view: &ViewTransform, m: &Master, width
         let handle = Rect::from_center_size(Pos2::new(x, baseline), Vec2::new(5.0, 16.0));
         painter.rect_filled(handle, Radius::FULL, ink::ACCENT);
     }
-    let orange = Color32::from_rgb(206, 130, 74);
-    let faint = Color32::from_rgba_unmultiplied(206, 130, 74, 130);
+    let metric = ink::ACCENT;
+    let faint = Color32::from_rgba_unmultiplied(53, 94, 128, 120);
 
     painter.line_segment(
         [Pos2::new(left, baseline), Pos2::new(right, baseline)],
-        Stroke::new(1.2_f32, orange),
+        Stroke::new(1.2_f32, metric),
     );
     for (value, label) in [
         (m.ascender, "Ascender"),
@@ -759,7 +759,7 @@ fn draw_nodes(
                     if selected {
                         ink::ACCENT
                     } else {
-                        Color32::from_rgb(250, 249, 246)
+                        Color32::from_rgb(250, 252, 253)
                     },
                 );
                 painter.circle_stroke(
@@ -783,7 +783,7 @@ fn draw_nodes(
                     if selected {
                         ink::ACCENT
                     } else {
-                        Color32::from_rgb(250, 249, 246)
+                        Color32::from_rgb(250, 252, 253)
                     },
                 );
                 painter.rect_stroke(
@@ -826,7 +826,7 @@ fn draw_nodes(
         ];
         painter.add(egui::Shape::convex_polygon(
             points,
-            Color32::from_rgb(206, 130, 74),
+            ink::ACCENT,
             Stroke::new(1.0_f32, surface::PANEL_RAISED),
         ));
     }

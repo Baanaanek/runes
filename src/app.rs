@@ -3,7 +3,7 @@
 use std::collections::{HashMap, HashSet};
 use std::path::PathBuf;
 
-use eframe::egui::{self, Color32, Vec2};
+use eframe::egui::{self, Align2, Color32, Pos2, Rect, Sense, Stroke, Vec2};
 use eframe::CreationContext;
 
 use crate::demo;
@@ -11,8 +11,8 @@ use crate::document::Document;
 use crate::glyphsets;
 use crate::icons::Icon;
 use crate::model::Font;
-use crate::store::{self, Preferences};
-use crate::theme::{self, ink, surface};
+use crate::store::Preferences;
+use crate::theme::{self, ink, surface, Radius};
 use crate::ui;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -252,6 +252,7 @@ pub struct RunesApp {
     screenshot_requested: bool,
     screenshot_saved: bool,
     pub forced_quit: bool,
+    icon_gallery: bool,
     pub dialogs: crate::fileio::FileDialogs,
 }
 
@@ -266,8 +267,6 @@ impl RunesApp {
             app.prepare_screenshot_scene();
         } else if !app.prefs.show_start_window {
             app.new_ascii_document();
-        } else {
-            app.seed_recent_if_needed();
         }
         app
     }
@@ -300,6 +299,7 @@ impl RunesApp {
             screenshot_requested: false,
             screenshot_saved: false,
             forced_quit: false,
+            icon_gallery: false,
             dialogs: crate::fileio::FileDialogs::Native,
         }
     }
@@ -307,8 +307,11 @@ impl RunesApp {
     fn prepare_screenshot_scene(&mut self) {
         let view = std::env::var("RUNES_VIEW").unwrap_or_else(|_| "font".to_string());
         if view == "start" {
-            self.seed_recent_if_needed();
             self.mode = Mode::Start;
+            return;
+        }
+        if view == "icons" {
+            self.icon_gallery = true;
             return;
         }
         let font = demo::build_demo_font();
@@ -356,24 +359,6 @@ impl RunesApp {
             }
             self.modal = Modal::UnsavedChanges;
         }
-    }
-
-    fn seed_recent_if_needed(&mut self) {
-        if self.prefs.seeded {
-            return;
-        }
-        self.prefs.seeded = true;
-        let dir = store::app_data_dir();
-        if std::fs::create_dir_all(&dir).is_ok() {
-            let path = dir.join("Runes Sans.runes");
-            let font = demo::build_demo_font();
-            if let Ok(json) = crate::model::DocumentFile::wrap(font).to_json() {
-                if std::fs::write(&path, json).is_ok() {
-                    self.prefs.touch(&path, "Runes Sans");
-                }
-            }
-        }
-        self.prefs.save();
     }
 
     pub fn new_ascii_document(&mut self) {
@@ -1373,6 +1358,64 @@ impl RunesApp {
         ctx.request_repaint_after(std::time::Duration::from_millis(200));
     }
 
+    fn show_icon_gallery(&self, ctx: &egui::Context) {
+        egui::CentralPanel::default()
+            .frame(
+                egui::Frame::new()
+                    .fill(surface::PAPER)
+                    .inner_margin(egui::Margin::same(28)),
+            )
+            .show(ctx, |ui| {
+                ui.label(
+                    egui::RichText::new("Icon audit")
+                        .font(theme::font_bold(18.0))
+                        .color(ink::TEXT_STRONG),
+                );
+                ui.label(
+                    egui::RichText::new("24 px grid · drawn at 34 px for inspection")
+                        .font(theme::font(10.5))
+                        .color(ink::FAINT),
+                );
+                ui.add_space(18.0);
+                egui::Grid::new("icon-gallery")
+                    .num_columns(7)
+                    .spacing(Vec2::new(12.0, 12.0))
+                    .show(ui, |ui| {
+                        for (index, icon) in Icon::ALL.iter().enumerate() {
+                            if index > 0 && index % 7 == 0 {
+                                ui.end_row();
+                            }
+                            let (rect, _) =
+                                ui.allocate_exact_size(Vec2::new(112.0, 88.0), Sense::hover());
+                            ui.painter().rect(
+                                rect,
+                                Radius::MD,
+                                surface::PANEL_RAISED,
+                                Stroke::new(1.0_f32, surface::BORDER_SOFT),
+                                egui::StrokeKind::Inside,
+                            );
+                            crate::icons::paint(
+                                ui.painter(),
+                                Rect::from_center_size(
+                                    Pos2::new(rect.center().x, rect.top() + 34.0),
+                                    Vec2::splat(34.0),
+                                ),
+                                *icon,
+                                ink::TEXT_STRONG,
+                                1.6,
+                            );
+                            ui.painter().text(
+                                Pos2::new(rect.center().x, rect.bottom() - 15.0),
+                                Align2::CENTER_CENTER,
+                                icon.name(),
+                                theme::font(9.5),
+                                ink::MUTED,
+                            );
+                        }
+                    });
+            });
+    }
+
     fn handle_screenshot(&mut self, ctx: &egui::Context) {
         let Some(path) = self.screenshot_path.clone() else {
             return;
@@ -1421,6 +1464,11 @@ impl RunesApp {
     /// both go through this path.
     pub fn ui(&mut self, ctx: &egui::Context) {
         ui::hits::begin_frame();
+        if self.icon_gallery {
+            self.show_icon_gallery(ctx);
+            self.handle_screenshot(ctx);
+            return;
+        }
         if ctx.input(|i| i.viewport().close_requested()) && !self.forced_quit {
             if self.doc.as_ref().map(|d| d.dirty).unwrap_or(false) {
                 ctx.send_viewport_cmd(egui::ViewportCommand::CancelClose);

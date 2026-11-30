@@ -18,8 +18,6 @@ pub struct Preferences {
     pub recent: Vec<RecentDoc>,
     #[serde(default = "default_true")]
     pub show_start_window: bool,
-    #[serde(default)]
-    pub seeded: bool,
     #[serde(default = "default_node_size")]
     pub node_size: f32,
     /// Whether preferences may touch the disk. Tests disable this.
@@ -40,7 +38,6 @@ impl Default for Preferences {
         Self {
             recent: Vec::new(),
             show_start_window: true,
-            seeded: false,
             node_size: 1.0,
             persist: true,
         }
@@ -75,7 +72,9 @@ impl Preferences {
         let Ok(text) = std::fs::read_to_string(&path) else {
             return Self::default();
         };
-        serde_json::from_str(&text).unwrap_or_default()
+        let mut prefs: Self = serde_json::from_str(&text).unwrap_or_default();
+        prefs.recent.retain(|entry| !is_legacy_sample(entry));
+        prefs
     }
 
     pub fn save(&self) {
@@ -108,6 +107,17 @@ impl Preferences {
         self.recent.retain(|entry| entry.path != path);
         self.save();
     }
+}
+
+/// The old first-run sample is gone; drop its recent entry without touching a
+/// file the user may have edited.
+fn is_legacy_sample(entry: &RecentDoc) -> bool {
+    entry.name == "Runes Sans"
+        || entry
+            .path
+            .file_name()
+            .map(|name| name == "Runes Sans.runes")
+            .unwrap_or(false)
 }
 
 pub fn now_secs() -> u64 {
@@ -173,6 +183,22 @@ mod tests {
         let now = now_secs();
         assert_eq!(relative_time(now), "Just now");
         assert!(relative_time(now.saturating_sub(7200)).starts_with("Today"));
+    }
+
+    #[test]
+    fn legacy_sample_recent_entry_is_recognized() {
+        let entry = RecentDoc {
+            path: PathBuf::from("C:/tmp/Runes Sans.runes"),
+            name: "Runes Sans".to_string(),
+            opened_at: 0,
+        };
+        assert!(is_legacy_sample(&entry));
+        let other = RecentDoc {
+            path: PathBuf::from("C:/tmp/MyFont.runes"),
+            name: "MyFont".to_string(),
+            opened_at: 0,
+        };
+        assert!(!is_legacy_sample(&other));
     }
 
     #[test]

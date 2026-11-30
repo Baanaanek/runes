@@ -1,7 +1,7 @@
-//! A small hand-drawn sample typeface shipped with Runes.
+//! A compact typeface fixture used by tests and UI screenshot tooling.
 //!
-//! It demonstrates outlines, contours with counters, components and metrics and
-//! doubles as the "welcome document" on first launch.
+//! It is not shipped as a sample document; it only keeps geometry, components
+//! and metrics covered by the test suite.
 
 use crate::model::{Affine, Category, Component, Font, Layer, Node, RPath, Rune, Shape, P};
 
@@ -56,9 +56,9 @@ fn glyph(font: &mut Font, name: &str, cp: Option<u32>, width: f64, shapes: Vec<S
     font.runes.len() - 1
 }
 
-/// Builds the sample font `Runes Sans`.
+/// Builds the test fixture font.
 pub fn build_demo_font() -> Font {
-    let mut font = Font::new("Runes Sans");
+    let mut font = Font::new("Runes Test");
     font.units_per_em = 1000.0;
     font.version_major = 1;
     font.version_minor = 2;
@@ -272,7 +272,7 @@ mod tests {
         let font = build_demo_font();
         let json = crate::model::DocumentFile::wrap(font).to_json().unwrap();
         let loaded = crate::model::DocumentFile::from_json(&json).unwrap();
-        assert_eq!(loaded.family_name, "Runes Sans");
+        assert_eq!(loaded.family_name, "Runes Test");
         assert_eq!(loaded.runes.len(), 12);
     }
 }
