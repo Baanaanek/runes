@@ -224,6 +224,7 @@ pub enum Action {
     CorrectDirection,
     TidyPaths,
     ClosePaths,
+    AddExtremes,
     AddRune,
     AddBackupLayer,
     RemoveLayer,
@@ -814,6 +815,12 @@ impl RunesApp {
             Action::ClosePaths => self.with_active_layer(|doc, rune, layer, _| {
                 doc.close_open_paths(rune, layer);
             }),
+            Action::AddExtremes => self.with_active_layer(|doc, rune, layer, selection| {
+                let mut shapes: Vec<usize> = selection.iter().map(|(shape, _)| *shape).collect();
+                shapes.sort_unstable();
+                shapes.dedup();
+                doc.add_extremes(rune, layer, &shapes);
+            }),
             Action::AddRune => {
                 if let Some(doc) = self.doc.as_mut() {
                     let id = doc.add_rune("newRune", None);
@@ -1104,7 +1111,14 @@ impl RunesApp {
                     ui.close();
                 }
             });
-            ui.menu_button("Path", |ui| {
+            let path_menu = ui.menu_button("Path", |ui| {
+                let add_extremes =
+                    ui.add_enabled(self.mode == Mode::Edit, egui::Button::new("Add Extremes"));
+                crate::ui::hits::record(ui, "path.add_extremes", add_extremes.rect);
+                if add_extremes.clicked() {
+                    actions.push(Action::AddExtremes);
+                    ui.close();
+                }
                 if ui.button("Reverse Contours").clicked() {
                     actions.push(Action::ReversePaths);
                     ui.close();
@@ -1122,6 +1136,7 @@ impl RunesApp {
                     ui.close();
                 }
             });
+            crate::ui::hits::record(ui, "menu.path", path_menu.response.rect);
             ui.menu_button("Window", |ui| {
                 if ui.button("Start Window").clicked() {
                     self.mode = Mode::Start;

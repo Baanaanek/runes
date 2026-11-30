@@ -302,6 +302,29 @@ impl Document {
         self.dirty = true;
     }
 
+    /// Inserts extreme points into the selected paths, or into every path when
+    /// nothing is selected. The curve shape is preserved exactly.
+    pub fn add_extremes(&mut self, rune_id: u64, layer_id: u64, selection: &[usize]) {
+        let Some(mut layer) = self.layer(rune_id, layer_id).cloned() else {
+            return;
+        };
+        let mut changed = false;
+        for (index, shape) in layer.shapes.iter_mut().enumerate() {
+            if let Shape::Path { path } = shape {
+                if selection.is_empty() || selection.contains(&index) {
+                    changed |= path.add_extremes() > 0;
+                }
+            }
+        }
+        if changed {
+            self.snapshot();
+            if let Some(target) = self.layer_mut(rune_id, layer_id) {
+                *target = layer;
+            }
+            self.refresh_dirty();
+        }
+    }
+
     pub fn close_open_paths(&mut self, rune_id: u64, layer_id: u64) {
         self.snapshot();
         if let Some(layer) = self.layer_mut(rune_id, layer_id) {

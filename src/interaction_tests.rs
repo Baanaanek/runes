@@ -873,3 +873,43 @@ fn dirty_flag_follows_saved_state_through_undo_redo_and_save() {
     assert!(matches!(ui.app.modal, Modal::None));
     assert!(ui.app.forced_quit);
 }
+
+#[test]
+fn add_extremes_from_path_menu_is_undoable_and_survives_reload() {
+    let mut ui = Ui::new();
+    ui.open_demo();
+    ui.open_edit("n");
+
+    fn nodes(ui: &Ui) -> usize {
+        match &ui.layer().shapes[0] {
+            crate::model::Shape::Path { path } => path.nodes.len(),
+            _ => panic!("expected a path"),
+        }
+    }
+
+    let before = nodes(&ui);
+    ui.click("menu.path");
+    ui.click("path.add_extremes");
+    let after = nodes(&ui);
+    assert!(
+        after > before,
+        "extreme nodes are inserted into the curved contours"
+    );
+    assert!(ui.app.doc.as_ref().unwrap().dirty);
+
+    ui.key(Key::Z, command());
+    assert_eq!(nodes(&ui), before);
+    ui.key(Key::Z, command_shift());
+    assert_eq!(nodes(&ui), after);
+
+    let path = sample_path("extremes.runes");
+    ui.app.dialogs.set_save(&path);
+    ui.key(Key::S, command_shift());
+    assert!(path.exists());
+
+    ui.app.open_path(path);
+    ui.frame();
+    ui.open_edit("n");
+    assert_eq!(nodes(&ui), after, "the split nodes survive save and reload");
+    assert!(!ui.app.doc.as_ref().unwrap().dirty);
+}

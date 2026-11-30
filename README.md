@@ -17,7 +17,7 @@ Dateiauswahl; Grafik, Layout und Geometrie sind plattformneutral.
 
 ```bash
 cargo run            # startet Runes
-cargo test           # 47 Tests, davon 14 UI-Interaktionstests
+cargo test           # 51 Tests, davon 15 UI-Interaktionstests
 cargo build --release
 ```
 
@@ -58,6 +58,10 @@ Benutzerprofil an und zeigt sie im Startfenster.
 - Ebenen: Masterebenen, Backup-Ebenen anlegen/entfernen, Ebenenwechsel.
 - Tabs für mehrere Runen, Undo/Redo (pro Dokument), Tidy up, Pfadrichtung,
   Pfade schließen/umdrehen.
+- Extrempunkte einfügen (Path → Add Extremes): teilt jede kubische Kurve an
+  ihren waagerechten und senkrechten Extremstellen, ohne die Form zu verändern.
+  Auf die Auswahl begrenzt oder – ohne Auswahl – auf alle Pfade der aktiven
+  Ebene; mit Undo und Dirty-Flag verbunden.
 - Live-Vorschau im Inspector.
 
 **Export**
@@ -120,6 +124,9 @@ Abgedeckt sind:
 - Undo/Redo per Tastenkürzel stellt exakt den vorherigen Font-Zustand her
   (Vergleich der serialisierten Geometrie).
 - Speichern und neu laden: Geometrie und Metriken bleiben erhalten.
+- Path → Add Extremes über das echte Menü: fügt Knoten an den Extremstellen
+  ein, Undo/Redo stellt den Zustand exakt wieder her, und nach Speichern und
+  erneutem Öffnen sind die zusätzlichen Knoten noch vorhanden.
 - Dirty-Flag und Speicherstand: Zeichnen markiert das Dokument als geändert,
   Undo bis zum geladenen/gespeicherten Stand räumt die Markierung wieder ab
   (der Font wird dafür mit dem Stand der letzten Speicherung verglichen), und
@@ -158,8 +165,10 @@ Schritten.
 1. **Phase 1 — Fundament** (fertig): Dokumentformat, Font View, Edit View,
    Zeichnen, Ebenen, Undo, SVG.
 2. **Phase 2 — Professionelles Zeichnen:** Anker-Editor, Komponenten anlegen
-   und auflösen, Masken, Boolesche Operationen, Remove Overlap, Extrempunkte,
-   Fit Curve, Pfadrichtungs-Assistent, Hintergrundbilder, Messhilfslinien.
+   und auflösen, Masken, Boolesche Operationen, Remove Overlap, Fit Curve,
+   Pfadrichtungs-Assistent, Hintergrundbilder, Messhilfslinien. **Fertig:
+   Extrempunkte (Path → Add Extremes)** – ohne Force-Extremes und zunächst nur
+   in der aktiven Masterebene.
 3. **Phase 3 — Metriken & Kerning:** Kerning-Fenster mit Gruppen und Ausnahmen,
    Metrik-Schlüssel, automatische Ausrichtung, vertikale Metriken.
 4. **Phase 4 — Fonts:** Font Info (Exports, Features, Custom Parameters),

@@ -332,6 +332,58 @@ impl RPath {
         }
     }
 
+    /// Inserts on-curve nodes at every interior horizontal and vertical
+    /// extremum of the cubic segments, splitting the curves without changing
+    /// their shape. Returns the number of inserted nodes.
+    pub fn add_extremes(&mut self) -> usize {
+        let segments = self.segments();
+        let mut inserted = 0;
+        // Work backwards so inserting nodes never shifts the indices of the
+        // segments that are still to be processed.
+        for (from, to) in segments.into_iter().rev() {
+            let [mut p0, mut p1, mut p2, p3] = self.segment_points(from, to);
+            let ts = extremum_params([p0, p1, p2, p3]);
+            if ts.is_empty() {
+                continue;
+            }
+            let mut previous_t = 0.0;
+            let mut new_nodes: Vec<Node> = Vec::new();
+            for t in ts {
+                let local = (t - previous_t) / (1.0 - previous_t);
+                let a = p0.lerp(p1, local);
+                let b = p1.lerp(p2, local);
+                let c = p2.lerp(p3, local);
+                let d = a.lerp(b, local);
+                let e = b.lerp(c, local);
+                let point = d.lerp(e, local);
+                if let Some(last) = new_nodes.last_mut() {
+                    // The previous split's outgoing segment now ends here, so
+                    // its control point moves closer to the new node.
+                    last.hout = a.sub(last.pos);
+                } else {
+                    self.nodes[from].hout = a.sub(p0);
+                }
+                new_nodes.push(Node {
+                    pos: point,
+                    hin: d.sub(point),
+                    hout: e.sub(point),
+                    smooth: true,
+                });
+                p0 = point;
+                p1 = e;
+                p2 = c;
+                previous_t = t;
+            }
+            self.nodes[to].hin = p2.sub(p3);
+            let at = from + 1;
+            inserted += new_nodes.len();
+            for (offset, node) in new_nodes.into_iter().enumerate() {
+                self.nodes.insert(at + offset, node);
+            }
+        }
+        inserted
+    }
+
     pub fn signed_area(&self) -> f64 {
         let mut area = 0.0;
         for (a, b) in self.segments() {
@@ -343,6 +395,45 @@ impl RPath {
         }
         area * 0.5
     }
+}
+
+/// Parameters in `(0, 1)` where the tangent of a cubic is horizontal or
+/// vertical. The endpoints are excluded so that on-curve nodes are not
+/// duplicated. Roots closer than 1e-5 are merged (an x and a y extremum at the
+/// same place is still one node).
+fn extremum_params([p0, p1, p2, p3]: [P; 4]) -> Vec<f64> {
+    let mut ts = Vec::new();
+    for axis in [0, 1] {
+        let a0 = if axis == 0 { p0.x } else { p0.y };
+        let a1 = if axis == 0 { p1.x } else { p1.y };
+        let a2 = if axis == 0 { p2.x } else { p2.y };
+        let a3 = if axis == 0 { p3.x } else { p3.y };
+        let a = -a0 + 3.0 * a1 - 3.0 * a2 + a3;
+        let b = 2.0 * (a0 - 2.0 * a1 + a2);
+        let c = a1 - a0;
+        let mut push = |t: f64| {
+            if t > 1e-6
+                && t < 1.0 - 1e-6
+                && !ts.iter().any(|existing: &f64| (existing - t).abs() < 1e-5)
+            {
+                ts.push(t);
+            }
+        };
+        if a.abs() < 1e-12 {
+            if b.abs() > 1e-12 {
+                push(-c / b);
+            }
+        } else {
+            let discriminant = b * b - 4.0 * a * c;
+            if discriminant >= 0.0 {
+                let root = discriminant.sqrt();
+                push((-b - root) / (2.0 * a));
+                push((-b + root) / (2.0 * a));
+            }
+        }
+    }
+    ts.sort_by(|a, b| a.partial_cmp(b).unwrap_or(std::cmp::Ordering::Equal));
+    ts
 }
 
 // ---------------------------------------------------------------------------
@@ -1053,6 +1144,79 @@ mod tests {
     fn affine_composition() {
         let m = Affine::translate(10.0, 0.0).mul(Affine::scale(2.0, 2.0));
         assert_eq!(m.apply(P::new(1.0, 1.0)), P::new(12.0, 2.0));
+    }
+
+    #[test]
+    fn add_extremes_splits_at_vertical_bounds() {
+        let mut path = RPath::new(
+            vec![
+                Node::curve(P::new(0.0, 0.0), P::ZERO, P::new(0.0, 100.0)),
+                Node::curve(P::new(100.0, 0.0), P::new(0.0, 100.0), P::ZERO),
+            ],
+            false,
+        );
+        let before = path.clone();
+        let top = path.point_at(0, 1, 0.5);
+        assert_eq!(path.add_extremes(), 1);
+        assert_eq!(path.nodes.len(), 3);
+        let inserted = &path.nodes[1];
+        assert!((inserted.pos.x - top.x).abs() < 1e-9);
+        assert!((inserted.pos.y - top.y).abs() < 1e-9);
+        assert!(inserted.smooth);
+        assert!(inserted.hin.y.abs() < 1e-9 && inserted.hout.y.abs() < 1e-9);
+        assert!(inserted.hin.x < 0.0 && inserted.hout.x > 0.0);
+        assert!(shape_is_preserved(&before, &path));
+    }
+
+    #[test]
+    fn add_extremes_inserts_all_bounds_in_one_segment() {
+        let mut path = RPath::new(
+            vec![
+                Node::curve(P::new(0.0, 0.0), P::ZERO, P::new(200.0, 0.0)),
+                Node::curve(P::new(100.0, 100.0), P::new(-100.0, 100.0), P::ZERO),
+            ],
+            false,
+        );
+        let before = path.clone();
+        let inserted = path.add_extremes();
+        assert_eq!(inserted, 3);
+        assert_eq!(path.nodes.len(), 5);
+        for node in &path.nodes[1..4] {
+            assert!(node.smooth);
+        }
+        assert!(shape_is_preserved(&before, &path));
+    }
+
+    /// Checks that every sampled point of `after` lies on the densely sampled
+    /// `before` curve. Splitting may only redistribute control points, never
+    /// move the outline.
+    fn shape_is_preserved(before: &RPath, after: &RPath) -> bool {
+        let mut samples = Vec::new();
+        for (from, to) in before.segments() {
+            for i in 0..=4000 {
+                samples.push(before.point_at(from, to, i as f64 / 4000.0));
+            }
+        }
+        for (from, to) in after.segments() {
+            for i in 0..=64 {
+                let point = after.point_at(from, to, i as f64 / 64.0);
+                let nearest = samples
+                    .iter()
+                    .map(|sample| sample.dist(point))
+                    .fold(f64::INFINITY, f64::min);
+                if nearest > 0.25 {
+                    return false;
+                }
+            }
+        }
+        true
+    }
+
+    #[test]
+    fn add_extremes_ignores_straight_outlines() {
+        let mut path = RPath::rectangle(0.0, 0.0, 100.0, 100.0);
+        assert_eq!(path.add_extremes(), 0);
+        assert_eq!(path.nodes.len(), 4);
     }
 
     #[test]
