@@ -2,7 +2,7 @@
 
 use std::path::{Path, PathBuf};
 
-use crate::model::{Component, DocumentFile, Font, Layer, LayerKind, RPath, Rune, Shape, P};
+use crate::model::{Anchor, Component, DocumentFile, Font, Layer, LayerKind, RPath, Rune, Shape, P};
 
 const UNDO_LIMIT: usize = 80;
 
@@ -533,6 +533,61 @@ impl Document {
             });
         }
         self.dirty = true;
+    }
+
+    /// Adds an anchor to a layer and returns its index.
+    pub fn add_anchor(&mut self, rune_id: u64, layer_id: u64, pos: P) -> Option<usize> {
+        self.snapshot();
+        let index = {
+            let layer = self.layer_mut(rune_id, layer_id)?;
+            layer.anchors.push(Anchor {
+                name: String::new(),
+                pos,
+            });
+            layer.anchors.len() - 1
+        };
+        self.dirty = true;
+        Some(index)
+    }
+
+    pub fn move_anchor(&mut self, rune_id: u64, layer_id: u64, index: usize, pos: P) -> bool {
+        let Some(layer) = self.layer_mut(rune_id, layer_id) else {
+            return false;
+        };
+        let Some(anchor) = layer.anchors.get_mut(index) else {
+            return false;
+        };
+        anchor.pos = pos;
+        self.dirty = true;
+        true
+    }
+
+    pub fn rename_anchor(&mut self, rune_id: u64, layer_id: u64, index: usize, name: &str) -> bool {
+        let Some(layer) = self.layer_mut(rune_id, layer_id) else {
+            return false;
+        };
+        let Some(anchor) = layer.anchors.get_mut(index) else {
+            return false;
+        };
+        anchor.name = name.to_string();
+        self.dirty = true;
+        true
+    }
+
+    pub fn remove_anchor(&mut self, rune_id: u64, layer_id: u64, index: usize) -> bool {
+        let present = self
+            .layer(rune_id, layer_id)
+            .map(|layer| index < layer.anchors.len())
+            .unwrap_or(false);
+        if !present {
+            return false;
+        }
+        self.snapshot();
+        if let Some(layer) = self.layer_mut(rune_id, layer_id) {
+            layer.anchors.remove(index);
+        }
+        self.dirty = true;
+        true
     }
 
     pub fn add_backup_layer(&mut self, rune_id: u64) -> Option<u64> {

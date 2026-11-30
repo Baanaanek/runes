@@ -265,7 +265,7 @@ pub fn show(app: &mut RunesApp, ctx: &egui::Context) {
                         ("Close tab", "Ctrl+W"),
                         ("Zoom in / out", "Ctrl++ / Ctrl+-"),
                         ("Zoom to fit", "Ctrl+0"),
-                        ("Tools", "V · P · B · R · O · T · S · M · Z · H"),
+                        ("Tools", "V · P · B · R · O · T · S · A · M · Z · H"),
                         ("Nudge points", "Arrows (Shift ×10, Ctrl ×100)"),
                         ("Constrain handle", "Shift while dragging"),
                         ("Independent handle", "Alt while dragging"),

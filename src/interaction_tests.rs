@@ -171,6 +171,7 @@ impl Ui {
             zoom: tab.zoom,
             center: tab.center,
             selection: tab.selection.clone(),
+            anchor: tab.anchor,
         };
         (canvas, build_view(canvas, &view_tab))
     }
@@ -777,6 +778,7 @@ fn middle_drag_pans_the_canvas_and_pen_uses_document_coordinates() {
                 zoom: tab.zoom,
                 center: center_before,
                 selection: vec![],
+                anchor: None,
             },
         )
         .to_font(target)
@@ -1177,4 +1179,83 @@ fn create_component_from_selection_is_undoable_and_survives_reload() {
     };
     assert_eq!(component.base, "n.part");
     assert!(!doc.dirty);
+}
+
+#[test]
+fn anchor_editor_places_moves_deletes_and_persists_anchors() {
+    let mut ui = Ui::new();
+    ui.open_demo();
+    ui.open_edit("A");
+    ui.click("Anker (A)");
+    assert_eq!(ui.app.editor.tool, Tool::Anchor);
+
+    let (_, view) = ui.canvas_view();
+    let target = P::new(140.4, 320.6);
+    ui.click_at(view.to_screen(target), Modifiers::default());
+    ui.frame();
+
+    let anchors = ui.layer().anchors.clone();
+    assert_eq!(anchors.len(), 1, "one click places one anchor");
+    assert_eq!(anchors[0].pos, P::new(140.0, 321.0), "anchor snaps to integers");
+    assert_eq!(ui.app.editor.current().unwrap().anchor, Some(0));
+
+    // Clicking the same anchor selects it instead of adding another.
+    ui.click_at(view.to_screen(anchors[0].pos), Modifiers::default());
+    ui.frame();
+    assert_eq!(ui.layer().anchors.len(), 1);
+
+    // Drag it 40 units up.
+    let from = view.to_screen(ui.layer().anchors[0].pos);
+    let to = from - Vec2::new(0.0, 40.0 * view.scale);
+    ui.drag(from, to, Modifiers::default());
+    ui.frame();
+    assert_eq!(
+        ui.layer().anchors[0].pos,
+        P::new(140.0, 361.0),
+        "anchor follows the pointer"
+    );
+
+    // Undo restores the previous position.
+    ui.key(Key::Z, command());
+    assert_eq!(ui.layer().anchors[0].pos, P::new(140.0, 321.0));
+
+    // Delete removes the selected anchor; undo brings it back.
+    ui.key(Key::Delete, Modifiers::default());
+    assert!(ui.layer().anchors.is_empty());
+    ui.key(Key::Z, command());
+    assert_eq!(ui.layer().anchors.len(), 1);
+
+    let tab = ui.app.editor.current().unwrap().clone();
+    let doc = ui.app.doc.as_mut().unwrap();
+    assert!(doc.rename_anchor(tab.rune_id, tab.layer_id, 0, "top"));
+    let path = sample_path("anchors.runes");
+    doc.save_as(&path).expect("save anchors");
+    let reopened = Document::open(&path).expect("reopen anchors");
+    let layer = reopened.layer(tab.rune_id, tab.layer_id).expect("layer");
+    assert_eq!(layer.anchors.len(), 1);
+    assert_eq!(layer.anchors[0].name, "top");
+    assert_eq!(layer.anchors[0].pos, P::new(140.0, 321.0));
+}
+
+#[test]
+fn select_tool_clears_the_anchor_selection_before_deleting() {
+    let mut ui = Ui::new();
+    ui.open_demo();
+    ui.open_edit("A");
+    ui.click("Anker (A)");
+    let (_, view) = ui.canvas_view();
+    ui.click_at(view.to_screen(P::new(300.0, 300.0)), Modifiers::default());
+    ui.frame();
+    assert_eq!(ui.app.editor.current().unwrap().anchor, Some(0));
+
+    ui.click("Auswahl (V)");
+    ui.click_at(view.to_screen(P::new(10.0, 10.0)), Modifiers::default());
+    ui.frame();
+    assert!(ui.app.editor.current().unwrap().anchor.is_none());
+    ui.key(Key::Delete, Modifiers::default());
+    assert_eq!(
+        ui.layer().anchors.len(),
+        1,
+        "Delete with the select tool must not remove anchors"
+    );
 }

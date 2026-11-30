@@ -325,6 +325,121 @@ pub fn edit_panel(app: &mut RunesApp, ui: &mut Ui) {
             widgets::hairline(ui);
             ui.add_space(4.0);
             ui.horizontal(|ui| {
+                widgets::section_label(ui, t("Anchors"));
+                ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
+                    if let Some(index) = app.editor.current().and_then(|t| t.anchor) {
+                        if widgets::icon_button(ui, Icon::Trash, 22.0, t("Delete anchor")).clicked() {
+                            if let Some(doc) = app.doc.as_mut() {
+                                doc.remove_anchor(tab.rune_id, tab.layer_id, index);
+                            }
+                            if let Some(tab) = app.editor.current_mut() {
+                                tab.anchor = None;
+                            }
+                        }
+                    }
+                });
+            });
+            let anchors = layer
+                .as_ref()
+                .map(|layer| layer.anchors.clone())
+                .unwrap_or_default();
+            if anchors.is_empty() {
+                ui.label(
+                    egui::RichText::new(
+                        t("No anchors. Pick the anchor tool (A) and click the canvas."),
+                    )
+                    .font(theme::font(10.0))
+                    .color(ink::FAINT),
+                );
+            } else {
+                let mut selected_anchor = app.editor.current().and_then(|tab| tab.anchor);
+                for (index, anchor) in anchors.iter().enumerate() {
+                    let active = selected_anchor == Some(index);
+                    let (rect, response) = ui
+                        .allocate_exact_size(Vec2::new(ui.available_width(), 24.0), Sense::click());
+                    crate::ui::hits::record(ui, format!("anchor.{index}"), rect);
+                    if active {
+                        ui.painter().rect_filled(rect, Radius::SM, surface::SELECTED);
+                    } else if response.hovered() {
+                        ui.painter().rect_filled(rect, Radius::SM, surface::HOVER);
+                    }
+                    let label = if anchor.name.is_empty() {
+                        format!("{} {}", t("Anchor"), index + 1)
+                    } else {
+                        anchor.name.clone()
+                    };
+                    ui.painter().text(
+                        Pos2::new(rect.left() + 6.0, rect.center().y),
+                        Align2::LEFT_CENTER,
+                        label,
+                        theme::font(10.5),
+                        if active { ink::TEXT_STRONG } else { ink::MUTED },
+                    );
+                    ui.painter().text(
+                        Pos2::new(rect.right() - 6.0, rect.center().y),
+                        Align2::RIGHT_CENTER,
+                        format!("{}, {}", anchor.pos.x.round(), anchor.pos.y.round()),
+                        theme::font(9.0),
+                        ink::FAINT,
+                    );
+                    if response.clicked() {
+                        selected_anchor = Some(index);
+                        if let Some(tab) = app.editor.current_mut() {
+                            tab.anchor = Some(index);
+                            tab.selection.clear();
+                        }
+                    }
+                }
+
+                if let Some(index) = selected_anchor {
+                    if let Some(anchor) = anchors.get(index) {
+                        ui.add_space(4.0);
+                        let mut name = anchor.name.clone();
+                        ui.horizontal(|ui| {
+                            widgets::field_label(ui, t("Name"));
+                            if widgets::text_input(ui, &mut name, t("Anchor name"), 150.0)
+                                .lost_focus()
+                                && name != anchor.name
+                            {
+                                if let Some(doc) = app.doc.as_mut() {
+                                    doc.snapshot();
+                                    doc.rename_anchor(tab.rune_id, tab.layer_id, index, &name);
+                                }
+                            }
+                        });
+                        let mut x = anchor.pos.x;
+                        let mut y = anchor.pos.y;
+                        let mut moved = false;
+                        ui.horizontal(|ui| {
+                            widgets::field_label(ui, "X");
+                            if widgets::number_input(ui, &mut x, "", 62.0).changed() {
+                                moved = true;
+                            }
+                            ui.add_space(6.0);
+                            widgets::field_label(ui, "Y");
+                            if widgets::number_input(ui, &mut y, "", 62.0).changed() {
+                                moved = true;
+                            }
+                        });
+                        if moved {
+                            if let Some(doc) = app.doc.as_mut() {
+                                doc.snapshot();
+                                doc.move_anchor(
+                                    tab.rune_id,
+                                    tab.layer_id,
+                                    index,
+                                    crate::model::P::new(x, y),
+                                );
+                            }
+                        }
+                    }
+                }
+            }
+
+            ui.add_space(10.0);
+            widgets::hairline(ui);
+            ui.add_space(4.0);
+            ui.horizontal(|ui| {
                 widgets::section_label(ui, t("Layers"));
                 ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
                     if widgets::icon_button(ui, Icon::Minus, 22.0, t("Remove layer")).clicked() {
@@ -374,6 +489,7 @@ pub fn edit_panel(app: &mut RunesApp, ui: &mut Ui) {
                     if let Some(tab) = app.editor.current_mut() {
                         tab.layer_id = layer.id;
                         tab.selection.clear();
+                        tab.anchor = None;
                     }
                 }
             }

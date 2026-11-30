@@ -16,7 +16,7 @@ Dateiauswahl; Grafik, Layout und Geometrie sind plattformneutral.
 
 ```bash
 cargo run            # startet Runes
-cargo test           # 67 Tests, davon 19 UI-Interaktionstests
+cargo test           # 69 Tests, davon 21 UI-Interaktionstests
 cargo build --release
 ```
 
@@ -90,6 +90,14 @@ Dokumente entstehen über „New Document“, bestehende `.runes`-Dateien über
   BasisRune `<Rune>.part` und ersetzt sie an der Position des ersten Pfades
   durch eine Komponente. Alle ausgewählten Pfade landen in einer Komponente;
   nur die aktive Masterebene wird verändert.
+- Anker-Editor (Werkzeug „Anker“, Taste A): Klick auf die Zeichenfläche legt
+  einen Anker mit ganzzahligen Koordinaten an, Klick auf einen vorhandenen
+  Anker wählt ihn aus, Ziehen verschiebt ihn, Entf löscht ihn. Der Inspector
+  listet alle Anker, hebt den ausgewählten hervor und erlaubt Umbenennen sowie
+  exakte X/Y-Eingabe; jede Änderung ist rückgängig zu machen.
+
+  ![Anker-Editor mit ausgewähltem Anker und Inspector](docs/anchors.png)
+
 - Live-Vorschau im Inspector.
 
 **Export**
@@ -109,7 +117,7 @@ Dokumente entstehen über „New Document“, bestehende `.runes`-Dateien über
 | Font View | Ctrl+1 |
 | Nächster Tab / Tab schließen | Ctrl+Tab / Ctrl+W |
 | Zoom | Ctrl++ / Ctrl+- / Ctrl+0 |
-| Werkzeuge | V · P · B · R · O · T · S · M · Z · H |
+| Werkzeuge | V · P · B · R · O · T · S · A · M · Z · H |
 | Knoten verschieben | Pfeiltasten (Shift ×10, Ctrl ×100) |
 
 ## Projektstruktur
@@ -167,6 +175,10 @@ Abgedeckt sind:
 - Rune → Create Component from Selection: ein ausgewählter Pfad wird zur
   Komponente mit neuer BasisRune, Auswahl und Undo/Redo verhalten sich korrekt,
   und BasisRune plus Komponente überstehen Speichern und Neuladen.
+- Anker-Editor: das Werkzeug legt per Canvas-Klick einen gerundeten Anker an,
+  ein zweiter Klick wählt ihn statt einen neuen zu erzeugen, Ziehen verschiebt
+  ihn, Undo stellt Position und Löschung wieder her, und Name plus Position
+  überstehen Speichern und erneutes Öffnen.
 - Dirty-Flag und Speicherstand: Zeichnen markiert das Dokument als geändert,
   Undo bis zum geladenen/gespeicherten Stand räumt die Markierung wieder ab
   (der Font wird dafür mit dem Stand der letzten Speicherung verglichen), und
@@ -204,15 +216,17 @@ Schritten.
 
 1. **Phase 1 — Fundament** (fertig): Dokumentformat, Font View, Edit View,
    Zeichnen, Ebenen, Undo, SVG.
-2. **Phase 2 — Professionelles Zeichnen:** Anker-Editor, Komponenten anlegen
-   und auflösen, Masken, Boolesche Operationen, Remove Overlap, Fit Curve,
+2. **Phase 2 — Professionelles Zeichnen:** Komponenten anlegen und auflösen,
+   Anker-Editor, Masken, Boolesche Operationen, Remove Overlap, Fit Curve,
    Pfadrichtungs-Assistent, Hintergrundbilder, Messhilfslinien. **Fertig:
-   Extrempunkte inklusive Force Extremes (Path → Add Extremes, Alt-Klick)** und
-   **Make Node First für geschlossene Konturen**, **Decompose Components** und
-   **Create Component from Selection** – jeweils nur in der aktiven Masterebene.
-   Komponenten entstehen ausschließlich aus ausgewählten Pfaden (keine Auswahl
-   einer bestehenden BasisRune), und weder Anlegen noch Auflösen wendet eine
-   Anker-Ausrichtung an.
+   Extrempunkte inklusive Force Extremes (Path → Add Extremes, Alt-Klick)**,
+   **Make Node First für geschlossene Konturen**, **Decompose Components**,
+   **Create Component from Selection** und der **Anker-Editor** – Anker werden
+   pro Ebene gespeichert, per Werkzeug platziert/verschoben/gelöscht und im
+   Inspector verwaltet; Komponenten entstehen ausschließlich aus ausgewählten
+   Pfaden, und weder Anlegen noch Auflösen wendet eine Anker-Ausrichtung an.
+   **Als Nächstes offen: Masken** (Ebenen als Maske für darunterliegende
+   Ebenen, inklusive Rendering und Export).
 3. **Phase 3 — Metriken & Kerning:** Kerning-Fenster mit Gruppen und Ausnahmen,
    Metrik-Schlüssel, automatische Ausrichtung, vertikale Metriken.
 4. **Phase 4 — Fonts:** Font Info (Exports, Features, Custom Parameters),

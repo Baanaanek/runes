@@ -65,6 +65,10 @@ pub enum Drag {
         start_lsb: f64,
         snapshot: bool,
     },
+    Anchor {
+        index: usize,
+        snapshot: bool,
+    },
 }
 
 #[derive(Clone, Copy, PartialEq, Eq)]
@@ -80,6 +84,7 @@ pub struct ViewTab {
     pub zoom: f32,
     pub center: P,
     pub selection: Vec<(usize, usize)>,
+    pub anchor: Option<usize>,
 }
 
 impl ViewTab {
@@ -90,6 +95,7 @@ impl ViewTab {
             zoom: tab.zoom,
             center: tab.center,
             selection: tab.selection.clone(),
+            anchor: tab.anchor,
         }
     }
 }
@@ -141,7 +147,7 @@ fn toolbar(app: &mut RunesApp, ui: &mut Ui) {
         ui.separator();
         ui.add_space(4.0);
 
-        let tools: [Tool; 10] = [
+        let tools: [Tool; 11] = [
             Tool::Select,
             Tool::Pen,
             Tool::Pencil,
@@ -149,6 +155,7 @@ fn toolbar(app: &mut RunesApp, ui: &mut Ui) {
             Tool::Ellipse,
             Tool::Rotate,
             Tool::Scale,
+            Tool::Anchor,
             Tool::Measure,
             Tool::Zoom,
             Tool::Hand,
@@ -163,6 +170,7 @@ fn toolbar(app: &mut RunesApp, ui: &mut Ui) {
                 Tool::Ellipse => "O",
                 Tool::Rotate => "T",
                 Tool::Scale => "S",
+                Tool::Anchor => "A",
                 Tool::Measure => "M",
                 Tool::Zoom => "Z",
                 Tool::Hand => "H",
@@ -176,6 +184,11 @@ fn toolbar(app: &mut RunesApp, ui: &mut Ui) {
             );
             if response.clicked() {
                 app.editor.tool = tool;
+                if tool != Tool::Anchor {
+                    if let Some(tab) = app.editor.current_mut() {
+                        tab.anchor = None;
+                    }
+                }
             }
         }
 
@@ -422,7 +435,7 @@ fn canvas(app: &mut RunesApp, ui: &mut Ui) {
     }
     if app.editor.show_nodes {
         if let Some(layer) = &layer {
-            draw_nodes(&clip, &view, layer, &tab.selection);
+            draw_nodes(&clip, &view, layer, &tab.selection, tab.anchor);
         }
     }
 
@@ -470,8 +483,9 @@ fn canvas(app: &mut RunesApp, ui: &mut Ui) {
         let pb = view.to_screen(b);
         dashed_line(&painter, pa, pb, Stroke::new(1.2_f32, ink::ACCENT), 5.0);
         let label = format!(
-            "{:.0} units · {:.1}°",
+            "{:.0} {} · {:.1}°",
             a.dist(b),
+            t("units"),
             b.sub(a).angle().to_degrees()
         );
         let mid = Pos2::new((pa.x + pb.x) * 0.5, (pa.y + pb.y) * 0.5);
@@ -514,9 +528,12 @@ fn canvas(app: &mut RunesApp, ui: &mut Ui) {
     if response.hovered() {
         let icon = match app.editor.tool {
             Tool::Select => CursorIcon::Default,
-            Tool::Pen | Tool::Pencil | Tool::Rectangle | Tool::Ellipse | Tool::Measure => {
-                CursorIcon::Crosshair
-            }
+            Tool::Pen
+            | Tool::Pencil
+            | Tool::Rectangle
+            | Tool::Ellipse
+            | Tool::Measure
+            | Tool::Anchor => CursorIcon::Crosshair,
             Tool::Zoom => CursorIcon::ZoomIn,
             Tool::Hand => CursorIcon::Grab,
             Tool::Rotate => CursorIcon::Alias,
@@ -721,6 +738,7 @@ fn draw_nodes(
     view: &ViewTransform,
     layer: &Layer,
     selection: &[(usize, usize)],
+    selected_anchor: Option<usize>,
 ) {
     for (si, shape) in layer.shapes.iter().enumerate() {
         let Shape::Path { path } = shape else {
@@ -817,20 +835,47 @@ fn draw_nodes(
             }
         }
     }
-    for anchor in &layer.anchors {
+    for (index, anchor) in layer.anchors.iter().enumerate() {
         let center = view.to_screen(anchor.pos);
+        let selected = selected_anchor == Some(index);
+        let radius = if selected { 6.5 } else { 5.0 };
         let points = vec![
-            center + Vec2::new(0.0, -5.0),
-            center + Vec2::new(5.0, 0.0),
-            center + Vec2::new(0.0, 5.0),
-            center + Vec2::new(-5.0, 0.0),
+            center + Vec2::new(0.0, -radius),
+            center + Vec2::new(radius, 0.0),
+            center + Vec2::new(0.0, radius),
+            center + Vec2::new(-radius, 0.0),
         ];
+        if selected {
+            painter.circle_stroke(
+                center,
+                radius + 3.5,
+                Stroke::new(1.4_f32, ink::ACCENT.linear_multiply(0.55)),
+            );
+        }
         painter.add(egui::Shape::convex_polygon(
             points,
             ink::ACCENT,
             Stroke::new(1.0_f32, surface::PANEL_RAISED),
         ));
+        if selected {
+            let label = if anchor.name.is_empty() {
+                format!("{} {}", t("Anchor"), index + 1)
+            } else {
+                anchor.name.clone()
+            };
+            chip_label(painter, center + Vec2::new(0.0, -18.0), &label);
+        }
     }
+}
+
+fn hit_anchor(layer: &Layer, view: &ViewTransform, pos: P) -> Option<usize> {
+    let tolerance = 9.0 / view.scale.max(0.01) as f64;
+    layer
+        .anchors
+        .iter()
+        .enumerate()
+        .find(|(_, anchor)| anchor.pos.dist(pos) <= tolerance)
+        .map(|(index, _)| index)
 }
 
 fn node_tolerance(view: &ViewTransform) -> f32 {
@@ -993,6 +1038,9 @@ fn handle_input(
         } else {
             match app.editor.tool {
                 Tool::Select => {
+                    if let Some(tab) = app.editor.current_mut() {
+                        tab.anchor = None;
+                    }
                     if let Some(layer) = layer {
                         if let Some((si, ni, outgoing)) =
                             hit_handle(layer, view, font_pos, &tab.selection)
@@ -1061,6 +1109,37 @@ fn handle_input(
                 Tool::Measure => {
                     app.editor.measure = Some((font_pos, font_pos));
                     app.editor.drag = Some(Drag::Measure { start: font_pos });
+                }
+                Tool::Anchor => {
+                    let existing = layer
+                        .as_ref()
+                        .and_then(|layer| hit_anchor(layer, view, font_pos));
+                    if let Some(index) = existing {
+                        if let Some(tab) = app.editor.current_mut() {
+                            tab.anchor = Some(index);
+                            tab.selection.clear();
+                        }
+                        app.editor.drag = Some(Drag::Anchor {
+                            index,
+                            snapshot: false,
+                        });
+                    } else {
+                        let pos = P::new(font_pos.x.round(), font_pos.y.round());
+                        let created = app
+                            .doc
+                            .as_mut()
+                            .and_then(|doc| doc.add_anchor(tab.rune_id, tab.layer_id, pos));
+                        if let Some(index) = created {
+                            if let Some(tab) = app.editor.current_mut() {
+                                tab.anchor = Some(index);
+                                tab.selection.clear();
+                            }
+                            app.editor.drag = Some(Drag::Anchor {
+                                index,
+                                snapshot: true,
+                            });
+                        }
+                    }
                 }
                 Tool::Zoom => {
                     let factor = if modifiers.alt { 0.8 } else { 1.25 };
@@ -1409,6 +1488,30 @@ fn handle_input(
                                 }
                                 doc.touch();
                             }
+                        }
+                    }
+                }
+                if released {
+                    drag = None;
+                }
+            }
+            Drag::Anchor { index, snapshot } => {
+                if ui.input(|i| i.pointer.any_down()) {
+                    let pos = P::new(font_pos.x.round(), font_pos.y.round());
+                    let changed = layer
+                        .as_ref()
+                        .and_then(|layer| layer.anchors.get(*index))
+                        .map(|anchor| anchor.pos != pos)
+                        .unwrap_or(false);
+                    if changed {
+                        if !*snapshot {
+                            if let Some(doc) = app.doc.as_mut() {
+                                doc.snapshot();
+                            }
+                            *snapshot = true;
+                        }
+                        if let Some(doc) = app.doc.as_mut() {
+                            doc.move_anchor(tab.rune_id, tab.layer_id, *index, pos);
                         }
                     }
                 }

@@ -130,6 +130,22 @@ Master. Interpolation folgt in Phase 4.
 Sonderebenen sind zusätzlich möglich. `width` ist die Laufweite, `lsb` der
 linke Seitenabstand als expliziter Wert.
 
+### Anchors
+
+Jede Ebene kann Anker für Komponenten-Ausrichtung und spätere Mark-Syntax
+tragen. Ein Anker ist ein benannter Punkt in Fontkoordinaten:
+
+```json
+{ "name": "top", "pos": { "x": 300, "y": 700 } }
+```
+
+- `name` ist frei wählbar und darf leer sein; die Oberfläche zeigt dann eine
+  fortlaufende Bezeichnung an.
+- `pos` verwendet dasselbe Koordinatensystem wie Pfadknoten (y nach oben,
+  Ursprung auf der Grundlinie).
+- Anker sind Teil der Ebene und werden mit ihr gespeichert, kopiert und
+  versioniert; das Dateiformat bleibt bei `formatVersion: 1`.
+
 ### Shapes
 
 Eine Ebene enthält eine geordnete Liste von Formen. Die Reihenfolge bestimmt

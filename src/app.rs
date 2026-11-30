@@ -36,6 +36,7 @@ pub enum Tool {
     Measure,
     Rotate,
     Scale,
+    Anchor,
 }
 
 impl Tool {
@@ -51,6 +52,7 @@ impl Tool {
             Tool::Measure => t("Measure"),
             Tool::Rotate => t("Rotate"),
             Tool::Scale => t("Scale"),
+            Tool::Anchor => t("Anchor"),
         }
     }
 
@@ -66,6 +68,7 @@ impl Tool {
             Tool::Measure => Icon::Ruler,
             Tool::Rotate => Icon::Rotate,
             Tool::Scale => Icon::Scale,
+            Tool::Anchor => Icon::Anchor,
         }
     }
 }
@@ -103,6 +106,8 @@ pub struct Tab {
     pub zoom: f32,
     pub center: crate::model::P,
     pub selection: Vec<(usize, usize)>,
+    /// Index of the selected anchor in the active layer, if any.
+    pub anchor: Option<usize>,
     pub initialized: bool,
 }
 
@@ -159,6 +164,7 @@ impl EditorState {
             zoom: 0.0,
             center: crate::model::P::ZERO,
             selection: Vec::new(),
+            anchor: None,
             initialized: false,
         });
         self.active = self.tabs.len() - 1;
@@ -355,6 +361,39 @@ impl RunesApp {
         }
         if view == "list" {
             self.font_view.grid_mode = 1;
+        }
+        if view == "anchors" {
+            if let Some(id) = self
+                .doc
+                .as_ref()
+                .and_then(|d| d.font.runes.iter().find(|r| r.name == "A").map(|r| r.id))
+            {
+                let doc_ref = self.doc.as_ref().unwrap();
+                self.editor.open_rune(doc_ref, id);
+                let layer_id = self
+                    .doc
+                    .as_ref()
+                    .and_then(|d| d.active_layer_id(id))
+                    .unwrap_or(0);
+                if let Some(doc) = self.doc.as_mut() {
+                    if let Some(index) = doc.add_anchor(id, layer_id, crate::model::P::new(300.0, 700.0))
+                    {
+                        doc.rename_anchor(id, layer_id, index, "top");
+                    }
+                    if let Some(index) =
+                        doc.add_anchor(id, layer_id, crate::model::P::new(300.0, -20.0))
+                    {
+                        doc.rename_anchor(id, layer_id, index, "bottom");
+                    }
+                    doc.snapshot();
+                }
+                if let Some(tab) = self.editor.current_mut() {
+                    tab.anchor = Some(0);
+                    tab.selection.clear();
+                }
+                self.editor.tool = Tool::Anchor;
+            }
+            self.mode = Mode::Edit;
         }
         if view == "prefs" {
             self.modal = Modal::Preferences;
@@ -591,6 +630,7 @@ impl RunesApp {
                     (Key::M, Measure),
                     (Key::Z, Zoom),
                     (Key::H, Hand),
+                    (Key::A, Anchor),
                 ];
                 for (key, tool) in keys {
                     if input.consume_key(egui::Modifiers::NONE, key) {
@@ -705,6 +745,20 @@ impl RunesApp {
             Action::Delete => {
                 if self.mode == Mode::Edit {
                     if let Some(tab) = self.editor.current().cloned() {
+                        if let Some(index) = tab.anchor {
+                            let removed = self
+                                .doc
+                                .as_mut()
+                                .map(|doc| doc.remove_anchor(tab.rune_id, tab.layer_id, index))
+                                .unwrap_or(false);
+                            if removed {
+                                if let Some(tab) = self.editor.current_mut() {
+                                    tab.anchor = None;
+                                }
+                                self.notify(t("Anchor deleted"));
+                                return;
+                            }
+                        }
                         let selection = tab.selection.clone();
                         if !selection.is_empty() {
                             if let Some(doc) = self.doc.as_mut() {
