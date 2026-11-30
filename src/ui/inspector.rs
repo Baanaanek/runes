@@ -4,7 +4,7 @@ use eframe::egui::{
     self, Align, Align2, Color32, Layout, Margin, Pos2, Rect, ScrollArea, Sense, Stroke, Ui, Vec2,
 };
 
-use crate::app::{Action, RunesApp};
+use crate::app::{Action, RunesApp, Tool};
 use crate::boolean::BooleanOp;
 use crate::i18n::{t, tn};
 use crate::icons::{self, Icon};
@@ -225,9 +225,13 @@ pub fn edit_panel(app: &mut RunesApp, ui: &mut Ui) {
     let layer_name = layer.as_ref().map(|l| l.name.clone()).unwrap_or_default();
     let layer_kind = layer.as_ref().map(|l| l.kind).unwrap_or(LayerKind::Master);
 
-    ScrollArea::vertical()
-        .auto_shrink([false, false])
-        .show(ui, |ui| {
+    let scroll = ScrollArea::vertical().auto_shrink([false, false]);
+    let scroll = if app.screenshot_scroll_inspector {
+        scroll.vertical_scroll_offset(250.0)
+    } else {
+        scroll
+    };
+    scroll.show(ui, |ui| {
             preview_card(ui, &font, &rune, master);
             ui.add_space(10.0);
             ui.horizontal(|ui| {
@@ -673,19 +677,37 @@ pub fn edit_panel(app: &mut RunesApp, ui: &mut Ui) {
             ui.add_space(10.0);
             widgets::section_label(ui, t("Contours"));
             if let Some(layer) = &layer {
+                let selected_shapes: Vec<usize> = {
+                    let mut shapes: Vec<usize> =
+                        tab.selection.iter().map(|(shape, _)| *shape).collect();
+                    shapes.sort_unstable();
+                    shapes.dedup();
+                    shapes
+                };
                 let mut index = 0;
                 for shape in &layer.shapes {
                     match shape {
                         crate::model::Shape::Path { path } => {
-                            info_row(
-                                ui,
-                                &tr!("Path {}", index + 1),
-                                &tr!(
-                                    "{} pts · {}",
-                                    path.nodes.len(),
-                                    t(if path.closed { "closed" } else { "open" })
-                                ),
+                            let selected = selected_shapes.contains(&index);
+                            let label = tr!("Path {}", index + 1);
+                            let value = tr!(
+                                "{} pts · {}",
+                                path.nodes.len(),
+                                t(if path.closed { "closed" } else { "open" })
                             );
+                            if contour_row(ui, &label, &value, selected, index) {
+                                if let Some(current) = app.editor.current_mut() {
+                                    if current.rune_id == tab.rune_id
+                                        && current.layer_id == layer.id
+                                    {
+                                        current.selection = (0..path.nodes.len())
+                                            .map(|node| (index, node))
+                                            .collect();
+                                        current.anchor = None;
+                                    }
+                                }
+                                app.editor.tool = Tool::Select;
+                            }
                         }
                         crate::model::Shape::Component { component } => {
                             info_row(ui, t("Component"), &component.base);
@@ -884,6 +906,37 @@ fn boolean_button(
     };
     let response = response.on_hover_text(text);
     enabled && response.clicked()
+}
+
+fn contour_row(ui: &mut Ui, label: &str, value: &str, selected: bool, index: usize) -> bool {
+    let (rect, response) =
+        ui.allocate_exact_size(Vec2::new(ui.available_width(), 22.0), Sense::click());
+    crate::ui::hits::record(ui, format!("contour.{index}"), rect);
+    if selected {
+        ui.painter().rect_filled(rect, Radius::SM, surface::SELECTED);
+    } else if response.hovered() {
+        ui.painter().rect_filled(rect, Radius::SM, surface::HOVER);
+    }
+    let painter = ui.painter();
+    painter.text(
+        Pos2::new(rect.left() + 6.0, rect.center().y),
+        Align2::LEFT_CENTER,
+        label,
+        theme::font(10.5),
+        if selected {
+            ink::TEXT_STRONG
+        } else {
+            ink::MUTED
+        },
+    );
+    painter.text(
+        Pos2::new(rect.right(), rect.center().y),
+        Align2::RIGHT_CENTER,
+        value,
+        theme::font(10.5),
+        if selected { ink::TEXT_STRONG } else { ink::TEXT },
+    );
+    response.on_hover_text(t("Select this path")).clicked()
 }
 
 fn info_row(ui: &mut Ui, label: &str, value: &str) {

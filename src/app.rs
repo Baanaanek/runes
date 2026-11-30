@@ -257,6 +257,8 @@ pub struct RunesApp {
     pub actions: Vec<Action>,
     pub show_sidebar: bool,
     pub show_inspector: bool,
+    /// Documentation captures scroll the inspector so the selected contours are visible.
+    pub screenshot_scroll_inspector: bool,
     screenshot_path: Option<PathBuf>,
     screenshot_frames: u32,
     screenshot_requested: bool,
@@ -305,6 +307,7 @@ impl RunesApp {
             actions: Vec::new(),
             show_sidebar: true,
             show_inspector: true,
+            screenshot_scroll_inspector: false,
             screenshot_path,
             screenshot_frames: 0,
             screenshot_requested: false,
@@ -442,6 +445,7 @@ impl RunesApp {
             self.mode = Mode::Edit;
         }
         if view.starts_with("boolean-") {
+            self.screenshot_scroll_inspector = true;
             if let Some(id) = self
                 .doc
                 .as_ref()
@@ -1915,9 +1919,16 @@ pub fn run() -> eframe::Result<()> {
         width: 64,
         height: 64,
     };
+    // Screenshot tooling needs room for the complete inspector, including the
+    // contour rows below the canvas controls. Normal windows keep their size.
+    let window_size = if std::env::var_os("RUNES_SCREENSHOT").is_some() {
+        [1440.0, 1080.0]
+    } else {
+        [1440.0, 900.0]
+    };
     let options = eframe::NativeOptions {
         viewport: egui::ViewportBuilder::default()
-            .with_inner_size([1440.0, 900.0])
+            .with_inner_size(window_size)
             .with_min_inner_size([1000.0, 660.0])
             .with_title("Runes")
             .with_icon(icon),

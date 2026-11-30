@@ -16,7 +16,7 @@ Dateiauswahl; Grafik, Layout und Geometrie sind plattformneutral.
 
 ```bash
 cargo run            # startet Runes
-cargo test           # 92 Tests, davon 24 UI-Interaktionstests
+cargo test           # 96 Tests, davon 26 UI-Interaktionstests
 cargo build --release
 ```
 
@@ -40,7 +40,9 @@ Das erzeugt `dist/Runes-Setup-<Version>.exe`.
 
 Beim ersten Start zeigt Runes das Startfenster mit leerem Verlauf; neue
 Dokumente entstehen über „New Document“, bestehende `.runes`-Dateien über
-„Open…“.
+„Open…“. Ein kleines vollständiges Beispielprojekt mit Konturen, Löchern,
+Komponenten, Ankern, einer Sicherungsebene und Kerning liegt unter
+[`docs/examples/specimen.runes`](docs/examples/specimen.runes).
 
 ## Funktionen (Phase 1)
 
@@ -215,7 +217,12 @@ Abgedeckt sind:
   inklusive Auswahl, deaktivierte Buttons ohne bzw. mit nur einem Pfad und ein
   ziehbarer Knoten des Ergebnisses; ein leerer Subtraktionsfall lässt sich
   samt Auswahl rückgängig machen. Der SVG-Export wird für ein Ergebnis mit
-  Loch geprüft.
+  Loch geprüft. Konturzeilen im Inspector sind anklickbar und wählen den
+  jeweiligen Pfad aus.
+- Beispielprojekt: `docs/examples/specimen.runes` wird über den echten
+  Lade-/Speicherpfad geöffnet, in eine temporäre Kopie gespeichert und erneut
+  geöffnet. Der Font-Zustand inklusive IDs, Ebenen, Konturen und Ankern bleibt
+  exakt gleich; Öffnen und Auswählen verändern die gebündelte Datei nicht.
 - Dirty-Flag und Speicherstand: Zeichnen markiert das Dokument als geändert,
   Undo bis zum geladenen/gespeicherten Stand räumt die Markierung wieder ab
   (der Font wird dafür mit dem Stand der letzten Speicherung verglichen), und

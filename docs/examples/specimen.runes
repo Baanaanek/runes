@@ -1,0 +1,2211 @@
+{
+  "format": "runes-document",
+  "format_version": 1,
+  "font": {
+    "family_name": "Runes Specimen",
+    "units_per_em": 1000.0,
+    "version_major": 1,
+    "version_minor": 0,
+    "copyright": "Sample typeface for the Runes font editor",
+    "designer": "Runes",
+    "designer_url": "https://github.com/Baanaanek/runes",
+    "license": "MIT",
+    "note": "A small geometric specimen with outlines, counters, components, anchors, a backup layer and kerning.",
+    "creation_date": "2026-11-30",
+    "master_order": [
+      1
+    ],
+    "axes": {
+      "weight": true,
+      "width": true,
+      "custom": []
+    },
+    "grid": {
+      "spacing": 50.0,
+      "subdivision": 10
+    },
+    "custom_parameters": [],
+    "masters": [
+      {
+        "id": 1,
+        "name": "Regular",
+        "weight": 400.0,
+        "width": 100.0,
+        "ascender": 780.0,
+        "cap_height": 700.0,
+        "x_height": 520.0,
+        "descender": -220.0,
+        "italic_angle": 0.0
+      }
+    ],
+    "instances": [],
+    "runes": [
+      {
+        "id": 2,
+        "name": "space",
+        "unicode": 32,
+        "category": "separator",
+        "script": "Common",
+        "sub_category": "",
+        "export": true,
+        "color": "none",
+        "tags": [],
+        "note": "",
+        "production_name": "",
+        "left_group": "",
+        "right_group": "",
+        "locked": false,
+        "layers": [
+          {
+            "id": 3,
+            "name": "Regular",
+            "kind": "master",
+            "master": 0,
+            "associated_master": null,
+            "condition": "",
+            "width": 260.0,
+            "lsb": 0.0,
+            "color": null,
+            "shapes": [],
+            "anchors": [],
+            "guides": [],
+            "visible": true,
+            "locked": false,
+            "mask": false
+          }
+        ]
+      },
+      {
+        "id": 4,
+        "name": "period",
+        "unicode": 46,
+        "category": "punctuation",
+        "script": "Common",
+        "sub_category": "",
+        "export": true,
+        "color": "none",
+        "tags": [],
+        "note": "",
+        "production_name": "",
+        "left_group": "",
+        "right_group": "",
+        "locked": false,
+        "layers": [
+          {
+            "id": 5,
+            "name": "Regular",
+            "kind": "master",
+            "master": 0,
+            "associated_master": null,
+            "condition": "",
+            "width": 220.0,
+            "lsb": 0.0,
+            "color": null,
+            "shapes": [
+              {
+                "kind": "path",
+                "path": {
+                  "nodes": [
+                    {
+                      "pos": {
+                        "x": 60.0,
+                        "y": 0.0
+                      },
+                      "hin": {
+                        "x": 0.0,
+                        "y": 0.0
+                      },
+                      "hout": {
+                        "x": 0.0,
+                        "y": 0.0
+                      },
+                      "smooth": false
+                    },
+                    {
+                      "pos": {
+                        "x": 142.0,
+                        "y": 0.0
+                      },
+                      "hin": {
+                        "x": 0.0,
+                        "y": 0.0
+                      },
+                      "hout": {
+                        "x": 0.0,
+                        "y": 0.0
+                      },
+                      "smooth": false
+                    },
+                    {
+                      "pos": {
+                        "x": 142.0,
+                        "y": 82.0
+                      },
+                      "hin": {
+                        "x": 0.0,
+                        "y": 0.0
+                      },
+                      "hout": {
+                        "x": 0.0,
+                        "y": 0.0
+                      },
+                      "smooth": false
+                    },
+                    {
+                      "pos": {
+                        "x": 60.0,
+                        "y": 82.0
+                      },
+                      "hin": {
+                        "x": 0.0,
+                        "y": 0.0
+                      },
+                      "hout": {
+                        "x": 0.0,
+                        "y": 0.0
+                      },
+                      "smooth": false
+                    }
+                  ],
+                  "closed": true
+                }
+              }
+            ],
+            "anchors": [],
+            "guides": [],
+            "visible": true,
+            "locked": false,
+            "mask": false
+          }
+        ]
+      },
+      {
+        "id": 6,
+        "name": "colon",
+        "unicode": 58,
+        "category": "punctuation",
+        "script": "Common",
+        "sub_category": "",
+        "export": true,
+        "color": "none",
+        "tags": [],
+        "note": "",
+        "production_name": "",
+        "left_group": "",
+        "right_group": "",
+        "locked": false,
+        "layers": [
+          {
+            "id": 7,
+            "name": "Regular",
+            "kind": "master",
+            "master": 0,
+            "associated_master": null,
+            "condition": "",
+            "width": 220.0,
+            "lsb": 0.0,
+            "color": null,
+            "shapes": [
+              {
+                "kind": "component",
+                "component": {
+                  "base": "period",
+                  "transform": {
+                    "a": 1.0,
+                    "b": 0.0,
+                    "c": 0.0,
+                    "d": 1.0,
+                    "tx": 0.0,
+                    "ty": 0.0
+                  }
+                }
+              },
+              {
+                "kind": "component",
+                "component": {
+                  "base": "period",
+                  "transform": {
+                    "a": 1.0,
+                    "b": 0.0,
+                    "c": 0.0,
+                    "d": 1.0,
+                    "tx": 0.0,
+                    "ty": 260.0
+                  }
+                }
+              }
+            ],
+            "anchors": [],
+            "guides": [],
+            "visible": true,
+            "locked": false,
+            "mask": false
+          }
+        ]
+      },
+      {
+        "id": 18,
+        "name": "A",
+        "unicode": 65,
+        "category": "letter",
+        "script": "Latin",
+        "sub_category": "",
+        "export": true,
+        "color": "none",
+        "tags": [],
+        "note": "",
+        "production_name": "",
+        "left_group": "",
+        "right_group": "",
+        "locked": false,
+        "layers": [
+          {
+            "id": 19,
+            "name": "Regular",
+            "kind": "master",
+            "master": 0,
+            "associated_master": null,
+            "condition": "",
+            "width": 600.0,
+            "lsb": 0.0,
+            "color": null,
+            "shapes": [
+              {
+                "kind": "path",
+                "path": {
+                  "nodes": [
+                    {
+                      "pos": {
+                        "x": 300.0,
+                        "y": 700.0
+                      },
+                      "hin": {
+                        "x": 0.0,
+                        "y": 0.0
+                      },
+                      "hout": {
+                        "x": 0.0,
+                        "y": 0.0
+                      },
+                      "smooth": false
+                    },
+                    {
+                      "pos": {
+                        "x": 480.0,
+                        "y": 0.0
+                      },
+                      "hin": {
+                        "x": 0.0,
+                        "y": 0.0
+                      },
+                      "hout": {
+                        "x": 0.0,
+                        "y": 0.0
+                      },
+                      "smooth": false
+                    },
+                    {
+                      "pos": {
+                        "x": 384.0,
+                        "y": 0.0
+                      },
+                      "hin": {
+                        "x": 0.0,
+                        "y": 0.0
+                      },
+                      "hout": {
+                        "x": 0.0,
+                        "y": 0.0
+                      },
+                      "smooth": false
+                    },
+                    {
+                      "pos": {
+                        "x": 336.0,
+                        "y": 132.0
+                      },
+                      "hin": {
+                        "x": 0.0,
+                        "y": 0.0
+                      },
+                      "hout": {
+                        "x": 0.0,
+                        "y": 0.0
+                      },
+                      "smooth": false
+                    },
+                    {
+                      "pos": {
+                        "x": 244.0,
+                        "y": 132.0
+                      },
+                      "hin": {
+                        "x": 0.0,
+                        "y": 0.0
+                      },
+                      "hout": {
+                        "x": 0.0,
+                        "y": 0.0
+                      },
+                      "smooth": false
+                    },
+                    {
+                      "pos": {
+                        "x": 196.0,
+                        "y": 0.0
+                      },
+                      "hin": {
+                        "x": 0.0,
+                        "y": 0.0
+                      },
+                      "hout": {
+                        "x": 0.0,
+                        "y": 0.0
+                      },
+                      "smooth": false
+                    },
+                    {
+                      "pos": {
+                        "x": 100.0,
+                        "y": 0.0
+                      },
+                      "hin": {
+                        "x": 0.0,
+                        "y": 0.0
+                      },
+                      "hout": {
+                        "x": 0.0,
+                        "y": 0.0
+                      },
+                      "smooth": false
+                    }
+                  ],
+                  "closed": true
+                }
+              },
+              {
+                "kind": "path",
+                "path": {
+                  "nodes": [
+                    {
+                      "pos": {
+                        "x": 232.0,
+                        "y": 212.0
+                      },
+                      "hin": {
+                        "x": 0.0,
+                        "y": 0.0
+                      },
+                      "hout": {
+                        "x": 0.0,
+                        "y": 0.0
+                      },
+                      "smooth": false
+                    },
+                    {
+                      "pos": {
+                        "x": 368.0,
+                        "y": 212.0
+                      },
+                      "hin": {
+                        "x": 0.0,
+                        "y": 0.0
+                      },
+                      "hout": {
+                        "x": 0.0,
+                        "y": 0.0
+                      },
+                      "smooth": false
+                    },
+                    {
+                      "pos": {
+                        "x": 300.0,
+                        "y": 620.0
+                      },
+                      "hin": {
+                        "x": 0.0,
+                        "y": 0.0
+                      },
+                      "hout": {
+                        "x": 0.0,
+                        "y": 0.0
+                      },
+                      "smooth": false
+                    }
+                  ],
+                  "closed": true
+                }
+              }
+            ],
+            "anchors": [
+              {
+                "name": "top",
+                "pos": {
+                  "x": 300.0,
+                  "y": 700.0
+                }
+              },
+              {
+                "name": "bottom",
+                "pos": {
+                  "x": 300.0,
+                  "y": 0.0
+                }
+              }
+            ],
+            "guides": [],
+            "visible": true,
+            "locked": false,
+            "mask": false
+          },
+          {
+            "id": 26,
+            "name": "Backup 1",
+            "kind": "backup",
+            "master": 0,
+            "associated_master": null,
+            "condition": "",
+            "width": 600.0,
+            "lsb": 0.0,
+            "color": null,
+            "shapes": [
+              {
+                "kind": "path",
+                "path": {
+                  "nodes": [
+                    {
+                      "pos": {
+                        "x": 300.0,
+                        "y": 700.0
+                      },
+                      "hin": {
+                        "x": 0.0,
+                        "y": 0.0
+                      },
+                      "hout": {
+                        "x": 0.0,
+                        "y": 0.0
+                      },
+                      "smooth": false
+                    },
+                    {
+                      "pos": {
+                        "x": 480.0,
+                        "y": 0.0
+                      },
+                      "hin": {
+                        "x": 0.0,
+                        "y": 0.0
+                      },
+                      "hout": {
+                        "x": 0.0,
+                        "y": 0.0
+                      },
+                      "smooth": false
+                    },
+                    {
+                      "pos": {
+                        "x": 384.0,
+                        "y": 0.0
+                      },
+                      "hin": {
+                        "x": 0.0,
+                        "y": 0.0
+                      },
+                      "hout": {
+                        "x": 0.0,
+                        "y": 0.0
+                      },
+                      "smooth": false
+                    },
+                    {
+                      "pos": {
+                        "x": 336.0,
+                        "y": 132.0
+                      },
+                      "hin": {
+                        "x": 0.0,
+                        "y": 0.0
+                      },
+                      "hout": {
+                        "x": 0.0,
+                        "y": 0.0
+                      },
+                      "smooth": false
+                    },
+                    {
+                      "pos": {
+                        "x": 244.0,
+                        "y": 132.0
+                      },
+                      "hin": {
+                        "x": 0.0,
+                        "y": 0.0
+                      },
+                      "hout": {
+                        "x": 0.0,
+                        "y": 0.0
+                      },
+                      "smooth": false
+                    },
+                    {
+                      "pos": {
+                        "x": 196.0,
+                        "y": 0.0
+                      },
+                      "hin": {
+                        "x": 0.0,
+                        "y": 0.0
+                      },
+                      "hout": {
+                        "x": 0.0,
+                        "y": 0.0
+                      },
+                      "smooth": false
+                    },
+                    {
+                      "pos": {
+                        "x": 100.0,
+                        "y": 0.0
+                      },
+                      "hin": {
+                        "x": 0.0,
+                        "y": 0.0
+                      },
+                      "hout": {
+                        "x": 0.0,
+                        "y": 0.0
+                      },
+                      "smooth": false
+                    }
+                  ],
+                  "closed": true
+                }
+              },
+              {
+                "kind": "path",
+                "path": {
+                  "nodes": [
+                    {
+                      "pos": {
+                        "x": 232.0,
+                        "y": 212.0
+                      },
+                      "hin": {
+                        "x": 0.0,
+                        "y": 0.0
+                      },
+                      "hout": {
+                        "x": 0.0,
+                        "y": 0.0
+                      },
+                      "smooth": false
+                    },
+                    {
+                      "pos": {
+                        "x": 368.0,
+                        "y": 212.0
+                      },
+                      "hin": {
+                        "x": 0.0,
+                        "y": 0.0
+                      },
+                      "hout": {
+                        "x": 0.0,
+                        "y": 0.0
+                      },
+                      "smooth": false
+                    },
+                    {
+                      "pos": {
+                        "x": 300.0,
+                        "y": 620.0
+                      },
+                      "hin": {
+                        "x": 0.0,
+                        "y": 0.0
+                      },
+                      "hout": {
+                        "x": 0.0,
+                        "y": 0.0
+                      },
+                      "smooth": false
+                    }
+                  ],
+                  "closed": true
+                }
+              }
+            ],
+            "anchors": [
+              {
+                "name": "top",
+                "pos": {
+                  "x": 300.0,
+                  "y": 700.0
+                }
+              },
+              {
+                "name": "bottom",
+                "pos": {
+                  "x": 300.0,
+                  "y": 0.0
+                }
+              }
+            ],
+            "guides": [],
+            "visible": true,
+            "locked": false,
+            "mask": false
+          }
+        ]
+      },
+      {
+        "id": 16,
+        "name": "E",
+        "unicode": 69,
+        "category": "letter",
+        "script": "Latin",
+        "sub_category": "",
+        "export": true,
+        "color": "none",
+        "tags": [],
+        "note": "",
+        "production_name": "",
+        "left_group": "",
+        "right_group": "",
+        "locked": false,
+        "layers": [
+          {
+            "id": 17,
+            "name": "Regular",
+            "kind": "master",
+            "master": 0,
+            "associated_master": null,
+            "condition": "",
+            "width": 560.0,
+            "lsb": 0.0,
+            "color": null,
+            "shapes": [
+              {
+                "kind": "path",
+                "path": {
+                  "nodes": [
+                    {
+                      "pos": {
+                        "x": 50.0,
+                        "y": 0.0
+                      },
+                      "hin": {
+                        "x": 0.0,
+                        "y": 0.0
+                      },
+                      "hout": {
+                        "x": 0.0,
+                        "y": 0.0
+                      },
+                      "smooth": false
+                    },
+                    {
+                      "pos": {
+                        "x": 132.0,
+                        "y": 0.0
+                      },
+                      "hin": {
+                        "x": 0.0,
+                        "y": 0.0
+                      },
+                      "hout": {
+                        "x": 0.0,
+                        "y": 0.0
+                      },
+                      "smooth": false
+                    },
+                    {
+                      "pos": {
+                        "x": 132.0,
+                        "y": 700.0
+                      },
+                      "hin": {
+                        "x": 0.0,
+                        "y": 0.0
+                      },
+                      "hout": {
+                        "x": 0.0,
+                        "y": 0.0
+                      },
+                      "smooth": false
+                    },
+                    {
+                      "pos": {
+                        "x": 50.0,
+                        "y": 700.0
+                      },
+                      "hin": {
+                        "x": 0.0,
+                        "y": 0.0
+                      },
+                      "hout": {
+                        "x": 0.0,
+                        "y": 0.0
+                      },
+                      "smooth": false
+                    }
+                  ],
+                  "closed": true
+                }
+              },
+              {
+                "kind": "path",
+                "path": {
+                  "nodes": [
+                    {
+                      "pos": {
+                        "x": 132.0,
+                        "y": 618.0
+                      },
+                      "hin": {
+                        "x": 0.0,
+                        "y": 0.0
+                      },
+                      "hout": {
+                        "x": 0.0,
+                        "y": 0.0
+                      },
+                      "smooth": false
+                    },
+                    {
+                      "pos": {
+                        "x": 480.0,
+                        "y": 618.0
+                      },
+                      "hin": {
+                        "x": 0.0,
+                        "y": 0.0
+                      },
+                      "hout": {
+                        "x": 0.0,
+                        "y": 0.0
+                      },
+                      "smooth": false
+                    },
+                    {
+                      "pos": {
+                        "x": 480.0,
+                        "y": 700.0
+                      },
+                      "hin": {
+                        "x": 0.0,
+                        "y": 0.0
+                      },
+                      "hout": {
+                        "x": 0.0,
+                        "y": 0.0
+                      },
+                      "smooth": false
+                    },
+                    {
+                      "pos": {
+                        "x": 132.0,
+                        "y": 700.0
+                      },
+                      "hin": {
+                        "x": 0.0,
+                        "y": 0.0
+                      },
+                      "hout": {
+                        "x": 0.0,
+                        "y": 0.0
+                      },
+                      "smooth": false
+                    }
+                  ],
+                  "closed": true
+                }
+              },
+              {
+                "kind": "path",
+                "path": {
+                  "nodes": [
+                    {
+                      "pos": {
+                        "x": 132.0,
+                        "y": 309.0
+                      },
+                      "hin": {
+                        "x": 0.0,
+                        "y": 0.0
+                      },
+                      "hout": {
+                        "x": 0.0,
+                        "y": 0.0
+                      },
+                      "smooth": false
+                    },
+                    {
+                      "pos": {
+                        "x": 438.0,
+                        "y": 309.0
+                      },
+                      "hin": {
+                        "x": 0.0,
+                        "y": 0.0
+                      },
+                      "hout": {
+                        "x": 0.0,
+                        "y": 0.0
+                      },
+                      "smooth": false
+                    },
+                    {
+                      "pos": {
+                        "x": 438.0,
+                        "y": 391.0
+                      },
+                      "hin": {
+                        "x": 0.0,
+                        "y": 0.0
+                      },
+                      "hout": {
+                        "x": 0.0,
+                        "y": 0.0
+                      },
+                      "smooth": false
+                    },
+                    {
+                      "pos": {
+                        "x": 132.0,
+                        "y": 391.0
+                      },
+                      "hin": {
+                        "x": 0.0,
+                        "y": 0.0
+                      },
+                      "hout": {
+                        "x": 0.0,
+                        "y": 0.0
+                      },
+                      "smooth": false
+                    }
+                  ],
+                  "closed": true
+                }
+              },
+              {
+                "kind": "path",
+                "path": {
+                  "nodes": [
+                    {
+                      "pos": {
+                        "x": 132.0,
+                        "y": 0.0
+                      },
+                      "hin": {
+                        "x": 0.0,
+                        "y": 0.0
+                      },
+                      "hout": {
+                        "x": 0.0,
+                        "y": 0.0
+                      },
+                      "smooth": false
+                    },
+                    {
+                      "pos": {
+                        "x": 520.0,
+                        "y": 0.0
+                      },
+                      "hin": {
+                        "x": 0.0,
+                        "y": 0.0
+                      },
+                      "hout": {
+                        "x": 0.0,
+                        "y": 0.0
+                      },
+                      "smooth": false
+                    },
+                    {
+                      "pos": {
+                        "x": 520.0,
+                        "y": 82.0
+                      },
+                      "hin": {
+                        "x": 0.0,
+                        "y": 0.0
+                      },
+                      "hout": {
+                        "x": 0.0,
+                        "y": 0.0
+                      },
+                      "smooth": false
+                    },
+                    {
+                      "pos": {
+                        "x": 132.0,
+                        "y": 82.0
+                      },
+                      "hin": {
+                        "x": 0.0,
+                        "y": 0.0
+                      },
+                      "hout": {
+                        "x": 0.0,
+                        "y": 0.0
+                      },
+                      "smooth": false
+                    }
+                  ],
+                  "closed": true
+                }
+              }
+            ],
+            "anchors": [],
+            "guides": [],
+            "visible": true,
+            "locked": false,
+            "mask": false
+          }
+        ]
+      },
+      {
+        "id": 8,
+        "name": "H",
+        "unicode": 72,
+        "category": "letter",
+        "script": "Latin",
+        "sub_category": "",
+        "export": true,
+        "color": "none",
+        "tags": [],
+        "note": "",
+        "production_name": "",
+        "left_group": "",
+        "right_group": "",
+        "locked": false,
+        "layers": [
+          {
+            "id": 9,
+            "name": "Regular",
+            "kind": "master",
+            "master": 0,
+            "associated_master": null,
+            "condition": "",
+            "width": 580.0,
+            "lsb": 0.0,
+            "color": null,
+            "shapes": [
+              {
+                "kind": "path",
+                "path": {
+                  "nodes": [
+                    {
+                      "pos": {
+                        "x": 50.0,
+                        "y": 0.0
+                      },
+                      "hin": {
+                        "x": 0.0,
+                        "y": 0.0
+                      },
+                      "hout": {
+                        "x": 0.0,
+                        "y": 0.0
+                      },
+                      "smooth": false
+                    },
+                    {
+                      "pos": {
+                        "x": 132.0,
+                        "y": 0.0
+                      },
+                      "hin": {
+                        "x": 0.0,
+                        "y": 0.0
+                      },
+                      "hout": {
+                        "x": 0.0,
+                        "y": 0.0
+                      },
+                      "smooth": false
+                    },
+                    {
+                      "pos": {
+                        "x": 132.0,
+                        "y": 700.0
+                      },
+                      "hin": {
+                        "x": 0.0,
+                        "y": 0.0
+                      },
+                      "hout": {
+                        "x": 0.0,
+                        "y": 0.0
+                      },
+                      "smooth": false
+                    },
+                    {
+                      "pos": {
+                        "x": 50.0,
+                        "y": 700.0
+                      },
+                      "hin": {
+                        "x": 0.0,
+                        "y": 0.0
+                      },
+                      "hout": {
+                        "x": 0.0,
+                        "y": 0.0
+                      },
+                      "smooth": false
+                    }
+                  ],
+                  "closed": true
+                }
+              },
+              {
+                "kind": "path",
+                "path": {
+                  "nodes": [
+                    {
+                      "pos": {
+                        "x": 448.0,
+                        "y": 0.0
+                      },
+                      "hin": {
+                        "x": 0.0,
+                        "y": 0.0
+                      },
+                      "hout": {
+                        "x": 0.0,
+                        "y": 0.0
+                      },
+                      "smooth": false
+                    },
+                    {
+                      "pos": {
+                        "x": 530.0,
+                        "y": 0.0
+                      },
+                      "hin": {
+                        "x": 0.0,
+                        "y": 0.0
+                      },
+                      "hout": {
+                        "x": 0.0,
+                        "y": 0.0
+                      },
+                      "smooth": false
+                    },
+                    {
+                      "pos": {
+                        "x": 530.0,
+                        "y": 700.0
+                      },
+                      "hin": {
+                        "x": 0.0,
+                        "y": 0.0
+                      },
+                      "hout": {
+                        "x": 0.0,
+                        "y": 0.0
+                      },
+                      "smooth": false
+                    },
+                    {
+                      "pos": {
+                        "x": 448.0,
+                        "y": 700.0
+                      },
+                      "hin": {
+                        "x": 0.0,
+                        "y": 0.0
+                      },
+                      "hout": {
+                        "x": 0.0,
+                        "y": 0.0
+                      },
+                      "smooth": false
+                    }
+                  ],
+                  "closed": true
+                }
+              },
+              {
+                "kind": "path",
+                "path": {
+                  "nodes": [
+                    {
+                      "pos": {
+                        "x": 132.0,
+                        "y": 309.0
+                      },
+                      "hin": {
+                        "x": 0.0,
+                        "y": 0.0
+                      },
+                      "hout": {
+                        "x": 0.0,
+                        "y": 0.0
+                      },
+                      "smooth": false
+                    },
+                    {
+                      "pos": {
+                        "x": 448.0,
+                        "y": 309.0
+                      },
+                      "hin": {
+                        "x": 0.0,
+                        "y": 0.0
+                      },
+                      "hout": {
+                        "x": 0.0,
+                        "y": 0.0
+                      },
+                      "smooth": false
+                    },
+                    {
+                      "pos": {
+                        "x": 448.0,
+                        "y": 391.0
+                      },
+                      "hin": {
+                        "x": 0.0,
+                        "y": 0.0
+                      },
+                      "hout": {
+                        "x": 0.0,
+                        "y": 0.0
+                      },
+                      "smooth": false
+                    },
+                    {
+                      "pos": {
+                        "x": 132.0,
+                        "y": 391.0
+                      },
+                      "hin": {
+                        "x": 0.0,
+                        "y": 0.0
+                      },
+                      "hout": {
+                        "x": 0.0,
+                        "y": 0.0
+                      },
+                      "smooth": false
+                    }
+                  ],
+                  "closed": true
+                }
+              }
+            ],
+            "anchors": [],
+            "guides": [],
+            "visible": true,
+            "locked": false,
+            "mask": false
+          }
+        ]
+      },
+      {
+        "id": 10,
+        "name": "I",
+        "unicode": 73,
+        "category": "letter",
+        "script": "Latin",
+        "sub_category": "",
+        "export": true,
+        "color": "none",
+        "tags": [],
+        "note": "",
+        "production_name": "",
+        "left_group": "",
+        "right_group": "",
+        "locked": false,
+        "layers": [
+          {
+            "id": 11,
+            "name": "Regular",
+            "kind": "master",
+            "master": 0,
+            "associated_master": null,
+            "condition": "",
+            "width": 182.0,
+            "lsb": 0.0,
+            "color": null,
+            "shapes": [
+              {
+                "kind": "path",
+                "path": {
+                  "nodes": [
+                    {
+                      "pos": {
+                        "x": 50.0,
+                        "y": 0.0
+                      },
+                      "hin": {
+                        "x": 0.0,
+                        "y": 0.0
+                      },
+                      "hout": {
+                        "x": 0.0,
+                        "y": 0.0
+                      },
+                      "smooth": false
+                    },
+                    {
+                      "pos": {
+                        "x": 132.0,
+                        "y": 0.0
+                      },
+                      "hin": {
+                        "x": 0.0,
+                        "y": 0.0
+                      },
+                      "hout": {
+                        "x": 0.0,
+                        "y": 0.0
+                      },
+                      "smooth": false
+                    },
+                    {
+                      "pos": {
+                        "x": 132.0,
+                        "y": 700.0
+                      },
+                      "hin": {
+                        "x": 0.0,
+                        "y": 0.0
+                      },
+                      "hout": {
+                        "x": 0.0,
+                        "y": 0.0
+                      },
+                      "smooth": false
+                    },
+                    {
+                      "pos": {
+                        "x": 50.0,
+                        "y": 700.0
+                      },
+                      "hin": {
+                        "x": 0.0,
+                        "y": 0.0
+                      },
+                      "hout": {
+                        "x": 0.0,
+                        "y": 0.0
+                      },
+                      "smooth": false
+                    }
+                  ],
+                  "closed": true
+                }
+              }
+            ],
+            "anchors": [],
+            "guides": [],
+            "visible": true,
+            "locked": false,
+            "mask": false
+          }
+        ]
+      },
+      {
+        "id": 12,
+        "name": "L",
+        "unicode": 76,
+        "category": "letter",
+        "script": "Latin",
+        "sub_category": "",
+        "export": true,
+        "color": "none",
+        "tags": [],
+        "note": "",
+        "production_name": "",
+        "left_group": "",
+        "right_group": "",
+        "locked": false,
+        "layers": [
+          {
+            "id": 13,
+            "name": "Regular",
+            "kind": "master",
+            "master": 0,
+            "associated_master": null,
+            "condition": "",
+            "width": 540.0,
+            "lsb": 0.0,
+            "color": null,
+            "shapes": [
+              {
+                "kind": "path",
+                "path": {
+                  "nodes": [
+                    {
+                      "pos": {
+                        "x": 50.0,
+                        "y": 0.0
+                      },
+                      "hin": {
+                        "x": 0.0,
+                        "y": 0.0
+                      },
+                      "hout": {
+                        "x": 0.0,
+                        "y": 0.0
+                      },
+                      "smooth": false
+                    },
+                    {
+                      "pos": {
+                        "x": 132.0,
+                        "y": 0.0
+                      },
+                      "hin": {
+                        "x": 0.0,
+                        "y": 0.0
+                      },
+                      "hout": {
+                        "x": 0.0,
+                        "y": 0.0
+                      },
+                      "smooth": false
+                    },
+                    {
+                      "pos": {
+                        "x": 132.0,
+                        "y": 700.0
+                      },
+                      "hin": {
+                        "x": 0.0,
+                        "y": 0.0
+                      },
+                      "hout": {
+                        "x": 0.0,
+                        "y": 0.0
+                      },
+                      "smooth": false
+                    },
+                    {
+                      "pos": {
+                        "x": 50.0,
+                        "y": 700.0
+                      },
+                      "hin": {
+                        "x": 0.0,
+                        "y": 0.0
+                      },
+                      "hout": {
+                        "x": 0.0,
+                        "y": 0.0
+                      },
+                      "smooth": false
+                    }
+                  ],
+                  "closed": true
+                }
+              },
+              {
+                "kind": "path",
+                "path": {
+                  "nodes": [
+                    {
+                      "pos": {
+                        "x": 132.0,
+                        "y": 0.0
+                      },
+                      "hin": {
+                        "x": 0.0,
+                        "y": 0.0
+                      },
+                      "hout": {
+                        "x": 0.0,
+                        "y": 0.0
+                      },
+                      "smooth": false
+                    },
+                    {
+                      "pos": {
+                        "x": 490.0,
+                        "y": 0.0
+                      },
+                      "hin": {
+                        "x": 0.0,
+                        "y": 0.0
+                      },
+                      "hout": {
+                        "x": 0.0,
+                        "y": 0.0
+                      },
+                      "smooth": false
+                    },
+                    {
+                      "pos": {
+                        "x": 490.0,
+                        "y": 82.0
+                      },
+                      "hin": {
+                        "x": 0.0,
+                        "y": 0.0
+                      },
+                      "hout": {
+                        "x": 0.0,
+                        "y": 0.0
+                      },
+                      "smooth": false
+                    },
+                    {
+                      "pos": {
+                        "x": 132.0,
+                        "y": 82.0
+                      },
+                      "hin": {
+                        "x": 0.0,
+                        "y": 0.0
+                      },
+                      "hout": {
+                        "x": 0.0,
+                        "y": 0.0
+                      },
+                      "smooth": false
+                    }
+                  ],
+                  "closed": true
+                }
+              }
+            ],
+            "anchors": [],
+            "guides": [],
+            "visible": true,
+            "locked": false,
+            "mask": false
+          }
+        ]
+      },
+      {
+        "id": 14,
+        "name": "T",
+        "unicode": 84,
+        "category": "letter",
+        "script": "Latin",
+        "sub_category": "",
+        "export": true,
+        "color": "none",
+        "tags": [],
+        "note": "",
+        "production_name": "",
+        "left_group": "",
+        "right_group": "",
+        "locked": false,
+        "layers": [
+          {
+            "id": 15,
+            "name": "Regular",
+            "kind": "master",
+            "master": 0,
+            "associated_master": null,
+            "condition": "",
+            "width": 580.0,
+            "lsb": 0.0,
+            "color": null,
+            "shapes": [
+              {
+                "kind": "path",
+                "path": {
+                  "nodes": [
+                    {
+                      "pos": {
+                        "x": 50.0,
+                        "y": 618.0
+                      },
+                      "hin": {
+                        "x": 0.0,
+                        "y": 0.0
+                      },
+                      "hout": {
+                        "x": 0.0,
+                        "y": 0.0
+                      },
+                      "smooth": false
+                    },
+                    {
+                      "pos": {
+                        "x": 530.0,
+                        "y": 618.0
+                      },
+                      "hin": {
+                        "x": 0.0,
+                        "y": 0.0
+                      },
+                      "hout": {
+                        "x": 0.0,
+                        "y": 0.0
+                      },
+                      "smooth": false
+                    },
+                    {
+                      "pos": {
+                        "x": 530.0,
+                        "y": 700.0
+                      },
+                      "hin": {
+                        "x": 0.0,
+                        "y": 0.0
+                      },
+                      "hout": {
+                        "x": 0.0,
+                        "y": 0.0
+                      },
+                      "smooth": false
+                    },
+                    {
+                      "pos": {
+                        "x": 50.0,
+                        "y": 700.0
+                      },
+                      "hin": {
+                        "x": 0.0,
+                        "y": 0.0
+                      },
+                      "hout": {
+                        "x": 0.0,
+                        "y": 0.0
+                      },
+                      "smooth": false
+                    }
+                  ],
+                  "closed": true
+                }
+              },
+              {
+                "kind": "path",
+                "path": {
+                  "nodes": [
+                    {
+                      "pos": {
+                        "x": 249.0,
+                        "y": 0.0
+                      },
+                      "hin": {
+                        "x": 0.0,
+                        "y": 0.0
+                      },
+                      "hout": {
+                        "x": 0.0,
+                        "y": 0.0
+                      },
+                      "smooth": false
+                    },
+                    {
+                      "pos": {
+                        "x": 331.0,
+                        "y": 0.0
+                      },
+                      "hin": {
+                        "x": 0.0,
+                        "y": 0.0
+                      },
+                      "hout": {
+                        "x": 0.0,
+                        "y": 0.0
+                      },
+                      "smooth": false
+                    },
+                    {
+                      "pos": {
+                        "x": 331.0,
+                        "y": 618.0
+                      },
+                      "hin": {
+                        "x": 0.0,
+                        "y": 0.0
+                      },
+                      "hout": {
+                        "x": 0.0,
+                        "y": 0.0
+                      },
+                      "smooth": false
+                    },
+                    {
+                      "pos": {
+                        "x": 249.0,
+                        "y": 618.0
+                      },
+                      "hin": {
+                        "x": 0.0,
+                        "y": 0.0
+                      },
+                      "hout": {
+                        "x": 0.0,
+                        "y": 0.0
+                      },
+                      "smooth": false
+                    }
+                  ],
+                  "closed": true
+                }
+              }
+            ],
+            "anchors": [],
+            "guides": [],
+            "visible": true,
+            "locked": false,
+            "mask": false
+          }
+        ]
+      },
+      {
+        "id": 24,
+        "name": "n",
+        "unicode": 110,
+        "category": "letter",
+        "script": "Latin",
+        "sub_category": "",
+        "export": true,
+        "color": "none",
+        "tags": [],
+        "note": "",
+        "production_name": "",
+        "left_group": "",
+        "right_group": "",
+        "locked": false,
+        "layers": [
+          {
+            "id": 25,
+            "name": "Regular",
+            "kind": "master",
+            "master": 0,
+            "associated_master": null,
+            "condition": "",
+            "width": 580.0,
+            "lsb": 0.0,
+            "color": null,
+            "shapes": [
+              {
+                "kind": "path",
+                "path": {
+                  "nodes": [
+                    {
+                      "pos": {
+                        "x": 50.0,
+                        "y": 0.0
+                      },
+                      "hin": {
+                        "x": 0.0,
+                        "y": 0.0
+                      },
+                      "hout": {
+                        "x": 0.0,
+                        "y": 0.0
+                      },
+                      "smooth": false
+                    },
+                    {
+                      "pos": {
+                        "x": 50.0,
+                        "y": 470.0
+                      },
+                      "hin": {
+                        "x": 0.0,
+                        "y": -28.0
+                      },
+                      "hout": {
+                        "x": 0.0,
+                        "y": 40.0
+                      },
+                      "smooth": true
+                    },
+                    {
+                      "pos": {
+                        "x": 290.0,
+                        "y": 520.0
+                      },
+                      "hin": {
+                        "x": -96.0,
+                        "y": 0.0
+                      },
+                      "hout": {
+                        "x": 96.0,
+                        "y": 0.0
+                      },
+                      "smooth": true
+                    },
+                    {
+                      "pos": {
+                        "x": 530.0,
+                        "y": 470.0
+                      },
+                      "hin": {
+                        "x": 0.0,
+                        "y": -40.0
+                      },
+                      "hout": {
+                        "x": 0.0,
+                        "y": 0.0
+                      },
+                      "smooth": true
+                    },
+                    {
+                      "pos": {
+                        "x": 530.0,
+                        "y": 0.0
+                      },
+                      "hin": {
+                        "x": 0.0,
+                        "y": 0.0
+                      },
+                      "hout": {
+                        "x": 0.0,
+                        "y": 0.0
+                      },
+                      "smooth": false
+                    },
+                    {
+                      "pos": {
+                        "x": 448.0,
+                        "y": 0.0
+                      },
+                      "hin": {
+                        "x": 0.0,
+                        "y": 0.0
+                      },
+                      "hout": {
+                        "x": 0.0,
+                        "y": 0.0
+                      },
+                      "smooth": false
+                    },
+                    {
+                      "pos": {
+                        "x": 448.0,
+                        "y": 438.0
+                      },
+                      "hin": {
+                        "x": 0.0,
+                        "y": 0.0
+                      },
+                      "hout": {
+                        "x": 0.0,
+                        "y": 44.0
+                      },
+                      "smooth": true
+                    },
+                    {
+                      "pos": {
+                        "x": 290.0,
+                        "y": 438.0
+                      },
+                      "hin": {
+                        "x": 84.0,
+                        "y": 0.0
+                      },
+                      "hout": {
+                        "x": -84.0,
+                        "y": 0.0
+                      },
+                      "smooth": true
+                    },
+                    {
+                      "pos": {
+                        "x": 132.0,
+                        "y": 438.0
+                      },
+                      "hin": {
+                        "x": 0.0,
+                        "y": 44.0
+                      },
+                      "hout": {
+                        "x": 0.0,
+                        "y": 0.0
+                      },
+                      "smooth": true
+                    },
+                    {
+                      "pos": {
+                        "x": 132.0,
+                        "y": 0.0
+                      },
+                      "hin": {
+                        "x": 0.0,
+                        "y": 0.0
+                      },
+                      "hout": {
+                        "x": 0.0,
+                        "y": 0.0
+                      },
+                      "smooth": false
+                    }
+                  ],
+                  "closed": true
+                }
+              }
+            ],
+            "anchors": [],
+            "guides": [],
+            "visible": true,
+            "locked": false,
+            "mask": false
+          }
+        ]
+      },
+      {
+        "id": 20,
+        "name": "o",
+        "unicode": 111,
+        "category": "letter",
+        "script": "Latin",
+        "sub_category": "",
+        "export": true,
+        "color": "none",
+        "tags": [],
+        "note": "",
+        "production_name": "",
+        "left_group": "",
+        "right_group": "",
+        "locked": false,
+        "layers": [
+          {
+            "id": 21,
+            "name": "Regular",
+            "kind": "master",
+            "master": 0,
+            "associated_master": null,
+            "condition": "",
+            "width": 580.0,
+            "lsb": 0.0,
+            "color": null,
+            "shapes": [
+              {
+                "kind": "path",
+                "path": {
+                  "nodes": [
+                    {
+                      "pos": {
+                        "x": 290.0,
+                        "y": 516.0
+                      },
+                      "hin": {
+                        "x": -132.548339952,
+                        "y": 0.0
+                      },
+                      "hout": {
+                        "x": 132.548339952,
+                        "y": 0.0
+                      },
+                      "smooth": true
+                    },
+                    {
+                      "pos": {
+                        "x": 530.0,
+                        "y": 258.0
+                      },
+                      "hin": {
+                        "x": 0.0,
+                        "y": 142.48946544839998
+                      },
+                      "hout": {
+                        "x": 0.0,
+                        "y": -142.48946544839998
+                      },
+                      "smooth": true
+                    },
+                    {
+                      "pos": {
+                        "x": 290.0,
+                        "y": 0.0
+                      },
+                      "hin": {
+                        "x": 132.548339952,
+                        "y": 0.0
+                      },
+                      "hout": {
+                        "x": -132.548339952,
+                        "y": 0.0
+                      },
+                      "smooth": true
+                    },
+                    {
+                      "pos": {
+                        "x": 50.0,
+                        "y": 258.0
+                      },
+                      "hin": {
+                        "x": 0.0,
+                        "y": -142.48946544839998
+                      },
+                      "hout": {
+                        "x": 0.0,
+                        "y": 142.48946544839998
+                      },
+                      "smooth": true
+                    }
+                  ],
+                  "closed": true
+                }
+              },
+              {
+                "kind": "path",
+                "path": {
+                  "nodes": [
+                    {
+                      "pos": {
+                        "x": 132.0,
+                        "y": 258.0
+                      },
+                      "hin": {
+                        "x": 0.0,
+                        "y": 97.2021159648
+                      },
+                      "hout": {
+                        "x": 0.0,
+                        "y": -97.2021159648
+                      },
+                      "smooth": true
+                    },
+                    {
+                      "pos": {
+                        "x": 290.0,
+                        "y": 82.0
+                      },
+                      "hin": {
+                        "x": -87.2609904684,
+                        "y": 0.0
+                      },
+                      "hout": {
+                        "x": 87.2609904684,
+                        "y": 0.0
+                      },
+                      "smooth": true
+                    },
+                    {
+                      "pos": {
+                        "x": 448.0,
+                        "y": 258.0
+                      },
+                      "hin": {
+                        "x": 0.0,
+                        "y": -97.2021159648
+                      },
+                      "hout": {
+                        "x": 0.0,
+                        "y": 97.2021159648
+                      },
+                      "smooth": true
+                    },
+                    {
+                      "pos": {
+                        "x": 290.0,
+                        "y": 434.0
+                      },
+                      "hin": {
+                        "x": 87.2609904684,
+                        "y": 0.0
+                      },
+                      "hout": {
+                        "x": -87.2609904684,
+                        "y": 0.0
+                      },
+                      "smooth": true
+                    }
+                  ],
+                  "closed": true
+                }
+              }
+            ],
+            "anchors": [],
+            "guides": [],
+            "visible": true,
+            "locked": false,
+            "mask": false
+          }
+        ]
+      },
+      {
+        "id": 22,
+        "name": "r",
+        "unicode": 114,
+        "category": "letter",
+        "script": "Latin",
+        "sub_category": "",
+        "export": true,
+        "color": "none",
+        "tags": [],
+        "note": "",
+        "production_name": "",
+        "left_group": "",
+        "right_group": "",
+        "locked": false,
+        "layers": [
+          {
+            "id": 23,
+            "name": "Regular",
+            "kind": "master",
+            "master": 0,
+            "associated_master": null,
+            "condition": "",
+            "width": 380.0,
+            "lsb": 0.0,
+            "color": null,
+            "shapes": [
+              {
+                "kind": "path",
+                "path": {
+                  "nodes": [
+                    {
+                      "pos": {
+                        "x": 50.0,
+                        "y": 0.0
+                      },
+                      "hin": {
+                        "x": 0.0,
+                        "y": 0.0
+                      },
+                      "hout": {
+                        "x": 0.0,
+                        "y": 0.0
+                      },
+                      "smooth": false
+                    },
+                    {
+                      "pos": {
+                        "x": 132.0,
+                        "y": 0.0
+                      },
+                      "hin": {
+                        "x": 0.0,
+                        "y": 0.0
+                      },
+                      "hout": {
+                        "x": 0.0,
+                        "y": 0.0
+                      },
+                      "smooth": false
+                    },
+                    {
+                      "pos": {
+                        "x": 132.0,
+                        "y": 520.0
+                      },
+                      "hin": {
+                        "x": 0.0,
+                        "y": 0.0
+                      },
+                      "hout": {
+                        "x": 0.0,
+                        "y": 0.0
+                      },
+                      "smooth": false
+                    },
+                    {
+                      "pos": {
+                        "x": 50.0,
+                        "y": 520.0
+                      },
+                      "hin": {
+                        "x": 0.0,
+                        "y": 0.0
+                      },
+                      "hout": {
+                        "x": 0.0,
+                        "y": 0.0
+                      },
+                      "smooth": false
+                    }
+                  ],
+                  "closed": true
+                }
+              },
+              {
+                "kind": "path",
+                "path": {
+                  "nodes": [
+                    {
+                      "pos": {
+                        "x": 132.0,
+                        "y": 438.0
+                      },
+                      "hin": {
+                        "x": 0.0,
+                        "y": 0.0
+                      },
+                      "hout": {
+                        "x": 0.0,
+                        "y": 0.0
+                      },
+                      "smooth": false
+                    },
+                    {
+                      "pos": {
+                        "x": 300.0,
+                        "y": 438.0
+                      },
+                      "hin": {
+                        "x": 0.0,
+                        "y": 0.0
+                      },
+                      "hout": {
+                        "x": 0.0,
+                        "y": 0.0
+                      },
+                      "smooth": false
+                    },
+                    {
+                      "pos": {
+                        "x": 300.0,
+                        "y": 520.0
+                      },
+                      "hin": {
+                        "x": 0.0,
+                        "y": 0.0
+                      },
+                      "hout": {
+                        "x": 0.0,
+                        "y": 0.0
+                      },
+                      "smooth": false
+                    },
+                    {
+                      "pos": {
+                        "x": 132.0,
+                        "y": 520.0
+                      },
+                      "hin": {
+                        "x": 0.0,
+                        "y": 0.0
+                      },
+                      "hout": {
+                        "x": 0.0,
+                        "y": 0.0
+                      },
+                      "smooth": false
+                    }
+                  ],
+                  "closed": true
+                }
+              }
+            ],
+            "anchors": [],
+            "guides": [],
+            "visible": true,
+            "locked": false,
+            "mask": false
+          }
+        ]
+      }
+    ],
+    "kerning": [
+      {
+        "left": "T",
+        "right": "o",
+        "value": -60.0
+      },
+      {
+        "left": "A",
+        "right": "o",
+        "value": -40.0
+      }
+    ],
+    "next_id": 27
+  }
+}

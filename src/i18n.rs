@@ -315,6 +315,7 @@ const DE: &[(&str, &str)] = &[
     ),
     ("closed path", "geschlossener Pfad"),
     ("closed paths", "geschlossene Pfade"),
+    ("Select this path", "Diesen Pfad auswählen"),
     ("Mask", "Maske"),
     ("Use as mask", "Als Maske verwenden"),
     ("Remove mask", "Maskierung aufheben"),

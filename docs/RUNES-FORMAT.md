@@ -237,6 +237,8 @@ in Phase 3.
 
 ## Beispiele
 
-Ein vollständiges Beispielprojekt wird nicht mitgeliefert; neue Dokumente legt
-die Anwendung über „New Document“ an und speichert sie als UTF-8-JSON nach dem
-oben beschriebenen Schema.
+Ein vollständiges Beispielprojekt liegt unter
+[`examples/specimen.runes`](examples/specimen.runes). Es enthält Konturen mit
+Löchern, Komponenten, Anker, eine Sicherungsebene, Kerning und Metadaten im
+hier beschriebenen v1-Format. Neue Dokumente legt die Anwendung über „New
+Document“ an und speichert sie als UTF-8-JSON nach demselben Schema.

@@ -1140,51 +1140,48 @@ mod tests {
         let redone = doc.redo_with_selection(Some(before)).expect("redo works");
         assert_eq!(redone, Some(after));
 
-        #[test]
-        fn an_empty_boolean_result_can_be_undone_with_its_selection() {
-            let mut doc = Document::new(build_demo_font());
-            let rune_id = doc.font.runes[0].id;
-            let layer_id = doc.active_layer_id(rune_id).unwrap();
-            let count = doc.layer(rune_id, layer_id).unwrap().shapes.len();
-            let before = SelectionSnapshot {
-                rune_id,
-                layer_id,
-                paths: (0..count).map(|index| (index, 0)).collect(),
-            };
-            doc.add_rectangle(rune_id, layer_id, -50.0, -50.0, 1000.0, 1200.0);
-            let outer = doc.layer(rune_id, layer_id).unwrap().shapes.len() - 1;
-            let result = doc
-                .boolean_paths(
-                    rune_id,
-                    layer_id,
-                    &[0, outer],
-                    BooleanOp::Subtract,
-                    SelectionSnapshot {
-                        rune_id,
-                        layer_id,
-                        paths: vec![(0, 0), (outer, 0)],
-                    },
-                )
-                .expect("valid boolean input");
-            assert!(result.is_empty());
-            assert!(doc.layer(rune_id, layer_id).unwrap().shapes.is_empty());
-            let restored = doc
-                .undo_with_selection(Some(SelectionSnapshot {
-                    rune_id,
-                    layer_id,
-                    paths: vec![],
-                }))
-                .expect("undo works")
-                .expect("selection restored");
-            assert_eq!(restored, before);
-            assert_eq!(
-                doc.layer(rune_id, layer_id).unwrap().shapes.len(),
-                count + 1
-            );
-        }
         assert_eq!(
             doc.layer(rune_id, layer_id).unwrap().shapes.len(),
             count - 1
+        );
+    }
+
+    #[test]
+    fn an_empty_boolean_result_can_be_undone_with_its_selection() {
+        let mut doc = Document::new(build_demo_font());
+        let rune_id = doc.font.rune_by_name("period").unwrap().id;
+        let layer_id = doc.active_layer_id(rune_id).unwrap();
+        let count = doc.layer(rune_id, layer_id).unwrap().shapes.len();
+        doc.add_rectangle(rune_id, layer_id, -50.0, -50.0, 1000.0, 1200.0);
+        let outer = doc.layer(rune_id, layer_id).unwrap().shapes.len() - 1;
+        let selected = SelectionSnapshot {
+            rune_id,
+            layer_id,
+            paths: vec![(0, 0), (outer, 0)],
+        };
+        let result = doc
+            .boolean_paths(
+                rune_id,
+                layer_id,
+                &[0, outer],
+                BooleanOp::Subtract,
+                selected.clone(),
+            )
+            .expect("valid boolean input");
+        assert!(result.is_empty());
+        assert!(doc.layer(rune_id, layer_id).unwrap().shapes.is_empty());
+        let restored = doc
+            .undo_with_selection(Some(SelectionSnapshot {
+                rune_id,
+                layer_id,
+                paths: vec![],
+            }))
+            .expect("undo works")
+            .expect("selection restored");
+        assert_eq!(restored, selected);
+        assert_eq!(
+            doc.layer(rune_id, layer_id).unwrap().shapes.len(),
+            count + 1
         );
     }
 }

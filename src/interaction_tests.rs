@@ -1242,6 +1242,66 @@ fn anchor_editor_places_moves_deletes_and_persists_anchors() {
 }
 
 #[test]
+fn contour_rows_select_paths_in_the_inspector() {
+    let mut ui = Ui::new();
+    ui.open_demo();
+    ui.open_edit("A");
+    if let Some(tab) = ui.app.editor.current_mut() {
+        tab.selection.clear();
+    }
+    ui.frame();
+    ui.click("contour.1");
+    let tab = ui.app.editor.current().unwrap();
+    let layer = ui.layer();
+    let nodes = match &layer.shapes[1] {
+        crate::model::Shape::Path { path } => path.nodes.len(),
+        _ => panic!("expected a path"),
+    };
+    assert_eq!(tab.selection, (0..nodes).map(|node| (1, node)).collect::<Vec<_>>());
+    assert!(!ui.app.doc.as_ref().unwrap().dirty, "selection is not an edit");
+}
+
+#[test]
+fn bundled_example_opens_saves_reloads_and_keeps_contours_selectable() {
+    let example = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("docs/examples/specimen.runes");
+    let original = std::fs::read(&example).expect("bundled example");
+    let mut ui = Ui::new();
+    ui.app.open_path(example.clone());
+    ui.frame();
+    assert!(!ui.app.doc.as_ref().unwrap().dirty);
+    assert!(ui.app.editor.tabs.is_empty(), "opening clears stale tabs");
+
+    ui.open_edit("A");
+    ui.click("contour.0");
+    let selection = ui.app.editor.current().unwrap().selection.clone();
+    assert!(!selection.is_empty());
+    assert!(selection.iter().all(|(shape, _)| *shape == 0));
+
+    let font_before = ui.app.doc.as_ref().unwrap().font.clone();
+    let copy = sample_path("specimen-reloaded.runes");
+    ui.app
+        .doc
+        .as_mut()
+        .unwrap()
+        .save_as(&copy)
+        .expect("save through the app path");
+
+    ui.app.open_path(copy.clone());
+    ui.frame();
+    assert!(!ui.app.doc.as_ref().unwrap().dirty);
+    assert_eq!(ui.app.doc.as_ref().unwrap().font, font_before);
+    ui.open_edit("A");
+    ui.click("contour.0");
+    assert_eq!(ui.app.editor.current().unwrap().selection, selection);
+    assert_eq!(
+        std::fs::read(&example).expect("read example"),
+        original,
+        "opening and selecting never rewrite the bundled example"
+    );
+    let _ = std::fs::remove_file(copy);
+}
+
+#[test]
 fn boolean_result_nodes_remain_draggable() {
     let mut ui = Ui::new();
     ui.open_demo();
