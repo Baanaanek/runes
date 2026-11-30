@@ -1,6 +1,6 @@
 //! SVG export of single runes.
 
-use crate::model::{Affine, Font, P, RPath, Rune, Shape};
+use crate::model::{Affine, Font, RPath, Rune, Shape, P};
 
 fn fmt(value: f64) -> String {
     if (value - value.round()).abs() < 0.005 {
@@ -50,7 +50,14 @@ fn path_data(path: &RPath, transform: Affine) -> String {
     out
 }
 
-fn collect(font: &Font, layer: &crate::model::Layer, master: usize, transform: Affine, depth: usize, out: &mut String) {
+fn collect(
+    font: &Font,
+    layer: &crate::model::Layer,
+    master: usize,
+    transform: Affine,
+    depth: usize,
+    out: &mut String,
+) {
     if depth > 6 {
         return;
     }
@@ -139,6 +146,9 @@ mod tests {
         let svg = rune_svg(&font, rune, 0);
         // Two period squares => two contours starting at x = 60.
         assert_eq!(svg.matches("M 60 ").count(), 2);
-        assert!(svg.contains("M 60 260"), "component transform missing: {svg}");
+        assert!(
+            svg.contains("M 60 260"),
+            "component transform missing: {svg}"
+        );
     }
 }

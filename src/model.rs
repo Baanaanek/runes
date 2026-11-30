@@ -969,9 +969,7 @@ impl Font {
                 layer.id = id;
                 self.runes[i].layers.push(layer);
             }
-            self.runes[i]
-                .layers
-                .retain(|l| l.master < master_count);
+            self.runes[i].layers.retain(|l| l.master < master_count);
         }
     }
 }
@@ -1034,7 +1032,10 @@ mod tests {
         let right = path.nodes[1].pos;
         assert!(right.x > 99.0);
         let area = path.signed_area().abs();
-        assert!((area - std::f64::consts::PI * 10_000.0).abs() < 300.0, "{area}");
+        assert!(
+            (area - std::f64::consts::PI * 10_000.0).abs() < 300.0,
+            "{area}"
+        );
     }
 
     #[test]

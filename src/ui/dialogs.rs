@@ -7,7 +7,7 @@ use eframe::egui::{
     Stroke, Ui, Vec2,
 };
 
-use crate::app::{Action, Modal, RunesApp};
+use crate::app::{Modal, RunesApp};
 use crate::document::Document;
 use crate::glyphsets;
 use crate::icons::{self, Icon};
@@ -50,10 +50,12 @@ impl FontInfoState {
 pub fn show(app: &mut RunesApp, ctx: &egui::Context) {
     if !matches!(app.modal, Modal::None) {
         dim_background(ctx);
-        // Swallow clicks and drags that land outside the dialog.
+        // Swallow clicks and drags that land outside the dialog. The blocker
+        // lives below the dialog windows (Middle) but above the panels, so the
+        // dialog's own buttons stay clickable.
         egui::Area::new(Id::new("modal-blocker"))
             .fixed_pos(Pos2::ZERO)
-            .order(egui::Order::Middle)
+            .order(egui::Order::Background)
             .show(ctx, |ui| {
                 let rect = ctx.screen_rect();
                 ui.allocate_response(rect.size(), egui::Sense::click_and_drag());
@@ -454,6 +456,11 @@ fn new_document_window(
                                     Vec2::new(tile_width, 96.0),
                                     Sense::click(),
                                 );
+                                crate::ui::hits::record(
+                                    ui,
+                                    format!("newdoc.set.{}", set.id),
+                                    rect,
+                                );
                                 let fill = if selected {
                                     Color32::from_rgb(252, 243, 237)
                                 } else if response.hovered() {
@@ -466,7 +473,7 @@ fn new_document_window(
                                     Radius::MD,
                                     fill,
                                     Stroke::new(
-                                        1.0,
+                                        1.0_f32,
                                         if selected {
                                             ink::ACCENT.linear_multiply(0.7)
                                         } else {
@@ -760,7 +767,7 @@ fn font_info_body(app: &mut RunesApp, ui: &mut Ui, state: &mut FontInfoState) ->
 fn window_frame() -> egui::Frame {
     egui::Frame::new()
         .fill(surface::PANEL_RAISED)
-        .stroke(Stroke::new(1.0, surface::BORDER))
+        .stroke(Stroke::new(1.0_f32, surface::BORDER))
         .corner_radius(Radius::LG)
         .inner_margin(Margin::same(18))
         .shadow(egui::epaint::Shadow {

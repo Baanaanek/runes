@@ -3,9 +3,7 @@
 //! It demonstrates outlines, contours with counters, components and metrics and
 //! doubles as the "welcome document" on first launch.
 
-use crate::model::{
-    Affine, Category, Component, Font, Layer, Node, P, RPath, Rune, Shape,
-};
+use crate::model::{Affine, Category, Component, Font, Layer, Node, RPath, Rune, Shape, P};
 
 const STEM: f64 = 82.0;
 
@@ -17,7 +15,10 @@ fn rect(x: f64, y: f64, w: f64, h: f64) -> Shape {
 
 fn polygon(points: &[(f64, f64)]) -> Shape {
     Shape::Path {
-        path: RPath::new(points.iter().map(|(x, y)| Node::corner(*x, *y)).collect(), true),
+        path: RPath::new(
+            points.iter().map(|(x, y)| Node::corner(*x, *y)).collect(),
+            true,
+        ),
     }
 }
 
@@ -132,7 +133,10 @@ pub fn build_demo_font() -> Font {
         "T",
         Some(0x54),
         580.0,
-        vec![rect(50.0, 618.0, 480.0, STEM), rect(249.0, 0.0, STEM, 618.0)],
+        vec![
+            rect(50.0, 618.0, 480.0, STEM),
+            rect(249.0, 0.0, STEM, 618.0),
+        ],
     );
     glyph(
         &mut font,
@@ -260,10 +264,7 @@ mod tests {
         assert_eq!(o.layers[0].shapes.len(), 2);
         let colon = font.rune_by_name("colon").unwrap();
         assert_eq!(colon.layers[0].shapes.len(), 2);
-        assert!(matches!(
-            colon.layers[0].shapes[0],
-            Shape::Component { .. }
-        ));
+        assert!(matches!(colon.layers[0].shapes[0], Shape::Component { .. }));
     }
 
     #[test]
@@ -318,6 +319,12 @@ mod shape_structure {
             areas[0].signum() != areas[1].signum(),
             "the counter must wind against the outline: {areas:?}"
         );
-        assert_eq!(contours.iter().filter(|c| c.kind() == crate::render::ContourKind::Counter).count(), 1);
+        assert_eq!(
+            contours
+                .iter()
+                .filter(|c| c.kind() == crate::render::ContourKind::Counter)
+                .count(),
+            1
+        );
     }
 }

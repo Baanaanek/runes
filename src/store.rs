@@ -22,6 +22,9 @@ pub struct Preferences {
     pub seeded: bool,
     #[serde(default = "default_node_size")]
     pub node_size: f32,
+    /// Whether preferences may touch the disk. Tests disable this.
+    #[serde(skip)]
+    pub persist: bool,
 }
 
 fn default_true() -> bool {
@@ -39,6 +42,7 @@ impl Default for Preferences {
             show_start_window: true,
             seeded: false,
             node_size: 1.0,
+            persist: true,
         }
     }
 }
@@ -75,6 +79,9 @@ impl Preferences {
     }
 
     pub fn save(&self) {
+        if !self.persist {
+            return;
+        }
         let dir = app_data_dir();
         let _ = std::fs::create_dir_all(&dir);
         if let Ok(text) = serde_json::to_string_pretty(self) {

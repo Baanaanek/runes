@@ -2,9 +2,7 @@
 
 use std::path::{Path, PathBuf};
 
-use crate::model::{
-    DocumentFile, Font, Layer, LayerKind, P, RPath, Rune, Shape,
-};
+use crate::model::{DocumentFile, Font, Layer, LayerKind, RPath, Rune, Shape, P};
 
 const UNDO_LIMIT: usize = 80;
 
@@ -363,7 +361,13 @@ impl Document {
     pub fn add_backup_layer(&mut self, rune_id: u64) -> Option<u64> {
         self.snapshot();
         let master = self.active_master;
-        if !self.font.masters.iter().enumerate().any(|(i, _)| i == master) {
+        if !self
+            .font
+            .masters
+            .iter()
+            .enumerate()
+            .any(|(i, _)| i == master)
+        {
             return None;
         }
         let id = self.font.take_id();

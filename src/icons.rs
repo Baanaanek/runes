@@ -109,11 +109,25 @@ pub fn paint(painter: &Painter, rect: Rect, icon: Icon, color: Color32, weight: 
             ]);
         }
         Icon::Pen => {
-            poly(&[p(5.0, 19.0), p(5.6, 12.6), p(15.4, 2.8), p(21.2, 8.6), p(11.4, 18.4), p(5.0, 19.0)]);
+            poly(&[
+                p(5.0, 19.0),
+                p(5.6, 12.6),
+                p(15.4, 2.8),
+                p(21.2, 8.6),
+                p(11.4, 18.4),
+                p(5.0, 19.0),
+            ]);
             line(p(13.6, 4.6), p(19.4, 10.4));
         }
         Icon::Pencil => {
-            poly(&[p(4.4, 19.6), p(5.8, 14.4), p(15.2, 5.0), p(19.0, 8.8), p(9.6, 18.2), p(4.4, 19.6)]);
+            poly(&[
+                p(4.4, 19.6),
+                p(5.8, 14.4),
+                p(15.2, 5.0),
+                p(19.0, 8.8),
+                p(9.6, 18.2),
+                p(4.4, 19.6),
+            ]);
             circle(p(17.1, 6.9), 0.9, true);
         }
         Icon::Square => rounded(
@@ -124,10 +138,23 @@ pub fn paint(painter: &Painter, rect: Rect, icon: Icon, color: Color32, weight: 
         Icon::Circle => circle(p(12.0, 12.0), 7.0, false),
         Icon::Knife => {
             poly(&[p(4.0, 20.0), p(9.0, 15.0)]);
-            poly(&[p(9.4, 14.6), p(18.4, 3.6), p(20.4, 5.6), p(11.4, 16.6), p(9.4, 14.6)]);
+            poly(&[
+                p(9.4, 14.6),
+                p(18.4, 3.6),
+                p(20.4, 5.6),
+                p(11.4, 16.6),
+                p(9.4, 14.6),
+            ]);
         }
         Icon::Eraser => {
-            poly(&[p(3.6, 16.4), p(11.6, 8.4), p(17.6, 14.4), p(13.6, 18.4), p(6.6, 18.4), p(3.6, 16.4)]);
+            poly(&[
+                p(3.6, 16.4),
+                p(11.6, 8.4),
+                p(17.6, 14.4),
+                p(13.6, 18.4),
+                p(6.6, 18.4),
+                p(3.6, 16.4),
+            ]);
             line(p(9.6, 6.4), p(19.4, 16.2));
         }
         Icon::Rotate => {
@@ -135,8 +162,16 @@ pub fn paint(painter: &Painter, rect: Rect, icon: Icon, color: Color32, weight: 
             poly(&[p(15.4, 3.0), p(19.4, 5.6), p(16.4, 9.2)]);
         }
         Icon::Scale => {
-            rounded(Rect::from_min_max(Pos2::new(4.0, 10.0), Pos2::new(14.0, 20.0)), 1.2, false);
-            rounded(Rect::from_min_max(Pos2::new(10.0, 4.0), Pos2::new(20.0, 14.0)), 1.2, false);
+            rounded(
+                Rect::from_min_max(Pos2::new(4.0, 10.0), Pos2::new(14.0, 20.0)),
+                1.2,
+                false,
+            );
+            rounded(
+                Rect::from_min_max(Pos2::new(10.0, 4.0), Pos2::new(20.0, 14.0)),
+                1.2,
+                false,
+            );
         }
         Icon::Text => {
             line(p(5.0, 5.0), p(19.0, 5.0));
@@ -169,18 +204,36 @@ pub fn paint(painter: &Painter, rect: Rect, icon: Icon, color: Color32, weight: 
             line(p(15.2, 15.2), p(20.4, 20.4));
         }
         Icon::Ruler => {
-            rounded(Rect::from_min_max(Pos2::new(2.6, 8.6), Pos2::new(21.4, 15.4)), 1.4, false);
+            rounded(
+                Rect::from_min_max(Pos2::new(2.6, 8.6), Pos2::new(21.4, 15.4)),
+                1.4,
+                false,
+            );
             for x in [7.0, 11.0, 15.0, 19.0] {
                 line(p(x, 8.6), p(x, 11.6));
             }
         }
         Icon::Undo => {
             poly(&[p(8.0, 7.0), p(4.0, 11.0), p(8.0, 15.0)]);
-            poly(&[p(4.4, 11.0), p(14.0, 11.0), p(17.2, 12.4), p(18.4, 15.4), p(17.2, 18.0), p(13.0, 19.0)]);
+            poly(&[
+                p(4.4, 11.0),
+                p(14.0, 11.0),
+                p(17.2, 12.4),
+                p(18.4, 15.4),
+                p(17.2, 18.0),
+                p(13.0, 19.0),
+            ]);
         }
         Icon::Redo => {
             poly(&[p(16.0, 7.0), p(20.0, 11.0), p(16.0, 15.0)]);
-            poly(&[p(19.6, 11.0), p(10.0, 11.0), p(6.8, 12.4), p(5.6, 15.4), p(6.8, 18.0), p(11.0, 19.0)]);
+            poly(&[
+                p(19.6, 11.0),
+                p(10.0, 11.0),
+                p(6.8, 12.4),
+                p(5.6, 15.4),
+                p(6.8, 18.0),
+                p(11.0, 19.0),
+            ]);
         }
         Icon::Grid => {
             for x in [4.0, 12.0, 20.0] {
@@ -208,10 +261,25 @@ pub fn paint(painter: &Painter, rect: Rect, icon: Icon, color: Color32, weight: 
             line(p(15.2, 15.2), p(20.0, 20.0));
         }
         Icon::Folder => {
-            poly(&[p(3.4, 7.4), p(9.6, 7.4), p(11.6, 9.6), p(20.6, 9.6), p(20.6, 18.4), p(3.4, 18.4), p(3.4, 7.4)]);
+            poly(&[
+                p(3.4, 7.4),
+                p(9.6, 7.4),
+                p(11.6, 9.6),
+                p(20.6, 9.6),
+                p(20.6, 18.4),
+                p(3.4, 18.4),
+                p(3.4, 7.4),
+            ]);
         }
         Icon::Document => {
-            poly(&[p(6.0, 3.4), p(14.4, 3.4), p(18.6, 7.6), p(18.6, 20.6), p(6.0, 20.6), p(6.0, 3.4)]);
+            poly(&[
+                p(6.0, 3.4),
+                p(14.4, 3.4),
+                p(18.6, 7.6),
+                p(18.6, 20.6),
+                p(6.0, 20.6),
+                p(6.0, 3.4),
+            ]);
             poly(&[p(14.0, 3.6), p(14.0, 8.0), p(18.2, 8.0)]);
         }
         Icon::Close => {
@@ -220,15 +288,39 @@ pub fn paint(painter: &Painter, rect: Rect, icon: Icon, color: Color32, weight: 
         }
         Icon::Check => poly(&[p(5.0, 12.6), p(9.8, 17.2), p(19.0, 6.8)]),
         Icon::Eye => {
-            poly(&[p(3.0, 12.0), p(7.2, 6.6), p(16.8, 6.6), p(21.0, 12.0), p(16.8, 17.4), p(7.2, 17.4), p(3.0, 12.0)]);
+            poly(&[
+                p(3.0, 12.0),
+                p(7.2, 6.6),
+                p(16.8, 6.6),
+                p(21.0, 12.0),
+                p(16.8, 17.4),
+                p(7.2, 17.4),
+                p(3.0, 12.0),
+            ]);
             circle(p(12.0, 12.0), 2.8, false);
         }
         Icon::Lock => {
-            rounded(Rect::from_min_max(Pos2::new(5.6, 10.6), Pos2::new(18.4, 20.0)), 2.0, false);
-            poly(&[p(8.4, 10.4), p(8.4, 8.0), p(12.0, 5.2), p(15.6, 8.0), p(15.6, 10.4)]);
+            rounded(
+                Rect::from_min_max(Pos2::new(5.6, 10.6), Pos2::new(18.4, 20.0)),
+                2.0,
+                false,
+            );
+            poly(&[
+                p(8.4, 10.4),
+                p(8.4, 8.0),
+                p(12.0, 5.2),
+                p(15.6, 8.0),
+                p(15.6, 10.4),
+            ]);
         }
         Icon::Layers => {
-            poly(&[p(12.0, 3.6), p(20.4, 8.4), p(12.0, 13.2), p(3.6, 8.4), p(12.0, 3.6)]);
+            poly(&[
+                p(12.0, 3.6),
+                p(20.4, 8.4),
+                p(12.0, 13.2),
+                p(3.6, 8.4),
+                p(12.0, 3.6),
+            ]);
             poly(&[p(3.6, 12.6), p(12.0, 17.4), p(20.4, 12.6)]);
             poly(&[p(3.6, 16.4), p(12.0, 21.2), p(20.4, 16.4)]);
         }
@@ -241,7 +333,15 @@ pub fn paint(painter: &Painter, rect: Rect, icon: Icon, color: Color32, weight: 
             circle(p(12.0, 5.6), 2.4, false);
             line(p(12.0, 8.0), p(12.0, 19.4));
             poly(&[p(7.0, 10.6), p(17.0, 10.6)]);
-            poly(&[p(4.4, 14.2), p(5.0, 17.6), p(8.0, 19.6), p(12.0, 20.0), p(16.0, 19.6), p(19.0, 17.6), p(19.6, 14.2)]);
+            poly(&[
+                p(4.4, 14.2),
+                p(5.0, 17.6),
+                p(8.0, 19.6),
+                p(12.0, 20.0),
+                p(16.0, 19.6),
+                p(19.0, 17.6),
+                p(19.6, 14.2),
+            ]);
         }
         Icon::Gear => {
             circle(p(12.0, 12.0), 3.2, false);
@@ -285,15 +385,31 @@ pub fn paint(painter: &Painter, rect: Rect, icon: Icon, color: Color32, weight: 
             line(p(8.4, 12.0), p(15.6, 12.0));
         }
         Icon::Sparkle => {
-            poly(&[p(12.0, 3.2), p(13.8, 9.2), p(19.8, 11.0), p(13.8, 12.8), p(12.0, 18.8), p(10.2, 12.8), p(4.2, 11.0), p(10.2, 9.2), p(12.0, 3.2)]);
+            poly(&[
+                p(12.0, 3.2),
+                p(13.8, 9.2),
+                p(19.8, 11.0),
+                p(13.8, 12.8),
+                p(12.0, 18.8),
+                p(10.2, 12.8),
+                p(4.2, 11.0),
+                p(10.2, 9.2),
+                p(12.0, 3.2),
+            ]);
         }
         Icon::Node => {
             let mut curve = Vec::new();
             for i in 0..=16 {
                 let t = i as f32 / 16.0;
                 let mt = 1.0 - t;
-                let x = mt * mt * mt * 4.0 + 3.0 * mt * mt * t * 9.0 + 3.0 * mt * t * t * 15.0 + t * t * t * 20.0;
-                let y = mt * mt * mt * 18.0 + 3.0 * mt * mt * t * 4.0 + 3.0 * mt * t * t * 20.0 + t * t * t * 6.0;
+                let x = mt * mt * mt * 4.0
+                    + 3.0 * mt * mt * t * 9.0
+                    + 3.0 * mt * t * t * 15.0
+                    + t * t * t * 20.0;
+                let y = mt * mt * mt * 18.0
+                    + 3.0 * mt * mt * t * 4.0
+                    + 3.0 * mt * t * t * 20.0
+                    + t * t * t * 6.0;
                 curve.push(p(x, y));
             }
             poly(&curve);
@@ -334,6 +450,7 @@ pub fn icon_button(
         crate::theme::ink::TEXT
     };
     paint(ui.painter(), rect.shrink(size * 0.22), icon, color, 1.45);
+    crate::ui::hits::record(ui, tooltip, rect);
     let response = response.on_hover_text(tooltip);
     response
 }

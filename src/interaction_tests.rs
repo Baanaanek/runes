@@ -1,0 +1,647 @@
+//! Interaction tests: these drive the real editor through `egui::Context::run`
+//! with synthetic pointer and keyboard events, the same path a window uses.
+//!
+//! Widgets publish their rectangles through `ui::hits`, so the tests click the
+//! actual controls and canvases instead of calling application methods.
+
+use std::path::PathBuf;
+
+use eframe::egui::{self, Event, Key, Modifiers, PointerButton, Pos2, RawInput, Rect, Vec2};
+
+use crate::app::{Modal, Mode, RunesApp, Tool};
+use crate::document::Document;
+use crate::model::DocumentFile;
+use crate::model::P;
+use crate::store::Preferences;
+use crate::ui::editview::{build_view, ViewTab};
+use crate::ui::hits;
+
+const SCREEN: Vec2 = Vec2::new(1440.0, 900.0);
+
+struct Ui {
+    ctx: egui::Context,
+    app: RunesApp,
+    time: f64,
+}
+
+impl Ui {
+    fn new() -> Self {
+        let ctx = egui::Context::default();
+        let app = RunesApp::headless(&ctx, Preferences::default());
+        let mut ui = Self {
+            ctx,
+            app,
+            time: 1.0,
+        };
+        ui.frame();
+        ui
+    }
+
+    fn frame_with(&mut self, events: Vec<Event>, modifiers: Modifiers, close: bool) {
+        self.time += 0.02;
+        let mut input = RawInput::default();
+        input.screen_rect = Some(Rect::from_min_size(Pos2::ZERO, SCREEN));
+        input.time = Some(self.time);
+        input.focused = true;
+        input.modifiers = modifiers;
+        input.events = events;
+        if close {
+            let mut info = egui::ViewportInfo::default();
+            info.events.push(egui::ViewportEvent::Close);
+            input.viewports.insert(egui::ViewportId::ROOT, info);
+        }
+        let ctx = self.ctx.clone();
+        let app = &mut self.app;
+        let _ = ctx.run(input, |ctx| app.ui(ctx));
+    }
+
+    fn frame(&mut self) {
+        self.frame_with(Vec::new(), Modifiers::default(), false);
+    }
+
+    fn pointer_moved(&mut self, pos: Pos2) {
+        self.frame_with(vec![Event::PointerMoved(pos)], Modifiers::default(), false);
+    }
+
+    fn pointer_button(&mut self, pos: Pos2, pressed: bool, modifiers: Modifiers) {
+        self.frame_with(
+            vec![Event::PointerButton {
+                pos,
+                button: PointerButton::Primary,
+                pressed,
+                modifiers,
+            }],
+            modifiers,
+            false,
+        );
+    }
+
+    fn hit(&self, name: &str) -> Rect {
+        hits::get(name).unwrap_or_else(|| {
+            panic!(
+                "no widget named {name:?} this frame; available: {:?}",
+                hits::keys()
+            )
+        })
+    }
+
+    fn click_at(&mut self, pos: Pos2, modifiers: Modifiers) {
+        self.pointer_moved(pos);
+        self.pointer_button(pos, true, modifiers);
+        self.pointer_button(pos, false, modifiers);
+    }
+
+    fn click(&mut self, name: &str) {
+        let pos = self.hit(name).center();
+        // Separate clicks in time so egui does not pair them as a double click.
+        self.time += 0.5;
+        self.click_at(pos, Modifiers::default());
+        self.frame();
+    }
+
+    fn click_mod(&mut self, name: &str, modifiers: Modifiers) {
+        let pos = self.hit(name).center();
+        self.time += 0.5;
+        self.click_at(pos, modifiers);
+        self.frame();
+    }
+
+    fn double_click(&mut self, name: &str) {
+        let pos = self.hit(name).center();
+        self.click_at(pos, Modifiers::default());
+        self.click_at(pos, Modifiers::default());
+        self.frame();
+    }
+
+    fn drag(&mut self, from: Pos2, to: Pos2, modifiers: Modifiers) {
+        self.pointer_moved(from);
+        self.pointer_button(from, true, modifiers);
+        let mid = Pos2::new((from.x + to.x) * 0.5, (from.y + to.y) * 0.5);
+        self.pointer_moved(mid);
+        self.pointer_moved(to);
+        self.pointer_button(to, false, modifiers);
+        self.frame();
+    }
+
+    fn key(&mut self, key: Key, modifiers: Modifiers) {
+        self.frame_with(
+            vec![Event::Key {
+                key,
+                physical_key: Some(key),
+                pressed: true,
+                repeat: false,
+                modifiers,
+            }],
+            modifiers,
+            false,
+        );
+        self.frame_with(
+            vec![Event::Key {
+                key,
+                physical_key: Some(key),
+                pressed: false,
+                repeat: false,
+                modifiers,
+            }],
+            modifiers,
+            false,
+        );
+    }
+
+    fn type_text(&mut self, text: &str) {
+        self.frame_with(
+            vec![Event::Text(text.to_string())],
+            Modifiers::default(),
+            false,
+        );
+    }
+
+    fn close_request(&mut self) {
+        self.frame_with(Vec::new(), Modifiers::default(), true);
+    }
+
+    // -- editor helpers ----------------------------------------------------
+
+    fn canvas_view(&self) -> (Rect, crate::render::ViewTransform) {
+        let tab = self.app.editor.current().expect("no editor tab");
+        let canvas = self.hit("canvas");
+        let view_tab = ViewTab {
+            rune_id: tab.rune_id,
+            layer_id: tab.layer_id,
+            zoom: tab.zoom,
+            center: tab.center,
+            selection: tab.selection.clone(),
+        };
+        (canvas, build_view(canvas, &view_tab))
+    }
+
+    fn open_demo(&mut self) {
+        let path = sample_path("open.runes");
+        let mut doc = Document::new(crate::demo::build_demo_font());
+        doc.save_as(&path).expect("write sample");
+        self.app.open_path(path);
+        self.frame();
+    }
+
+    fn open_edit(&mut self, rune: &str) {
+        let id = self
+            .app
+            .doc
+            .as_ref()
+            .and_then(|d| d.font.rune_by_name(rune))
+            .map(|r| r.id)
+            .expect("rune exists");
+        self.app.open_in_editor(id);
+        self.frame();
+    }
+
+    fn node_pos(&self, shape: usize, node: usize) -> P {
+        let doc = self.app.doc.as_ref().unwrap();
+        let tab = self.app.editor.current().unwrap();
+        match &doc.layer(tab.rune_id, tab.layer_id).unwrap().shapes[shape] {
+            crate::model::Shape::Path { path } => path.nodes[node].pos,
+            _ => panic!("not a path"),
+        }
+    }
+
+    fn layer(&self) -> &crate::model::Layer {
+        let doc = self.app.doc.as_ref().unwrap();
+        let tab = self.app.editor.current().unwrap();
+        doc.layer(tab.rune_id, tab.layer_id).unwrap()
+    }
+}
+
+fn temp_dir() -> PathBuf {
+    let dir = std::env::temp_dir().join(format!(
+        "runes-interaction-{}-{}",
+        std::process::id(),
+        std::time::SystemTime::now()
+            .duration_since(std::time::UNIX_EPOCH)
+            .map(|d| d.as_nanos())
+            .unwrap_or(0)
+    ));
+    std::fs::create_dir_all(&dir).expect("temp dir");
+    dir
+}
+
+fn sample_path(name: &str) -> PathBuf {
+    temp_dir().join(name)
+}
+
+fn command() -> Modifiers {
+    Modifiers::COMMAND
+}
+
+fn command_shift() -> Modifiers {
+    Modifiers::COMMAND | Modifiers::SHIFT
+}
+
+fn shifted() -> Modifiers {
+    Modifiers {
+        shift: true,
+        ..Default::default()
+    }
+}
+
+#[test]
+fn start_window_creates_document_from_rune_sets() {
+    let mut ui = Ui::new();
+    assert_eq!(ui.app.mode, Mode::Start);
+    assert!(ui.app.doc.is_none());
+
+    ui.click("Getting Started");
+    assert!(matches!(ui.app.modal, Modal::NewDocument(_)));
+
+    let greek = crate::glyphsets::all_sets()
+        .into_iter()
+        .find(|set| set.name == "Greek")
+        .expect("Greek set");
+    // The dialog starts with Basic Latin selected; swap it for Greek.
+    let basic = crate::glyphsets::all_sets()
+        .into_iter()
+        .find(|set| set.name == "Basic Latin")
+        .expect("Basic Latin set");
+    ui.click(&format!("newdoc.set.{}", basic.id));
+    let expected = greek.count();
+    ui.click(&format!("newdoc.set.{}", greek.id));
+    ui.click("Create Document");
+
+    assert_eq!(ui.app.mode, Mode::Font);
+    assert!(matches!(ui.app.modal, Modal::None));
+    let doc = ui.app.doc.as_ref().unwrap();
+    assert_eq!(doc.font.family_name, "Untitled");
+    assert_eq!(doc.font.runes.len(), expected);
+    assert!(
+        doc.font.runes.iter().all(|rune| rune.unicode.is_some()),
+        "every rune comes from the Greek set"
+    );
+}
+
+#[test]
+fn opens_existing_runes_from_the_start_window() {
+    let mut ui = Ui::new();
+    let path = sample_path("external.runes");
+    let mut doc = Document::new(crate::demo::build_demo_font());
+    doc.save_as(&path).expect("write sample");
+
+    ui.app.dialogs.set_open(path.clone());
+    ui.key(Key::O, command());
+
+    assert_eq!(ui.app.mode, Mode::Font);
+    let loaded = ui.app.doc.as_ref().expect("document");
+    assert_eq!(loaded.font.family_name, "Runes Sans");
+    assert_eq!(loaded.path.as_deref(), Some(path.as_path()));
+    assert!(!loaded.dirty);
+}
+
+#[test]
+fn font_view_selects_filters_switches_views_and_zooms() {
+    let mut ui = Ui::new();
+    ui.open_demo();
+    assert_eq!(ui.app.mode, Mode::Font);
+
+    ui.click("rune.A");
+    let a_id = ui
+        .app
+        .doc
+        .as_ref()
+        .unwrap()
+        .font
+        .rune_by_name("A")
+        .unwrap()
+        .id;
+    assert_eq!(ui.app.font_view.selected, vec![a_id]);
+
+    ui.click_mod("rune.E", shifted());
+    assert_eq!(ui.app.font_view.selected.len(), 2);
+    assert!(ui.app.font_view.selected.contains(&a_id));
+
+    ui.click("Search runes");
+    ui.type_text("period");
+    assert_eq!(ui.app.font_view.search, "period");
+    assert!(
+        hits::get("rune.A").is_none(),
+        "filtered glyphs must not render"
+    );
+    assert!(hits::get("rune.period").is_some());
+
+    ui.app.font_view.search.clear();
+    ui.frame();
+    ui.click("Letters");
+    assert_eq!(
+        ui.app.font_view.category,
+        Some(crate::model::Category::Letter)
+    );
+    assert!(hits::get("rune.A").is_some());
+    assert!(
+        hits::get("rune.period").is_none(),
+        "punctuation is filtered out"
+    );
+    ui.click("All");
+    assert!(ui.app.font_view.category.is_none());
+
+    ui.click("List view");
+    assert_eq!(ui.app.font_view.grid_mode, 1);
+    ui.click("Grid view");
+    assert_eq!(ui.app.font_view.grid_mode, 0);
+
+    let zoom = ui.app.font_view.zoom;
+    ui.click("Zoom in");
+    assert!(ui.app.font_view.zoom > zoom);
+}
+
+#[test]
+fn edit_view_tools_react_to_toolbar_and_letter_shortcuts() {
+    let mut ui = Ui::new();
+    ui.open_demo();
+    ui.double_click("rune.A");
+    assert_eq!(ui.app.mode, Mode::Edit);
+    assert_eq!(ui.app.editor.tabs.len(), 1);
+
+    ui.click("Pencil (B)");
+    assert_eq!(ui.app.editor.tool, Tool::Pencil);
+
+    ui.key(Key::P, Modifiers::default());
+    assert_eq!(ui.app.editor.tool, Tool::Pen);
+
+    ui.key(Key::V, Modifiers::default());
+    assert_eq!(ui.app.editor.tool, Tool::Select);
+
+    ui.key(Key::H, Modifiers::default());
+    assert_eq!(ui.app.editor.tool, Tool::Hand);
+
+    // Ctrl+S must save, not switch to the Scale tool.
+    let save_path = sample_path("shortcut-save.runes");
+    ui.app.dialogs.set_save(&save_path);
+    ui.key(Key::S, command_shift());
+    assert_eq!(ui.app.editor.tool, Tool::Hand);
+    assert!(save_path.exists(), "Ctrl+S should write the document");
+    assert_eq!(
+        ui.app.doc.as_ref().unwrap().path.as_deref(),
+        Some(save_path.as_path())
+    );
+
+    ui.key(Key::Z, command());
+    // Nothing to undo yet; the point is only that Ctrl+Z does not pick Zoom.
+    assert_ne!(ui.app.editor.tool, Tool::Zoom);
+}
+
+#[test]
+fn pen_tool_creates_a_closed_contour_with_clicks() {
+    let mut ui = Ui::new();
+    ui.open_demo();
+    ui.double_click("rune.space");
+    assert_eq!(ui.app.mode, Mode::Edit);
+
+    ui.key(Key::P, Modifiers::default());
+    let before = ui.layer().shapes.len();
+    let (_, view) = ui.canvas_view();
+
+    let points = [
+        P::new(80.0, 120.0),
+        P::new(220.0, 120.0),
+        P::new(150.0, 260.0),
+    ];
+    for point in points {
+        let screen = view.to_screen(point);
+        ui.click_at(screen, Modifiers::default());
+    }
+    let first = view.to_screen(points[0]);
+    ui.click_at(first, Modifiers::default());
+
+    let layer = ui.layer();
+    assert_eq!(layer.shapes.len(), before + 1, "pen must add one path");
+    let crate::model::Shape::Path { path } = &layer.shapes[before] else {
+        panic!("pen created a component");
+    };
+    assert_eq!(path.nodes.len(), 3);
+    assert!(path.closed, "clicking the first node closes the contour");
+    assert!(!ui.app.editor.pen_path.is_some());
+}
+
+#[test]
+fn node_drag_moves_geometry_and_undo_redo_restore_it() {
+    let mut ui = Ui::new();
+    ui.open_demo();
+    ui.open_edit("A");
+    ui.key(Key::V, Modifiers::default());
+
+    let start = ui.node_pos(0, 0);
+    let (_, view) = ui.canvas_view();
+    let screen = view.to_screen(start);
+    let target = Pos2::new(screen.x + 70.0, screen.y + 40.0);
+
+    ui.click_at(screen, Modifiers::default());
+    assert_eq!(ui.app.editor.current().unwrap().selection, vec![(0, 0)]);
+
+    let json_before = DocumentFile::wrap(ui.app.doc.as_ref().unwrap().font.clone())
+        .to_json()
+        .unwrap();
+    ui.drag(screen, target, Modifiers::default());
+
+    let moved = ui.node_pos(0, 0);
+    let scale = view.scale as f64;
+    assert!(
+        (moved.x - (start.x + 70.0 / scale)).abs() < 1.5,
+        "{moved:?} vs {start:?}"
+    );
+    assert!(
+        (moved.y - (start.y - 40.0 / scale)).abs() < 1.5,
+        "{moved:?} vs {start:?}"
+    );
+    assert!(ui.app.doc.as_ref().unwrap().dirty);
+    let json_after = DocumentFile::wrap(ui.app.doc.as_ref().unwrap().font.clone())
+        .to_json()
+        .unwrap();
+    assert_ne!(json_before, json_after);
+
+    ui.key(Key::Z, command());
+    assert_eq!(ui.node_pos(0, 0), start, "undo restores the exact node");
+    assert_eq!(
+        DocumentFile::wrap(ui.app.doc.as_ref().unwrap().font.clone())
+            .to_json()
+            .unwrap(),
+        json_before
+    );
+
+    ui.key(Key::Z, command_shift());
+    assert_eq!(
+        DocumentFile::wrap(ui.app.doc.as_ref().unwrap().font.clone())
+            .to_json()
+            .unwrap(),
+        json_after,
+        "redo restores the moved geometry"
+    );
+}
+
+#[test]
+fn marquee_selects_all_nodes_inside_the_box() {
+    let mut ui = Ui::new();
+    ui.open_demo();
+    ui.open_edit("A");
+    ui.key(Key::V, Modifiers::default());
+
+    let total: usize = ui
+        .layer()
+        .shapes
+        .iter()
+        .map(|shape| match shape {
+            crate::model::Shape::Path { path } => path.nodes.len(),
+            _ => 0,
+        })
+        .sum();
+    assert!(total >= 4);
+
+    let (canvas, _) = ui.canvas_view();
+    let start = Pos2::new(canvas.left() + 20.0, canvas.top() + 20.0);
+    let end = Pos2::new(canvas.right() - 20.0, canvas.bottom() - 20.0);
+    ui.drag(start, end, Modifiers::default());
+
+    assert_eq!(
+        ui.app.editor.current().unwrap().selection.len(),
+        total,
+        "marquee must select every node"
+    );
+}
+
+#[test]
+fn metric_handles_change_width_and_left_sidebearing() {
+    let mut ui = Ui::new();
+    ui.open_demo();
+    ui.open_edit("period");
+    ui.key(Key::V, Modifiers::default());
+
+    let (_, view) = ui.canvas_view();
+    let width = ui.layer().width;
+    let right = view.to_screen(P::new(width, 0.0));
+    ui.drag(
+        right,
+        Pos2::new(right.x + 80.0, right.y),
+        Modifiers::default(),
+    );
+    let new_width = ui.layer().width;
+    assert!(
+        (new_width - (width + 80.0 / view.scale as f64)).abs() < 1.5,
+        "width {} -> {}",
+        width,
+        new_width
+    );
+
+    let left = view.to_screen(P::new(0.0, 0.0));
+    let old_lsb = ui.layer().lsb;
+    ui.drag(left, Pos2::new(left.x + 40.0, left.y), Modifiers::default());
+    assert!(
+        (ui.layer().lsb - (old_lsb + 40.0 / view.scale as f64)).abs() < 1.5,
+        "lsb {} -> {}",
+        old_lsb,
+        ui.layer().lsb
+    );
+}
+
+#[test]
+fn save_and_reload_preserve_geometry_and_metrics() {
+    let mut ui = Ui::new();
+    ui.open_demo();
+    ui.open_edit("period");
+    ui.key(Key::V, Modifiers::default());
+
+    let (_, view) = ui.canvas_view();
+    let node = ui.node_pos(0, 2);
+    let screen = view.to_screen(node);
+    ui.drag(
+        screen,
+        Pos2::new(screen.x + 30.0, screen.y - 20.0),
+        Modifiers::default(),
+    );
+
+    let width_handle = view.to_screen(P::new(ui.layer().width, 0.0));
+    ui.drag(
+        width_handle,
+        Pos2::new(width_handle.x + 50.0, width_handle.y),
+        Modifiers::default(),
+    );
+
+    let expected_font = ui.app.doc.as_ref().unwrap().font.clone();
+    let expected = DocumentFile::wrap(expected_font.clone()).to_json().unwrap();
+    let expected_width = ui.layer().width;
+    let expected_node = ui.node_pos(0, 2);
+    assert!(ui.app.doc.as_ref().unwrap().dirty);
+
+    let path = sample_path("roundtrip.runes");
+    ui.app.dialogs.set_save(&path);
+    ui.key(Key::S, command_shift());
+    assert!(path.exists(), "Save As should write the new document");
+    assert!(!ui.app.doc.as_ref().unwrap().dirty);
+
+    // Change something after saving, then reload the file.
+    let other = ui.node_pos(0, 0);
+    let screen = view.to_screen(other);
+    ui.drag(
+        screen,
+        Pos2::new(screen.x - 25.0, screen.y + 15.0),
+        Modifiers::default(),
+    );
+    assert!(ui.app.doc.as_ref().unwrap().dirty);
+
+    ui.app.dialogs.set_open(path.clone());
+    ui.key(Key::O, command());
+
+    let doc = ui.app.doc.as_ref().unwrap();
+    assert!(!doc.dirty);
+    assert_eq!(doc.path.as_deref(), Some(path.as_path()));
+    let got = DocumentFile::wrap(doc.font.clone()).to_json().unwrap();
+    // JSON is the interchange; compare after one load/save cycle so that
+    // float printing does not turn a 1-ULP parse difference into a failure.
+    let expected_after_load = DocumentFile::from_json(&expected).unwrap();
+    let expected_text = DocumentFile::wrap(expected_after_load).to_json().unwrap();
+    assert_eq!(
+        got, expected_text,
+        "reloaded font must match the saved font"
+    );
+    let rune = doc.font.rune_by_name("period").unwrap();
+    let layer = doc
+        .layer(rune.id, rune.master_layer(0).unwrap().id)
+        .unwrap();
+    assert!((layer.width - expected_width).abs() < 1e-9);
+    let crate::model::Shape::Path { path } = &layer.shapes[0] else {
+        panic!("expected path");
+    };
+    assert!((path.nodes[2].pos.x - expected_node.x).abs() < 1e-9);
+    assert!((path.nodes[2].pos.y - expected_node.y).abs() < 1e-9);
+}
+
+#[test]
+fn unsaved_changes_guard_blocks_the_ui_until_a_choice_is_made() {
+    let mut ui = Ui::new();
+    ui.open_demo();
+    ui.open_edit("period");
+    ui.key(Key::V, Modifiers::default());
+
+    let (_, view) = ui.canvas_view();
+    let node = ui.node_pos(0, 0);
+    let screen = view.to_screen(node);
+    ui.drag(
+        screen,
+        Pos2::new(screen.x + 30.0, screen.y),
+        Modifiers::default(),
+    );
+    assert!(ui.app.doc.as_ref().unwrap().dirty);
+
+    ui.key(Key::Num1, command());
+    assert_eq!(ui.app.mode, Mode::Font);
+    ui.click("rune.E");
+    let selected = ui.app.font_view.selected.clone();
+
+    ui.close_request();
+    assert!(matches!(ui.app.modal, Modal::UnsavedChanges));
+    assert!(ui.app.doc.is_some());
+    assert!(!ui.app.forced_quit);
+
+    // Clicks on the dimmed background must not change the selection.
+    ui.click("rune.A");
+    assert_eq!(ui.app.font_view.selected, selected);
+
+    ui.click("Discard");
+    assert!(matches!(ui.app.modal, Modal::None));
+    assert!(ui.app.forced_quit);
+}

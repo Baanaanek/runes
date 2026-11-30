@@ -6,7 +6,7 @@
 use crate::model::{Category, Font, Layer, Rune};
 
 #[derive(Clone)]
-struct Entry {
+pub struct Entry {
     cp: u32,
     name: String,
     category: Category,
@@ -36,7 +36,7 @@ impl RuneSet {
             .filter(|ch| !ch.is_control() && !ch.is_whitespace())
             .collect();
         // Prefer a representative triad: uppercase, lowercase, digit or symbol.
-        let mut push = |out: &mut Vec<char>, ch: char| {
+        let push = |out: &mut Vec<char>, ch: char| {
             if !out.contains(&ch) && out.len() < 3 {
                 out.push(ch);
             }
@@ -253,9 +253,31 @@ fn greek() -> Vec<Entry> {
         "Chi", "Psi", "Omega",
     ];
     let lower = [
-        "alpha", "beta", "gamma", "delta", "epsilon", "zeta", "eta", "theta", "iota", "kappa",
-        "lambda", "mu", "nu", "xi", "omicron", "pi", "rho", "sigmafinal", "sigma", "tau",
-        "upsilon", "phi", "chi", "psi", "omega",
+        "alpha",
+        "beta",
+        "gamma",
+        "delta",
+        "epsilon",
+        "zeta",
+        "eta",
+        "theta",
+        "iota",
+        "kappa",
+        "lambda",
+        "mu",
+        "nu",
+        "xi",
+        "omicron",
+        "pi",
+        "rho",
+        "sigmafinal",
+        "sigma",
+        "tau",
+        "upsilon",
+        "phi",
+        "chi",
+        "psi",
+        "omega",
     ];
     let mut v = Vec::new();
     for (i, name) in upper.iter().enumerate() {
@@ -338,7 +360,10 @@ fn extras() -> Vec<Entry> {
         (0x25CB, "whiteCircle", Category::Symbol),
         (0x2713, "checkmark", Category::Symbol),
     ];
-    table.iter().map(|(cp, name, cat)| e(*cp, name, *cat)).collect()
+    table
+        .iter()
+        .map(|(cp, name, cat)| e(*cp, name, *cat))
+        .collect()
 }
 
 fn generated(start: u32, end: u32, category: Category) -> Vec<Entry> {
@@ -476,7 +501,7 @@ pub fn apply_sets(font: &mut Font, set_ids: &[String]) {
             if existing.contains(&entry.cp) {
                 continue;
             }
-                            let mut rune = Rune::new(font.take_id(), entry.name.clone(), Some(entry.cp));
+            let mut rune = Rune::new(font.take_id(), entry.name.clone(), Some(entry.cp));
             rune.category = entry.category;
             rune.script = set.script.to_string();
             let width = if entry.cp == 0x20 { 250.0 } else { 500.0 };
@@ -507,7 +532,12 @@ mod tests {
             assert!(!set.entries.is_empty(), "{} is empty", set.id);
             let mut seen = std::collections::HashSet::new();
             for entry in &set.entries {
-                assert!(seen.insert(entry.cp), "duplicate U+{:04X} in {}", entry.cp, set.id);
+                assert!(
+                    seen.insert(entry.cp),
+                    "duplicate U+{:04X} in {}",
+                    entry.cp,
+                    set.id
+                );
             }
         }
     }

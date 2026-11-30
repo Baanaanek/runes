@@ -4,6 +4,7 @@ pub mod app;
 pub mod demo;
 pub mod document;
 pub mod export;
+pub mod fileio;
 pub mod glyphsets;
 pub mod icons;
 pub mod model;
@@ -11,3 +12,6 @@ pub mod render;
 pub mod store;
 pub mod theme;
 pub mod ui;
+
+#[cfg(test)]
+mod interaction_tests;

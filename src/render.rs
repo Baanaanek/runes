@@ -6,7 +6,7 @@
 
 use eframe::egui::{self, Color32, Painter, Pos2, Rect, Shape, Stroke};
 
-use crate::model::{Affine, Font, Layer, P, RPath, Rune, Shape as FontShape};
+use crate::model::{Affine, Font, Layer, RPath, Rune, Shape as FontShape, P};
 
 /// Maps font units (y up) to screen pixels (y down).
 #[derive(Clone, Copy, Debug)]
@@ -365,8 +365,14 @@ fn fill_nonzero(painter: &Painter, polygons: &[Vec<Pos2>], color: Color32) {
                             color,
                         });
                     }
-                    mesh.indices
-                        .extend_from_slice(&[base, base + 1, base + 2, base, base + 2, base + 3]);
+                    mesh.indices.extend_from_slice(&[
+                        base,
+                        base + 1,
+                        base + 2,
+                        base,
+                        base + 2,
+                        base + 3,
+                    ]);
                 }
             }
         }
@@ -402,10 +408,7 @@ pub fn em_transform(font: &Font, master: usize, rect: Rect, padding: f32) -> Vie
     let usable = (rect.height() - padding * 2.0).max(1.0);
     let scale = usable / height;
     let baseline_y = rect.top() + padding + top * scale;
-    ViewTransform::new(
-        Pos2::new(rect.left() + padding.max(0.0), baseline_y),
-        scale,
-    )
+    ViewTransform::new(Pos2::new(rect.left() + padding.max(0.0), baseline_y), scale)
 }
 
 /// Fits a specific glyph tightly (used by the start window tiles).
@@ -452,10 +455,7 @@ pub fn draw_text_line(
     let origin_x = rect.center().x - used_width * 0.5;
     let baseline = rect.center().y + (m.ascender + m.descender) as f32 * 0.5 * scale;
     for (rune, x) in glyphs {
-        let view = ViewTransform::new(
-            Pos2::new(origin_x + x as f32 * scale, baseline),
-            scale,
-        );
+        let view = ViewTransform::new(Pos2::new(origin_x + x as f32 * scale, baseline), scale);
         draw_rune(painter, font, rune, master, &view, color);
     }
 }
@@ -483,7 +483,7 @@ mod tests {
 
     #[test]
     fn ring_has_counter() {
-        let (font, rune) = font_with_ring();
+        let (font, _rune) = font_with_ring();
         let contours = layer_contours(&font, &font.runes[0].layers[0], 0);
         assert_eq!(contours.len(), 2);
         let fills = contours

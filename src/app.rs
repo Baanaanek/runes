@@ -248,6 +248,7 @@ pub struct RunesApp {
     screenshot_requested: bool,
     screenshot_saved: bool,
     pub forced_quit: bool,
+    pub dialogs: crate::fileio::FileDialogs,
 }
 
 impl RunesApp {
@@ -255,7 +256,30 @@ impl RunesApp {
         theme::install(&cc.egui_ctx);
         let prefs = Preferences::load();
         let screenshot_path = std::env::var("RUNES_SCREENSHOT").ok().map(PathBuf::from);
-        let mut app = Self {
+        let mut app = Self::build(prefs, screenshot_path);
+        if app.screenshot_path.is_some() {
+            app.forced_quit = true;
+            app.prepare_screenshot_scene();
+        } else if !app.prefs.show_start_window {
+            app.new_ascii_document();
+        } else {
+            app.seed_recent_if_needed();
+        }
+        app
+    }
+
+    /// Editor state for tests and tools: no preferences are read from disk and
+    /// file dialogs are scripted.
+    pub fn headless(ctx: &egui::Context, mut prefs: Preferences) -> Self {
+        theme::install(ctx);
+        prefs.persist = false;
+        let mut app = Self::build(prefs, None);
+        app.dialogs = crate::fileio::FileDialogs::scripted();
+        app
+    }
+
+    fn build(prefs: Preferences, screenshot_path: Option<PathBuf>) -> Self {
+        Self {
             prefs,
             doc: None,
             mode: Mode::Start,
@@ -272,16 +296,8 @@ impl RunesApp {
             screenshot_requested: false,
             screenshot_saved: false,
             forced_quit: false,
-        };
-        if app.screenshot_path.is_some() {
-            app.forced_quit = true;
-            app.prepare_screenshot_scene();
-        } else if !app.prefs.show_start_window {
-            app.new_ascii_document();
-        } else {
-            app.seed_recent_if_needed();
+            dialogs: crate::fileio::FileDialogs::Native,
         }
-        app
     }
 
     fn prepare_screenshot_scene(&mut self) {
@@ -293,7 +309,11 @@ impl RunesApp {
         }
         let font = demo::build_demo_font();
         self.doc = Some(Document::new(font));
-        self.mode = if view == "edit" { Mode::Edit } else { Mode::Font };
+        self.mode = if view == "edit" {
+            Mode::Edit
+        } else {
+            Mode::Font
+        };
         let ids: Vec<u64> = self
             .doc
             .as_ref()
@@ -379,7 +399,8 @@ impl RunesApp {
             Ok(doc) => {
                 let name = doc.font.family_name.clone();
                 self.prefs.touch(&path, &name);
-                self.recent_fonts.insert(path.clone(), Some(doc.font.clone()));
+                self.recent_fonts
+                    .insert(path.clone(), Some(doc.font.clone()));
                 self.doc = Some(doc);
                 self.mode = Mode::Font;
                 self.editor = EditorState::default();
@@ -414,18 +435,12 @@ impl RunesApp {
             return;
         };
         let default_name = format!("{}.runes", sanitize_file_name(&doc.font.family_name));
-        let mut dialog = rfd::FileDialog::new()
-            .add_filter("Runes File", &["runes"])
-            .set_file_name(&default_name);
-        if let Some(dir) = self
-            .doc
+        let start_dir = doc
+            .path
             .as_ref()
-            .and_then(|d| d.path.as_ref())
             .and_then(|p| p.parent())
-        {
-            dialog = dialog.set_directory(dir);
-        }
-        let Some(path) = dialog.save_file() else {
+            .map(PathBuf::from);
+        let Some(path) = self.dialogs.save_file(&default_name, start_dir.as_deref()) else {
             return;
         };
         let path = with_extension(path, "runes");
@@ -448,7 +463,7 @@ impl RunesApp {
             self.notify("Select a rune to export");
             return;
         }
-        let Some(dir) = rfd::FileDialog::new().pick_folder() else {
+        let Some(dir) = self.dialogs.pick_folder() else {
             return;
         };
         let mut count = 0;
@@ -493,19 +508,20 @@ impl RunesApp {
         let mut actions = Vec::new();
         ctx.input_mut(|input| {
             use egui::Modifiers;
-            if input.consume_key(Modifiers::COMMAND, Key::Z) {
-                actions.push(Action::Undo);
-            }
+            // Check the chorded variants first: `consume_key` treats extra
+            // Shift as a match for the plain command chord, so Ctrl+Z would
+            // otherwise swallow Ctrl+Shift+Z.
             if input.consume_key(Modifiers::COMMAND | Modifiers::SHIFT, Key::Z)
                 || input.consume_key(Modifiers::COMMAND, Key::Y)
             {
                 actions.push(Action::Redo);
-            }
-            if input.consume_key(Modifiers::COMMAND, Key::S) {
-                actions.push(Action::Save);
+            } else if input.consume_key(Modifiers::COMMAND, Key::Z) {
+                actions.push(Action::Undo);
             }
             if input.consume_key(Modifiers::COMMAND | Modifiers::SHIFT, Key::S) {
                 actions.push(Action::SaveAs);
+            } else if input.consume_key(Modifiers::COMMAND, Key::S) {
+                actions.push(Action::Save);
             }
             if input.consume_key(Modifiers::COMMAND, Key::O) {
                 actions.push(Action::OpenDialog);
@@ -528,11 +544,10 @@ impl RunesApp {
             if input.consume_key(Modifiers::COMMAND, Key::T) {
                 actions.push(Action::NextTab);
             }
-            if input.consume_key(Modifiers::COMMAND, Key::W) {
-                actions.push(Action::CloseTab);
-            }
             if input.consume_key(Modifiers::COMMAND | Modifiers::SHIFT, Key::W) {
                 actions.push(Action::CloseDocument);
+            } else if input.consume_key(Modifiers::COMMAND, Key::W) {
+                actions.push(Action::CloseTab);
             }
             if input.consume_key(Modifiers::COMMAND, Key::Num1) {
                 actions.push(Action::ShowFontView);
@@ -552,6 +567,35 @@ impl RunesApp {
                 actions.push(Action::Delete);
             }
         });
+        // Single-letter tool shortcuts only apply while drawing and never
+        // while a text field owns the keyboard.
+        if self.mode == Mode::Edit && !ctx.wants_keyboard_input() {
+            let tool = ctx.input_mut(|input| {
+                use egui::Key;
+                use Tool::*;
+                let keys = [
+                    (Key::V, Select),
+                    (Key::P, Pen),
+                    (Key::B, Pencil),
+                    (Key::R, Rectangle),
+                    (Key::O, Ellipse),
+                    (Key::T, Rotate),
+                    (Key::S, Scale),
+                    (Key::M, Measure),
+                    (Key::Z, Zoom),
+                    (Key::H, Hand),
+                ];
+                for (key, tool) in keys {
+                    if input.consume_key(egui::Modifiers::NONE, key) {
+                        return Some(tool);
+                    }
+                }
+                None
+            });
+            if let Some(tool) = tool {
+                self.editor.tool = tool;
+            }
+        }
         self.actions.extend(actions);
     }
 
@@ -562,10 +606,7 @@ impl RunesApp {
                 self.modal = Modal::NewDocument(ui::dialogs::NewDocumentState::new())
             }
             Action::OpenDialog => {
-                if let Some(path) = rfd::FileDialog::new()
-                    .add_filter("Runes File", &["runes"])
-                    .pick_file()
-                {
+                if let Some(path) = self.dialogs.pick_open() {
                     self.open_path(path);
                 }
             }
@@ -710,12 +751,11 @@ impl RunesApp {
             }
             Action::ShowFontView => self.mode = Mode::Font,
             Action::ShowEditView => {
-                let id = self
-                    .font_view
-                    .selected
-                    .first()
-                    .copied()
-                    .or_else(|| self.doc.as_ref().and_then(|d| d.font.runes.first().map(|r| r.id)));
+                let id = self.font_view.selected.first().copied().or_else(|| {
+                    self.doc
+                        .as_ref()
+                        .and_then(|d| d.font.runes.first().map(|r| r.id))
+                });
                 if let Some(id) = id {
                     self.open_in_editor(id);
                 }
@@ -805,7 +845,10 @@ impl RunesApp {
                         self.notify("Master layers cannot be removed");
                     } else if let Some(doc) = self.doc.as_mut() {
                         if doc.remove_layer(tab.rune_id, tab.layer_id) {
-                            let fallback = doc.font.runes.iter()
+                            let fallback = doc
+                                .font
+                                .runes
+                                .iter()
                                 .find(|r| r.id == tab.rune_id)
                                 .and_then(|r| r.master_layer(doc.active_master))
                                 .map(|l| l.id);
@@ -826,10 +869,7 @@ impl RunesApp {
         }
     }
 
-    fn with_active_layer(
-        &mut self,
-        f: impl FnOnce(&mut Document, u64, u64, &[(usize, usize)]),
-    ) {
+    fn with_active_layer(&mut self, f: impl FnOnce(&mut Document, u64, u64, &[(usize, usize)])) {
         let Some(tab) = self.editor.current().cloned() else {
             return;
         };
@@ -840,9 +880,13 @@ impl RunesApp {
     }
 
     fn clamp_editor_selection(&mut self) {
-        let Some(tab) = self.editor.current().cloned() else { return };
+        let Some(tab) = self.editor.current().cloned() else {
+            return;
+        };
         let Some(doc) = &self.doc else { return };
-        let Some(layer) = doc.layer(tab.rune_id, tab.layer_id) else { return };
+        let Some(layer) = doc.layer(tab.rune_id, tab.layer_id) else {
+            return;
+        };
         let mut valid = Vec::new();
         for (si, ni) in tab.selection {
             if let Some(crate::model::Shape::Path { path }) = layer.shapes.get(si) {
@@ -868,7 +912,12 @@ impl RunesApp {
 
     pub fn active_rune(&self) -> Option<&crate::model::Rune> {
         let tab = self.editor.current()?;
-        self.doc.as_ref()?.font.runes.iter().find(|r| r.id == tab.rune_id)
+        self.doc
+            .as_ref()?
+            .font
+            .runes
+            .iter()
+            .find(|r| r.id == tab.rune_id)
     }
 
     pub fn active_rune_name(&self) -> String {
@@ -1200,8 +1249,11 @@ impl RunesApp {
     }
 }
 
-impl eframe::App for RunesApp {
-    fn update(&mut self, ctx: &egui::Context, _frame: &mut eframe::Frame) {
+impl RunesApp {
+    /// One frame of the editor. `eframe::App::update` and the interaction tests
+    /// both go through this path.
+    pub fn ui(&mut self, ctx: &egui::Context) {
+        ui::hits::begin_frame();
         if ctx.input(|i| i.viewport().close_requested()) && !self.forced_quit {
             if self.doc.as_ref().map(|d| d.dirty).unwrap_or(false) {
                 ctx.send_viewport_cmd(egui::ViewportCommand::CancelClose);
@@ -1245,12 +1297,19 @@ impl eframe::App for RunesApp {
         pending.append(&mut self.actions);
         for action in pending {
             self.handle(action, ctx);
-            if self.mode == Mode::Start && self.doc.is_some() && !matches!(self.modal, Modal::None) {
+            if self.mode == Mode::Start && self.doc.is_some() && !matches!(self.modal, Modal::None)
+            {
                 break;
             }
         }
 
         self.handle_screenshot(ctx);
+    }
+}
+
+impl eframe::App for RunesApp {
+    fn update(&mut self, ctx: &egui::Context, _frame: &mut eframe::Frame) {
+        self.ui(ctx);
     }
 }
 

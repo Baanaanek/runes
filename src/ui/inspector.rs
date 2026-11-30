@@ -106,8 +106,7 @@ pub fn font_panel(app: &mut RunesApp, ui: &mut Ui) {
                 ui.spacing_mut().item_spacing.x = 3.0;
                 for color in RuneColor::ALL {
                     let selected = rune.color == color;
-                    let response =
-                        widgets::color_swatch(ui, widgets::rune_color(color), selected);
+                    let response = widgets::color_swatch(ui, widgets::rune_color(color), selected);
                     if response.clicked() {
                         if let Some(doc) = app.doc.as_mut() {
                             doc.snapshot();
@@ -191,11 +190,7 @@ pub fn font_panel(app: &mut RunesApp, ui: &mut Ui) {
                 .unwrap_or((0, 0, 0));
             info_row(ui, "Contours", &paths.to_string());
             info_row(ui, "Points", &points.to_string());
-            info_row(
-                ui,
-                "Components",
-                &components.to_string(),
-            );
+            info_row(ui, "Components", &components.to_string());
             info_row(ui, "Layers", &rune.layers.len().to_string());
 
             if !rune.note.is_empty() {
@@ -291,7 +286,8 @@ pub fn edit_panel(app: &mut RunesApp, ui: &mut Ui) {
                         let mut min = crate::model::P::new(f64::MAX, f64::MAX);
                         let mut max = crate::model::P::new(f64::MIN, f64::MIN);
                         for (si, ni) in &tab.selection {
-                            if let Some(crate::model::Shape::Path { path }) = layer.shapes.get(*si) {
+                            if let Some(crate::model::Shape::Path { path }) = layer.shapes.get(*si)
+                            {
                                 if let Some(node) = path.nodes.get(*ni) {
                                     min.x = min.x.min(node.pos.x);
                                     min.y = min.y.min(node.pos.y);
@@ -342,12 +338,11 @@ pub fn edit_panel(app: &mut RunesApp, ui: &mut Ui) {
             for layer in &rune.layers {
                 let is_master_layer = layer.kind == LayerKind::Master;
                 let active = layer.id == active_layer;
-                let (rect, response) = ui.allocate_exact_size(
-                    Vec2::new(ui.available_width(), 24.0),
-                    Sense::click(),
-                );
+                let (rect, response) =
+                    ui.allocate_exact_size(Vec2::new(ui.available_width(), 24.0), Sense::click());
                 if active {
-                    ui.painter().rect_filled(rect, Radius::SM, surface::SELECTED);
+                    ui.painter()
+                        .rect_filled(rect, Radius::SM, surface::SELECTED);
                 } else if response.hovered() {
                     ui.painter().rect_filled(rect, Radius::SM, surface::HOVER);
                 }
@@ -418,8 +413,7 @@ pub fn edit_panel(app: &mut RunesApp, ui: &mut Ui) {
                 if widgets::button(ui, "Tidy up", widgets::ButtonKind::Ghost).clicked() {
                     app.actions.push(Action::TidyPaths);
                 }
-                if widgets::button(ui, "Correct direction", widgets::ButtonKind::Ghost).clicked()
-                {
+                if widgets::button(ui, "Correct direction", widgets::ButtonKind::Ghost).clicked() {
                     app.actions.push(Action::CorrectDirection);
                 }
             });
@@ -473,15 +467,13 @@ fn multi_selection(app: &mut RunesApp, ui: &mut Ui, ids: &[u64]) {
 }
 
 fn preview_card(ui: &mut Ui, font: &crate::model::Font, rune: &crate::model::Rune, master: usize) {
-    let (rect, _) = ui.allocate_exact_size(
-        Vec2::new(ui.available_width(), 132.0),
-        Sense::hover(),
-    );
-    ui.painter().rect_filled(rect, Radius::MD, surface::PANEL_RAISED);
+    let (rect, _) = ui.allocate_exact_size(Vec2::new(ui.available_width(), 132.0), Sense::hover());
+    ui.painter()
+        .rect_filled(rect, Radius::MD, surface::PANEL_RAISED);
     ui.painter().rect_stroke(
         rect,
         Radius::MD,
-        Stroke::new(1.0, surface::BORDER_SOFT),
+        Stroke::new(1.0_f32, surface::BORDER_SOFT),
         egui::StrokeKind::Inside,
     );
     let inner = rect.shrink(12.0);
@@ -513,17 +505,10 @@ fn preview_card(ui: &mut Ui, font: &crate::model::Font, rune: &crate::model::Run
                         Pos2::new(inner.left(), baseline),
                         Pos2::new(inner.right(), baseline),
                     ],
-                    Stroke::new(1.0, surface::BORDER_SOFT),
+                    Stroke::new(1.0_f32, surface::BORDER_SOFT),
                 );
             }
-            render::draw_rune(
-                ui.painter(),
-                font,
-                rune,
-                master,
-                &view,
-                ink::TEXT_STRONG,
-            );
+            render::draw_rune(ui.painter(), font, rune, master, &view, ink::TEXT_STRONG);
         } else {
             let baseline = inner.bottom() - 24.0;
             ui.painter().line_segment(
@@ -531,7 +516,7 @@ fn preview_card(ui: &mut Ui, font: &crate::model::Font, rune: &crate::model::Run
                     Pos2::new(inner.left(), baseline),
                     Pos2::new(inner.right(), baseline),
                 ],
-                Stroke::new(1.0, surface::BORDER_SOFT),
+                Stroke::new(1.0_f32, surface::BORDER_SOFT),
             );
             ui.painter().text(
                 inner.center(),
@@ -593,7 +578,13 @@ fn empty_state(ui: &mut Ui) {
     ui.add_space(20.0);
     ui.vertical_centered(|ui| {
         let (rect, _) = ui.allocate_exact_size(Vec2::splat(48.0), Sense::hover());
-        icons::paint(ui.painter(), rect.shrink(8.0), Icon::Cursor, ink::FAINT, 1.3);
+        icons::paint(
+            ui.painter(),
+            rect.shrink(8.0),
+            Icon::Cursor,
+            ink::FAINT,
+            1.3,
+        );
         ui.add_space(6.0);
         ui.label(
             egui::RichText::new("No rune selected")
@@ -610,5 +601,7 @@ fn empty_state(ui: &mut Ui) {
 
 #[allow(dead_code)]
 fn hairline_frame() -> egui::Frame {
-    egui::Frame::new().inner_margin(Margin::symmetric(0, 0)).stroke(Stroke::new(1.0, Color32::TRANSPARENT))
+    egui::Frame::new()
+        .inner_margin(Margin::symmetric(0, 0))
+        .stroke(Stroke::new(1.0_f32, Color32::TRANSPARENT))
 }

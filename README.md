@@ -17,7 +17,7 @@ Dateiauswahl; Grafik, Layout und Geometrie sind plattformneutral.
 
 ```bash
 cargo run            # startet Runes
-cargo test           # 33 Unit-Tests
+cargo test           # 43 Tests, davon 10 UI-Interaktionstests
 cargo build --release
 ```
 
@@ -93,6 +93,37 @@ src/icons.rs      Vektor-Icons (24×24-Designraster)
 src/ui/           Startfenster, Font View, Edit View, Inspector, Dialoge
 docs/             Dateiformat-Spezifikation
 ```
+
+## Automatisierte Interaktionstests
+
+`cargo test` fährt die **echte Oberfläche** über synthetische egui-Eingaben
+(`RawInput` mit `PointerMoved`, `PointerButton`, `Key`, `Text`) durch
+`egui::Context::run` – derselbe Event-Pfad wie im Fenster. Die Tests klicken
+die tatsächlich gezeichneten Widgets (deren Rechtecke die UI pro Frame
+registriert), statt Anwendungsfunktionen direkt aufzurufen.
+
+Abgedeckt sind:
+
+- Startfenster: neues Dokument aus gewählten Rune-Sets anlegen, bestehende
+  `.runes`-Datei über den Öffnen-Dialog laden.
+- Font View: Glyphe anklicken, Mehrfachauswahl mit Shift, Suchfeld tippen und
+  filtern, Grid/Liste umschalten, Zoom-Buttons.
+- Edit View: Werkzeug per Toolbar und per Buchstabenkürzel wählen, Stift zeichnet
+  mit mehreren Klicks eine geschlossene Kontur, Knoten per Maus ziehen,
+  Rahmenauswahl, Metrik-Handles für Laufweite und LSB ziehen.
+- Undo/Redo per Tastenkürzel stellt exakt den vorherigen Font-Zustand her
+  (Vergleich der serialisierten Geometrie).
+- Speichern und neu laden: Geometrie und Metriken bleiben erhalten.
+- Abfrage ungespeicherter Änderungen erscheint, blockiert Klicks auf die
+  Oberfläche dahinter und lässt sich mit „Discard“ bestätigen.
+
+Dateidialoge laufen in den Tests über `fileio::FileDialogs::Scripted`; die
+Anwendung selbst nutzt weiterhin den nativen Windows-Dialog.
+
+Nur manuell im echten Fenster prüfbar bleiben: die nativen Datei- und
+Ordnerdialoge selbst, Fensterdekoration/Taskbar-Icon und DPI-Skalierung,
+IME-/Tastaturlayout-Eingaben, Mausrad-Zoom und Mitteltasten-Pan sowie das
+Verhalten auf anderen Bildschirmgrößen.
 
 ## Das `.runes`-Format
 

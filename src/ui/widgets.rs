@@ -32,6 +32,7 @@ pub fn button_enabled(ui: &mut Ui, label: &str, kind: ButtonKind, enabled: bool)
         Sense::hover()
     };
     let (rect, response) = ui.allocate_exact_size(size, sense);
+    crate::ui::hits::record(ui, label, rect);
     let hovered = enabled && response.hovered();
     let pressed = enabled && response.is_pointer_button_down_on();
     let (bg, fg, stroke) = match kind {
@@ -58,7 +59,7 @@ pub fn button_enabled(ui: &mut Ui, label: &str, kind: ButtonKind, enabled: bool)
                 surface::PANEL_RAISED
             };
             let fg = if enabled { ink::TEXT } else { ink::FAINT };
-            (bg, fg, Stroke::new(1.0, surface::BORDER))
+            (bg, fg, Stroke::new(1.0_f32, surface::BORDER))
         }
         ButtonKind::Ghost => {
             let bg = if hovered {
@@ -71,7 +72,8 @@ pub fn button_enabled(ui: &mut Ui, label: &str, kind: ButtonKind, enabled: bool)
         }
     };
     if bg != Color32::TRANSPARENT {
-        ui.painter().rect(rect, Radius::SM, bg, stroke, egui::StrokeKind::Inside);
+        ui.painter()
+            .rect(rect, Radius::SM, bg, stroke, egui::StrokeKind::Inside);
     }
     ui.painter().text(
         rect.center(),
@@ -128,7 +130,7 @@ pub fn hairline(ui: &mut Ui) {
             Pos2::new(rect.left(), rect.center().y),
             Pos2::new(rect.right(), rect.center().y),
         ],
-        Stroke::new(1.0, surface::BORDER_SOFT),
+        Stroke::new(1.0_f32, surface::BORDER_SOFT),
     );
 }
 
@@ -136,7 +138,7 @@ pub fn hairline(ui: &mut Ui) {
 pub fn text_input(ui: &mut Ui, value: &mut String, hint: &str, width: f32) -> Response {
     let frame = egui::Frame::new()
         .fill(surface::PANEL_RAISED)
-        .stroke(Stroke::new(1.0, surface::BORDER))
+        .stroke(Stroke::new(1.0_f32, surface::BORDER))
         .corner_radius(Radius::SM)
         .inner_margin(Margin::symmetric(8, 5));
     let inner = frame.show(ui, |ui| {
@@ -157,7 +159,7 @@ pub fn text_input(ui: &mut Ui, value: &mut String, hint: &str, width: f32) -> Re
 pub fn search_input(ui: &mut Ui, value: &mut String, hint: &str, width: f32) -> Response {
     let frame = egui::Frame::new()
         .fill(surface::PANEL_RAISED)
-        .stroke(Stroke::new(1.0, surface::BORDER))
+        .stroke(Stroke::new(1.0_f32, surface::BORDER))
         .corner_radius(Radius::SM)
         .inner_margin(Margin {
             left: 26,
@@ -166,7 +168,7 @@ pub fn search_input(ui: &mut Ui, value: &mut String, hint: &str, width: f32) -> 
             bottom: 5,
         });
     let inner = frame.show(ui, |ui| {
-        ui.add_sized(
+        let edit = ui.add_sized(
             Vec2::new((width - 34.0).max(40.0), 18.0),
             TextEdit::singleline(value)
                 .frame(false)
@@ -175,7 +177,9 @@ pub fn search_input(ui: &mut Ui, value: &mut String, hint: &str, width: f32) -> 
                 .hint_text(egui::RichText::new(hint).color(ink::FAINT))
                 .font(crate::theme::font(12.0))
                 .margin(Vec2::ZERO),
-        )
+        );
+        crate::ui::hits::record(ui, hint, edit.rect);
+        edit
     });
     let rect = inner.response.rect;
     icons::paint(
@@ -199,7 +203,11 @@ pub fn search_input(ui: &mut Ui, value: &mut String, hint: &str, width: f32) -> 
             ui.painter(),
             close_rect.shrink(2.0),
             Icon::Close,
-            if response.hovered() { ink::TEXT } else { ink::FAINT },
+            if response.hovered() {
+                ink::TEXT
+            } else {
+                ink::FAINT
+            },
             1.6,
         );
         if response.clicked() {
@@ -213,7 +221,7 @@ pub fn search_input(ui: &mut Ui, value: &mut String, hint: &str, width: f32) -> 
 pub fn number_input(ui: &mut Ui, value: &mut f64, suffix: &str, width: f32) -> Response {
     let frame = egui::Frame::new()
         .fill(surface::PANEL_RAISED)
-        .stroke(Stroke::new(1.0, surface::BORDER))
+        .stroke(Stroke::new(1.0_f32, surface::BORDER))
         .corner_radius(Radius::SM)
         .inner_margin(Margin::symmetric(7, 4));
     let mut buffer = if (value.fract()).abs() < 0.005 {
@@ -276,7 +284,7 @@ pub fn checkbox(ui: &mut Ui, value: &mut bool, label: &str) -> Response {
     let stroke = if *value {
         Stroke::NONE
     } else {
-        Stroke::new(1.0, surface::BORDER)
+        Stroke::new(1.0_f32, surface::BORDER)
     };
     ui.painter()
         .rect(box_rect, Radius::SM, fill, stroke, egui::StrokeKind::Inside);
@@ -308,23 +316,38 @@ pub fn segmented_icons(ui: &mut Ui, icons_list: &[(Icon, &str)], selected: &mut 
     let size = 26.0;
     let total = Vec2::new(size * icons_list.len() as f32 + 4.0, size + 4.0);
     let (rect, _) = ui.allocate_exact_size(total, Sense::hover());
-    ui.painter()
-        .rect(rect, Radius::SM, surface::HOVER, Stroke::NONE, egui::StrokeKind::Inside);
+    ui.painter().rect(
+        rect,
+        Radius::SM,
+        surface::HOVER,
+        Stroke::NONE,
+        egui::StrokeKind::Inside,
+    );
     for (index, (icon, tooltip)) in icons_list.iter().enumerate() {
         let cell = Rect::from_min_size(
             Pos2::new(rect.left() + 2.0 + index as f32 * size, rect.top() + 2.0),
             Vec2::splat(size),
         );
         let response = ui.interact(cell, Id::new(("seg", index, tooltip)), Sense::click());
+        crate::ui::hits::record(ui, *tooltip, cell);
         if *selected == index {
-            ui.painter()
-                .rect(cell.shrink(1.0), Radius::SM, surface::PANEL_RAISED, Stroke::new(1.0, surface::BORDER), egui::StrokeKind::Inside);
+            ui.painter().rect(
+                cell.shrink(1.0),
+                Radius::SM,
+                surface::PANEL_RAISED,
+                Stroke::new(1.0_f32, surface::BORDER),
+                egui::StrokeKind::Inside,
+            );
         }
         icons::paint(
             ui.painter(),
             cell.shrink(7.0),
             *icon,
-            if *selected == index { ink::TEXT } else { ink::MUTED },
+            if *selected == index {
+                ink::TEXT
+            } else {
+                ink::MUTED
+            },
             1.5,
         );
         if response.clicked() {
@@ -344,9 +367,17 @@ pub fn chip(ui: &mut Ui, label: &str, selected: bool) -> Response {
     let (bg, fg, stroke) = if selected {
         (ink::ACCENT, Color32::WHITE, Stroke::NONE)
     } else if response.hovered() {
-        (surface::HOVER, ink::TEXT, Stroke::new(1.0, surface::BORDER))
+        (
+            surface::HOVER,
+            ink::TEXT,
+            Stroke::new(1.0_f32, surface::BORDER),
+        )
     } else {
-        (Color32::TRANSPARENT, ink::MUTED, Stroke::new(1.0, surface::BORDER))
+        (
+            Color32::TRANSPARENT,
+            ink::MUTED,
+            Stroke::new(1.0_f32, surface::BORDER),
+        )
     };
     if bg != Color32::TRANSPARENT {
         ui.painter()
@@ -369,7 +400,7 @@ pub fn color_swatch(ui: &mut Ui, color: Color32, selected: bool) -> Response {
     ui.painter().circle_filled(dot.center(), 6.0, color);
     if selected {
         ui.painter()
-            .circle_stroke(dot.center(), 8.0, Stroke::new(1.5, ink::TEXT));
+            .circle_stroke(dot.center(), 8.0, Stroke::new(1.5_f32, ink::TEXT));
     }
     response
 }
@@ -400,8 +431,13 @@ pub fn badge(ui: &mut Ui, text: &str, color: Color32) {
         Radius::FULL,
         Color32::from_rgba_unmultiplied(color.r(), color.g(), color.b(), 26),
     );
-    ui.painter()
-        .text(rect.center(), Align2::CENTER_CENTER, text, crate::theme::font(10.0), color);
+    ui.painter().text(
+        rect.center(),
+        Align2::CENTER_CENTER,
+        text,
+        crate::theme::font(10.0),
+        color,
+    );
 }
 
 /// Draws a soft drop shadow behind a rounded rectangle.

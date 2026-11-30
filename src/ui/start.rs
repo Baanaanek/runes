@@ -17,29 +17,28 @@ const SIDE_WIDTH: f32 = 300.0;
 
 pub fn show(app: &mut RunesApp, ui: &mut Ui) {
     let rect = ui.max_rect();
-    ui.painter().rect_filled(rect, CornerRadius::ZERO, surface::PAPER);
+    ui.painter()
+        .rect_filled(rect, CornerRadius::ZERO, surface::PAPER);
 
     let side_width = SIDE_WIDTH.min(rect.width() * 0.32);
     let content = Rect::from_min_max(
         rect.min + Vec2::new(28.0, 20.0),
         Pos2::new(rect.right() - side_width - 34.0, rect.bottom() - 20.0),
     );
-    let side = Rect::from_min_max(
-        Pos2::new(rect.right() - side_width, rect.top()),
-        rect.max,
-    );
+    let side = Rect::from_min_max(Pos2::new(rect.right() - side_width, rect.top()), rect.max);
 
-    ui.painter().rect_filled(side, CornerRadius::ZERO, surface::PANEL);
+    ui.painter()
+        .rect_filled(side, CornerRadius::ZERO, surface::PANEL);
     ui.painter().line_segment(
         [
             Pos2::new(side.left(), side.top()),
             Pos2::new(side.left(), side.bottom()),
         ],
-        Stroke::new(1.0, surface::BORDER_SOFT),
+        Stroke::new(1.0_f32, surface::BORDER_SOFT),
     );
 
     // ---- document grid ----------------------------------------------------
-    ui.allocate_ui_at_rect(content, |ui| {
+    ui.scope_builder(egui::UiBuilder::new().max_rect(content), |ui| {
         ui.vertical(|ui| {
             ui.horizontal(|ui| {
                 ui.label(
@@ -119,61 +118,65 @@ pub fn show(app: &mut RunesApp, ui: &mut Ui) {
     });
 
     // ---- welcome sidebar --------------------------------------------------
-    ui.allocate_ui_at_rect(side.shrink2(Vec2::new(28.0, 30.0)), |ui| {
-        ui.vertical(|ui| {
-            let logo_size = 74.0;
-            let (logo_rect, _) =
-                ui.allocate_exact_size(Vec2::splat(logo_size), Sense::hover());
-            let logo = Rect::from_center_size(
-                Pos2::new(ui.max_rect().center().x, logo_rect.center().y),
-                Vec2::splat(logo_size),
-            );
-            theme::paint_logo(
-                ui.painter(),
-                logo,
-                ink::ACCENT,
-                Color32::from_rgb(252, 245, 239),
-            );
-            ui.add_space(14.0);
-            ui.vertical_centered(|ui| {
-                ui.label(
-                    egui::RichText::new("Welcome to Runes")
-                        .font(theme::font_bold(15.0))
-                        .color(ink::TEXT_STRONG),
+    ui.scope_builder(
+        egui::UiBuilder::new().max_rect(side.shrink2(Vec2::new(28.0, 30.0))),
+        |ui| {
+            ui.vertical(|ui| {
+                let logo_size = 74.0;
+                let (logo_rect, _) = ui.allocate_exact_size(Vec2::splat(logo_size), Sense::hover());
+                let logo = Rect::from_center_size(
+                    Pos2::new(ui.max_rect().center().x, logo_rect.center().y),
+                    Vec2::splat(logo_size),
                 );
-                ui.add_space(2.0);
-                ui.label(
-                    egui::RichText::new("Version 0.1 · Phase 1")
-                        .font(theme::font(10.5))
-                        .color(ink::FAINT),
+                theme::paint_logo(
+                    ui.painter(),
+                    logo,
+                    ink::ACCENT,
+                    Color32::from_rgb(252, 245, 239),
                 );
-            });
+                ui.add_space(14.0);
+                ui.vertical_centered(|ui| {
+                    ui.label(
+                        egui::RichText::new("Welcome to Runes")
+                            .font(theme::font_bold(15.0))
+                            .color(ink::TEXT_STRONG),
+                    );
+                    ui.add_space(2.0);
+                    ui.label(
+                        egui::RichText::new("Version 0.1 · Phase 1")
+                            .font(theme::font(10.5))
+                            .color(ink::FAINT),
+                    );
+                });
 
-            ui.add_space(26.0);
-            link_row(app, ui, "Getting Started", Action::NewFromSets);
-            link_row(app, ui, "Keyboard Shortcuts", Action::Shortcuts);
-            link_row(app, ui, "Font Settings", Action::FontInfo);
-            link_row(app, ui, "About Runes", Action::About);
+                ui.add_space(26.0);
+                link_row(app, ui, "Getting Started", Action::NewFromSets);
+                link_row(app, ui, "Keyboard Shortcuts", Action::Shortcuts);
+                link_row(app, ui, "Font Settings", Action::FontInfo);
+                link_row(app, ui, "About Runes", Action::About);
 
-            ui.with_layout(Layout::bottom_up(Align::Min), |ui| {
-                let mut show = app.prefs.show_start_window;
-                if widgets::checkbox(ui, &mut show, "Show window on startup").changed() {
-                    app.prefs.show_start_window = show;
-                    app.prefs.save();
-                }
-                ui.add_space(6.0);
-                ui.label(
-                    egui::RichText::new("A font editor for people who draw letters.")
-                        .font(theme::font(10.0))
-                        .color(ink::FAINT),
-                );
+                ui.with_layout(Layout::bottom_up(Align::Min), |ui| {
+                    let mut show = app.prefs.show_start_window;
+                    if widgets::checkbox(ui, &mut show, "Show window on startup").changed() {
+                        app.prefs.show_start_window = show;
+                        app.prefs.save();
+                    }
+                    ui.add_space(6.0);
+                    ui.label(
+                        egui::RichText::new("A font editor for people who draw letters.")
+                            .font(theme::font(10.0))
+                            .color(ink::FAINT),
+                    );
+                });
             });
-        });
-    });
+        },
+    );
 }
 
 fn link_row(app: &mut RunesApp, ui: &mut Ui, label: &str, action: Action) {
-    let (rect, response) = ui.allocate_exact_size(Vec2::new(ui.available_width(), 28.0), Sense::click());
+    let (rect, response) =
+        ui.allocate_exact_size(Vec2::new(ui.available_width(), 28.0), Sense::click());
+    crate::ui::hits::record(ui, label, rect);
     let color = if response.hovered() {
         ink::TEXT_STRONG
     } else {
@@ -200,9 +203,7 @@ fn link_row(app: &mut RunesApp, ui: &mut Ui, label: &str, action: Action) {
     }
     if response.clicked() {
         if matches!(action, Action::NewFromSets) {
-            app.modal = crate::app::Modal::NewDocument(
-                crate::ui::dialogs::NewDocumentState::new(),
-            );
+            app.modal = crate::app::Modal::NewDocument(crate::ui::dialogs::NewDocumentState::new());
         } else {
             app.actions.push(action);
         }
@@ -212,9 +213,9 @@ fn link_row(app: &mut RunesApp, ui: &mut Ui, label: &str, action: Action) {
 fn card(ui: &Ui, rect: Rect, hovered: bool, selected: bool) {
     let fill = surface::PANEL_RAISED;
     let stroke = if selected || hovered {
-        Stroke::new(1.0, ink::ACCENT.linear_multiply(0.55))
+        Stroke::new(1.0_f32, ink::ACCENT.linear_multiply(0.55))
     } else {
-        Stroke::new(1.0, surface::BORDER_SOFT)
+        Stroke::new(1.0_f32, surface::BORDER_SOFT)
     };
     if hovered {
         widgets::soft_shadow(ui.painter(), rect, Radius::LG, 10.0);
@@ -225,6 +226,7 @@ fn card(ui: &Ui, rect: Rect, hovered: bool, selected: bool) {
 
 fn new_document_tile(app: &mut RunesApp, ui: &mut Ui, size: Vec2) {
     let (rect, response) = ui.allocate_exact_size(size, Sense::click());
+    crate::ui::hits::record(ui, "start.new", rect);
     card(ui, rect, response.hovered(), false);
     let center = Pos2::new(rect.center().x, rect.top() + 56.0);
     let circle = 52.0;
@@ -268,13 +270,9 @@ fn new_document_tile(app: &mut RunesApp, ui: &mut Ui, size: Vec2) {
     response.on_hover_cursor(egui::CursorIcon::PointingHand);
 }
 
-fn recent_tile(
-    app: &mut RunesApp,
-    ui: &mut Ui,
-    entry: &crate::store::RecentDoc,
-    size: Vec2,
-) {
+fn recent_tile(app: &mut RunesApp, ui: &mut Ui, entry: &crate::store::RecentDoc, size: Vec2) {
     let (rect, response) = ui.allocate_exact_size(size, Sense::click());
+    crate::ui::hits::record(ui, format!("start.recent.{}", entry.name), rect);
     card(ui, rect, response.hovered(), false);
 
     // Remove button on hover.
@@ -284,7 +282,11 @@ fn recent_tile(
     );
     let mut remove = false;
     if response.hovered() {
-        let close_response = ui.interact(close_rect, egui::Id::new(("recent-close", &entry.path)), Sense::click());
+        let close_response = ui.interact(
+            close_rect,
+            egui::Id::new(("recent-close", &entry.path)),
+            Sense::click(),
+        );
         let hovered = close_response.hovered();
         if hovered {
             ui.painter()
@@ -305,7 +307,11 @@ fn recent_tile(
     let font = app
         .recent_fonts
         .entry(entry.path.clone())
-        .or_insert_with(|| crate::document::Document::open(&entry.path).ok().map(|d| d.font))
+        .or_insert_with(|| {
+            crate::document::Document::open(&entry.path)
+                .ok()
+                .map(|d| d.font)
+        })
         .clone();
 
     let preview = Rect::from_min_max(

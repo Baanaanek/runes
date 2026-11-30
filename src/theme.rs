@@ -1,9 +1,7 @@
 //! Visual language of Runes: warm paper surfaces, graphite ink and a vermilion
 //! accent. Everything is defined here so panels stay consistent.
 
-use eframe::egui::{
-    self, Color32, CornerRadius, FontFamily, FontId, Stroke, TextStyle,
-};
+use eframe::egui::{self, Color32, CornerRadius, FontFamily, FontId, Stroke, TextStyle};
 
 pub mod ink {
     use eframe::egui::Color32;
@@ -149,7 +147,10 @@ pub fn install(ctx: &egui::Context) {
         (TextStyle::Body, font(13.5)),
         (TextStyle::Button, font(13.0)),
         (TextStyle::Small, font(11.0)),
-        (TextStyle::Monospace, FontId::new(12.0, FontFamily::Monospace)),
+        (
+            TextStyle::Monospace,
+            FontId::new(12.0, FontFamily::Monospace),
+        ),
     ]
     .into();
 
@@ -160,9 +161,9 @@ pub fn install(ctx: &egui::Context) {
     visuals.window_fill = surface::PANEL_RAISED;
     visuals.extreme_bg_color = surface::PANEL_RAISED;
     visuals.faint_bg_color = surface::PAPER;
-    visuals.window_stroke = Stroke::new(1.0, surface::BORDER);
+    visuals.window_stroke = Stroke::new(1.0_f32, surface::BORDER);
     visuals.selection.bg_fill = ink::ACCENT_SOFT;
-    visuals.selection.stroke = Stroke::new(1.0, ink::ACCENT);
+    visuals.selection.stroke = Stroke::new(1.0_f32, ink::ACCENT);
     visuals.hyperlink_color = ink::INK_BLUE;
     visuals.window_corner_radius = Radius::LG;
     visuals.menu_corner_radius = Radius::MD;
@@ -182,33 +183,33 @@ pub fn install(ctx: &egui::Context) {
     let widgets = &mut visuals.widgets;
     widgets.noninteractive.bg_fill = surface::PANEL;
     widgets.noninteractive.weak_bg_fill = surface::PANEL;
-    widgets.noninteractive.bg_stroke = Stroke::new(1.0, surface::BORDER_SOFT);
+    widgets.noninteractive.bg_stroke = Stroke::new(1.0_f32, surface::BORDER_SOFT);
     widgets.noninteractive.corner_radius = Radius::SM;
-    widgets.noninteractive.fg_stroke = Stroke::new(1.0, ink::TEXT);
+    widgets.noninteractive.fg_stroke = Stroke::new(1.0_f32, ink::TEXT);
 
     widgets.inactive.bg_fill = surface::PANEL_RAISED;
     widgets.inactive.weak_bg_fill = surface::PANEL_RAISED;
-    widgets.inactive.bg_stroke = Stroke::new(1.0, surface::BORDER);
+    widgets.inactive.bg_stroke = Stroke::new(1.0_f32, surface::BORDER);
     widgets.inactive.corner_radius = Radius::SM;
-    widgets.inactive.fg_stroke = Stroke::new(1.0, ink::TEXT);
+    widgets.inactive.fg_stroke = Stroke::new(1.0_f32, ink::TEXT);
 
     widgets.hovered.bg_fill = surface::HOVER;
     widgets.hovered.weak_bg_fill = surface::HOVER;
-    widgets.hovered.bg_stroke = Stroke::new(1.0, surface::BORDER);
+    widgets.hovered.bg_stroke = Stroke::new(1.0_f32, surface::BORDER);
     widgets.hovered.corner_radius = Radius::SM;
-    widgets.hovered.fg_stroke = Stroke::new(1.0, ink::TEXT_STRONG);
+    widgets.hovered.fg_stroke = Stroke::new(1.0_f32, ink::TEXT_STRONG);
 
     widgets.active.bg_fill = surface::SELECTED;
     widgets.active.weak_bg_fill = surface::SELECTED;
-    widgets.active.bg_stroke = Stroke::new(1.0, surface::BORDER);
+    widgets.active.bg_stroke = Stroke::new(1.0_f32, surface::BORDER);
     widgets.active.corner_radius = Radius::SM;
-    widgets.active.fg_stroke = Stroke::new(1.0, ink::TEXT_STRONG);
+    widgets.active.fg_stroke = Stroke::new(1.0_f32, ink::TEXT_STRONG);
 
     widgets.open.bg_fill = surface::HOVER;
     widgets.open.weak_bg_fill = surface::HOVER;
-    widgets.open.bg_stroke = Stroke::new(1.0, surface::BORDER);
+    widgets.open.bg_stroke = Stroke::new(1.0_f32, surface::BORDER);
     widgets.open.corner_radius = Radius::SM;
-    widgets.open.fg_stroke = Stroke::new(1.0, ink::TEXT_STRONG);
+    widgets.open.fg_stroke = Stroke::new(1.0_f32, ink::TEXT_STRONG);
 
     style.spacing.item_spacing = egui::vec2(8.0, 6.0);
     style.spacing.button_padding = egui::vec2(10.0, 6.0);
@@ -227,9 +228,7 @@ pub fn paint_logo(painter: &egui::Painter, rect: egui::Rect, accent: Color32, ma
     let inner = rect.shrink(rect.width() * 0.24);
     let (w, h) = (inner.width(), inner.height());
     let stroke = Stroke::new((w * 0.135).max(2.0), mark);
-    let pt = |x: f32, y: f32| {
-        egui::pos2(inner.left() + w * x, inner.top() + h * y)
-    };
+    let pt = |x: f32, y: f32| egui::pos2(inner.left() + w * x, inner.top() + h * y);
     // Stem.
     painter.line_segment([pt(0.16, 0.10), pt(0.16, 0.92)], stroke);
     // Bowl of the rune.
@@ -264,11 +263,10 @@ pub fn app_icon_rgba() -> Vec<u8> {
             let half = n * 0.5 - radius;
             let qx = (px - n * 0.5).abs() - half;
             let qy = (py - n * 0.5).abs() - half;
-            let outside = (qx.max(0.0).powi(2) + qy.max(0.0).powi(2)).sqrt()
-                + qx.max(qy).min(0.0)
-                - radius;
+            let outside =
+                (qx.max(0.0).powi(2) + qy.max(0.0).powi(2)).sqrt() + qx.max(qy).min(0.0) - radius;
             let mut color = accent;
-            let mut alpha = (0.5 - outside).clamp(0.0, 1.0);
+            let alpha = (0.5 - outside).clamp(0.0, 1.0);
             for (a, b) in segments {
                 let ax = a[0] * n;
                 let ay = a[1] * n;
