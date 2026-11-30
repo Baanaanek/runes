@@ -17,7 +17,7 @@ Dateiauswahl; Grafik, Layout und Geometrie sind plattformneutral.
 
 ```bash
 cargo run            # startet Runes
-cargo test           # 43 Tests, davon 10 UI-Interaktionstests
+cargo test           # 47 Tests, davon 14 UI-Interaktionstests
 cargo build --release
 ```
 
@@ -111,10 +111,20 @@ Abgedeckt sind:
 - Edit View: Werkzeug per Toolbar und per Buchstabenkürzel wählen, Stift zeichnet
   mit mehreren Klicks eine geschlossene Kontur, Knoten per Maus ziehen,
   Rahmenauswahl, Metrik-Handles für Laufweite und LSB ziehen.
+- Zoom und Pan: Mausrad ohne Modifikator verschiebt die Ansicht, Strg+Mausrad
+  zoomt um den Zeiger; danach trifft ein Klick auf die neue Bildschirmposition
+  weiterhin denselben Knoten. Mittlere Maustaste verschiebt das Bild, und ein
+  anschließender Stift-Klick landet an der erwarteten Dokumentkoordinate
+  (nicht an der Bildschirmkoordinate).
+- Doppelklick auf eine Glyphenkachel öffnet den Editor für genau diese Glyphe.
 - Undo/Redo per Tastenkürzel stellt exakt den vorherigen Font-Zustand her
   (Vergleich der serialisierten Geometrie).
 - Speichern und neu laden: Geometrie und Metriken bleiben erhalten.
-- Abfrage ungespeicherter Änderungen erscheint, blockiert Klicks auf die
+- Dirty-Flag und Speicherstand: Zeichnen markiert das Dokument als geändert,
+  Undo bis zum geladenen/gespeicherten Stand räumt die Markierung wieder ab
+  (der Font wird dafür mit dem Stand der letzten Speicherung verglichen), und
+  nach Speichern + Undo erscheint die Unsaved-Abfrage, nach Redo auf den
+  gespeicherten Stand nicht mehr. Die Abfrage blockiert Klicks auf die
   Oberfläche dahinter und lässt sich mit „Discard“ bestätigen.
 
 Dateidialoge laufen in den Tests über `fileio::FileDialogs::Scripted`; die
@@ -122,8 +132,8 @@ Anwendung selbst nutzt weiterhin den nativen Windows-Dialog.
 
 Nur manuell im echten Fenster prüfbar bleiben: die nativen Datei- und
 Ordnerdialoge selbst, Fensterdekoration/Taskbar-Icon und DPI-Skalierung,
-IME-/Tastaturlayout-Eingaben, Mausrad-Zoom und Mitteltasten-Pan sowie das
-Verhalten auf anderen Bildschirmgrößen.
+IME-/Tastaturlayout-Eingaben sowie das Verhalten auf anderen
+Bildschirmgrößen.
 
 ## Das `.runes`-Format
 

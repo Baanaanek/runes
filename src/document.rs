@@ -8,6 +8,9 @@ const UNDO_LIMIT: usize = 80;
 
 pub struct Document {
     pub font: Font,
+    /// Font state at the last successful save/open. Undo/redo and edits are
+    /// compared against it so the dirty flag always means "differs from disk".
+    saved_font: Font,
     pub path: Option<PathBuf>,
     pub dirty: bool,
     undo: Vec<Font>,
@@ -20,6 +23,7 @@ pub struct Document {
 impl Document {
     pub fn new(font: Font) -> Self {
         Self {
+            saved_font: font.clone(),
             font,
             path: None,
             dirty: false,
@@ -55,7 +59,12 @@ impl Document {
     }
 
     pub fn touch(&mut self) {
-        self.dirty = true;
+        self.refresh_dirty();
+    }
+
+    /// Recomputes the dirty flag from the last saved state.
+    pub fn refresh_dirty(&mut self) {
+        self.dirty = self.font != self.saved_font;
     }
 
     pub fn can_undo(&self) -> bool {
@@ -71,7 +80,7 @@ impl Document {
             return false;
         };
         self.redo.push(std::mem::replace(&mut self.font, previous));
-        self.dirty = true;
+        self.refresh_dirty();
         true
     }
 
@@ -80,7 +89,7 @@ impl Document {
             return false;
         };
         self.undo.push(std::mem::replace(&mut self.font, next));
-        self.dirty = true;
+        self.refresh_dirty();
         true
     }
 
@@ -93,6 +102,7 @@ impl Document {
         std::fs::write(&tmp, json.as_bytes()).map_err(|e| e.to_string())?;
         std::fs::rename(&tmp, path).map_err(|e| e.to_string())?;
         self.path = Some(path.to_path_buf());
+        self.saved_font = self.font.clone();
         self.dirty = false;
         Ok(())
     }

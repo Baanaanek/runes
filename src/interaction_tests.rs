@@ -212,13 +212,17 @@ impl Ui {
 }
 
 fn temp_dir() -> PathBuf {
+    use std::sync::atomic::{AtomicU64, Ordering};
+    static COUNTER: AtomicU64 = AtomicU64::new(0);
+    let serial = COUNTER.fetch_add(1, Ordering::Relaxed);
     let dir = std::env::temp_dir().join(format!(
-        "runes-interaction-{}-{}",
+        "runes-interaction-{}-{}-{}",
         std::process::id(),
         std::time::SystemTime::now()
             .duration_since(std::time::UNIX_EPOCH)
             .map(|d| d.as_nanos())
-            .unwrap_or(0)
+            .unwrap_or(0),
+        serial
     ));
     std::fs::create_dir_all(&dir).expect("temp dir");
     dir
@@ -642,6 +646,230 @@ fn unsaved_changes_guard_blocks_the_ui_until_a_choice_is_made() {
     assert_eq!(ui.app.font_view.selected, selected);
 
     ui.click("Discard");
+    assert!(matches!(ui.app.modal, Modal::None));
+    assert!(ui.app.forced_quit);
+}
+
+#[test]
+fn wheel_zoom_changes_scale_and_hit_testing_stays_consistent() {
+    let mut ui = Ui::new();
+    ui.open_demo();
+    ui.open_edit("A");
+    ui.key(Key::V, Modifiers::default());
+
+    let (_canvas, view) = ui.canvas_view();
+    let node = ui.node_pos(0, 0);
+    ui.pointer_moved(view.to_screen(node));
+
+    // Plain wheel pans, it does not zoom.
+    let zoom_before = ui.app.editor.current().unwrap().zoom;
+    let center_before = ui.app.editor.current().unwrap().center;
+    ui.frame_with(
+        vec![Event::MouseWheel {
+            unit: egui::MouseWheelUnit::Point,
+            delta: Vec2::new(0.0, 40.0),
+            modifiers: Modifiers::default(),
+        }],
+        Modifiers::default(),
+        false,
+    );
+    ui.frame();
+    let after_plain = ui.app.editor.current().unwrap();
+    assert_eq!(after_plain.zoom, zoom_before, "wheel without modifier pans");
+    assert_ne!(after_plain.center, center_before);
+
+    // Ctrl+wheel zooms around the pointer.
+    for _ in 0..6 {
+        ui.frame_with(
+            vec![Event::MouseWheel {
+                unit: egui::MouseWheelUnit::Point,
+                delta: Vec2::new(0.0, 60.0),
+                modifiers: Modifiers::COMMAND,
+            }],
+            Modifiers::COMMAND,
+            false,
+        );
+    }
+    for _ in 0..8 {
+        ui.frame();
+    }
+    let zoom_after = ui.app.editor.current().unwrap().zoom;
+    assert!(
+        (zoom_after - zoom_before).abs() > 0.01,
+        "Ctrl+wheel must change the zoom: {zoom_before} -> {zoom_after}"
+    );
+
+    // A click at the glyph's new screen position still hits its node.
+    let (_, view_after) = ui.canvas_view();
+    let node_screen = view_after.to_screen(node);
+    ui.click_at(node_screen, Modifiers::default());
+    assert_eq!(
+        ui.app.editor.current().unwrap().selection,
+        vec![(0, 0)],
+        "hit testing must follow the zoomed transform"
+    );
+}
+
+#[test]
+fn middle_drag_pans_the_canvas_and_pen_uses_document_coordinates() {
+    let mut ui = Ui::new();
+    ui.open_demo();
+    ui.open_edit("space");
+    ui.key(Key::V, Modifiers::default());
+
+    let (canvas, _view) = ui.canvas_view();
+    let start = canvas.center();
+    let end = Pos2::new(start.x + 120.0, start.y + 60.0);
+    let (zoom, center_before) = {
+        let tab = ui.app.editor.current().unwrap();
+        (tab.zoom, tab.center)
+    };
+
+    ui.pointer_moved(start);
+    ui.frame_with(
+        vec![Event::PointerButton {
+            pos: start,
+            button: PointerButton::Middle,
+            pressed: true,
+            modifiers: Modifiers::default(),
+        }],
+        Modifiers::default(),
+        false,
+    );
+    ui.pointer_moved(Pos2::new((start.x + end.x) * 0.5, (start.y + end.y) * 0.5));
+    ui.pointer_moved(end);
+    ui.frame_with(
+        vec![Event::PointerButton {
+            pos: end,
+            button: PointerButton::Middle,
+            pressed: false,
+            modifiers: Modifiers::default(),
+        }],
+        Modifiers::default(),
+        false,
+    );
+    ui.frame();
+
+    let center_after = ui.app.editor.current().unwrap().center;
+    assert!(
+        (center_after.x - (center_before.x - 120.0 / zoom as f64)).abs() < 0.5,
+        "pan x: {} -> {}",
+        center_before.x,
+        center_after.x
+    );
+    assert!(
+        (center_after.y - (center_before.y + 60.0 / zoom as f64)).abs() < 0.5,
+        "pan y: {} -> {}",
+        center_before.y,
+        center_after.y
+    );
+
+    let (_, view_after) = ui.canvas_view();
+    let target = Pos2::new(canvas.center().x + 40.0, canvas.center().y + 30.0);
+    let expected = view_after.to_font(target);
+    let before_target = {
+        let tab = ui.app.editor.current().unwrap();
+        build_view(
+            canvas,
+            &ViewTab {
+                rune_id: tab.rune_id,
+                layer_id: tab.layer_id,
+                zoom: tab.zoom,
+                center: center_before,
+                selection: vec![],
+            },
+        )
+        .to_font(target)
+    };
+    assert_ne!(expected, before_target);
+
+    ui.key(Key::P, Modifiers::default());
+    let shapes_before = ui.layer().shapes.len();
+    ui.click_at(target, Modifiers::default());
+    let layer = ui.layer();
+    assert_eq!(layer.shapes.len(), shapes_before + 1);
+    let crate::model::Shape::Path { path } = &layer.shapes[shapes_before] else {
+        panic!("pen must add a path");
+    };
+    let placed = path.nodes[0].pos;
+    assert!(
+        (placed.x - expected.x).abs() < 0.5 && (placed.y - expected.y).abs() < 0.5,
+        "pen click must land at the document coordinate {expected:?}, got {placed:?}"
+    );
+}
+
+#[test]
+fn double_click_opens_exactly_the_clicked_glyph() {
+    let mut ui = Ui::new();
+    ui.open_demo();
+    ui.click("rune.A");
+    ui.double_click("rune.period");
+
+    assert_eq!(ui.app.mode, Mode::Edit);
+    let tab = ui.app.editor.current().unwrap();
+    let doc = ui.app.doc.as_ref().unwrap();
+    let opened = doc.font.runes.iter().find(|r| r.id == tab.rune_id).unwrap();
+    assert_eq!(opened.name, "period");
+    assert_eq!(opened.unicode, Some(0x2E));
+}
+
+#[test]
+fn dirty_flag_follows_saved_state_through_undo_redo_and_save() {
+    let mut ui = Ui::new();
+    ui.open_demo();
+    ui.open_edit("A");
+    ui.key(Key::V, Modifiers::default());
+
+    // Scratch a node: dirty.
+    let (_, view) = ui.canvas_view();
+    let node = ui.node_pos(0, 0);
+    let screen = view.to_screen(node);
+    ui.drag(
+        screen,
+        Pos2::new(screen.x + 40.0, screen.y + 20.0),
+        Modifiers::default(),
+    );
+    assert!(ui.app.doc.as_ref().unwrap().dirty);
+
+    // Undo back to the loaded state: clean again.
+    ui.key(Key::Z, command());
+    assert!(!ui.app.doc.as_ref().unwrap().dirty);
+    ui.key(Key::Z, command_shift());
+    assert!(ui.app.doc.as_ref().unwrap().dirty);
+
+    // Save, then undo/redo around the saved state.
+    let path = sample_path("dirty-tracking.runes");
+    ui.app.dialogs.set_save(&path);
+    ui.key(Key::S, command_shift());
+    assert!(path.exists());
+    assert!(!ui.app.doc.as_ref().unwrap().dirty);
+
+    ui.key(Key::Z, command());
+    assert!(
+        ui.app.doc.as_ref().unwrap().dirty,
+        "undoing past the save must mark the document dirty again"
+    );
+
+    ui.key(Key::Num1, command());
+    assert_eq!(ui.app.mode, Mode::Font);
+    ui.click("rune.E");
+    let selected = ui.app.font_view.selected.clone();
+
+    ui.close_request();
+    assert!(matches!(ui.app.modal, Modal::UnsavedChanges));
+    ui.click("rune.A");
+    assert_eq!(
+        ui.app.font_view.selected, selected,
+        "the guard blocks clicks"
+    );
+    ui.click("Cancel");
+    assert!(matches!(ui.app.modal, Modal::None));
+    assert!(!ui.app.forced_quit);
+
+    // Redo restores exactly the saved state: the guard must stay away.
+    ui.key(Key::Z, command_shift());
+    assert!(!ui.app.doc.as_ref().unwrap().dirty);
+    ui.close_request();
     assert!(matches!(ui.app.modal, Modal::None));
     assert!(ui.app.forced_quit);
 }
