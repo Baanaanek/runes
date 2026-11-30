@@ -1474,6 +1474,84 @@ fn boolean_buttons_apply_all_four_operations_and_undo_restores_selection() {
 }
 
 #[test]
+fn remove_overlap_cleans_selected_contours_and_undo_restores_selection() {
+    let mut ui = Ui::new();
+    ui.open_demo();
+    ui.open_edit("A");
+    let tab = ui.app.editor.current().unwrap().clone();
+    let rune_id = tab.rune_id;
+    let layer_id = tab.layer_id;
+    let base_count = ui
+        .app
+        .doc
+        .as_ref()
+        .unwrap()
+        .layer(rune_id, layer_id)
+        .unwrap()
+        .shapes
+        .len();
+    ui.app
+        .doc
+        .as_mut()
+        .unwrap()
+        .add_rectangle(rune_id, layer_id, 250.0, 100.0, 300.0, 300.0);
+    let added = base_count;
+    if let Some(crate::model::Shape::Path { path }) = ui
+        .app
+        .doc
+        .as_mut()
+        .unwrap()
+        .layer_mut(rune_id, layer_id)
+        .unwrap()
+        .shapes
+        .get_mut(added)
+    {
+        path.reverse();
+    }
+    let selection_before = vec![(0, 0), (added, 0)];
+    if let Some(tab) = ui.app.editor.current_mut() {
+        tab.selection = selection_before.clone();
+    }
+    ui.frame();
+    assert!(ui.app.remove_overlap_ready());
+    let font_before = ui.app.doc.as_ref().unwrap().font.clone();
+
+    ui.click("boolean.remove_overlap");
+
+    let layer = ui
+        .app
+        .doc
+        .as_ref()
+        .unwrap()
+        .layer(rune_id, layer_id)
+        .unwrap();
+    assert!(
+        layer.shapes.len() < base_count + 1,
+        "the overlapping contours became one"
+    );
+    assert!(ui.app.doc.as_ref().unwrap().dirty);
+    let selected = ui.app.editor.current().unwrap().selection.clone();
+    assert!(!selected.is_empty(), "the result stays selected");
+    let mut shapes: Vec<usize> = selected.iter().map(|(shape, _)| *shape).collect();
+    shapes.sort_unstable();
+    shapes.dedup();
+    for shape in shapes {
+        assert!(
+            matches!(layer.shapes.get(shape), Some(crate::model::Shape::Path { path }) if path.closed),
+            "the result is a closed path"
+        );
+    }
+
+    ui.key(Key::Z, command());
+    assert_eq!(ui.app.doc.as_ref().unwrap().font, font_before);
+    assert_eq!(
+        ui.app.editor.current().unwrap().selection,
+        selection_before,
+        "undo restores the previous selection"
+    );
+}
+
+#[test]
 fn layer_mask_toggles_clips_undoes_and_survives_reload() {
     let mut ui = Ui::new();
     ui.open_demo();

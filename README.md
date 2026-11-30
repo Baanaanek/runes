@@ -16,7 +16,7 @@ Dateiauswahl; Grafik, Layout und Geometrie sind plattformneutral.
 
 ```bash
 cargo run            # startet Runes
-cargo test           # 96 Tests, davon 26 UI-Interaktionstests
+cargo test           # 104 Tests, davon 27 UI-Interaktionstests
 cargo build --release
 ```
 
@@ -125,6 +125,16 @@ Komponenten, Ankern, einer Sicherungsebene und Kerning liegt unter
 
   ![Subtrahieren mit zwei Ergebnis-Konturen](docs/boolean-subtract.png)
 
+- Überlappungen entfernen (Inspector oder Path-Menü): verschmilzt überlappende
+  und sich selbst schneidende Konturen der Auswahl zu sauberen Umrissen. Ohne
+  Auswahl wird die ganze aktive Ebene bereinigt; eine Auswahl aus
+  ausschließlich offenen Pfaden lässt den Befehl deaktiviert. Gegenläufig
+  gewundene Zähler bleiben Löcher, und Pfade ohne Überlappung behalten ihre
+  Kurvenknoten unverändert. Undo/Redo stellt Pfade und Auswahl wieder her; das
+  Dateiformat bleibt unverändert.
+
+  ![Überlappungen entfernt: A und Rechteck sind ein Umriss, der Zähler bleibt erhalten](docs/remove-overlap.png)
+
 - Live-Vorschau im Inspector.
 
 **Export**
@@ -219,6 +229,11 @@ Abgedeckt sind:
   samt Auswahl rückgängig machen. Der SVG-Export wird für ein Ergebnis mit
   Loch geprüft. Konturzeilen im Inspector sind anklickbar und wählen den
   jeweiligen Pfad aus.
+- Remove Overlap: der Inspector-Button verschmilzt zwei überlappende
+  Konturen, wählt das Ergebnis aus und lässt sich per Undo samt vorheriger
+  Auswahl zurücknehmen. Auf Dokumentebene bleiben nicht überlappende Pfade
+  knotengenau unverändert, ein Zähler bleibt als Loch erhalten, und ohne
+  Überlappung entsteht kein Historieneintrag.
 - Beispielprojekt: `docs/examples/specimen.runes` wird über den echten
   Lade-/Speicherpfad geöffnet, in eine temporäre Kopie gespeichert und erneut
   geöffnet. Der Font-Zustand inklusive IDs, Ebenen, Konturen und Ankern bleibt
@@ -274,9 +289,10 @@ Schritten.
    Anker-Ausrichtung an. Vereinigen, Subtrahieren, Schnittmenge und Ausschluss
    liefern normale, editierbare Pfade inklusive Löchern und getrennten
    Konturen; Auswahl, Undo/Redo und Dirty-Flag verhalten sich wie bei jeder
-   anderen Pfadbearbeitung.
-   **Als Nächstes offen: Remove Overlap** (überlappende Konturen einer Form
-   verschmelzen).
+   anderen Pfadbearbeitung. **Remove Overlap** verschmilzt überlappende und
+   selbst schneidende Konturen der Auswahl oder der ganzen Ebene, erhält
+   Zähler als Löcher und lässt nicht betroffene Pfade unangetastet.
+   **Als Nächstes offen: Fit Curve.**
 3. **Phase 3 — Metriken & Kerning:** Kerning-Fenster mit Gruppen und Ausnahmen,
    Metrik-Schlüssel, automatische Ausrichtung, vertikale Metriken.
 4. **Phase 4 — Fonts:** Font Info (Exports, Features, Custom Parameters),

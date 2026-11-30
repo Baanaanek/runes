@@ -359,6 +359,8 @@ pub fn edit_panel(app: &mut RunesApp, ui: &mut Ui) {
                 });
             });
             let mut chosen = None;
+            let mut overlap_chosen = false;
+            let overlap_ready = app.remove_overlap_ready();
             ui.horizontal(|ui| {
                 ui.spacing_mut().item_spacing.x = 6.0;
                 for (op, icon, label, tip, hit) in [
@@ -391,26 +393,48 @@ pub fn edit_panel(app: &mut RunesApp, ui: &mut Ui) {
                         "exclude",
                     ),
                 ] {
-                    if boolean_button(ui, icon, label, tip, boolean_ready, hit) {
+                    if boolean_button(
+                        ui,
+                        icon,
+                        label,
+                        tip,
+                        boolean_ready,
+                        hit,
+                        t("Select at least two closed paths."),
+                    ) {
                         chosen = Some(op);
                     }
+                }
+                ui.add_space(4.0);
+                if boolean_button(
+                    ui,
+                    Icon::RemoveOverlap,
+                    t("Remove Overlap"),
+                    t("Merge overlapping contours into clean outlines"),
+                    overlap_ready,
+                    "remove_overlap",
+                    t("Select at least one closed path."),
+                ) {
+                    overlap_chosen = true;
                 }
             });
             if let Some(op) = chosen {
                 app.actions.push(Action::Boolean(op));
             }
+            if overlap_chosen {
+                app.actions.push(Action::RemoveOverlap);
+            }
+            let (hint, hint_accent) = if boolean_ready {
+                (t("The first selected path is the base."), false)
+            } else if overlap_ready {
+                (t("Scope: selection or whole layer."), false)
+            } else {
+                (t("Select at least two closed paths."), true)
+            };
             ui.label(
-                egui::RichText::new(if boolean_ready {
-                    t("The first selected path is the base.")
-                } else {
-                    t("Select at least two closed paths.")
-                })
-                .font(theme::font(9.5))
-                .color(if boolean_ready {
-                    ink::FAINT
-                } else {
-                    ink::ACCENT
-                }),
+                egui::RichText::new(hint)
+                    .font(theme::font(9.5))
+                    .color(if hint_accent { ink::ACCENT } else { ink::FAINT }),
             );
 
             ui.add_space(10.0);
@@ -880,6 +904,7 @@ fn boolean_button(
     tooltip: &str,
     enabled: bool,
     hit: &str,
+    disabled_hint: &str,
 ) -> bool {
     let (rect, response) = ui.allocate_exact_size(Vec2::splat(32.0), Sense::click());
     crate::ui::hits::record(ui, format!("boolean.{hit}"), rect);
@@ -902,7 +927,7 @@ fn boolean_button(
     let text = if enabled {
         format!("{label} — {tooltip}")
     } else {
-        format!("{label} — {}", t("Select at least two closed paths."))
+        format!("{label} — {disabled_hint}")
     };
     let response = response.on_hover_text(text);
     enabled && response.clicked()

@@ -6,6 +6,7 @@
 
 use i_overlay::core::fill_rule::FillRule;
 use i_overlay::core::overlay_rule::OverlayRule;
+use i_overlay::float::overlay::FloatOverlay;
 use i_overlay::float::single::SingleFloatOverlay;
 
 use crate::model::RPath;
@@ -74,6 +75,121 @@ fn contour(path: &RPath, upem: f64) -> Contour {
         }
     }
     points
+}
+
+/// Resolves overlapping and self-intersecting closed contours into clean
+/// outlines. All contours form one non-zero filled shape, so a counter wound
+/// against its outline stays a hole. The result is ordinary editable paths.
+pub fn remove_overlap(paths: &[RPath], upem: f64) -> Vec<RPath> {
+    let contours: Vec<Contour> = paths
+        .iter()
+        .map(|path| contour(path, upem))
+        .filter(|contour| contour.len() >= 3)
+        .collect();
+    if contours.is_empty() {
+        return Vec::new();
+    }
+    shapes_to_paths(resolve(&contours))
+}
+
+/// Groups closed paths that share area, including counters nested in an
+/// outline, or that intersect themselves. Paths outside every group keep their
+/// curve nodes untouched.
+pub fn overlap_groups(paths: &[RPath], upem: f64) -> Vec<Vec<usize>> {
+    let contours: Vec<Contour> = paths.iter().map(|path| contour(path, upem)).collect();
+    let count = contours.len();
+    if count == 0 {
+        return Vec::new();
+    }
+    let mut parent: Vec<usize> = (0..count).collect();
+    for a in 0..count {
+        for b in (a + 1)..count {
+            if contours[a].len() >= 3
+                && contours[b].len() >= 3
+                && contours_interact(&contours[a], &contours[b])
+            {
+                join_sets(&mut parent, a, b);
+            }
+        }
+    }
+    let mut groups: std::collections::BTreeMap<usize, Vec<usize>> =
+        std::collections::BTreeMap::new();
+    for index in 0..count {
+        let root = find_set(&mut parent, index);
+        groups.entry(root).or_default().push(index);
+    }
+    groups
+        .into_values()
+        .filter(|group| {
+            group.len() > 1
+                || (contours[group[0]].len() >= 3 && self_intersects(&contours[group[0]]))
+        })
+        .collect()
+}
+
+/// Resolves one non-zero filled shape built from every contour.
+fn resolve(contours: &[Contour]) -> Shapes {
+    let shape: Shape = contours.to_vec();
+    FloatOverlay::<[f64; 2], f64>::with_subj(&shape)
+        .overlay(OverlayRule::Subject, FillRule::NonZero)
+}
+
+fn contours_interact(a: &Contour, b: &Contour) -> bool {
+    let expected = polygon_area(a).abs() + polygon_area(b).abs();
+    let actual = filled_area(&resolve(&[a.clone(), b.clone()]));
+    actual < expected - area_tolerance(expected)
+}
+
+fn self_intersects(contour: &Contour) -> bool {
+    let expected = polygon_area(contour).abs();
+    let actual = filled_area(&resolve(std::slice::from_ref(contour)));
+    (expected - actual).abs() > area_tolerance(expected)
+}
+
+fn area_tolerance(area: f64) -> f64 {
+    (area.abs() * 1e-5).max(0.5)
+}
+
+/// Filled area of resolved shapes: the outer contour minus its holes.
+fn filled_area(shapes: &Shapes) -> f64 {
+    shapes
+        .iter()
+        .map(|shape| {
+            let mut contours = shape.iter();
+            let outer = contours
+                .next()
+                .map(|contour| polygon_area(contour).abs())
+                .unwrap_or(0.0);
+            let holes: f64 = contours.map(|contour| polygon_area(contour).abs()).sum();
+            (outer - holes).max(0.0)
+        })
+        .sum()
+}
+
+fn polygon_area(contour: &Contour) -> f64 {
+    let mut area = 0.0;
+    for i in 0..contour.len() {
+        let a = contour[i];
+        let b = contour[(i + 1) % contour.len()];
+        area += a[0] * b[1] - b[0] * a[1];
+    }
+    area * 0.5
+}
+
+fn find_set(parent: &mut [usize], mut index: usize) -> usize {
+    while parent[index] != index {
+        parent[index] = parent[parent[index]];
+        index = parent[index];
+    }
+    index
+}
+
+fn join_sets(parent: &mut [usize], a: usize, b: usize) {
+    let root_a = find_set(parent, a);
+    let root_b = find_set(parent, b);
+    if root_a != root_b {
+        parent[root_b] = root_a;
+    }
 }
 
 fn shapes_to_paths(shapes: Shapes) -> Vec<RPath> {
@@ -274,5 +390,60 @@ mod tests {
         assert_eq!(result.len(), 2);
         let signs: Vec<bool> = result.iter().map(|p| signed_area(p) > 0.0).collect();
         assert_ne!(signs[0], signs[1]);
+    }
+
+    #[test]
+    fn remove_overlap_merges_overlapping_rectangles() {
+        let result = remove_overlap(
+            &[rect(0.0, 0.0, 100.0, 100.0), rect(50.0, 50.0, 100.0, 100.0)],
+            1000.0,
+        );
+        assert_eq!(result.len(), 1);
+        let (min, max) = bbox(&result).unwrap();
+        assert_eq!((min.x, min.y, max.x, max.y), (0.0, 0.0, 150.0, 150.0));
+    }
+
+    #[test]
+    fn remove_overlap_keeps_counters_as_holes() {
+        let mut hole = rect(25.0, 25.0, 50.0, 50.0);
+        hole.reverse();
+        let result = remove_overlap(&[rect(0.0, 0.0, 100.0, 100.0), hole], 1000.0);
+        assert_eq!(result.len(), 2, "outer contour plus counter");
+        let signs: Vec<bool> = result.iter().map(|path| signed_area(path) > 0.0).collect();
+        assert_ne!(signs[0], signs[1]);
+        let net: f64 = result
+            .iter()
+            .map(|path| signed_area(path))
+            .sum::<f64>()
+            .abs();
+        assert!((net - 7500.0).abs() < 1.0, "hole area stays empty: {net}");
+    }
+
+    #[test]
+    fn remove_overlap_resolves_a_self_intersecting_contour() {
+        let bowtie = RPath::new(
+            vec![
+                crate::model::Node::corner(0.0, 0.0),
+                crate::model::Node::corner(100.0, 0.0),
+                crate::model::Node::corner(0.0, 100.0),
+                crate::model::Node::corner(100.0, 100.0),
+            ],
+            true,
+        );
+        let result = remove_overlap(&[bowtie], 1000.0);
+        assert_eq!(result.len(), 2, "the crossed contour becomes two lobes");
+        let total: f64 = result.iter().map(|path| signed_area(path).abs()).sum();
+        assert!((total - 5000.0).abs() < 1.0, "both lobes stay filled");
+    }
+
+    #[test]
+    fn overlap_groups_skips_disjoint_paths_and_finds_counters() {
+        let disjoint = [rect(0.0, 0.0, 100.0, 100.0), rect(200.0, 0.0, 100.0, 100.0)];
+        assert!(overlap_groups(&disjoint, 1000.0).is_empty());
+
+        let mut hole = rect(25.0, 25.0, 50.0, 50.0);
+        hole.reverse();
+        let nested = [rect(0.0, 0.0, 100.0, 100.0), hole];
+        assert_eq!(overlap_groups(&nested, 1000.0), vec![vec![0, 1]]);
     }
 }

@@ -44,6 +44,7 @@ pub enum Icon {
     BooleanSubtract,
     BooleanIntersect,
     BooleanExclude,
+    RemoveOverlap,
     Mask,
     Dot,
     Align,
@@ -93,6 +94,7 @@ impl Icon {
         Icon::BooleanSubtract,
         Icon::BooleanIntersect,
         Icon::BooleanExclude,
+        Icon::RemoveOverlap,
         Icon::Mask,
         Icon::Dot,
         Icon::Align,
@@ -141,6 +143,7 @@ impl Icon {
             Icon::BooleanSubtract => "BooleanSubtract",
             Icon::BooleanIntersect => "BooleanIntersect",
             Icon::BooleanExclude => "BooleanExclude",
+            Icon::RemoveOverlap => "RemoveOverlap",
             Icon::Mask => "Mask",
             Icon::Dot => "Dot",
             Icon::Align => "Align",
@@ -516,6 +519,13 @@ pub fn paint(painter: &Painter, rect: Rect, icon: Icon, color: Color32, weight: 
             );
             line(p(8.8, 9.0), p(14.6, 14.8));
             line(p(14.6, 9.0), p(8.8, 14.8));
+        }
+        Icon::RemoveOverlap => {
+            // Two overlapping outlines with a cleanup sparkle: one clean shape.
+            circle(p(9.2, 13.0), 5.2, false);
+            circle(p(14.8, 11.0), 5.2, false);
+            line(p(19.0, 3.2), p(19.0, 7.6));
+            line(p(16.8, 5.4), p(21.2, 5.4));
         }
         Icon::Mask => {
             rounded(

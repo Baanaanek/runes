@@ -235,6 +235,7 @@ pub enum Action {
     ClosePaths,
     AddExtremes { force: bool },
     Boolean(BooleanOp),
+    RemoveOverlap,
     MakeNodeFirst,
     DecomposeComponents,
     CreateComponent,
@@ -511,6 +512,69 @@ impl RunesApp {
                     }
                     if result.is_empty() {
                         self.notify(t("The result is empty"));
+                    }
+                }
+            }
+            self.mode = Mode::Edit;
+        }
+        if view == "remove-overlap" {
+            self.screenshot_scroll_inspector = true;
+            if let Some(id) = self
+                .doc
+                .as_ref()
+                .and_then(|d| d.font.runes.iter().find(|r| r.name == "A").map(|r| r.id))
+            {
+                let doc_ref = self.doc.as_ref().unwrap();
+                self.editor.open_rune(doc_ref, id);
+                let layer_id = self
+                    .doc
+                    .as_ref()
+                    .and_then(|d| d.active_layer_id(id))
+                    .unwrap_or(0);
+                if let Some(doc) = self.doc.as_mut() {
+                    doc.add_rectangle(id, layer_id, 380.0, 120.0, 200.0, 260.0);
+                    let rect = doc
+                        .layer(id, layer_id)
+                        .map(|layer| layer.shapes.len().saturating_sub(1))
+                        .unwrap_or(0);
+                    if let Some(layer) = doc.layer_mut(id, layer_id) {
+                        if let Some(crate::model::Shape::Path { path }) = layer.shapes.get_mut(rect)
+                        {
+                            // Match the outline direction so the overlap merges.
+                            path.reverse();
+                        }
+                    }
+                    let before = SelectionSnapshot {
+                        rune_id: id,
+                        layer_id,
+                        paths: Vec::new(),
+                    };
+                    let result = doc
+                        .remove_overlap(id, layer_id, &[], before)
+                        .unwrap_or_default();
+                    let after: Vec<(usize, usize)> = doc
+                        .layer(id, layer_id)
+                        .map(|layer| {
+                            result
+                                .iter()
+                                .flat_map(|shape| {
+                                    let nodes = match layer.shapes.get(*shape) {
+                                        Some(crate::model::Shape::Path { path }) => {
+                                            path.nodes.len()
+                                        }
+                                        _ => 0,
+                                    };
+                                    (0..nodes).map(move |node| (*shape, node))
+                                })
+                                .collect()
+                        })
+                        .unwrap_or_default();
+                    if let Some(tab) = self.editor.current_mut() {
+                        tab.layer_id = layer_id;
+                        tab.selection = after;
+                        tab.anchor = None;
+                        tab.initialized = false;
+                        tab.zoom = 0.0;
                     }
                 }
             }
@@ -1067,6 +1131,46 @@ impl RunesApp {
                     self.notify(t("Boolean operation applied"));
                 }
             }
+            Action::RemoveOverlap => {
+                let Some(tab) = self.editor.current().cloned() else {
+                    return;
+                };
+                let before = SelectionSnapshot {
+                    rune_id: tab.rune_id,
+                    layer_id: tab.layer_id,
+                    paths: tab.selection.clone(),
+                };
+                let selected = self.boolean_shape_indices();
+                let result = self.doc.as_mut().and_then(|doc| {
+                    doc.remove_overlap(tab.rune_id, tab.layer_id, &selected, before)
+                });
+                let result = result.unwrap_or_default();
+                if result.is_empty() {
+                    self.notify(t("No overlaps to remove."));
+                    return;
+                }
+                let selection: Vec<(usize, usize)> = self
+                    .doc
+                    .as_ref()
+                    .and_then(|doc| doc.layer(tab.rune_id, tab.layer_id))
+                    .map(|layer| {
+                        result
+                            .iter()
+                            .flat_map(|shape| {
+                                let nodes = match layer.shapes.get(*shape) {
+                                    Some(crate::model::Shape::Path { path }) => path.nodes.len(),
+                                    _ => 0,
+                                };
+                                (0..nodes).map(move |node| (*shape, node))
+                            })
+                            .collect()
+                    })
+                    .unwrap_or_default();
+                if let Some(tab) = self.editor.current_mut() {
+                    tab.selection = selection;
+                }
+                self.notify(t("Remove Overlap applied"));
+            }
             Action::MakeNodeFirst => {
                 if let Some((shape, node)) = self.make_node_first_target() {
                     let Some(tab) = self.editor.current().cloned() else {
@@ -1204,6 +1308,37 @@ impl RunesApp {
 
     pub fn boolean_ready(&self) -> bool {
         self.mode == Mode::Edit && self.boolean_shape_indices().len() >= 2
+    }
+
+    /// Remove Overlap works on the selected closed paths, or on every closed
+    /// path of the active layer when the selection has none.
+    pub fn remove_overlap_ready(&self) -> bool {
+        if self.mode != Mode::Edit {
+            return false;
+        }
+        let Some(tab) = self.editor.current() else {
+            return false;
+        };
+        if !self.boolean_shape_indices().is_empty() {
+            return true;
+        }
+        if !tab.selection.is_empty() {
+            // A selection without closed paths has nothing to merge; do not
+            // fall back to the whole layer behind the user's back.
+            return false;
+        }
+        self.doc
+            .as_ref()
+            .and_then(|doc| doc.layer(tab.rune_id, tab.layer_id))
+            .map(|layer| {
+                layer.shapes.iter().any(|shape| {
+                    matches!(
+                        shape,
+                        crate::model::Shape::Path { path } if path.closed && path.nodes.len() >= 3
+                    )
+                })
+            })
+            .unwrap_or(false)
     }
 
     fn current_selection_snapshot(&self) -> Option<SelectionSnapshot> {
@@ -1633,6 +1768,19 @@ impl RunesApp {
                         actions.push(Action::Boolean(op));
                         ui.close();
                     }
+                }
+                let remove_ready = self.remove_overlap_ready();
+                let remove = ui
+                    .add_enabled(remove_ready, egui::Button::new(t("Remove Overlap")))
+                    .on_hover_text(if remove_ready {
+                        t("Merge overlapping contours into clean outlines")
+                    } else {
+                        t("Select at least one closed path.")
+                    });
+                crate::ui::hits::record(ui, "path.remove_overlap", remove.rect);
+                if remove.clicked() {
+                    actions.push(Action::RemoveOverlap);
+                    ui.close();
                 }
             });
             crate::ui::hits::record(ui, "menu.path", path_menu.response.rect);

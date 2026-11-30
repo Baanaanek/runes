@@ -308,6 +308,21 @@ const DE: &[(&str, &str)] = &[
         "Wähle mindestens zwei geschlossene Pfade aus.",
     ),
     ("Boolean operation applied", "Boolesche Operation angewendet"),
+    ("Remove Overlap", "Überlappungen entfernen"),
+    (
+        "Merge overlapping contours into clean outlines",
+        "Verschmilzt überlappende Konturen zu sauberen Umrissen",
+    ),
+    (
+        "Select at least one closed path.",
+        "Wähle mindestens einen geschlossenen Pfad aus.",
+    ),
+    (
+        "Scope: selection or whole layer.",
+        "Bereich: Auswahl oder ganze Ebene.",
+    ),
+    ("Remove Overlap applied", "Überlappungen entfernt"),
+    ("No overlaps to remove.", "Keine Überlappungen zu entfernen."),
     ("The result is empty", "Das Ergebnis ist leer"),
     (
         "The first selected path is the base.",

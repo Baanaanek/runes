@@ -691,6 +691,113 @@ impl Document {
         Some(indices)
     }
 
+    /// Resolves overlapping and self-intersecting contours of the selected
+    /// closed paths, or of every closed path on the layer when the selection
+    /// contains none. Open and non-overlapping paths are left untouched.
+    /// Returns the result path indices, or `None` when nothing needed merging.
+    pub fn remove_overlap(
+        &mut self,
+        rune_id: u64,
+        layer_id: u64,
+        selection: &[usize],
+        before: SelectionSnapshot,
+    ) -> Option<Vec<usize>> {
+        let upem = self.font.units_per_em;
+        let layer = self.layer(rune_id, layer_id)?;
+        let mut selected: Vec<usize> = selection.to_vec();
+        selected.sort_unstable();
+        selected.dedup();
+        selected.retain(|index| {
+            matches!(
+                layer.shapes.get(*index),
+                Some(Shape::Path { path }) if path.closed && path.nodes.len() >= 3
+            )
+        });
+        let candidates: Vec<usize> = if selected.is_empty() {
+            layer
+                .shapes
+                .iter()
+                .enumerate()
+                .filter_map(|(index, shape)| match shape {
+                    Shape::Path { path } if path.closed && path.nodes.len() >= 3 => Some(index),
+                    _ => None,
+                })
+                .collect()
+        } else {
+            selected
+        };
+        if candidates.is_empty() {
+            return None;
+        }
+        let paths: Vec<RPath> = candidates
+            .iter()
+            .filter_map(|index| match layer.shapes.get(*index) {
+                Some(Shape::Path { path }) => Some(path.clone()),
+                _ => None,
+            })
+            .collect();
+        if paths.len() != candidates.len() {
+            return None;
+        }
+        let groups = crate::boolean::overlap_groups(&paths, upem);
+        if groups.is_empty() {
+            return None;
+        }
+
+        let mut replacements: std::collections::HashMap<usize, Vec<Shape>> =
+            std::collections::HashMap::new();
+        let mut removed: std::collections::HashSet<usize> = std::collections::HashSet::new();
+        for group in groups {
+            let group_paths: Vec<RPath> = group
+                .iter()
+                .filter_map(|position| paths.get(*position).cloned())
+                .collect();
+            let resolved = crate::boolean::remove_overlap(&group_paths, upem);
+            if resolved.is_empty() {
+                continue;
+            }
+            let mut indices: Vec<usize> = group
+                .iter()
+                .filter_map(|p| candidates.get(*p).copied())
+                .collect();
+            indices.sort_unstable();
+            let Some(insert_at) = indices.first().copied() else {
+                continue;
+            };
+            for index in indices {
+                removed.insert(index);
+            }
+            replacements.insert(
+                insert_at,
+                resolved
+                    .into_iter()
+                    .map(|path| Shape::Path { path })
+                    .collect(),
+            );
+        }
+        if replacements.is_empty() {
+            return None;
+        }
+
+        self.snapshot_with_selection(before);
+        let layer = self.layer_mut(rune_id, layer_id)?;
+        let mut shapes = Vec::with_capacity(layer.shapes.len());
+        let mut result = Vec::new();
+        for (index, shape) in layer.shapes.drain(..).enumerate() {
+            if let Some(replacement) = replacements.remove(&index) {
+                for shape in replacement {
+                    result.push(shapes.len());
+                    shapes.push(shape);
+                }
+            } else if !removed.contains(&index) {
+                shapes.push(shape);
+            }
+        }
+        layer.shapes = shapes;
+        self.dirty = true;
+        Some(result)
+    }
+
     pub fn remove_anchor(&mut self, rune_id: u64, layer_id: u64, index: usize) -> bool {
         let present = self
             .layer(rune_id, layer_id)
@@ -1183,6 +1290,118 @@ mod tests {
             doc.layer(rune_id, layer_id).unwrap().shapes.len(),
             count + 1
         );
+    }
+
+    #[test]
+    fn remove_overlap_merges_only_interacting_paths_and_undo_restores_selection() {
+        let mut doc = Document::new(build_demo_font());
+        let rune_id = doc.font.runes[0].id;
+        let layer_id = doc.active_layer_id(rune_id).unwrap();
+        doc.add_rectangle(rune_id, layer_id, 0.0, 0.0, 100.0, 100.0);
+        doc.add_rectangle(rune_id, layer_id, 50.0, 50.0, 100.0, 100.0);
+        doc.add_rectangle(rune_id, layer_id, 500.0, 0.0, 40.0, 40.0);
+        let count = doc.layer(rune_id, layer_id).unwrap().shapes.len();
+        let isolated = count - 1;
+        let isolated_shape = doc.layer(rune_id, layer_id).unwrap().shapes[isolated].clone();
+        let before = SelectionSnapshot {
+            rune_id,
+            layer_id,
+            paths: vec![(0, 0), (1, 0), (isolated, 0)],
+        };
+
+        let result = doc
+            .remove_overlap(rune_id, layer_id, &[0, 1, isolated], before.clone())
+            .expect("overlapping paths are cleaned");
+        let layer = doc.layer(rune_id, layer_id).unwrap();
+        assert_eq!(layer.shapes.len(), count - 1, "two paths become one");
+        assert_eq!(result.len(), 1);
+        match &layer.shapes[result[0]] {
+            Shape::Path { path } => {
+                let (min, max) = path.bbox().unwrap();
+                assert_eq!((min.x, min.y), (0.0, 0.0));
+                assert_eq!((max.x, max.y), (150.0, 150.0));
+            }
+            _ => panic!("the result is a path"),
+        }
+        assert_eq!(
+            layer.shapes.last(),
+            Some(&isolated_shape),
+            "a path without overlaps keeps its nodes exactly"
+        );
+        assert!(doc.dirty);
+
+        let after = SelectionSnapshot {
+            rune_id,
+            layer_id,
+            paths: result.iter().map(|index| (*index, 0)).collect(),
+        };
+        let restored = doc
+            .undo_with_selection(Some(after))
+            .expect("undo works")
+            .expect("recorded selection");
+        assert_eq!(restored, before);
+        assert_eq!(doc.layer(rune_id, layer_id).unwrap().shapes.len(), count);
+    }
+
+    #[test]
+    fn remove_overlap_preserves_counters_and_can_be_undone() {
+        let mut doc = Document::new(build_demo_font());
+        let rune_id = doc.font.runes[0].id;
+        let layer_id = doc.active_layer_id(rune_id).unwrap();
+        doc.add_rectangle(rune_id, layer_id, 0.0, 0.0, 100.0, 100.0);
+        doc.add_rectangle(rune_id, layer_id, 25.0, 25.0, 50.0, 50.0);
+        if let Some(Shape::Path { path }) =
+            doc.layer_mut(rune_id, layer_id).unwrap().shapes.get_mut(1)
+        {
+            path.reverse();
+        }
+        let count = doc.layer(rune_id, layer_id).unwrap().shapes.len();
+        let before = SelectionSnapshot {
+            rune_id,
+            layer_id,
+            paths: vec![(0, 0), (1, 0)],
+        };
+
+        let result = doc
+            .remove_overlap(rune_id, layer_id, &[], before.clone())
+            .expect("the whole layer is cleaned without a selection");
+        assert_eq!(result.len(), 2, "outer plus counter");
+        let layer = doc.layer(rune_id, layer_id).unwrap();
+        let net: f64 = result
+            .iter()
+            .filter_map(|index| match layer.shapes.get(*index) {
+                Some(Shape::Path { path }) => Some(path.signed_area()),
+                _ => None,
+            })
+            .sum::<f64>()
+            .abs();
+        assert!((net - 7500.0).abs() < 1.0, "counter stays empty: {net}");
+
+        let restored = doc
+            .undo_with_selection(None)
+            .expect("undo works")
+            .expect("recorded selection");
+        assert_eq!(restored, before);
+        assert_eq!(doc.layer(rune_id, layer_id).unwrap().shapes.len(), count);
+    }
+
+    #[test]
+    fn remove_overlap_without_overlaps_leaves_the_document_clean() {
+        let mut doc = Document::new(build_demo_font());
+        let rune_id = doc.font.runes[0].id;
+        let layer_id = doc.active_layer_id(rune_id).unwrap();
+        doc.add_rectangle(rune_id, layer_id, 0.0, 0.0, 100.0, 100.0);
+        doc.add_rectangle(rune_id, layer_id, 300.0, 0.0, 100.0, 100.0);
+        let font_before = doc.font.clone();
+        doc.dirty = false;
+        let before = SelectionSnapshot {
+            rune_id,
+            layer_id,
+            paths: vec![(0, 0)],
+        };
+        assert!(doc.remove_overlap(rune_id, layer_id, &[], before).is_none());
+        assert_eq!(doc.font, font_before, "nothing changed");
+        assert!(!doc.dirty, "nothing to merge means no history step");
     }
 }
 
