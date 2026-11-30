@@ -452,18 +452,58 @@ pub fn edit_panel(app: &mut RunesApp, ui: &mut Ui) {
             });
 
             let active_layer = tab.layer_id;
-            for layer in &rune.layers {
+            let mut toggle_mask: Option<(u64, bool)> = None;
+            // The JSON layer list runs bottom to top; the inspector shows the
+            // topmost layer first so masks sit above the rows they clip.
+            for layer in rune.layers.iter().rev() {
                 let is_master_layer = layer.kind == LayerKind::Master;
                 let active = layer.id == active_layer;
                 let (rect, response) =
                     ui.allocate_exact_size(Vec2::new(ui.available_width(), 24.0), Sense::click());
+                let mask_rect = Rect::from_center_size(
+                    Pos2::new(rect.right() - 13.0, rect.center().y),
+                    Vec2::splat(17.0),
+                );
+                let mask_tip = if layer.mask {
+                    t("Remove mask")
+                } else {
+                    t("Use as mask")
+                };
+                let mask_response = ui
+                    .interact(
+                        mask_rect,
+                        egui::Id::new(("layer-mask", layer.id)),
+                        Sense::hover(),
+                    )
+                    .on_hover_text(mask_tip);
+                crate::ui::hits::record(ui, format!("layer.mask.{}", layer.id), mask_rect);
                 if active {
                     ui.painter()
                         .rect_filled(rect, Radius::SM, surface::SELECTED);
                 } else if response.hovered() {
                     ui.painter().rect_filled(rect, Radius::SM, surface::HOVER);
                 }
-                let indent = if is_master_layer { 6.0 } else { 18.0 };
+                if layer.mask {
+                    ui.painter().rect_filled(
+                        mask_rect.shrink(1.0),
+                        Radius::SM,
+                        surface::SELECTED,
+                    );
+                }
+                icons::paint(
+                    ui.painter(),
+                    mask_rect.shrink(2.6),
+                    Icon::Mask,
+                    if layer.mask {
+                        ink::ACCENT
+                    } else if mask_response.hovered() {
+                        ink::TEXT
+                    } else {
+                        ink::FAINT
+                    },
+                    1.5,
+                );
+                let indent = 6.0;
                 let text_color = if active { ink::TEXT_STRONG } else { ink::MUTED };
                 ui.painter().text(
                     Pos2::new(rect.left() + indent, rect.center().y),
@@ -476,9 +516,17 @@ pub fn edit_panel(app: &mut RunesApp, ui: &mut Ui) {
                     },
                     text_color,
                 );
-                if layer.kind != LayerKind::Master {
+                if layer.mask {
                     ui.painter().text(
-                        Pos2::new(rect.right() - 8.0, rect.center().y),
+                        Pos2::new(rect.right() - 28.0, rect.center().y),
+                        Align2::RIGHT_CENTER,
+                        t("Mask"),
+                        theme::font(8.5),
+                        ink::ACCENT,
+                    );
+                } else if layer.kind != LayerKind::Master {
+                    ui.painter().text(
+                        Pos2::new(rect.right() - 28.0, rect.center().y),
                         Align2::RIGHT_CENTER,
                         layer.kind.label(),
                         theme::font(8.5),
@@ -486,10 +534,51 @@ pub fn edit_panel(app: &mut RunesApp, ui: &mut Ui) {
                     );
                 }
                 if response.clicked() {
-                    if let Some(tab) = app.editor.current_mut() {
+                    let on_mask = response
+                        .interact_pointer_pos()
+                        .map(|pos| mask_rect.contains(pos))
+                        .unwrap_or(false);
+                    if on_mask {
+                        toggle_mask = Some((layer.id, !layer.mask));
+                    } else if let Some(tab) = app.editor.current_mut() {
                         tab.layer_id = layer.id;
                         tab.selection.clear();
                         tab.anchor = None;
+                    }
+                }
+            }
+            if let Some((layer_id, mask)) = toggle_mask {
+                if let Some(doc) = app.doc.as_mut() {
+                    doc.set_layer_mask(tab.rune_id, layer_id, mask);
+                }
+            }
+            if let Some(active) = &layer {
+                if active.mask {
+                    let index = rune
+                        .layers
+                        .iter()
+                        .position(|l| l.id == active.id)
+                        .unwrap_or(0);
+                    let has_below = rune.layers[..index].iter().any(|l| {
+                        l.visible
+                            && l.master == master
+                            && l.kind != LayerKind::Background
+                            && !l.mask
+                    });
+                    let hint = if !has_below {
+                        Some(t("A mask on the bottom layer has nothing to clip."))
+                    } else if active.shapes.is_empty() {
+                        Some(t("An empty mask hides all layers below."))
+                    } else {
+                        None
+                    };
+                    if let Some(hint) = hint {
+                        ui.add_space(3.0);
+                        ui.label(
+                            egui::RichText::new(hint)
+                                .font(theme::font(9.5))
+                                .color(ink::ACCENT),
+                        );
                     }
                 }
             }

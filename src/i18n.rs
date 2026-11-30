@@ -282,6 +282,17 @@ const DE: &[(&str, &str)] = &[
     ("Reverse", "Umkehren"),
     ("Remove layer", "Ebene entfernen"),
     ("Add backup layer", "Sicherungsebene hinzufügen"),
+    ("Mask", "Maske"),
+    ("Use as mask", "Als Maske verwenden"),
+    ("Remove mask", "Maskierung aufheben"),
+    (
+        "A mask on the bottom layer has nothing to clip.",
+        "Eine Maske auf der untersten Ebene hat keine Ebene zum Beschneiden.",
+    ),
+    (
+        "An empty mask hides all layers below.",
+        "Eine leere Maske blendet alle Ebenen darunter aus.",
+    ),
     ("{} pts · {}", "{} Punkte · {}"),
     ("closed", "geschlossen"),
     ("open", "offen"),

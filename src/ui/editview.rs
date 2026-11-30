@@ -418,17 +418,89 @@ fn canvas(app: &mut RunesApp, ui: &mut Ui) {
         draw_grid(&clip, &view, m, width);
     }
 
-    let contours = layer
-        .as_ref()
-        .map(|l| render::layer_contours(&font, l, master))
+    // Composite all visible layers of the master so masks above the active
+    // layer are visible while editing.
+    let stack: Vec<Layer> = font
+        .runes
+        .iter()
+        .find(|r| r.id == tab.rune_id)
+        .map(|rune| {
+            render::layer_stack(rune, master)
+                .into_iter()
+                .cloned()
+                .collect()
+        })
         .unwrap_or_default();
-    render::draw_outlines(
-        &clip,
-        &view,
-        &contours,
-        GLYPH_INK,
-        Some(Stroke::new(1.0_f32, Color32::from_rgb(24, 28, 32))),
-    );
+    for (index, other) in stack.iter().enumerate() {
+        if other.mask {
+            continue;
+        }
+        let contours = render::layer_contours(&font, other, master);
+        let masks: Vec<Vec<Vec<Pos2>>> = stack[index + 1..]
+            .iter()
+            .filter(|l| l.mask)
+            .map(|mask| {
+                let mask_contours = render::layer_contours(&font, mask, master);
+                render::screen_polygons(&view, &mask_contours)
+            })
+            .collect();
+        let active = other.id == tab.layer_id;
+        let fill = if active {
+            GLYPH_INK
+        } else {
+            GLYPH_INK.gamma_multiply(0.82)
+        };
+        let stroke = if active && masks.is_empty() {
+            Some(Stroke::new(1.0_f32, Color32::from_rgb(24, 28, 32)))
+        } else {
+            None
+        };
+        render::draw_outlines_masked(&clip, &view, &contours, &masks, fill, stroke);
+    }
+    if !stack.iter().any(|l| l.id == tab.layer_id) {
+        if let Some(active) = &layer {
+            let contours = render::layer_contours(&font, active, master);
+            render::draw_outlines(
+                &clip,
+                &view,
+                &contours,
+                GLYPH_INK,
+                Some(Stroke::new(1.0_f32, Color32::from_rgb(24, 28, 32))),
+            );
+        }
+    }
+
+    // Mask shapes stay editable: show them as a dashed accent guide.
+    for mask in stack.iter().filter(|l| l.mask) {
+        let contours = render::layer_contours(&font, mask, master);
+        let guide = Color32::from_rgba_unmultiplied(
+            ink::ACCENT.r(),
+            ink::ACCENT.g(),
+            ink::ACCENT.b(),
+            26,
+        );
+        render::draw_outlines_masked(&clip, &view, &contours, &[], guide, None);
+        for contour in &contours {
+            if !contour.closed {
+                continue;
+            }
+            let mut pts: Vec<Pos2> = contour.points.iter().map(|p| view.to_screen(*p)).collect();
+            if pts.len() < 2 {
+                continue;
+            }
+            let first = pts[0];
+            pts.push(first);
+            for pair in pts.windows(2) {
+                dashed_line(
+                    &clip,
+                    pair[0],
+                    pair[1],
+                    Stroke::new(1.3_f32, ink::ACCENT.linear_multiply(0.9)),
+                    4.0,
+                );
+            }
+        }
+    }
 
     if app.editor.show_metrics {
         draw_metrics(&clip, &view, m, width);
@@ -515,7 +587,11 @@ fn canvas(app: &mut RunesApp, ui: &mut Ui) {
         ink::MUTED,
     );
 
-    if contours.is_empty() && app.editor.drag.is_none() {
+    let active_has_contours = layer
+        .as_ref()
+        .map(|active| !render::layer_contours(&font, active, master).is_empty())
+        .unwrap_or(false);
+    if !active_has_contours && app.editor.drag.is_none() {
         painter.text(
             rect.center_bottom() - Vec2::new(0.0, 36.0),
             Align2::CENTER_CENTER,

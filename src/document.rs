@@ -574,6 +574,24 @@ impl Document {
         true
     }
 
+    /// Marks or unmarks a layer as a mask. Returns `true` when the state
+    /// actually changed; the change is undoable and marks the document dirty.
+    pub fn set_layer_mask(&mut self, rune_id: u64, layer_id: u64, mask: bool) -> bool {
+        let current = self
+            .layer(rune_id, layer_id)
+            .map(|layer| layer.mask)
+            .unwrap_or(mask);
+        if current == mask {
+            return false;
+        }
+        self.snapshot();
+        if let Some(layer) = self.layer_mut(rune_id, layer_id) {
+            layer.mask = mask;
+        }
+        self.dirty = true;
+        true
+    }
+
     pub fn remove_anchor(&mut self, rune_id: u64, layer_id: u64, index: usize) -> bool {
         let present = self
             .layer(rune_id, layer_id)
@@ -930,6 +948,53 @@ mod tests {
             self.font.rune_by_name(name).unwrap().id
         }
     }
+    fn strip_mask_fields(value: &mut serde_json::Value) {
+        match value {
+            serde_json::Value::Object(map) => {
+                map.remove("mask");
+                for child in map.values_mut() {
+                    strip_mask_fields(child);
+                }
+            }
+            serde_json::Value::Array(items) => {
+                for child in items {
+                    strip_mask_fields(child);
+                }
+            }
+            _ => {}
+        }
+    }
+
+    #[test]
+    fn documents_without_mask_fields_load_and_save_again() {
+        let dir = std::env::temp_dir().join("runes-mask-legacy");
+        std::fs::create_dir_all(&dir).unwrap();
+        let current = dir.join("current.runes");
+        let mut doc = Document::new(build_demo_font());
+        doc.save_as(&current).unwrap();
+
+        let mut value: serde_json::Value =
+            serde_json::from_str(&std::fs::read_to_string(&current).unwrap()).unwrap();
+        strip_mask_fields(&mut value);
+        let old_path = dir.join("old.runes");
+        std::fs::write(&old_path, serde_json::to_string_pretty(&value).unwrap()).unwrap();
+
+        let mut opened = Document::open(&old_path).expect("old document loads");
+        assert!(
+            opened
+                .font
+                .runes
+                .iter()
+                .flat_map(|r| r.layers.iter())
+                .all(|l| !l.mask),
+            "missing mask fields default to false"
+        );
+        let resaved = dir.join("resaved.runes");
+        opened.save_as(&resaved).expect("old document saves");
+        let again = Document::open(&resaved).expect("resaved document loads");
+        assert_eq!(again.font.runes.len(), opened.font.runes.len());
+    }
+
 }
 
 impl Document {

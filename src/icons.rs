@@ -40,6 +40,7 @@ pub enum Icon {
     Layers,
     Info,
     Anchor,
+    Mask,
     Dot,
     Align,
     ArrowRight,
@@ -84,6 +85,7 @@ impl Icon {
         Icon::Layers,
         Icon::Info,
         Icon::Anchor,
+        Icon::Mask,
         Icon::Dot,
         Icon::Align,
         Icon::ArrowRight,
@@ -127,6 +129,7 @@ impl Icon {
             Icon::Layers => "Layers",
             Icon::Info => "Info",
             Icon::Anchor => "Anchor",
+            Icon::Mask => "Mask",
             Icon::Dot => "Dot",
             Icon::Align => "Align",
             Icon::ArrowRight => "ArrowRight",
@@ -447,6 +450,14 @@ pub fn paint(painter: &Painter, rect: Rect, icon: Icon, color: Color32, weight: 
                 p(19.0, 17.6),
                 p(19.6, 14.2),
             ]);
+        }
+        Icon::Mask => {
+            rounded(
+                Rect::from_min_max(Pos2::new(3.4, 4.6), Pos2::new(17.0, 18.2)),
+                2.2,
+                false,
+            );
+            circle(p(16.2, 15.4), 4.2, true);
         }
         Icon::Dot => circle(p(12.0, 12.0), 2.4, true),
         Icon::Align => {

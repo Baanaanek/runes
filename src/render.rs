@@ -277,6 +277,114 @@ pub fn draw_outlines(
 /// quads, which epaint tessellates reliably, and it handles concave outlines
 /// and overlapping shapes without relying on triangulation.
 fn fill_nonzero(painter: &Painter, polygons: &[Vec<Pos2>], color: Color32) {
+    fill_masked(painter, polygons, &[], color);
+}
+
+/// A horizontal run between a left and a right edge at a given y band.
+#[derive(Clone, Copy, Debug)]
+struct Span {
+    left: (Pos2, Pos2),
+    right: (Pos2, Pos2),
+}
+
+fn edge_x(edge: (Pos2, Pos2), y: f32) -> f32 {
+    let (a, b) = edge;
+    if (b.y - a.y).abs() < 1e-6 {
+        a.x
+    } else {
+        a.x + (y - a.y) / (b.y - a.y) * (b.x - a.x)
+    }
+}
+
+/// Winding-rule spans for one horizontal band.
+fn spans(polygons: &[Vec<Pos2>], y0: f32, y1: f32) -> Vec<Span> {
+    let mid = (y0 + y1) * 0.5;
+    struct Crossing {
+        x: f32,
+        direction: i32,
+        edge: (Pos2, Pos2),
+    }
+    let mut crossings: Vec<Crossing> = Vec::new();
+    for polygon in polygons {
+        let n = polygon.len();
+        for i in 0..n {
+            let a = polygon[i];
+            let b = polygon[(i + 1) % n];
+            if (a.y <= mid) == (b.y <= mid) {
+                continue;
+            }
+            let t = (mid - a.y) / (b.y - a.y);
+            let x = a.x + t * (b.x - a.x);
+            crossings.push(Crossing {
+                x,
+                direction: if b.y > a.y { 1 } else { -1 },
+                edge: (a, b),
+            });
+        }
+    }
+    if crossings.len() < 2 {
+        return Vec::new();
+    }
+    crossings.sort_by(|a, b| a.x.partial_cmp(&b.x).unwrap_or(std::cmp::Ordering::Equal));
+
+    let mut out = Vec::new();
+    let mut winding = 0i32;
+    let mut start: Option<(Pos2, Pos2)> = None;
+    for crossing in &crossings {
+        let before = winding;
+        winding += crossing.direction;
+        if before == 0 && winding != 0 {
+            start = Some(crossing.edge);
+        } else if before != 0 && winding == 0 {
+            if let Some(left) = start.take() {
+                out.push(Span {
+                    left,
+                    right: crossing.edge,
+                });
+            }
+        }
+    }
+    out
+}
+
+/// Intersects every fill span with every clip span. Only boundaries that are
+/// actually kept are reused, so the emitted trapezoids stay exact.
+fn clip_spans(mut spans: Vec<Span>, clip: &[Span], y0: f32, y1: f32) -> Vec<Span> {
+    if spans.is_empty() || clip.is_empty() {
+        return Vec::new();
+    }
+    let mid = (y0 + y1) * 0.5;
+    let mut out = Vec::new();
+    for span in spans.drain(..) {
+        let sl = edge_x(span.left, mid);
+        let sr = edge_x(span.right, mid);
+        for c in clip {
+            let cl = edge_x(c.left, mid);
+            let cr = edge_x(c.right, mid);
+            let left = sl.max(cl);
+            let right = sr.min(cr);
+            if right - left <= 0.01 {
+                continue;
+            }
+            let left_edge = if sl >= cl { span.left } else { c.left };
+            let right_edge = if sr <= cr { span.right } else { c.right };
+            out.push(Span {
+                left: left_edge,
+                right: right_edge,
+            });
+        }
+    }
+    out
+}
+
+/// Paints closed polygons, optionally clipped by any number of mask shapes.
+/// Multiple masks intersect, and an empty mask hides everything.
+fn fill_masked(
+    painter: &Painter,
+    polygons: &[Vec<Pos2>],
+    masks: &[Vec<Vec<Pos2>>],
+    color: Color32,
+) {
     if polygons.is_empty() {
         return;
     }
@@ -286,16 +394,17 @@ fn fill_nonzero(painter: &Painter, polygons: &[Vec<Pos2>], color: Color32) {
             ys.push(p.y);
         }
     }
+    for mask in masks {
+        for polygon in mask {
+            for p in polygon {
+                ys.push(p.y);
+            }
+        }
+    }
     ys.sort_by(|a, b| a.partial_cmp(b).unwrap_or(std::cmp::Ordering::Equal));
     ys.dedup_by(|a, b| (*a - *b).abs() < 0.25);
     if ys.len() < 2 {
         return;
-    }
-
-    struct Crossing {
-        x: f32,
-        direction: i32,
-        edge: (Pos2, Pos2),
     }
 
     let mut mesh = egui::epaint::Mesh::default();
@@ -304,77 +413,40 @@ fn fill_nonzero(painter: &Painter, polygons: &[Vec<Pos2>], color: Color32) {
         if y1 - y0 < 0.2 {
             continue;
         }
-        let mid = (y0 + y1) * 0.5;
-        let mut crossings: Vec<Crossing> = Vec::new();
-        for polygon in polygons {
-            let n = polygon.len();
-            for i in 0..n {
-                let a = polygon[i];
-                let b = polygon[(i + 1) % n];
-                if (a.y <= mid) == (b.y <= mid) {
-                    continue;
-                }
-                let t = (mid - a.y) / (b.y - a.y);
-                let x = a.x + t * (b.x - a.x);
-                crossings.push(Crossing {
-                    x,
-                    direction: if b.y > a.y { 1 } else { -1 },
-                    edge: (a, b),
+        let mut band_spans = spans(polygons, y0, y1);
+        for mask in masks {
+            if band_spans.is_empty() {
+                break;
+            }
+            let clip = spans(mask, y0, y1);
+            band_spans = clip_spans(band_spans, &clip, y0, y1);
+        }
+        for span in band_spans {
+            let left0 = edge_x(span.left, y0);
+            let left1 = edge_x(span.left, y1);
+            let right0 = edge_x(span.right, y0);
+            let right1 = edge_x(span.right, y1);
+            let base = mesh.vertices.len() as u32;
+            for pos in [
+                Pos2::new(left0, y0),
+                Pos2::new(right0, y0),
+                Pos2::new(right1, y1),
+                Pos2::new(left1, y1),
+            ] {
+                mesh.vertices.push(egui::epaint::Vertex {
+                    pos,
+                    uv: egui::epaint::WHITE_UV,
+                    color,
                 });
             }
-        }
-        if crossings.len() < 2 {
-            continue;
-        }
-        crossings.sort_by(|a, b| a.x.partial_cmp(&b.x).unwrap_or(std::cmp::Ordering::Equal));
-
-        let x_at = |edge: (Pos2, Pos2), y: f32| -> f32 {
-            let (a, b) = edge;
-            if (b.y - a.y).abs() < 1e-6 {
-                a.x
-            } else {
-                a.x + (y - a.y) / (b.y - a.y) * (b.x - a.x)
-            }
-        };
-
-        let mut winding = 0i32;
-        let mut start: Option<(f32, f32, f32)> = None;
-        for crossing in &crossings {
-            let before = winding;
-            winding += crossing.direction;
-            if before == 0 && winding != 0 {
-                let left = (x_at(crossing.edge, y0), x_at(crossing.edge, y1));
-                start = Some((crossing.x, left.0, left.1));
-            } else if before != 0 && winding == 0 {
-                if let Some((_, left0, left1)) = start.take() {
-                    let right0 = x_at(crossing.edge, y0);
-                    let right1 = x_at(crossing.edge, y1);
-                    // Emit a trapezoid as two triangles in one mesh: triangles
-                    // share vertices, so no anti-aliased seams appear between
-                    // scanlines.
-                    let base = mesh.vertices.len() as u32;
-                    for pos in [
-                        Pos2::new(left0, y0),
-                        Pos2::new(right0, y0),
-                        Pos2::new(right1, y1),
-                        Pos2::new(left1, y1),
-                    ] {
-                        mesh.vertices.push(egui::epaint::Vertex {
-                            pos,
-                            uv: egui::epaint::WHITE_UV,
-                            color,
-                        });
-                    }
-                    mesh.indices.extend_from_slice(&[
-                        base,
-                        base + 1,
-                        base + 2,
-                        base,
-                        base + 2,
-                        base + 3,
-                    ]);
-                }
-            }
+            mesh.indices.extend_from_slice(&[
+                base,
+                base + 1,
+                base + 2,
+                base,
+                base + 2,
+                base + 3,
+            ]);
         }
     }
 
@@ -383,7 +455,65 @@ fn fill_nonzero(painter: &Painter, polygons: &[Vec<Pos2>], color: Color32) {
     }
 }
 
-/// Fills a glyph using its first master layer.
+/// Outlines of a layer in screen space, ready to be used as a mask.
+pub fn screen_polygons(view: &ViewTransform, contours: &[Contour]) -> Vec<Vec<Pos2>> {
+    contours
+        .iter()
+        .filter(|c| c.closed && c.points.len() >= 3)
+        .map(|c| c.points.iter().map(|p| view.to_screen(*p)).collect())
+        .collect()
+}
+
+/// Paints a layer's outlines clipped by the given mask shapes.
+pub fn draw_outlines_masked(
+    painter: &Painter,
+    view: &ViewTransform,
+    contours: &[Contour],
+    masks: &[Vec<Vec<Pos2>>],
+    fill: Color32,
+    stroke: Option<Stroke>,
+) {
+    let polygons = screen_polygons(view, contours);
+    fill_masked(painter, &polygons, masks, fill);
+
+    if masks.is_empty() {
+        if let Some(stroke) = stroke {
+            for contour in contours {
+                if !contour.closed {
+                    let pts: Vec<Pos2> =
+                        contour.points.iter().map(|p| view.to_screen(*p)).collect();
+                    if pts.len() >= 2 {
+                        painter.add(Shape::line(pts, stroke));
+                    }
+                    continue;
+                }
+                let mut pts: Vec<Pos2> =
+                    contour.points.iter().map(|p| view.to_screen(*p)).collect();
+                if let (Some(first), Some(last)) = (pts.first().copied(), pts.last().copied()) {
+                    if first.distance(last) > 0.35 {
+                        pts.push(first);
+                    }
+                }
+                if pts.len() >= 2 {
+                    painter.add(Shape::line(pts, stroke));
+                }
+            }
+        }
+    }
+}
+
+/// Visible layers of one master in painting order (bottom to top), excluding
+/// non-exporting background layers.
+pub fn layer_stack<'a>(rune: &'a Rune, master: usize) -> Vec<&'a Layer> {
+    rune.layers
+        .iter()
+        .filter(|l| {
+            l.master == master && l.visible && l.kind != crate::model::LayerKind::Background
+        })
+        .collect()
+}
+
+/// Fills a glyph with all visible layers of its master, applying masks.
 pub fn draw_rune(
     painter: &Painter,
     font: &Font,
@@ -392,9 +522,21 @@ pub fn draw_rune(
     view: &ViewTransform,
     fill: Color32,
 ) {
-    if let Some(layer) = rune.master_layer(master) {
+    let stack = layer_stack(rune, master);
+    for (index, layer) in stack.iter().enumerate() {
+        if layer.mask {
+            continue;
+        }
         let contours = layer_contours(font, layer, master);
-        draw_outlines(painter, view, &contours, fill, None);
+        let masks: Vec<Vec<Vec<Pos2>>> = stack[index + 1..]
+            .iter()
+            .filter(|l| l.mask)
+            .map(|mask| {
+                let mask_contours = layer_contours(font, mask, master);
+                screen_polygons(view, &mask_contours)
+            })
+            .collect();
+        draw_outlines_masked(painter, view, &contours, &masks, fill, None);
     }
 }
 
@@ -545,4 +687,52 @@ mod tests {
         let last = *points.last().unwrap();
         assert!(first.dist(last) < 1e-6);
     }
+
+    #[test]
+    fn mask_intersects_fill_spans() {
+        let square = |x0: f32, y0: f32, x1: f32, y1: f32| {
+            vec![
+                Pos2::new(x0, y0),
+                Pos2::new(x1, y0),
+                Pos2::new(x1, y1),
+                Pos2::new(x0, y1),
+            ]
+        };
+        let fill = vec![square(0.0, 0.0, 100.0, 100.0)];
+        let mask = vec![square(25.0, 25.0, 75.0, 75.0)];
+        let clipped = clip_spans(spans(&fill, 25.0, 75.0), &spans(&mask, 25.0, 75.0), 25.0, 75.0);
+        assert_eq!(clipped.len(), 1);
+        assert!((edge_x(clipped[0].left, 50.0) - 25.0).abs() < 0.01);
+        assert!((edge_x(clipped[0].right, 50.0) - 75.0).abs() < 0.01);
+    }
+
+    #[test]
+    fn empty_mask_clips_every_span() {
+        let fill = vec![vec![
+            Pos2::new(0.0, 0.0),
+            Pos2::new(100.0, 0.0),
+            Pos2::new(100.0, 100.0),
+        ]];
+        assert!(clip_spans(spans(&fill, 10.0, 90.0), &[], 10.0, 90.0).is_empty());
+    }
+
+    #[test]
+    fn layer_stack_orders_layers_and_skips_hidden_ones() {
+        let (mut font, _) = font_with_ring();
+        let rune = &mut font.runes[0];
+        let id = 99;
+        let mut extra = Layer::new_master(id, "Mask", 0, 500.0);
+        extra.kind = crate::model::LayerKind::Backup;
+        extra.mask = true;
+        rune.layers.push(extra);
+        let mut hidden = Layer::new_master(100, "Hidden", 0, 500.0);
+        hidden.kind = crate::model::LayerKind::Backup;
+        hidden.visible = false;
+        rune.layers.push(hidden);
+        let stack = layer_stack(rune, 0);
+        assert_eq!(stack.len(), 2);
+        assert!(stack[1].mask);
+        assert_eq!(stack[1].id, id);
+    }
+
 }

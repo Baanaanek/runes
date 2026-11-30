@@ -16,7 +16,7 @@ Dateiauswahl; Grafik, Layout und Geometrie sind plattformneutral.
 
 ```bash
 cargo run            # startet Runes
-cargo test           # 69 Tests, davon 21 UI-Interaktionstests
+cargo test           # 78 Tests, davon 22 UI-Interaktionstests
 cargo build --release
 ```
 
@@ -97,6 +97,15 @@ Dokumente entstehen über „New Document“, bestehende `.runes`-Dateien über
   exakte X/Y-Eingabe; jede Änderung ist rückgängig zu machen.
 
   ![Anker-Editor mit ausgewähltem Anker und Inspector](docs/anchors.png)
+
+- Masken: Das Maskensymbol in der Ebenenliste markiert eine sichtbare Ebene
+  als Maske (Tooltip „Als Maske verwenden“, erneuter Klick hebt sie auf). Die
+  Maske selbst wird nicht gezeichnet, sondern beschneidet alle Ebenen unter
+  ihr – im Canvas, in der Vorschau und im SVG-Export. Eine leere Maske blendet
+  alles darunter aus; auf der untersten Ebene hat sie nichts zu beschneiden.
+  Masken sind Teil der Ebene, undo-fähig und überstehen Speichern und Laden.
+
+  ![Maske beschneidet die Masterebene im Canvas](docs/masks.png)
 
 - Live-Vorschau im Inspector.
 
@@ -179,6 +188,11 @@ Abgedeckt sind:
   ein zweiter Klick wählt ihn statt einen neuen zu erzeugen, Ziehen verschiebt
   ihn, Undo stellt Position und Löschung wieder her, und Name plus Position
   überstehen Speichern und erneutes Öffnen.
+- Masken: das Ebenen-Symbol setzt und entfernt die Maske, Undo und Redo
+  stellen den Zustand wieder her, die Auswahl der bearbeiteten Ebene bleibt
+  unverändert, und der Export wandelt die Maske in einen `clipPath` um. Der
+  Persistenz-Round-Trip prüft zusätzlich, dass eine alte Datei ohne
+  `mask`-Feld weiterhin lädt und sich erneut speichern lässt.
 - Dirty-Flag und Speicherstand: Zeichnen markiert das Dokument als geändert,
   Undo bis zum geladenen/gespeicherten Stand räumt die Markierung wieder ab
   (der Font wird dafür mit dem Stand der letzten Speicherung verglichen), und
@@ -221,12 +235,14 @@ Schritten.
    Pfadrichtungs-Assistent, Hintergrundbilder, Messhilfslinien. **Fertig:
    Extrempunkte inklusive Force Extremes (Path → Add Extremes, Alt-Klick)**,
    **Make Node First für geschlossene Konturen**, **Decompose Components**,
-   **Create Component from Selection** und der **Anker-Editor** – Anker werden
-   pro Ebene gespeichert, per Werkzeug platziert/verschoben/gelöscht und im
-   Inspector verwaltet; Komponenten entstehen ausschließlich aus ausgewählten
-   Pfaden, und weder Anlegen noch Auflösen wendet eine Anker-Ausrichtung an.
-   **Als Nächstes offen: Masken** (Ebenen als Maske für darunterliegende
-   Ebenen, inklusive Rendering und Export).
+   **Create Component from Selection**, der **Anker-Editor** und **Masken** –
+   Anker werden pro Ebene gespeichert, per Werkzeug platziert/verschoben/
+   gelöscht und im Inspector verwaltet. Masken beschneiden die Ebenen unter
+   ihnen in Canvas, Vorschau und Export und bleiben im Ebenen-Bereich
+   umschaltbar; Komponenten entstehen ausschließlich aus ausgewählten Pfaden,
+   und weder Anlegen noch Auflösen wendet eine Anker-Ausrichtung an.
+   **Als Nächstes offen: Boolesche Operationen** (Vereinigen, Subtrahieren,
+   Schnittmenge und Ausschluss ausgewählter Pfade).
 3. **Phase 3 — Metriken & Kerning:** Kerning-Fenster mit Gruppen und Ausnahmen,
    Metrik-Schlüssel, automatische Ausrichtung, vertikale Metriken.
 4. **Phase 4 — Fonts:** Font Info (Exports, Features, Custom Parameters),

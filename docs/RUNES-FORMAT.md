@@ -121,7 +121,8 @@ Master. Interpolation folgt in Phase 4.
   "anchors": [],
   "guides": [],
   "visible": true,
-  "locked": false
+  "locked": false,
+  "mask": false
 }
 ```
 
@@ -129,6 +130,15 @@ Master. Interpolation folgt in Phase 4.
 `background`. Jede Rune besitzt pro Master genau eine Masterebene; Backup- und
 Sonderebenen sind zusätzlich möglich. `width` ist die Laufweite, `lsb` der
 linke Seitenabstand als expliziter Wert.
+
+`mask` ist optional und standardmäßig `false`. Ist es `true`, wird die Ebene
+nicht gezeichnet, sondern beschneidet alle sichtbaren Ebenen unter ihr, also
+alle früheren Einträge in `layers` (die JSON-Liste läuft von unten nach oben;
+der Inspector zeigt die oberste Ebene zuerst). Eine
+leere Maske blendet alles darunter aus; eine Maske auf der untersten Ebene hat
+nichts zu beschneiden. Das Feld wurde ohne Versionswechsel ergänzt: ältere
+Dateien ohne `mask` laden unverändert als `false`, das Format bleibt bei
+`formatVersion: 1`.
 
 ### Anchors
 

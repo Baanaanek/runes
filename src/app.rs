@@ -395,6 +395,49 @@ impl RunesApp {
             }
             self.mode = Mode::Edit;
         }
+        if view == "masks" || view == "masks-bottom" || view == "masks-empty" {
+            if let Some(id) = self
+                .doc
+                .as_ref()
+                .and_then(|d| d.font.runes.iter().find(|r| r.name == "A").map(|r| r.id))
+            {
+                let doc_ref = self.doc.as_ref().unwrap();
+                self.editor.open_rune(doc_ref, id);
+                let master_layer = self
+                    .doc
+                    .as_ref()
+                    .and_then(|d| d.active_layer_id(id))
+                    .unwrap_or(0);
+                let mut active_layer = master_layer;
+                if let Some(doc) = self.doc.as_mut() {
+                    if view == "masks-bottom" {
+                        doc.set_layer_mask(id, master_layer, true);
+                    } else {
+                        if let Some(layer_id) = doc.add_backup_layer(id) {
+                            if let Some(layer) = doc.layer_mut(id, layer_id) {
+                                layer.shapes.clear();
+                            }
+                            if view == "masks" {
+                                doc.add_ellipse(id, layer_id, 310.0, 360.0, 175.0, 320.0);
+                            }
+                            doc.set_layer_mask(id, layer_id, true);
+                            if view == "masks-empty" {
+                                active_layer = layer_id;
+                            }
+                        }
+                    }
+                    doc.snapshot();
+                }
+                if let Some(tab) = self.editor.current_mut() {
+                    tab.layer_id = active_layer;
+                    tab.selection.clear();
+                    tab.anchor = None;
+                    tab.initialized = false;
+                    tab.zoom = 0.0;
+                }
+            }
+            self.mode = Mode::Edit;
+        }
         if view == "prefs" {
             self.modal = Modal::Preferences;
         }

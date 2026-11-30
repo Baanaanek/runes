@@ -588,6 +588,10 @@ pub struct Layer {
     pub guides: Vec<Guide>,
     pub visible: bool,
     pub locked: bool,
+    /// When set, this layer is not drawn: its outlines clip every visible
+    /// layer below it in the rune's layer list.
+    #[serde(default)]
+    pub mask: bool,
 }
 
 impl Layer {
@@ -607,6 +611,7 @@ impl Layer {
             guides: Vec::new(),
             visible: true,
             locked: false,
+            mask: false,
         }
     }
 
@@ -1301,4 +1306,15 @@ mod tests {
         assert_eq!(font.unique_name("A"), "A.001");
         assert_eq!(font.unique_name("B"), "B");
     }
+
+    #[test]
+    fn layers_without_a_mask_field_default_to_unmasked() {
+        let layer = Layer::new_master(7, "Regular", 0, 500.0);
+        let mut value = serde_json::to_value(&layer).unwrap();
+        assert_eq!(value.get("mask"), Some(&serde_json::Value::Bool(false)));
+        value.as_object_mut().unwrap().remove("mask");
+        let old: Layer = serde_json::from_value(value).unwrap();
+        assert!(!old.mask);
+    }
+
 }

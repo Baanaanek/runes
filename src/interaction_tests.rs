@@ -1237,6 +1237,102 @@ fn anchor_editor_places_moves_deletes_and_persists_anchors() {
     assert_eq!(layer.anchors[0].pos, P::new(140.0, 321.0));
 }
 
+
+#[test]
+fn layer_mask_toggles_clips_undoes_and_survives_reload() {
+    let mut ui = Ui::new();
+    ui.open_demo();
+    ui.open_edit("A");
+    let tab = ui.app.editor.current().unwrap().clone();
+    let rune_id = tab.rune_id;
+
+    ui.click("Sicherungsebene hinzufügen");
+    let backup_id = ui
+        .app
+        .doc
+        .as_ref()
+        .unwrap()
+        .rune(rune_id)
+        .unwrap()
+        .layers
+        .iter()
+        .find(|l| l.kind == crate::model::LayerKind::Backup)
+        .map(|l| l.id)
+        .expect("backup layer");
+    ui.app.doc.as_mut().unwrap().add_ellipse(rune_id, backup_id, 310.0, 360.0, 175.0, 320.0);
+    ui.frame();
+    let active_before = ui.app.editor.current().unwrap().layer_id;
+
+    ui.click(&format!("layer.mask.{backup_id}"));
+    assert!(
+        ui.app
+            .doc
+            .as_ref()
+            .unwrap()
+            .layer(rune_id, backup_id)
+            .unwrap()
+            .mask
+    );
+    assert_eq!(
+        ui.app.editor.current().unwrap().layer_id,
+        active_before,
+        "toggling the mask does not change the edited layer"
+    );
+    assert!(ui.app.doc.as_ref().unwrap().dirty);
+
+    ui.key(Key::Z, command());
+    assert!(
+        !ui.app
+            .doc
+            .as_ref()
+            .unwrap()
+            .layer(rune_id, backup_id)
+            .unwrap()
+            .mask
+    );
+    ui.key(Key::Y, command());
+    assert!(
+        ui.app
+            .doc
+            .as_ref()
+            .unwrap()
+            .layer(rune_id, backup_id)
+            .unwrap()
+            .mask
+    );
+
+    // Clicking the same button again removes the mask; undo restores it.
+    ui.click(&format!("layer.mask.{backup_id}"));
+    assert!(
+        !ui.app
+            .doc
+            .as_ref()
+            .unwrap()
+            .layer(rune_id, backup_id)
+            .unwrap()
+            .mask
+    );
+    ui.key(Key::Z, command());
+    assert!(
+        ui.app
+            .doc
+            .as_ref()
+            .unwrap()
+            .layer(rune_id, backup_id)
+            .unwrap()
+            .mask
+    );
+
+    let path = sample_path("masks.runes");
+    ui.app.doc.as_mut().unwrap().save_as(&path).expect("save mask");
+    let reopened = Document::open(&path).expect("reopen mask");
+    let layer = reopened.layer(rune_id, backup_id).expect("mask layer");
+    assert!(layer.mask, "mask survives save and reload");
+    let rune = reopened.font.rune_by_name("A").unwrap();
+    let svg = crate::export::rune_svg(&reopened.font, rune, 0);
+    assert!(svg.contains("clipPath"), "export applies the mask: {svg}");
+}
+
 #[test]
 fn select_tool_clears_the_anchor_selection_before_deleting() {
     let mut ui = Ui::new();
