@@ -10,8 +10,9 @@ Dateiauswahl; Grafik, Layout und Geometrie sind plattformneutral.
 > auf und liest/schreibt UFO-3-Pakete sowie bestehende OpenType-Schriften ein.
 > Dazu kommen `GSUB`-Substitutionen, manuelle TrueType-Hints,
 > `COLR`/`CPAL`-Farbglyphen und der lokale Python-Plugin-Manager. Unter Debian
-> bauen ein Skript und eine CI-Matrix ein portables Tarball. Siehe
-> [Roadmap](#roadmap).
+> bauen ein Skript und eine CI-Matrix ein portables Tarball. Als Nächstes folgt
+> das eigenständige UI-Redesign v2 (Phase 6), danach Runes Lite (Phase 7) und
+> das Handbuch (Phase 8). Siehe [Roadmap](#roadmap).
 
 ![Startfenster](docs/screenshot-start.png)
 
@@ -422,7 +423,7 @@ src/ufo.rs        UFO-3-Import/-Export (GLIF, Plists, Gruppen, Kerning)
 src/theme.rs      Farben, Typografie, Icons-Grundlage, App-Icon
 src/icons.rs      Vektor-Icons (24×24-Designraster)
 src/ui/           Startfenster, Font View, Edit View, Inspector, Dialoge
-docs/             Dateiformat-Spezifikation
+docs/             Dateiformat- und UI-Spezifikation
 ```
 
 ## Automatisierte Interaktionstests
@@ -761,22 +762,42 @@ Schritten.
    Plugin-Manager lädt lokale Python-Skripte, tauscht das Dokument als JSON aus
    und übernimmt das Ergebnis als Undo-Schritt. Unter Debian bauen ein
    Build-Skript und eine CI-Matrix ein portables Tarball mit Desktop-Datei.
-6. **Phase 6 — Runes Lite:** umschaltbare, einfachere Arbeitsumgebung in der
-   Anwendung, kein separater Download. **Runes (fortgeschritten) bleibt der
-   Standard und behält immer den vollständigen Funktionsumfang.** Lite blendet
+6. **Phase 6 — UI-Redesign (v2):** Eigene, zusammenhängende Phase nach dem
+   vollständigen Funktionsumfang und ausdrücklich **vor** Lite und Handbuch;
+   sie wird nicht zwischen Feature-Arbeiten geschoben. Grundlage ist das
+   [UI-Designsystem v2](docs/UI-DESIGN.md): Startfenster, Kopfleiste, Sidebar,
+   Runenraster, Inspector, Edit View, Kerning-/Gruppenfenster, Dialoge,
+   Menüs/Popover sowie Leer-, Hover-, Fokus-, Drag-, Disabled- und
+   Auswahlzustände werden als ein System überarbeitet. Die bestehende feste
+   helle Palette bleibt die Farbquelle: eine Akzentfarbe, kein Dark Mode, keine
+   zweite Akzentfarbe; die bestätigte Mehrfachauswahl #ccf0a7 ergänzt nur den
+   hellen Grünton. Buttons, Suche und Segmente werden Kapseln, Felder und
+   Zeilen erhalten 8–10 px, Panels und Dialoge 18–26 px Radius, aktive Zustände
+   sind gefüllte Flächen, Monoline-Icons ersetzen Emojis und Unicode-Zeichen.
+   Die UI-Schrift wird lizenzsicher Inter oder Geist (nicht SF Pro), Basis
+   13 px mit etwa ×1,1-Skalierung. Alle Funktionen, Tastenkürzel und
+   Bedienabläufe bleiben unverändert; jede betroffene Ansicht wird vor dem
+   Phasenabschluss neu fotografiert und visuell geprüft.
+7. **Phase 7 — Runes Lite:** umschaltbare, einfachere Arbeitsumgebung in der
+   Anwendung, kein separater Download. **„Runes“ ist der Standard und behält
+   immer den vollständigen Funktionsumfang.** In den Einstellungen und im
+   Umschalter heißen die beiden Modi ausschließlich „Runes“ und „Runes Lite“;
+   die Bezeichnung „Runes (fortgeschritten)“ entfällt. Lite blendet
    Multiple-Master- und Variable-Fonts, Ebenen, Plug-ins/Skripte/Python,
    eigenen Feature-Code und benutzerdefinierte Font-Parameter, manuelles und
    TrueType-Hinting, Farbschriften, Smart Components und Pinsel, den
    Ebenen-Bereich, die Masterverwaltung, Kerning-Modi, UFO-/Feature-/Hinting-
    Import sowie TTF-, EOT- und UFO-Export aus; Runen-Tags bleiben als reine
    Farbmarkierungen. Alle gemeinsamen Funktionen – darunter Pixel-Werkzeug,
-   Eck- und Kappen-Komponenten, automatische Ausrichtung sowie OTF- und
-   WOFF-Export – verhalten sich unverändert; Lite kann zusätzlich WOFF2
-   schreiben. Die übrigen im Lite-Dokument mit „Entscheide du“ markierten
-   Bereiche werden in dieser Phase bewertet.
-7. **Phase 7 — Gebrauchsanweisung:** Hilfe → Handbuch mit zwei getrennten,
-   knappen Anleitungen für Runes Lite und Runes (fortgeschritten). Nur reale
-   Bedienabläufe und Einschränkungen, keine erfundenen Funktionen.
+   Eck- und Kappen-Komponenten, automatische Ausrichtung sowie OTF-, WOFF- und
+   **WOFF2-Export** – verhalten sich unverändert. **WOFF2 ist keine
+   Lite-Exklusivfunktion: Runes und Runes Lite schreiben beide WOFF2.** Die
+   übrigen im Lite-Dokument mit „Entscheide du“ markierten Bereiche werden in
+   dieser Phase bewertet.
+8. **Phase 8 — Gebrauchsanweisung:** Hilfe → Handbuch mit zwei getrennten,
+   knappen Anleitungen für Runes und Runes Lite. Nur reale Bedienabläufe und
+   Einschränkungen, keine erfundenen Funktionen; die Bezeichnung „Runes
+   (fortgeschritten)“ wird auch dort nicht verwendet.
 
 ## Lizenz
 
