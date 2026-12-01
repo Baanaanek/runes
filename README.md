@@ -5,7 +5,7 @@ langfristig plattformübergreifendes Projekt angelegt: Windows-spezifisch sind
 nur Plattformpfade und die native Dateiauswahl; Grafik, Layout, Geometrie und
 die gebündelte UI-Schrift Inter sind plattformneutral.
 
-> **Status: Phasen 1–8 umgesetzt; als Nächstes Phase 9 — Gebrauchsanweisung.**
+> **Status: Phasen 1–9 umgesetzt; die Roadmap ist abgeschlossen.**
 > Runes schreibt statische TrueType- und CFF-OpenType-Schriften, löst Masken in
 > Binärformaten auf und liest/schreibt UFO-3-Pakete sowie bestehende
 > OpenType-Schriften ein. Dazu kommen `GSUB`-Substitutionen, manuelle
@@ -15,8 +15,9 @@ die gebündelte UI-Schrift Inter sind plattformneutral.
 > umgestellt. Hover-, Fokus-, Drag-, Disabled- und Leerzustände sind über die
 > zentralen Tokens vereinheitlicht und durch UI-Interaktionstests abgedeckt.
 > Runes Lite (Phase 8) ist als umschaltbare, reduzierte Arbeitsumgebung
-> umgesetzt; die vollständigen Projektdaten bleiben dabei erhalten. Als
-> Nächstes folgt das Handbuch (Phase 9). Siehe [Roadmap](#roadmap).
+> umgesetzt; die vollständigen Projektdaten bleiben dabei erhalten. Das
+> Handbuch (Phase 9) ist als Hilfe-Dialog mit getrennten Anleitungen für Runes
+> und Runes Lite verfügbar. Siehe [Roadmap](#roadmap).
 
 ![Startfenster im neuen UI-Redesign](docs/screenshot-start.png)
 
@@ -24,7 +25,7 @@ die gebündelte UI-Schrift Inter sind plattformneutral.
 
 ```bash
 cargo run            # startet Runes
-cargo test           # 212 Tests, davon 56 UI-Interaktionstests
+cargo test           # 215 Tests, davon 58 UI-Interaktionstests
 cargo build --release
 ```
 
@@ -100,6 +101,18 @@ Komponenten, Ankern, einer Sicherungsebene und Kerning liegt unter
   nicht in der `.runes`-Datei gespeichert.
 
   ![Runes Lite mit ausgeblendeter Masterverwaltung, Ebenenleiste und reduziertem Export](docs/lite-v2.png)
+
+**Hilfe**
+- **Hilfe → Handbuch** öffnet eine knappe Gebrauchsanweisung mit zwei getrennten
+  Anleitungen für **Runes** und **Runes Lite**. Beim Öffnen ist die Anleitung
+  der aktuellen Arbeitsumgebung ausgewählt; die Chips wechseln jederzeit
+  zwischen beiden.
+- Die Anleitungen beschreiben nur vorhandene Bedienabläufe: Anlegen und Öffnen,
+  Zeichnen, Metriken und Kerning, Font Info, Export sowie die Grenzen und der
+  Rückweg von Lite nach Runes. Tastenkürzel stehen direkt beim jeweiligen
+  Schritt.
+
+  ![Handbuch mit getrennten Anleitungen für Runes und Runes Lite](docs/handbook-v2.png)
 
 **Font View**
 - Glyphenraster mit echten Outlines (kubische Bézierkurven, Komponenten,
@@ -860,12 +873,23 @@ Schritten.
    Umschalter, ausgeblendete Menüs, Tabs, Ebenen- und Hinting-Bedienelemente, der
    erzwungene OTF-Export, der Datenerhalt beim Zurückwechseln sowie ein echter
    Speichern-/Öffnen-Roundtrip in Lite.
-9. **Phase 9 — Gebrauchsanweisung:** Hilfe → Handbuch mit zwei getrennten,
-   knappen Anleitungen für Runes und Runes Lite. Nur reale Bedienabläufe und
-   Einschränkungen, keine erfundenen Funktionen; die Bezeichnung „Runes
-   (fortgeschritten)“ wird auch dort nicht verwendet.
+9. **Phase 9 — Gebrauchsanweisung: Umgesetzt und abgeschlossen.** Hilfe →
+   Handbuch öffnet einen Dialog mit zwei getrennten, knappen Anleitungen für
+   Runes und Runes Lite. Die Auswahl startet passend zur aktiven
+   Arbeitsumgebung und lässt sich über die Chips wechseln. Jede Anleitung
+   gliedert sich in nummerierte Schritte mit kurzen Tastenkürzeln: Projekt
+   anlegen/öffnen, Zeichnen und Bearbeiten, Metriken und Kerning, Font Info und
+   Export; für Lite zusätzlich Grenzen und der Rückweg zu Runes. Die Texte
+   beschreiben ausschließlich vorhandene Bedienabläufe und Einschränkungen;
+   die Bezeichnung „Runes (fortgeschritten)“ kommt nicht vor. Ein
+   UI-Interaktionstest prüft den Hilfe-Menüpunkt, beide Anleitungen, den
+   Kontextstart in Lite, den Tabwechsel und das Schließen per Schaltfläche und
+   Escape; ein zweiter Test öffnet das Handbuch ohne Dokument. Ein
+   Sprachtest stellt sicher, dass jede Schrittüberschrift, jeder Text und jedes
+   Kürzel eine deutsche Fassung besitzt. Das Handbuch führt keinen
+   Dokumentzustand ein, daher bleibt das `.runes`-Format bei Version 4.
 
-**Nächster offener Punkt: Phase 9 — Gebrauchsanweisung.**
+**Kein weiterer offener Roadmap-Punkt: Alle Phasen 1–9 sind abgeschlossen.**
 
 ## Lizenz
 

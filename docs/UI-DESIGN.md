@@ -1,6 +1,6 @@
 # Runes — UI-Designsystem v2
 
-Status: **Phase 8 abgeschlossen — Runes Lite als umschaltbare Arbeitsumgebung umgesetzt; als Nächstes folgt Phase 9, das Handbuch.**
+Status: **Phase 9 abgeschlossen — das Handbuch ist umgesetzt; alle geplanten Phasen sind abgeschlossen.**
 Grundlage ist das separat gelieferte Dokument „Runes – UI-Designsystem (v2)“.
 Die dortigen Maße sind ungefähre Referenzwerte aus einem etwa 850 × 705 px
 großen Testfenster; sie werden auf die tatsächliche Fenstergröße und die
@@ -92,7 +92,7 @@ Visualisierung und wird nicht in die Anwendung übernommen.
 
 ![Plug-in-Manager im neuen Dialogstil](dialogs-plugins-v2.png)
 
-![Über Runes mit Phase 8](dialogs-about-v2.png)
+![Über Runes mit Phase 9](dialogs-about-v2.png)
 
 ![Tastenkürzel-Übersicht](dialogs-shortcuts-v2.png)
 
@@ -121,7 +121,7 @@ Visualisierung und wird nicht in die Anwendung übernommen.
   `shadow::popup()`. Der Theme-Test prüft diese Werte zentral.
 - **Tests:** Zwei neue UI-Interaktionstests decken Hover/Disabled in Menüs und
   alle Leerzustände ab; ein Design-Test prüft die gemeinsamen
-  Hover-/Fokus-/Pressed-Pfade. Insgesamt laufen 212 Tests, davon 56
+  Hover-/Fokus-/Pressed-Pfade. Insgesamt laufen 215 Tests, davon 58
   UI-Interaktionstests.
 
 ### Projektdatei und Fehlerdialog (Phase 7, umgesetzt)
@@ -183,8 +183,42 @@ Visualisierung und wird nicht in die Anwendung übernommen.
 
 ![Runes Lite in der Edit View ohne Ebenen- und Hinting-Bereich](lite-edit-v2.png)
 
-**Abgeschlossen:** Phase 8. **Nächster offener Punkt:** Phase 9 —
-Gebrauchsanweisung.
+### Handbuch (Phase 9, umgesetzt)
+
+- **Einstieg:** Hilfe → Handbuch öffnet ein zentriertes Fenster mit derselben
+  `window_frame()`-Fläche, `Radius::LG`, dem zentralen Dialog-Schatten und den
+  `space`-Abständen wie die übrigen Dialoge. Das Menü nutzt die vorhandene
+  Monoline-`Document`-Ikone.
+- **Zwei Anleitungen:** Die Chips „Runes“ und „Runes Lite“ trennen die beiden
+  Guides; beim Öffnen ist der zur aktuellen Arbeitsumgebung passende Guide
+  gewählt. Die Chips verwenden `widgets::chip()` mit denselben Hover-, Fokus-
+  und Auswahlzuständen wie Font Info.
+- **Aufbau:** Eine ruhige Kopfkarte erklärt den Umfang des Guides. Darunter
+  stehen nummerierte Schritte mit Titel, kurzem Fließtext und optionalem
+  Tastenkürzel; Haarlinien trennen die Schritte. Die Nummern sitzen in
+  dezenten grauen Kreisen, die Schrift folgt der zentralen Typografie-Skala.
+  Der Scrollbereich zeigt die sieben Runes- beziehungsweise sechs Lite-Schritte
+  und endet mit einer klaren „Schließen“-Aktion.
+- **Inhalt:** Ausschließlich reale Abläufe – Projekt anlegen/öffnen, Zeichnen,
+  Metriken und Kerning, Font Info, Export, Arbeitsumgebungswechsel, die
+  Lite-Grenzen und der Rückweg zu Runes. Keine erfundenen Funktionen und keine
+  Bezeichnung „Runes (fortgeschritten)“.
+- **Zustand:** Das Handbuch führt keinen Dokument- oder Projektzustand ein und
+  wird nicht in `.runes` gespeichert. Die Auswahl der Anleitung ist nur für
+  die geöffnete Sitzung gültig.
+- **Tests:** Ein UI-Interaktionstest öffnet das Handbuch über Hilfe, prüft
+  beide getrennten Schrittlisten, den Tabwechsel, den Kontextstart in Lite,
+  Schließen per Schaltfläche und Escape. Ein zweiter Test öffnet es ohne
+  Dokument; die Schrittmodelle werden auf nichtleere, unterschiedliche Texte
+  geprüft. Ein Sprachtest verlangt für jeden Titel, Text und jedes Kürzel eine
+  deutsche Fassung.
+
+![Handbuch für Runes](handbook-v2.png)
+
+![Handbuch für Runes Lite](handbook-lite-v2.png)
+
+**Abgeschlossen:** Phase 9. **Kein weiterer offener Roadmap-Punkt:** Alle
+Phasen 1–9 sind abgeschlossen.
 
 ## Leitentscheidungen
 
@@ -235,8 +269,8 @@ Gebrauchsanweisung.
   derselben Radien-, Farb- und Icon-Sprache.
 - **Kerning und Gruppen:** schwebende Kopfkapseln, weiße Gruppenfläche,
   unzugeordnete Runen, grüne Auswahl und klar erkennbare Ablagezone.
-- **Dialoge:** Export, Neues Dokument, Font Info, Einstellungen und Plug-ins
-  mit ruhiger Fläche, klaren Abschnitten, grünen Primäraktionen und
+- **Dialoge:** Export, Neues Dokument, Font Info, Einstellungen, Handbuch und
+  Plug-ins mit ruhiger Fläche, klaren Abschnitten, grünen Primäraktionen und
   unaufdringlichen Sekundäraktionen.
 - **Menüs und Popover:** heller Container mit weichem Schatten, Monoline-Icon
   links, Text und Kürzel rechts, grauer Hover-Chip und grüne Auswahl.
@@ -247,8 +281,8 @@ Hover, Fokus, Drag, gedrückt, deaktiviert und leer sind für die umgestellten
 Ansichten definiert und über die zentralen Tokens verdrahtet. Die Ansichten
 des ersten und zweiten Inkrements sind neu fotografiert und gegen diese Regeln
 sowie die feste Palette geprüft. Die Zustandsmatrix, der Projektdatei-Fehler-
-dialog und die UI-Interaktionstests sind umgesetzt; Phase 6, Phase 7 und
-Phase 8 sind abgeschlossen. Als Nächstes folgt Phase 9, das Handbuch.
+dialog und die UI-Interaktionstests sind umgesetzt; alle Phasen 1–9 sind
+abgeschlossen. Es gibt keinen weiteren offenen Roadmap-Punkt.
 
 ## Begriff „Rune“ und „Glyph“
 

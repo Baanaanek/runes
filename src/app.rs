@@ -235,6 +235,7 @@ pub enum Modal {
     ExportFont(ui::dialogs::ExportFontState),
     Preferences,
     Plugins(crate::plugins::PluginsState),
+    Handbook(ui::dialogs::HandbookGuide),
     Shortcuts,
     About,
     UnsavedChanges,
@@ -272,6 +273,7 @@ pub enum Action {
     FontInfo,
     Preferences,
     Plugins,
+    Handbook,
     About,
     Shortcuts,
     NextTab,
@@ -1240,6 +1242,16 @@ impl RunesApp {
         if view == "about" {
             self.modal = Modal::About;
         }
+        if view == "handbook" {
+            self.modal = Modal::Handbook(ui::dialogs::HandbookGuide::Runes);
+        }
+        if view == "handbook-lite" {
+            self.prefs.workspace = WorkspaceMode::Lite;
+            if let Some(doc) = self.doc.as_mut() {
+                doc.active_master = 0;
+            }
+            self.modal = Modal::Handbook(ui::dialogs::HandbookGuide::Lite);
+        }
         if view == "unsaved" {
             if let Some(doc) = self.doc.as_mut() {
                 doc.touch();
@@ -2082,6 +2094,13 @@ impl RunesApp {
                 } else {
                     self.modal = Modal::Plugins(crate::plugins::PluginsState::new());
                 }
+            }
+            Action::Handbook => {
+                self.modal = Modal::Handbook(if self.workspace_lite() {
+                    ui::dialogs::HandbookGuide::Lite
+                } else {
+                    ui::dialogs::HandbookGuide::Runes
+                });
             }
             Action::About => self.modal = Modal::About,
             Action::Shortcuts => self.modal = Modal::Shortcuts,
@@ -3155,6 +3174,10 @@ impl RunesApp {
             crate::ui::hits::record(ui, "menu.window", window_menu.response.rect);
             let help_menu = ui.menu_button(t("Help"), |ui| {
                 menu_begin(ui);
+                if menu_icon_item(ui, Icon::Document, t("Handbook"), true).clicked() {
+                    actions.push(Action::Handbook);
+                    ui.close();
+                }
                 if menu_icon_item(ui, Icon::Info, t("Keyboard Shortcuts"), true).clicked() {
                     actions.push(Action::Shortcuts);
                     ui.close();

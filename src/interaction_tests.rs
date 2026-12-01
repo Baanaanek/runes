@@ -3686,3 +3686,79 @@ fn empty_states_have_explicit_copy_in_each_redesigned_view() {
     );
 }
 
+#[test]
+fn handbook_opens_contextual_guides_and_switches_between_them() {
+    use crate::ui::dialogs::HandbookGuide;
+
+    let mut ui = Ui::new();
+    ui.open_demo();
+    ui.click("menu.help");
+    assert!(
+        hits::get(crate::i18n::t("Handbook")).is_some(),
+        "Help offers the handbook"
+    );
+    ui.click(crate::i18n::t("Handbook"));
+    ui.frame();
+    assert!(matches!(
+        ui.app.modal,
+        Modal::Handbook(HandbookGuide::Runes)
+    ));
+    assert!(hits::get("handbook.step.runes.0").is_some());
+    assert!(hits::get("handbook.step.lite.0").is_none());
+
+    ui.click("handbook.tab.lite");
+    assert!(matches!(
+        ui.app.modal,
+        Modal::Handbook(HandbookGuide::Lite)
+    ));
+    assert!(hits::get("handbook.step.lite.0").is_some());
+    assert!(hits::get("handbook.step.runes.0").is_none());
+
+    let runes = HandbookGuide::Runes.steps();
+    let lite = HandbookGuide::Lite.steps();
+    assert!(runes.len() >= 6 && lite.len() >= 5);
+    assert!(runes.iter().all(|step| {
+        !crate::i18n::t(step.title).is_empty() && !crate::i18n::t(step.body).is_empty()
+    }));
+    assert!(lite.iter().all(|step| {
+        !crate::i18n::t(step.title).is_empty() && !crate::i18n::t(step.body).is_empty()
+    }));
+    assert_ne!(runes[0].body, lite[0].body);
+    assert!(runes.iter().any(|step| step.title.contains("masters")));
+    assert!(lite.iter().any(|step| step.title == "Return to Runes"));
+
+    ui.click("handbook.close");
+    assert!(matches!(ui.app.modal, Modal::None));
+
+    ui.click("workspace.lite");
+    ui.click("menu.help");
+    ui.click(crate::i18n::t("Handbook"));
+    ui.frame();
+    assert!(
+        matches!(ui.app.modal, Modal::Handbook(HandbookGuide::Lite)),
+        "Lite opens its own guide first"
+    );
+    ui.key(Key::Escape, Modifiers::default());
+    assert!(matches!(ui.app.modal, Modal::None));
+}
+
+#[test]
+fn handbook_is_available_without_an_open_document() {
+    use crate::ui::dialogs::HandbookGuide;
+
+    let mut ui = Ui::new();
+    assert!(ui.app.doc.is_none());
+    ui.click("menu.help");
+    ui.click(crate::i18n::t("Handbook"));
+    ui.frame();
+    assert!(matches!(
+        ui.app.modal,
+        Modal::Handbook(HandbookGuide::Runes)
+    ));
+    assert!(hits::get("handbook.step.runes.0").is_some());
+    assert!(hits::get("handbook.tab.runes").is_some());
+    assert!(hits::get("handbook.tab.lite").is_some());
+    ui.click("handbook.close");
+    assert!(matches!(ui.app.modal, Modal::None));
+}
+

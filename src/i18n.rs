@@ -135,6 +135,87 @@ const DE: &[(&str, &str)] = &[
     ("Path", "Pfad"),
     ("Window", "Fenster"),
     ("Help", "Hilfe"),
+    ("Handbook", "Handbuch"),
+    ("The complete editor", "Der vollständige Editor"),
+    (
+        "Masters, layers, features, hinting, color and plug-ins. Everything stays in one project.",
+        "Master, Ebenen, Features, Hinting, Farbe und Plug-ins. Alles bleibt in einem Projekt.",
+    ),
+    ("The focused workspace", "Die reduzierte Arbeitsumgebung"),
+    (
+        "One master, the same drawing tools, and only the controls needed to finish a static font.",
+        "Ein Master, dieselben Zeichenwerkzeuge und nur die Bedienelemente für eine statische Schrift.",
+    ),
+    ("{} steps", "{} Schritte"),
+    ("Open or create a project", "Projekt anlegen oder öffnen"),
+    (
+        "Use New, New from Rune Sets…, or Open. Projects are saved as .runes files. Ctrl+S saves to the current path; Ctrl+Shift+S chooses a new one.",
+        "Nutze Neu, Neu aus Runensätzen… oder Öffnen. Projekte werden als .runes-Dateien gespeichert. Strg+S speichert in den aktuellen Pfad; Strg+Umschalt+S wählt einen neuen.",
+    ),
+    ("Draw and edit runes", "Runen zeichnen und bearbeiten"),
+    (
+        "Double-click a rune in Font View to open it in Edit View. The tool capsule holds Select, Pen, Pencil, Rectangle, Ellipse, Rotate, Scale, Anchor, Guides, Measure, Zoom and Hand. Path operations and components live in the Path and Rune menus.",
+        "Doppelklicke eine Rune in der Font-Ansicht, um sie in der Edit-Ansicht zu öffnen. Die Werkzeugkapsel enthält Auswahl, Stift, Bleistift, Rechteck, Ellipse, Drehen, Skalieren, Anker, Hilfslinien, Messen, Zoom und Hand. Pfadoperationen und Komponenten liegen in den Menüs Pfad und Rune.",
+    ),
+    ("Work with masters and layers", "Mit Mastern und Ebenen arbeiten"),
+    (
+        "Font Info → Masters creates, duplicates, reorders and edits masters. Layer adds backup and color layers; the Inspector switches the active layer. Switching never changes outlines in the other layers.",
+        "Font-Info → Master legt Master an, dupliziert, sortiert und bearbeitet sie. Ebene fügt Sicherungs- und Farbschichten hinzu; der Inspector wechselt die aktive Ebene. Beim Wechsel bleiben die Konturen der anderen Ebenen unverändert.",
+    ),
+    ("Set metrics and kerning", "Metriken und Kerning einstellen"),
+    (
+        "Edit width, LSB and metric keys in the Inspector. Ctrl+K opens Kerning with pair and group kerning plus exceptions. The preview uses the active master, and every change can be undone.",
+        "Bearbeite Breite, LSB und Metrik-Schlüssel im Inspector. Strg+K öffnet das Kerning mit Paar- und Gruppenkerning sowie Ausnahmen. Die Vorschau nutzt den aktiven Master; jede Änderung lässt sich rückgängig machen.",
+    ),
+    ("Finish features and variants", "Features und Varianten fertigstellen"),
+    (
+        "In Font Info, Features edits GSUB code, Interpolation blends two masters, Variable defines axes and named instances, and Parameters stores custom values. Font Info applies the draft only when you press Done.",
+        "In der Font-Info bearbeitet Features den GSUB-Code, Interpolation verschmilzt zwei Master, Variable definiert Achsen und benannte Instanzen, und Parameter speichert eigene Werte. Die Font-Info übernimmt den Entwurf erst mit Fertig.",
+    ),
+    ("Export the font", "Schrift exportieren"),
+    (
+        "File → Export as OpenType… writes one master as TrueType or CFF, or the variable design space as TrueType. Export as SVG… and Export UFO… cover vector and interchange output. Save the .runes project separately.",
+        "Datei → Als OpenType exportieren… schreibt einen Master als TrueType oder CFF oder den variablen Designraum als TrueType. Als SVG exportieren… und Als UFO exportieren… decken Vektor- und Austauschformate ab. Speichere das .runes-Projekt separat.",
+    ),
+    ("Choose the workspace", "Arbeitsumgebung wählen"),
+    (
+        "The Runes | Runes Lite switch in the title bar changes the visible tools. Both workspaces open the same project; switching back to Runes restores masters, layers, features, hints and color layers.",
+        "Der Umschalter Runes | Runes Lite in der Kopfleiste ändert die sichtbaren Werkzeuge. Beide Arbeitsumgebungen öffnen dasselbe Projekt; zurück in Runes erscheinen Master, Ebenen, Features, Hinweise und Farbschichten wieder.",
+    ),
+    (
+        "The start window and File menu work as in Runes. Lite saves the same .runes file with the complete project, even though it shows only the first master.",
+        "Startfenster und Datei-Menü funktionieren wie in Runes. Lite speichert dieselbe .runes-Datei mit dem vollständigen Projekt, zeigt aber nur den ersten Master.",
+    ),
+    (
+        "Double-click a rune in Font View. Lite edits the first master layer with the same drawing tools, path operations and undo history. The Layers and Hinting sections stay hidden.",
+        "Doppelklicke eine Rune in der Font-Ansicht. Lite bearbeitet die erste Masterebene mit denselben Zeichenwerkzeugen, Pfadoperationen und demselben Undo-Verlauf. Ebenen- und Hinting-Bereiche bleiben ausgeblendet.",
+    ),
+    ("Set metrics and pair kerning", "Metriken und Paar-Kerning einstellen"),
+    (
+        "Width, LSB and metric keys stay in the Inspector. Ctrl+K opens Kerning for individual pairs and exceptions; group kerning and group mode are hidden. The preview draws only the first master.",
+        "Breite, LSB und Metrik-Schlüssel bleiben im Inspector. Strg+K öffnet das Kerning für einzelne Paare und Ausnahmen; Gruppenkerning und Gruppenmodus sind ausgeblendet. Die Vorschau zeichnet nur den ersten Master.",
+    ),
+    ("Finish the font", "Schrift fertigstellen"),
+    (
+        "Font Info shows Font, Exports and Notes. There are no master, interpolation, variable, feature or parameter tabs. OpenType export is always a static single-master CFF font.",
+        "Die Font-Info zeigt Schrift, Exporte und Notizen. Master-, Interpolations-, Variablen-, Feature- und Parameter-Tabs fehlen. Der OpenType-Export ist immer eine statische CFF-Schrift mit einem Master.",
+    ),
+    ("Know the limits", "Die Grenzen kennen"),
+    (
+        "Lite hides multiple masters, variable fonts, layers, plug-ins and Python, feature code, custom parameters, manual hints, color layers, master management and group kerning. TTF and UFO export, UFO import and feature import are unavailable.",
+        "Lite blendet Multiple-Master, variable Schriften, Ebenen, Plug-ins und Python, Feature-Code, eigene Parameter, manuelles Hinting, Farbschichten, Masterverwaltung und Gruppenkerning aus. TTF- und UFO-Export sowie UFO- und Feature-Import stehen nicht zur Verfügung.",
+    ),
+    ("Return to Runes", "Zurück zu Runes"),
+    (
+        "Choose Runes in the title bar or under Settings → Workspace. The full editor returns, including every hidden layer and master. Lite never deletes project data; it only changes what is visible.",
+        "Wähle Runes in der Kopfleiste oder unter Einstellungen → Arbeitsumgebung. Der vollständige Editor erscheint mit allen ausgeblendeten Ebenen und Mastern. Lite löscht keine Projektdaten, sondern ändert nur die Sichtbarkeit.",
+    ),
+    (
+        "Ctrl+N · Ctrl+O · Ctrl+S · Ctrl+Shift+S",
+        "Strg+N · Strg+O · Strg+S · Strg+Umschalt+S",
+    ),
+    ("V P B R O T S A G M Z H", "V P B R O T S A G M Z H"),
+    ("Ctrl+N · Ctrl+O · Ctrl+S", "Strg+N · Strg+O · Strg+S"),
     ("About Runes", "Über Runes"),
     ("Preferences", "Einstellungen"),
     ("Preferences…", "Einstellungen…"),
@@ -829,13 +910,15 @@ const DE: &[(&str, &str)] = &[
     ("Font", "Schrift"),
     ("document", "Dokument"),
     ("documents", "Dokumente"),
-    ("Version {} · Phase 8", "Version {} · Phase 8"),
+    ("Version {} · Phase 9", "Version {} · Phase 9"),
     ("{} {} · {} sets", "{} {} · {} Sätze"),
     ("Ctrl+N", "Strg+N"),
     ("Ctrl+O", "Strg+O"),
     ("Ctrl+S / Ctrl+Shift+S", "Strg+S / Strg+Umschalt+S"),
     ("Ctrl+Shift+W", "Strg+Umschalt+W"),
     ("Ctrl+I", "Strg+I"),
+    ("Ctrl+K", "Strg+K"),
+    ("Ctrl+Shift+S", "Strg+Umschalt+S"),
     ("Ctrl+Z / Ctrl+Shift+Z", "Strg+Z / Strg+Umschalt+Z"),
     ("Ctrl+A", "Strg+A"),
     ("Ctrl+C / Ctrl+V", "Strg+C / Strg+V"),
@@ -967,5 +1050,27 @@ mod tests {
         let json = serde_json::to_string(&Lang::En).unwrap();
         assert_eq!(serde_json::from_str::<Lang>(&json).unwrap(), Lang::En);
         assert_eq!(Lang::default(), Lang::De);
+    }
+
+    #[test]
+    fn handbook_copy_has_german_translations() {
+        use crate::ui::dialogs::HandbookGuide;
+
+        for guide in [HandbookGuide::Runes, HandbookGuide::Lite] {
+            for step in guide.steps() {
+                for key in [step.title, step.body] {
+                    assert!(
+                        DE.iter().any(|(english, _)| *english == key),
+                        "missing German handbook translation for {key:?}"
+                    );
+                }
+                if let Some(shortcut) = step.shortcut {
+                    assert!(
+                        DE.iter().any(|(english, _)| *english == shortcut),
+                        "missing German shortcut translation for {shortcut:?}"
+                    );
+                }
+            }
+        }
     }
 }
