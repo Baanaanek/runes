@@ -5,12 +5,12 @@ langfristig plattformübergreifendes Projekt angelegt: Die einzige
 Windows-spezifische Stelle ist das Laden der UI-Schrift und die native
 Dateiauswahl; Grafik, Layout und Geometrie sind plattformneutral.
 
-> **Status: Phase 3 abgeschlossen, Phase 4 in Vorbereitung.** Dokumentformat,
-> Font View, Edit View, Zeichenwerkzeuge, Ebenen, Undo, SVG-Export und die
-> professionellen Pfadwerkzeuge sind implementiert und getestet; Kerning,
-> Metrik-Schlüssel, automatische Ausrichtung und vertikale Metriken sind
-> vollständig. Der Funktionsumfang wird schrittweise ergänzt — siehe
-> [Roadmap](#roadmap).
+> **Status: Phase 4 in Arbeit.** Dokumentformat, Font View, Edit View,
+> Zeichenwerkzeuge, Ebenen, Undo, SVG-Export, die professionellen
+> Pfadwerkzeuge sowie Kerning, Metrik-Schlüssel, automatische Ausrichtung und
+> vertikale Metriken sind implementiert und getestet. Font Info verwaltet jetzt
+> auch Exporte, OpenType-Feature-Code und benutzerdefinierte Parameter. Der
+> Funktionsumfang wird schrittweise ergänzt — siehe [Roadmap](#roadmap).
 
 ![Startfenster](docs/screenshot-start.png)
 
@@ -18,7 +18,7 @@ Dateiauswahl; Grafik, Layout und Geometrie sind plattformneutral.
 
 ```bash
 cargo run            # startet Runes
-cargo test           # 143 Tests, davon 36 UI-Interaktionstests
+cargo test           # 147 Tests, davon 38 UI-Interaktionstests
 cargo build --release
 ```
 
@@ -216,6 +216,24 @@ Komponenten, Ankern, einer Sicherungsebene und Kerning liegt unter
 
   ![Vertikale Metriken als ziehbare Chips auf der A und als Inspector-Felder](docs/vertical-metrics.png)
 
+**Font Info**
+- Font Info (Strg+I) ist transaktional: Änderungen bleiben zunächst im Dialog
+  und werden mit „Fertig“ als genau ein Undo-Schritt übernommen; „Abbrechen“
+  verwirft sie. Das gilt auch für die bisherigen Tabs Schrift, Master und
+  Notizen.
+- Exporte: Export-Familie (leer = Projektfamilie), Schnittname,
+  Koordinatengenauigkeit und SVG-Metadaten (Designer, Copyright, Lizenz).
+  Diese Einstellungen wirken direkt auf den SVG-Export.
+- Features: OpenType-Feature-Code wird pro Tag (`liga`, `ss01`, …) gepflegt,
+  mit Tag-Prüfung, Code-Editor und Hinzufügen/Entfernen. Der Code ist Teil des
+  Projekts und übersteht Speichern und Wiederöffnen.
+- Parameter: frei benennbare Wertepaare mit Hinzufügen, Bearbeiten und
+  Entfernen; sie werden im `.runes`-Dokument gespeichert.
+
+  ![Font Info, Tab Exporte mit SVG-Einstellungen und Vorschau](docs/font-info-exports.png)
+
+  ![Font Info, Tab Features mit liga-Code](docs/font-info-features.png)
+
 **Darstellung**
 - Vier Farbpaletten in Einstellungen → Darstellung → Farbpalette: **Limette**,
   **Magenta**, **Cyan** und **Orange**; **Limette ist der Standard**. Jede
@@ -373,6 +391,12 @@ Abgedeckt sind:
   Undo und Redo stellen den Zug wieder her, und nach Speichern und Wiederöffnen
   steht der neue Wert in der Datei. Ein Unit-Test deckt alle vier Metrikfelder
   und ihre Serialisierung ab.
+- Font Info: Features und Parameter werden über die echten Tabs angelegt und
+  getippt, mit „Fertig“ als ein Schritt übernommen, per Undo/Redo
+  zurückgenommen und wiederhergestellt und nach Speichern/Wiederöffnen
+  unverändert geladen. Export-Metadaten werden über die Checkbox geschaltet;
+  Unit-Tests prüfen Formatversion 2, die Migration alter v1-Dateien sowie
+  SVG-Metadaten und Koordinatengenauigkeit.
 - Messhilfslinien: Das Werkzeug legt per Klick eine waagerechte und per
   Umschalt-Klick eine senkrechte Linie an, Ziehen verschiebt sie mit genau
   einem Undo-Schritt, der Inspector wählt und löscht sie, und nach Speichern
@@ -469,7 +493,10 @@ Schritten.
    **Phase 3 ist damit vollständig.**
 4. **Phase 4 — Fonts:** Font Info (Exports, Features, Custom Parameters),
    Master-Verwaltung, Interpolation und Variable Fonts, OpenType-Export
-   (CFF/TTF), UFO-Import/-Export. **Als Nächstes offen: Font Info.**
+   (CFF/TTF), UFO-Import/-Export. **Fertig: Font Info** – transaktionaler
+   Dialog mit Exporteinstellungen für SVG, OpenType-Feature-Code und
+   benutzerdefinierten Parametern; Formatversion 2 lädt v1-Dateien mit
+   Defaults. **Als Nächstes offen: Master-Verwaltung.**
 5. **Phase 5 — Erweitert:** OpenType-Feature-Editor, Hinting, Farbschriften,
    Python-Skripte, Plugin-Manager, Debian-Build.
 

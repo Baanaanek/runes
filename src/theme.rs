@@ -359,6 +359,10 @@ pub fn font(size: f32) -> FontId {
     FontId::new(size, family_regular())
 }
 
+pub fn font_mono(size: f32) -> FontId {
+    FontId::new(size, FontFamily::Monospace)
+}
+
 pub fn font_bold(size: f32) -> FontId {
     FontId::new(size, family_bold())
 }

@@ -1,6 +1,6 @@
 # Das `.runes`-Dateiformat
 
-Version 1 · Stand Phase 3
+Version 2 · Stand Phase 4
 
 Eine `.runes`-Datei speichert ein vollständiges Font-Projekt: Metadaten,
 Master, Runen (Glyphen), Ebenen, Konturen, Komponenten, Anker und Kerning. Sie
@@ -12,7 +12,7 @@ diffbar und von Werkzeugen außerhalb von Runes gelesen werden können.
 ```json
 {
   "format": "runes-document",
-  "formatVersion": 1,
+  "format_version": 2,
   "font": { }
 }
 ```
@@ -20,18 +20,18 @@ diffbar und von Werkzeugen außerhalb von Runes gelesen werden können.
 - **Endung:** `.runes`
 - **Encoding:** UTF-8, ohne BOM
 - **Formatkennung:** `"format"` muss `"runes-document"` sein.
-- **Version:** `formatVersion` ist eine Ganzzahl und wird erhöht, sobald sich
+- **Version:** `format_version` ist eine Ganzzahl und wird erhöht, sobald sich
   die Semantik ändert. Runes öffnet Dateien mit gleicher oder älterer Version
   und verweigert neuere Versionen mit einer verständlichen Meldung.
 - **Schreiben:** atomar über eine temporäre Datei und `rename`, damit ein
   Absturz beim Speichern keine halbe Datei hinterlässt.
 - **Unbekannte Felder** werden beim Lesen ignoriert (vorwärtskompatibel),
   gehen beim erneuten Schreiben aber verloren. Erweiterungen gehören daher in
-  `font.customParameters` oder in eine neue Formatversion.
+  `font.custom_parameters` oder in eine neue Formatversion.
 
 ## Koordinatensystem
 
-- Einheit: Font-Units (Integer oder Fließkomma), `unitsPerEm` meist 1000.
+- Einheit: Font-Units (Integer oder Fließkomma), `units_per_em` meist 1000.
 - Ursprung: Grundlinie am linken Rand des Glyphen; **y zeigt nach oben**.
 - Ein Pfad mit `closed: false` ist offen; Segmente zwischen Knoten sind
   kubische Bézierkurven, sobald einer der beteiligten Griffe ungleich null ist,
@@ -41,20 +41,38 @@ diffbar und von Werkzeugen außerhalb von Runes gelesen werden können.
 
 | Feld | Typ | Bedeutung |
 |---|---|---|
-| `familyName` | String | Familienname |
-| `unitsPerEm` | Zahl | Designraster |
-| `versionMajor`, `versionMinor` | Zahl | Font-Version |
-| `copyright`, `designer`, `designerUrl`, `license`, `note` | String | Metadaten |
-| `creationDate` | String | ISO-Datum |
-| `masterOrder` | Zahl[] | Reihenfolge der Master (IDs) |
+| `family_name` | String | Familienname |
+| `units_per_em` | Zahl | Designraster |
+| `version_major`, `version_minor` | Zahl | Font-Version |
+| `copyright`, `designer`, `designer_url`, `license`, `note` | String | Metadaten |
+| `creation_date` | String | ISO-Datum |
+| `master_order` | Zahl[] | Reihenfolge der Master (IDs) |
 | `axes` | Objekt | `weight`, `width`, `custom[]` (Achsen) |
 | `grid` | Objekt | `spacing`, `subdivision` |
-| `customParameters` | Array | `{ name, value }` |
+| `custom_parameters` | Array | `{ name, value }` |
+| `export_settings` | Objekt | `family_name`, `style_name`, `include_metadata`, `decimals` |
+| `features` | Array | `{ tag, code }` für OpenType-Feature-Code |
 | `masters` | Array | Master |
 | `instances` | Array | statische Instanzen |
 | `runes` | Array | Glyphen |
 | `kerning` | Array | `{ left, right, value, leftIsGroup?, rightIsGroup? }` |
-| `nextId` | Zahl | nächste freie Objekt-ID |
+| `next_id` | Zahl | nächste freie Objekt-ID |
+
+### Font Info und Migration
+
+`export_settings` steuert den SVG-Export: Ein leerer `family_name` verwendet
+den Projektnamen, `style_name` den Schnittnamen, `decimals` die
+Koordinatenpräzision (0–4) und `include_metadata` die Aufnahme von Designer,
+Copyright und Lizenz. `features` speichert OpenType-Feature-Code pro Tag; die
+Tag-Prüfung akzeptiert 1–4 ASCII-Buchstaben oder Ziffern.
+`custom_parameters` ist eine freie Name/Wert-Liste. Alle drei Bereiche werden
+über Font Info bearbeitet.
+
+Formatversion 2 ergänzt diese optionalen Felder. Ältere Dateien mit
+`format_version: 1` werden unverändert geladen; fehlende Exporteinstellungen und
+Features erhalten neutrale Defaults (Projektfamilie, „Regular“, Metadaten an,
+zwei Nachkommastellen, keine Features). Beim nächsten Speichern schreibt Runes
+Version 2.
 
 ### Master
 
@@ -151,8 +169,8 @@ alle früheren Einträge in `layers` (die JSON-Liste läuft von unten nach oben;
 der Inspector zeigt die oberste Ebene zuerst). Eine
 leere Maske blendet alles darunter aus; eine Maske auf der untersten Ebene hat
 nichts zu beschneiden. Das Feld wurde ohne Versionswechsel ergänzt: ältere
-Dateien ohne `mask` laden unverändert als `false`, das Format bleibt bei
-`formatVersion: 1`.
+Dateien ohne `mask` laden unverändert als `false`; die aktuelle
+Formatversion ist 2.
 
 #### Hintergrundbild
 
@@ -181,7 +199,7 @@ Konturen dieser Ebene gezeichnet wird:
 - Unterstützt werden PNG, JPEG, BMP und WebP.
 - Das Feld wurde ohne Versionswechsel ergänzt: ältere Dateien ohne
   `background` laden als `null`, und ältere Runes-Versionen ignorieren das
-  zusätzliche Feld. Das Format bleibt bei `formatVersion: 1`.
+  zusätzliche Feld. Die aktuelle Formatversion ist 2.
 
 ### Anchors
 
@@ -197,7 +215,7 @@ tragen. Ein Anker ist ein benannter Punkt in Fontkoordinaten:
 - `pos` verwendet dasselbe Koordinatensystem wie Pfadknoten (y nach oben,
   Ursprung auf der Grundlinie).
 - Anker sind Teil der Ebene und werden mit ihr gespeichert, kopiert und
-  versioniert; das Dateiformat bleibt bei `formatVersion: 1`.
+  versioniert; die aktuelle Formatversion ist 2.
 
 ### Shapes
 
@@ -228,7 +246,7 @@ Pfad:
 - Boolesche Operationen erzeugen ausschließlich gewöhnliche Pfade dieses
   Schemas: eine Kontur pro Ergebnisform, Löcher als eigene, gegenläufig
   gewundene Pfade. Es gibt keine zusätzlichen Felder; ältere Dateien bleiben
-  unverändert lesbar, das Format bleibt bei `formatVersion: 1`.
+  unverändert lesbar; die aktuelle Formatversion ist 2.
 
 Komponente:
 
@@ -265,8 +283,8 @@ ist als masterweite Linie vorgesehen und wird warm eingefärbt; der Editor legt
 in dieser Version ebene-lokale Linien an und zeigt jede Linie auf der Ebene,
 in der sie gespeichert ist. `angled` wird gespeichert, aber noch nicht
 schräg gezeichnet – die Bedienung erzeugt ausschließlich waagerechte und
-senkrechte Linien. Hilfslinien gehören bereits zum Format, daher bleibt es bei
-`formatVersion: 1`.
+senkrechte Linien. Hilfslinien gehören bereits zum Format; die aktuelle
+Formatversion ist 2.
 
 ## Kerning
 
@@ -282,8 +300,7 @@ senkrechte Linien. Hilfslinien gehören bereits zum Format, daher bleibt es bei
 Paare werden pro Schreibrichtung in Font-Units gespeichert. `leftIsGroup` und
 `rightIsGroup` sind optional und standardmäßig `false`; sie markieren, dass
 der jeweilige Name eine Kerning-Gruppe statt eines Glyphen meint. Ältere
-Dateien ohne diese Felder laden unverändert, das Format bleibt bei
-`formatVersion: 1`.
+Dateien ohne diese Felder laden unverändert; die aktuelle Formatversion ist 2.
 
 Die Gruppen eines Glyphen stehen in `leftGroup` und `rightGroup` der Rune.
 Beim Auflösen gilt: ein Glyph-Paar (`false`/`false`) ist eine Ausnahme und
@@ -293,7 +310,7 @@ entfernt den Eintrag dann aus der Liste.
 
 ## Validierung beim Laden
 
-1. `format` prüfen, `formatVersion` gegen die unterstützte Version abgleichen.
+1. `format` prüfen, `format_version` gegen die unterstützte Version abgleichen.
 2. Fehlende Masterebenen ergänzen, Ebenen entfernter Master verwerfen
    (`Font::repair_layers`).
 3. Unbekannte Kategorien auf `other` abbilden (Serde-Default).

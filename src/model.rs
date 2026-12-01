@@ -6,7 +6,7 @@
 
 use serde::{Deserialize, Serialize};
 
-pub const FORMAT_VERSION: u32 = 1;
+pub const FORMAT_VERSION: u32 = 2;
 pub const FILE_EXTENSION: &str = "runes";
 
 // ---------------------------------------------------------------------------
@@ -1220,6 +1220,64 @@ pub struct CustomParameter {
     pub value: String,
 }
 
+/// Settings used by exports. The family name is optional; an empty value
+/// falls back to the project family, so old files need no migration data.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct ExportSettings {
+    pub family_name: String,
+    pub style_name: String,
+    pub include_metadata: bool,
+    pub decimals: u32,
+}
+
+impl Default for ExportSettings {
+    fn default() -> Self {
+        Self {
+            family_name: String::new(),
+            style_name: "Regular".to_string(),
+            include_metadata: true,
+            decimals: 2,
+        }
+    }
+}
+
+impl ExportSettings {
+    pub fn family<'a>(&'a self, font: &'a Font) -> &'a str {
+        if self.family_name.trim().is_empty() {
+            &font.family_name
+        } else {
+            &self.family_name
+        }
+    }
+
+    pub fn style(&self) -> &str {
+        if self.style_name.trim().is_empty() {
+            "Regular"
+        } else {
+            &self.style_name
+        }
+    }
+
+    pub fn precision(&self) -> usize {
+        self.decimals.min(4) as usize
+    }
+}
+
+#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
+pub struct FontFeature {
+    pub tag: String,
+    pub code: String,
+}
+
+impl FontFeature {
+    /// OpenType feature tags are one to four ASCII letters or digits.
+    pub fn is_valid_tag(&self) -> bool {
+        let tag = self.tag.trim();
+        (1..=4).contains(&tag.len()) && tag.chars().all(|c| c.is_ascii_alphanumeric())
+    }
+}
+
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 pub struct Instance {
     pub id: u64,
@@ -1312,6 +1370,10 @@ pub struct Font {
     pub axes: Axes,
     pub grid: GridSettings,
     pub custom_parameters: Vec<CustomParameter>,
+    #[serde(default)]
+    pub export_settings: ExportSettings,
+    #[serde(default)]
+    pub features: Vec<FontFeature>,
     pub masters: Vec<Master>,
     pub instances: Vec<Instance>,
     pub runes: Vec<Rune>,
@@ -1336,6 +1398,8 @@ impl Font {
             axes: Axes::default(),
             grid: GridSettings::default(),
             custom_parameters: Vec::new(),
+            export_settings: ExportSettings::default(),
+            features: Vec::new(),
             masters: Vec::new(),
             instances: Vec::new(),
             runes: Vec::new(),
@@ -2157,6 +2221,51 @@ mod tests {
         }
         let loaded: Master = serde_json::from_value(serde_json::to_value(&master).unwrap()).unwrap();
         assert_eq!(loaded, master);
+    }
+
+    #[test]
+    fn font_info_fields_roundtrip_and_version_one_files_migrate() {
+        let mut font = Font::new("Test");
+        font.export_settings.family_name = "Export Sans".to_string();
+        font.export_settings.style_name = "Book".to_string();
+        font.export_settings.include_metadata = false;
+        font.export_settings.decimals = 3;
+        font.features.push(FontFeature {
+            tag: "liga".to_string(),
+            code: "sub f i by fi;".to_string(),
+        });
+        font.custom_parameters.push(CustomParameter {
+            name: "vendorID".to_string(),
+            value: "RNES".to_string(),
+        });
+
+        let json = DocumentFile::wrap(font.clone()).to_json().unwrap();
+        assert!(json.contains("\"format_version\": 2"));
+        let loaded = DocumentFile::from_json(&json).unwrap();
+        assert_eq!(loaded.export_settings, font.export_settings);
+        assert_eq!(loaded.features, font.features);
+        assert_eq!(loaded.custom_parameters, font.custom_parameters);
+
+        let mut old: serde_json::Value = serde_json::from_str(&json).unwrap();
+        old["format_version"] = serde_json::json!(1);
+        let old_font = old["font"].as_object_mut().unwrap();
+        old_font.remove("export_settings");
+        old_font.remove("features");
+        let migrated = DocumentFile::from_json(&old.to_string()).unwrap();
+        assert_eq!(migrated.export_settings, ExportSettings::default());
+        assert!(migrated.features.is_empty());
+        assert_eq!(migrated.custom_parameters.len(), 1);
+
+        assert!(FontFeature {
+            tag: "liga".to_string(),
+            code: String::new()
+        }
+        .is_valid_tag());
+        assert!(!FontFeature {
+            tag: "toolong".to_string(),
+            code: String::new()
+        }
+        .is_valid_tag());
     }
 
     #[test]

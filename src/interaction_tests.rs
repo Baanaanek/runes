@@ -2198,6 +2198,95 @@ fn measurement_guides_create_drag_delete_and_persist() {
 }
 
 #[test]
+fn font_info_features_are_transactional_undoable_and_persist() {
+    let mut ui = Ui::new();
+    ui.open_demo();
+    ui.key(Key::I, command());
+    assert!(matches!(ui.app.modal, Modal::FontInfo(_)));
+
+    ui.click("fontinfo.tab.features");
+    ui.click("fontinfo.feature.add");
+    assert!(
+        ui.app.doc.as_ref().unwrap().font.features.is_empty(),
+        "the draft is not written before Done"
+    );
+    ui.click("fontinfo.feature.0.code");
+    ui.type_text("sub f i by fi;");
+    ui.click(crate::i18n::t("Done"));
+
+    let font = &ui.app.doc.as_ref().unwrap().font;
+    assert_eq!(font.features.len(), 1);
+    assert_eq!(font.features[0].tag, "liga");
+    assert_eq!(font.features[0].code, "sub f i by fi;");
+    assert!(ui.app.doc.as_ref().unwrap().dirty);
+
+    ui.key(Key::Z, command());
+    assert!(ui.app.doc.as_ref().unwrap().font.features.is_empty());
+    ui.key(Key::Z, command_shift());
+    assert_eq!(
+        ui.app.doc.as_ref().unwrap().font.features[0].code,
+        "sub f i by fi;"
+    );
+
+    let path = sample_path("font-info-features.runes");
+    ui.app
+        .doc
+        .as_mut()
+        .unwrap()
+        .save_as(&path)
+        .expect("save font info features");
+    let reopened = Document::open(&path).expect("reopen font info features");
+    assert_eq!(reopened.font.features.len(), 1);
+    assert_eq!(reopened.font.features[0].tag, "liga");
+    assert_eq!(reopened.font.features[0].code, "sub f i by fi;");
+
+    let _ = std::fs::remove_file(&path);
+}
+
+#[test]
+fn font_info_exports_and_parameters_commit_as_one_undo_step() {
+    let mut ui = Ui::new();
+    ui.open_demo();
+    ui.key(Key::I, command());
+
+    ui.click("fontinfo.tab.exports");
+    ui.click("fontinfo.export.metadata");
+    ui.click("fontinfo.tab.parameters");
+    ui.click("fontinfo.parameter.add");
+    ui.click("fontinfo.parameter.0.name");
+    ui.type_text("vendorID");
+    ui.click("fontinfo.parameter.0.value");
+    ui.type_text("RNES");
+    ui.click(crate::i18n::t("Done"));
+
+    let font = &ui.app.doc.as_ref().unwrap().font;
+    assert!(!font.export_settings.include_metadata);
+    assert_eq!(font.custom_parameters.len(), 1);
+    assert_eq!(font.custom_parameters[0].name, "vendorID");
+    assert_eq!(font.custom_parameters[0].value, "RNES");
+
+    ui.key(Key::Z, command());
+    assert!(ui.app.doc.as_ref().unwrap().font.export_settings.include_metadata);
+    assert!(ui.app.doc.as_ref().unwrap().font.custom_parameters.is_empty());
+    ui.key(Key::Z, command_shift());
+    assert!(!ui.app.doc.as_ref().unwrap().font.export_settings.include_metadata);
+    assert_eq!(ui.app.doc.as_ref().unwrap().font.custom_parameters[0].name, "vendorID");
+
+    let path = sample_path("font-info-parameters.runes");
+    ui.app
+        .doc
+        .as_mut()
+        .unwrap()
+        .save_as(&path)
+        .expect("save font info parameters");
+    let reopened = Document::open(&path).expect("reopen font info parameters");
+    assert!(!reopened.font.export_settings.include_metadata);
+    assert_eq!(reopened.font.custom_parameters[0].value, "RNES");
+
+    let _ = std::fs::remove_file(&path);
+}
+
+#[test]
 fn vertical_metrics_drag_undo_redo_and_persist() {
     let mut ui = Ui::new();
     ui.open_demo();

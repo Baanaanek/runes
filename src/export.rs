@@ -2,11 +2,11 @@
 
 use crate::model::{Affine, Font, RPath, Rune, Shape, P};
 
-fn fmt(value: f64) -> String {
+fn fmt(value: f64, decimals: usize) -> String {
     if (value - value.round()).abs() < 0.005 {
         format!("{}", value.round() as i64)
     } else {
-        format!("{:.2}", value)
+        format!("{:.*}", decimals, value)
     }
 }
 
@@ -14,13 +14,17 @@ fn mapped(m: Affine, p: P) -> P {
     m.apply(p)
 }
 
-fn path_data(path: &RPath, transform: Affine) -> String {
+fn path_data(path: &RPath, transform: Affine, decimals: usize) -> String {
     let mut out = String::new();
     if path.nodes.is_empty() {
         return out;
     }
     let first = mapped(transform, path.nodes[0].pos);
-    out.push_str(&format!("M {} {}", fmt(first.x), fmt(first.y)));
+    out.push_str(&format!(
+        "M {} {}",
+        fmt(first.x, decimals),
+        fmt(first.y, decimals)
+    ));
     for (a, b) in path.segments() {
         let [p0, p1, p2, p3] = path.segment_points(a, b);
         let (p0, p1, p2, p3) = (
@@ -30,17 +34,21 @@ fn path_data(path: &RPath, transform: Affine) -> String {
             mapped(transform, p3),
         );
         if path.is_line_segment(a, b) {
-            out.push_str(&format!(" L {} {}", fmt(p3.x), fmt(p3.y)));
+            out.push_str(&format!(
+                " L {} {}",
+                fmt(p3.x, decimals),
+                fmt(p3.y, decimals)
+            ));
         } else {
             let _ = p0;
             out.push_str(&format!(
                 " C {} {} {} {} {} {}",
-                fmt(p1.x),
-                fmt(p1.y),
-                fmt(p2.x),
-                fmt(p2.y),
-                fmt(p3.x),
-                fmt(p3.y)
+                fmt(p1.x, decimals),
+                fmt(p1.y, decimals),
+                fmt(p2.x, decimals),
+                fmt(p2.y, decimals),
+                fmt(p3.x, decimals),
+                fmt(p3.y, decimals)
             ));
         }
     }
@@ -56,6 +64,7 @@ fn collect(
     master: usize,
     transform: Affine,
     depth: usize,
+    decimals: usize,
     out: &mut String,
 ) {
     if depth > 6 {
@@ -64,7 +73,7 @@ fn collect(
     for shape in &layer.shapes {
         match shape {
             Shape::Path { path } => {
-                out.push_str(&path_data(path, transform));
+                out.push_str(&path_data(path, transform, decimals));
                 out.push(' ');
             }
             Shape::Component { component } => {
@@ -80,6 +89,7 @@ fn collect(
                     master,
                     transform.mul(component.transform),
                     depth + 1,
+                    decimals,
                     out,
                 );
             }
@@ -97,6 +107,26 @@ pub fn rune_svg(font: &Font, rune: &Rune, master: usize) -> String {
     let top = m.ascender.max(font.units_per_em * 0.75);
     let bottom = m.descender.min(-font.units_per_em * 0.2);
     let height = (top - bottom).max(1.0);
+    let decimals = font.export_settings.precision();
+    let description = if font.export_settings.include_metadata {
+        let mut parts = vec![format!(
+            "{} {}",
+            font.export_settings.family(font),
+            font.export_settings.style()
+        )];
+        if !font.designer.trim().is_empty() {
+            parts.push(format!("Designer: {}", font.designer.trim()));
+        }
+        if !font.copyright.trim().is_empty() {
+            parts.push(font.copyright.trim().to_string());
+        }
+        if !font.license.trim().is_empty() {
+            parts.push(format!("License: {}", font.license.trim()));
+        }
+        format!("  <desc>{}</desc>\n", html_escape(&parts.join(" · ")))
+    } else {
+        String::new()
+    };
 
     let layers: Vec<&crate::model::Layer> = rune
         .layers
@@ -114,7 +144,15 @@ pub fn rune_svg(font: &Font, rune: &Rune, master: usize) -> String {
             continue;
         }
         let mut data = String::new();
-        collect(font, current, master, Affine::IDENTITY, 0, &mut data);
+        collect(
+            font,
+            current,
+            master,
+            Affine::IDENTITY,
+            0,
+            decimals,
+            &mut data,
+        );
         let mut content = format!(
             "    <path d=\"{}\" fill=\"#201e1b\" fill-rule=\"evenodd\"/>\n",
             data.trim()
@@ -123,7 +161,15 @@ pub fn rune_svg(font: &Font, rune: &Rune, master: usize) -> String {
             let id = format!("mask-{mask_id}");
             mask_id += 1;
             let mut mask_data = String::new();
-            collect(font, mask, master, Affine::IDENTITY, 0, &mut mask_data);
+            collect(
+                font,
+                mask,
+                master,
+                Affine::IDENTITY,
+                0,
+                decimals,
+                &mut mask_data,
+            );
             defs.push_str(&format!(
                 "  <clipPath id=\"{id}\" clipPathUnits=\"userSpaceOnUse\">"
             ));
@@ -143,14 +189,15 @@ pub fn rune_svg(font: &Font, rune: &Rune, master: usize) -> String {
         "<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n\
 <svg xmlns=\"http://www.w3.org/2000/svg\" width=\"{w}\" height=\"{h}\" viewBox=\"0 0 {w} {h}\">\n\
   <title>{title}</title>\n\
-  <defs>\n{defs}  </defs>\n\
+{description}  <defs>\n{defs}  </defs>\n\
   <g transform=\"translate(0 {top}) scale(1 -1)\">\n\
 {body}  </g>\n\
 </svg>\n",
-        w = fmt(width),
-        h = fmt(height),
+        w = fmt(width, decimals),
+        h = fmt(height, decimals),
         title = html_escape(&rune.name),
-        top = fmt(top),
+        description = description,
+        top = fmt(top, decimals),
         defs = defs,
         body = body,
     )
@@ -166,6 +213,25 @@ fn html_escape(text: &str) -> String {
 mod tests {
     use super::*;
     use crate::demo::build_demo_font;
+
+    #[test]
+    fn export_settings_control_metadata_and_precision() {
+        let mut font = build_demo_font();
+        font.export_settings.family_name = "Runes Export".to_string();
+        font.export_settings.style_name = "Book".to_string();
+        font.export_settings.include_metadata = true;
+        font.export_settings.decimals = 1;
+        let rune = font.rune_by_name("A").unwrap();
+        let svg = rune_svg(&font, rune, 0);
+        assert!(svg.contains("<desc>Runes Export Book"), "{svg}");
+        assert!(svg.contains("Designer: Runes"), "{svg}");
+        assert_eq!(fmt(10.1234, 1), "10.1");
+        assert_eq!(fmt(10.6, 0), "11");
+
+        font.export_settings.include_metadata = false;
+        let svg = rune_svg(&font, font.rune_by_name("A").unwrap(), 0);
+        assert!(!svg.contains("<desc>"), "{svg}");
+    }
 
     #[test]
     fn exports_valid_svg() {

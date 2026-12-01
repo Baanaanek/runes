@@ -12,7 +12,7 @@ use crate::document::Document;
 use crate::glyphsets;
 use crate::i18n::{t, tn};
 use crate::icons::{self, Icon};
-use crate::model::Font;
+use crate::model::{CustomParameter, Font, FontFeature};
 use crate::theme::{self, ink, surface, Palette, Radius};
 use crate::tr;
 use crate::ui::widgets;
@@ -38,6 +38,8 @@ impl NewDocumentState {
 pub struct FontInfoState {
     pub tab: usize,
     pub master: usize,
+    /// Edits happen on a private copy and become one undo step on Done.
+    pub draft: Font,
 }
 
 impl FontInfoState {
@@ -45,6 +47,7 @@ impl FontInfoState {
         Self {
             tab: 0,
             master: 0.min(font.masters.len().saturating_sub(1)),
+            draft: font.clone(),
         }
     }
 }
@@ -104,7 +107,7 @@ pub fn show(app: &mut RunesApp, ctx: &egui::Context) {
                 .anchor(Align2::CENTER_CENTER, Vec2::ZERO)
                 .frame(window_frame())
                 .show(ctx, |ui| {
-                    let modal = font_info_body(app, ui, &mut state);
+                    let modal = font_info_body(ui, &mut state);
                     apply = modal.apply;
                     close = modal.close;
                 });
@@ -113,10 +116,14 @@ pub fn show(app: &mut RunesApp, ctx: &egui::Context) {
             }
             if apply {
                 if let Some(doc) = app.doc.as_mut() {
-                    doc.font.repair_layers();
-                    doc.dirty = true;
+                    if doc.font != state.draft {
+                        doc.snapshot();
+                        doc.font = state.draft;
+                        doc.font.repair_layers();
+                        doc.dirty = true;
+                        app.notify(t("Font info updated"));
+                    }
                 }
-                app.notify(t("Font info updated"));
                 return;
             }
             app.modal = Modal::FontInfo(state);
@@ -621,163 +628,35 @@ struct FontInfoResult {
     close: bool,
 }
 
-fn font_info_body(app: &mut RunesApp, ui: &mut Ui, state: &mut FontInfoState) -> FontInfoResult {
+fn font_info_body(ui: &mut Ui, state: &mut FontInfoState) -> FontInfoResult {
     let mut apply = false;
     let mut close = false;
-    if app.doc.is_none() {
-        return FontInfoResult {
-            apply: false,
-            close: true,
-        };
-    }
-
-    let tabs = [t("Font"), t("Masters"), t("Notes")];
+    let tabs = [
+        ("font", t("Font")),
+        ("masters", t("Masters")),
+        ("exports", t("Exports")),
+        ("features", t("Features")),
+        ("parameters", t("Parameters")),
+        ("notes", t("Notes")),
+    ];
     ui.horizontal(|ui| {
-        for (index, label) in tabs.iter().enumerate() {
-            if widgets::chip(ui, label, state.tab == index).clicked() {
+        for (index, (key, label)) in tabs.iter().enumerate() {
+            let response = widgets::chip(ui, label, state.tab == index);
+            crate::ui::hits::record(ui, format!("fontinfo.tab.{key}"), response.rect);
+            if response.clicked() {
                 state.tab = index;
             }
         }
     });
     ui.add_space(10.0);
 
-    // Local editable copies are read at the start of the frame.
-    let font = app.doc.as_ref().unwrap().font.clone();
     match state.tab {
-        0 => {
-            let mut family = font.family_name.clone();
-            let mut upem = font.units_per_em;
-            let mut major = font.version_major as f64;
-            let mut minor = font.version_minor as f64;
-            let mut designer = font.designer.clone();
-            let mut copyright = font.copyright.clone();
-            ui.horizontal(|ui| {
-                ui.vertical(|ui| {
-                    widgets::field_label(ui, t("Family name"));
-                    widgets::text_input(ui, &mut family, t("Family"), 240.0);
-                    ui.add_space(6.0);
-                    widgets::field_label(ui, t("Designer"));
-                    widgets::text_input(ui, &mut designer, t("Your name"), 240.0);
-                });
-                ui.add_space(20.0);
-                ui.vertical(|ui| {
-                    ui.horizontal(|ui| {
-                        widgets::field_label(ui, t("Units per em"));
-                        widgets::number_input(ui, &mut upem, "", 74.0);
-                    });
-                    ui.add_space(4.0);
-                    ui.horizontal(|ui| {
-                        widgets::field_label(ui, t("Version"));
-                        widgets::number_input(ui, &mut major, "", 52.0);
-                        widgets::number_input(ui, &mut minor, "", 52.0);
-                    });
-                });
-            });
-            ui.add_space(10.0);
-            widgets::field_label(ui, t("Copyright"));
-            widgets::text_input(ui, &mut copyright, "© 2026", 480.0);
-            if family != font.family_name
-                || (upem - font.units_per_em).abs() > 0.01
-                || major as u32 != font.version_major
-                || minor as u32 != font.version_minor
-                || designer != font.designer
-                || copyright != font.copyright
-            {
-                if let Some(doc) = app.doc.as_mut() {
-                    let font = &mut doc.font;
-                    font.family_name = family;
-                    font.units_per_em = upem.max(16.0);
-                    font.version_major = major.max(0.0) as u32;
-                    font.version_minor = minor.max(0.0) as u32;
-                    font.designer = designer;
-                    font.copyright = copyright;
-                    doc.dirty = true;
-                }
-            }
-        }
-        1 => {
-            let master_count = font.masters.len();
-            ui.horizontal(|ui| {
-                for index in 0..master_count {
-                    let name = &font.masters[index].name;
-                    if widgets::chip(ui, name, state.master == index).clicked() {
-                        state.master = index;
-                    }
-                }
-            });
-            ui.add_space(8.0);
-            let index = state.master.min(master_count.saturating_sub(1));
-            let master = font.masters[index].clone();
-            let mut name = master.name.clone();
-            let mut ascender = master.ascender;
-            let mut cap = master.cap_height;
-            let mut x_height = master.x_height;
-            let mut descender = master.descender;
-            let mut weight = master.weight;
-            let mut width = master.width;
-
-            egui::Grid::new("master-fields")
-                .num_columns(4)
-                .spacing(Vec2::new(14.0, 8.0))
-                .show(ui, |ui| {
-                    widgets::field_label(ui, t("Master name"));
-                    widgets::text_input(ui, &mut name, t("Regular"), 140.0);
-                    ui.end_row();
-                    widgets::field_label(ui, t("Ascender"));
-                    widgets::number_input(ui, &mut ascender, t("units"), 90.0);
-                    widgets::field_label(ui, t("Descender"));
-                    widgets::number_input(ui, &mut descender, t("units"), 90.0);
-                    ui.end_row();
-                    widgets::field_label(ui, t("Cap height"));
-                    widgets::number_input(ui, &mut cap, t("units"), 90.0);
-                    widgets::field_label(ui, t("x-Height"));
-                    widgets::number_input(ui, &mut x_height, t("units"), 90.0);
-                    ui.end_row();
-                    widgets::field_label(ui, t("Weight"));
-                    widgets::number_input(ui, &mut weight, "", 90.0);
-                    widgets::field_label(ui, t("Width"));
-                    widgets::number_input(ui, &mut width, "", 90.0);
-                    ui.end_row();
-                });
-
-            if name != master.name
-                || (ascender - master.ascender).abs() > 0.01
-                || (descender - master.descender).abs() > 0.01
-                || (cap - master.cap_height).abs() > 0.01
-                || (x_height - master.x_height).abs() > 0.01
-                || (weight - master.weight).abs() > 0.01
-                || (width - master.width).abs() > 0.01
-            {
-                if let Some(doc) = app.doc.as_mut() {
-                    if let Some(master) = doc.font.masters.get_mut(index) {
-                        master.name = name;
-                        master.ascender = ascender;
-                        master.descender = descender;
-                        master.cap_height = cap;
-                        master.x_height = x_height;
-                        master.weight = weight;
-                        master.width = width;
-                    }
-                    doc.dirty = true;
-                }
-            }
-        }
-        _ => {
-            let mut note = font.note.clone();
-            let response = ui.add(
-                egui::TextEdit::multiline(&mut note)
-                    .desired_rows(12)
-                    .desired_width(f32::INFINITY)
-                    .font(theme::font(11.5))
-                    .hint_text(t("Notes are stored in the document and never exported.")),
-            );
-            if response.changed() {
-                if let Some(doc) = app.doc.as_mut() {
-                    doc.font.note = note;
-                    doc.dirty = true;
-                }
-            }
-        }
+        0 => general_tab(ui, &mut state.draft),
+        1 => masters_tab(ui, &mut state.draft, &mut state.master),
+        2 => exports_tab(ui, &mut state.draft),
+        3 => features_tab(ui, &mut state.draft),
+        4 => parameters_tab(ui, &mut state.draft),
+        _ => notes_tab(ui, &mut state.draft),
     }
 
     ui.add_space(14.0);
@@ -787,8 +666,8 @@ fn font_info_body(app: &mut RunesApp, ui: &mut Ui, state: &mut FontInfoState) ->
         ui.label(
             egui::RichText::new(tr!(
                 "{} runes · {} masters · .runes format",
-                font.runes.len(),
-                font.masters.len()
+                state.draft.runes.len(),
+                state.draft.masters.len()
             ))
             .font(theme::font(10.0))
             .color(ink::faint()),
@@ -803,6 +682,374 @@ fn font_info_body(app: &mut RunesApp, ui: &mut Ui, state: &mut FontInfoState) ->
         });
     });
     FontInfoResult { apply, close }
+}
+
+fn general_tab(ui: &mut Ui, font: &mut Font) {
+    let mut family = font.family_name.clone();
+    let mut upem = font.units_per_em;
+    let mut major = font.version_major as f64;
+    let mut minor = font.version_minor as f64;
+    let mut designer = font.designer.clone();
+    let mut designer_url = font.designer_url.clone();
+    let mut license = font.license.clone();
+    let mut copyright = font.copyright.clone();
+    ui.horizontal(|ui| {
+        ui.vertical(|ui| {
+            widgets::field_label(ui, t("Family name"));
+            widgets::text_input(ui, &mut family, t("Family"), 240.0);
+            ui.add_space(6.0);
+            widgets::field_label(ui, t("Designer"));
+            widgets::text_input(ui, &mut designer, t("Your name"), 240.0);
+            ui.add_space(6.0);
+            widgets::field_label(ui, t("Designer URL"));
+            widgets::text_input(ui, &mut designer_url, "https://", 240.0);
+        });
+        ui.add_space(20.0);
+        ui.vertical(|ui| {
+            ui.horizontal(|ui| {
+                widgets::field_label(ui, t("Units per em"));
+                widgets::number_input(ui, &mut upem, "", 74.0);
+            });
+            ui.add_space(4.0);
+            ui.horizontal(|ui| {
+                widgets::field_label(ui, t("Version"));
+                widgets::number_input(ui, &mut major, "", 52.0);
+                widgets::number_input(ui, &mut minor, "", 52.0);
+            });
+        });
+    });
+    ui.add_space(10.0);
+    widgets::field_label(ui, t("Copyright"));
+    widgets::text_input(ui, &mut copyright, "© 2026", 480.0);
+    ui.add_space(6.0);
+    widgets::field_label(ui, t("License"));
+    widgets::text_input(ui, &mut license, t("MIT"), 480.0);
+
+    if family != font.family_name
+        || (upem - font.units_per_em).abs() > 0.01
+        || major as u32 != font.version_major
+        || minor as u32 != font.version_minor
+        || designer != font.designer
+        || designer_url != font.designer_url
+        || license != font.license
+        || copyright != font.copyright
+    {
+        font.family_name = family;
+        font.units_per_em = upem.max(16.0);
+        font.version_major = major.max(0.0) as u32;
+        font.version_minor = minor.max(0.0) as u32;
+        font.designer = designer;
+        font.designer_url = designer_url;
+        font.license = license;
+        font.copyright = copyright;
+    }
+}
+
+fn masters_tab(ui: &mut Ui, font: &mut Font, selected_master: &mut usize) {
+    let master_count = font.masters.len();
+    ui.horizontal(|ui| {
+        for index in 0..master_count {
+            let name = &font.masters[index].name;
+            if widgets::chip(ui, name, *selected_master == index).clicked() {
+                *selected_master = index;
+            }
+        }
+    });
+    ui.add_space(8.0);
+    let index = (*selected_master).min(master_count.saturating_sub(1));
+    let master = font.masters[index].clone();
+    let mut name = master.name.clone();
+    let mut ascender = master.ascender;
+    let mut cap = master.cap_height;
+    let mut x_height = master.x_height;
+    let mut descender = master.descender;
+    let mut weight = master.weight;
+    let mut width = master.width;
+
+    egui::Grid::new("master-fields")
+        .num_columns(4)
+        .spacing(Vec2::new(14.0, 8.0))
+        .show(ui, |ui| {
+            widgets::field_label(ui, t("Master name"));
+            widgets::text_input(ui, &mut name, t("Regular"), 140.0);
+            ui.end_row();
+            widgets::field_label(ui, t("Ascender"));
+            widgets::number_input(ui, &mut ascender, t("units"), 90.0);
+            widgets::field_label(ui, t("Descender"));
+            widgets::number_input(ui, &mut descender, t("units"), 90.0);
+            ui.end_row();
+            widgets::field_label(ui, t("Cap height"));
+            widgets::number_input(ui, &mut cap, t("units"), 90.0);
+            widgets::field_label(ui, t("x-Height"));
+            widgets::number_input(ui, &mut x_height, t("units"), 90.0);
+            ui.end_row();
+            widgets::field_label(ui, t("Weight"));
+            widgets::number_input(ui, &mut weight, "", 90.0);
+            widgets::field_label(ui, t("Width"));
+            widgets::number_input(ui, &mut width, "", 90.0);
+            ui.end_row();
+        });
+
+    if name != master.name
+        || (ascender - master.ascender).abs() > 0.01
+        || (descender - master.descender).abs() > 0.01
+        || (cap - master.cap_height).abs() > 0.01
+        || (x_height - master.x_height).abs() > 0.01
+        || (weight - master.weight).abs() > 0.01
+        || (width - master.width).abs() > 0.01
+    {
+        if let Some(master) = font.masters.get_mut(index) {
+            master.name = name;
+            master.ascender = ascender;
+            master.descender = descender;
+            master.cap_height = cap;
+            master.x_height = x_height;
+            master.weight = weight;
+            master.width = width;
+        }
+    }
+}
+
+fn exports_tab(ui: &mut Ui, font: &mut Font) {
+    let mut settings = font.export_settings.clone();
+    widgets::heading(ui, t("SVG export"));
+    ui.add_space(4.0);
+    ui.label(
+        egui::RichText::new(t("These names and the coordinate precision are used by SVG export."))
+            .font(theme::font(10.0))
+            .color(ink::muted()),
+    );
+    ui.add_space(10.0);
+
+    ui.horizontal(|ui| {
+        ui.vertical(|ui| {
+            widgets::field_label(ui, t("Export family"));
+            let response =
+                widgets::text_input(ui, &mut settings.family_name, &font.family_name, 240.0);
+            crate::ui::hits::record(ui, "fontinfo.export.family", response.rect);
+            ui.add_space(6.0);
+            widgets::field_label(ui, t("Style name"));
+            let response =
+                widgets::text_input(ui, &mut settings.style_name, t("Regular"), 240.0);
+            crate::ui::hits::record(ui, "fontinfo.export.style", response.rect);
+        });
+        ui.add_space(20.0);
+        ui.vertical(|ui| {
+            widgets::field_label(ui, t("Coordinate precision"));
+            let mut precision = settings.decimals as f64;
+            let response = widgets::number_input(ui, &mut precision, t("digits"), 74.0);
+            crate::ui::hits::record(ui, "fontinfo.export.decimals", response.rect);
+            if response.changed() {
+                settings.decimals = precision.round().clamp(0.0, 4.0) as u32;
+            }
+            ui.add_space(8.0);
+            let response = widgets::checkbox(
+                ui,
+                &mut settings.include_metadata,
+                t("Include designer, copyright and license in SVG metadata"),
+            );
+            crate::ui::hits::record(ui, "fontinfo.export.metadata", response.rect);
+        });
+    });
+
+    ui.add_space(16.0);
+    widgets::section_label(ui, t("Preview"));
+    let family = settings.family(font).to_string();
+    let style = settings.style().to_string();
+    let precision = settings.precision();
+    ui.label(
+        egui::RichText::new(format!(
+            "{family} · {style} · {precision} {}",
+            if precision == 1 {
+                t("decimal")
+            } else {
+                t("decimals")
+            }
+        ))
+        .font(theme::font(12.0))
+        .color(ink::text()),
+    );
+    ui.label(
+        egui::RichText::new(if settings.include_metadata {
+            t("Metadata is included in exported SVG files.")
+        } else {
+            t("Metadata is omitted from exported SVG files.")
+        })
+        .font(theme::font(10.0))
+        .color(ink::faint()),
+    );
+
+    if settings != font.export_settings {
+        font.export_settings = settings;
+    }
+}
+
+fn features_tab(ui: &mut Ui, font: &mut Font) {
+    ui.label(
+        egui::RichText::new(t("OpenType feature code is stored with the project."))
+            .font(theme::font(10.0))
+            .color(ink::muted()),
+    );
+    ui.add_space(6.0);
+    let mut remove = None;
+    ScrollArea::vertical()
+        .max_height(300.0)
+        .auto_shrink([false, false])
+        .show(ui, |ui| {
+            if font.features.is_empty() {
+                ui.label(
+                    egui::RichText::new(t("No features yet. Add one to start writing feature code."))
+                        .font(theme::font(10.5))
+                        .color(ink::faint()),
+                );
+                ui.add_space(6.0);
+            }
+            for (index, feature) in font.features.iter_mut().enumerate() {
+                egui::Frame::new()
+                    .fill(surface::panel())
+                    .stroke(Stroke::new(1.0_f32, surface::border_soft()))
+                    .corner_radius(Radius::SM)
+                    .inner_margin(Margin::same(10))
+                    .show(ui, |ui| {
+                        ui.horizontal(|ui| {
+                            widgets::field_label(ui, t("Tag"));
+                            let tag = widgets::text_input_with_id(
+                                ui,
+                                &mut feature.tag,
+                                "liga",
+                                64.0,
+                                Id::new(("fontinfo-feature-tag", index)),
+                            );
+                            crate::ui::hits::record(
+                                ui,
+                                format!("fontinfo.feature.{index}.tag"),
+                                tag.rect,
+                            );
+                            if !feature.is_valid_tag() {
+                                ui.label(
+                                    egui::RichText::new(t("Use 1–4 letters or digits."))
+                                        .font(theme::font(9.0))
+                                        .color(ink::node_corner()),
+                                );
+                            }
+                            ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
+                                if widgets::icon_button(ui, Icon::Close, 24.0, t("Remove feature"))
+                                    .clicked()
+                                {
+                                    remove = Some(index);
+                                }
+                            });
+                        });
+                        ui.add_space(5.0);
+                        let code = ui.add(
+                            egui::TextEdit::multiline(&mut feature.code)
+                                .desired_rows(3)
+                                .desired_width(f32::INFINITY)
+                                .font(theme::font_mono(10.5))
+                                .hint_text(t("sub f i by fi;"))
+                                .margin(Vec2::new(8.0, 6.0)),
+                        );
+                        crate::ui::hits::record(
+                            ui,
+                            format!("fontinfo.feature.{index}.code"),
+                            code.rect,
+                        );
+                    });
+                ui.add_space(6.0);
+            }
+        });
+    if let Some(index) = remove {
+        font.features.remove(index);
+    }
+    ui.add_space(6.0);
+    let add = widgets::button(ui, t("Add feature"), widgets::ButtonKind::Secondary);
+    crate::ui::hits::record(ui, "fontinfo.feature.add", add.rect);
+    if add.clicked() {
+        font.features.push(FontFeature {
+            tag: "liga".to_string(),
+            code: String::new(),
+        });
+    }
+}
+
+fn parameters_tab(ui: &mut Ui, font: &mut Font) {
+    ui.label(
+        egui::RichText::new(t("Custom parameters are stored with the project."))
+            .font(theme::font(10.0))
+            .color(ink::muted()),
+    );
+    ui.add_space(6.0);
+    let mut remove = None;
+    ScrollArea::vertical()
+        .max_height(300.0)
+        .auto_shrink([false, false])
+        .show(ui, |ui| {
+            if font.custom_parameters.is_empty() {
+                ui.label(
+                    egui::RichText::new(t("No custom parameters yet."))
+                        .font(theme::font(10.5))
+                        .color(ink::faint()),
+                );
+                ui.add_space(6.0);
+            }
+            for (index, parameter) in font.custom_parameters.iter_mut().enumerate() {
+                ui.horizontal(|ui| {
+                    widgets::field_label(ui, t("Name"));
+                    let name = widgets::text_input_with_id(
+                        ui,
+                        &mut parameter.name,
+                        t("Parameter"),
+                        150.0,
+                        Id::new(("fontinfo-parameter-name", index)),
+                    );
+                    crate::ui::hits::record(
+                        ui,
+                        format!("fontinfo.parameter.{index}.name"),
+                        name.rect,
+                    );
+                    widgets::field_label(ui, t("Value"));
+                    let value = widgets::text_input_with_id(
+                        ui,
+                        &mut parameter.value,
+                        t("Value"),
+                        180.0,
+                        Id::new(("fontinfo-parameter-value", index)),
+                    );
+                    crate::ui::hits::record(
+                        ui,
+                        format!("fontinfo.parameter.{index}.value"),
+                        value.rect,
+                    );
+                    if widgets::icon_button(ui, Icon::Close, 24.0, t("Remove parameter")).clicked() {
+                        remove = Some(index);
+                    }
+                });
+                ui.add_space(4.0);
+            }
+        });
+    if let Some(index) = remove {
+        font.custom_parameters.remove(index);
+    }
+    ui.add_space(6.0);
+    let add = widgets::button(ui, t("Add parameter"), widgets::ButtonKind::Secondary);
+    crate::ui::hits::record(ui, "fontinfo.parameter.add", add.rect);
+    if add.clicked() {
+        font.custom_parameters.push(CustomParameter {
+            name: String::new(),
+            value: String::new(),
+        });
+    }
+}
+
+fn notes_tab(ui: &mut Ui, font: &mut Font) {
+    let response = ui.add(
+        egui::TextEdit::multiline(&mut font.note)
+            .desired_rows(12)
+            .desired_width(f32::INFINITY)
+            .font(theme::font(11.5))
+            .hint_text(t("Notes are stored in the document and never exported.")),
+    );
+    crate::ui::hits::record(ui, "fontinfo.notes", response.rect);
 }
 
 fn palette_tile(ui: &mut Ui, palette: Palette, selected: bool) -> egui::Response {

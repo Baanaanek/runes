@@ -543,6 +543,20 @@ impl RunesApp {
             }
             self.mode = Mode::Edit;
         }
+        if view == "font-info" || view == "font-info-features" {
+            if let Some(doc) = self.doc.as_ref() {
+                let mut state = ui::dialogs::FontInfoState::new(&doc.font);
+                state.tab = if view == "font-info-features" { 3 } else { 2 };
+                if view == "font-info-features" {
+                    state.draft.features.push(crate::model::FontFeature {
+                        tag: "liga".to_string(),
+                        code: "sub f i by fi;\nsub f l by fl;".to_string(),
+                    });
+                }
+                self.modal = Modal::FontInfo(state);
+                self.mode = Mode::Font;
+            }
+        }
         if view == "kerning" {
             if let Some(doc) = self.doc.as_mut() {
                 let t_id = doc.font.rune_by_name("T").map(|rune| rune.id);
@@ -1477,8 +1491,7 @@ impl RunesApp {
                 }
             }
             Action::FontInfo => {
-                if let Some(doc) = self.doc.as_mut() {
-                    doc.snapshot();
+                if let Some(doc) = self.doc.as_ref() {
                     let state = ui::dialogs::FontInfoState::new(&doc.font);
                     self.modal = Modal::FontInfo(state);
                 }
