@@ -1,6 +1,6 @@
 # Das `.runes`-Dateiformat
 
-Version 4 · Stand Phase 7
+Version 4 · Stand Phase 8
 
 Eine `.runes`-Datei speichert ein vollständiges Font-Projekt: Metadaten,
 Master, Runen (Glyphen), Ebenen, Konturen, Komponenten, Anker und Kerning. Sie
@@ -28,6 +28,11 @@ diffbar und von Werkzeugen außerhalb von Runes gelesen werden können.
   gewählten Masters. Seit Version 4 wird er mitgespeichert; fehlt das Feld in
   einer älteren Datei, gilt Master 0. Beim Laden wird ein zu großer Index auf
   den letzten vorhandenen Master begrenzt.
+- **Arbeitsumgebung:** Die Auswahl „Runes“ oder „Runes Lite“ ist eine
+  Benutzerpräferenz und **kein Teil dieser Datei**. Eine `.runes`-Datei enthält
+  immer das vollständige Projekt, auch wenn sie in Lite gespeichert wurde;
+  ausgeblendete Master, Ebenen, Features, Hints, Farbebenen und die übrigen
+  Lite-Daten bleiben erhalten. Dadurch bleibt Formatversion 4 unverändert.
 - **Schreiben:** atomar über eine temporäre Datei und `rename`, damit ein
   Absturz beim Speichern keine halbe Datei hinterlässt. Schlägt Schreiben oder
   Umbenennen fehl, bleibt der bisherige Dokumentpfad und der Dirty-Status

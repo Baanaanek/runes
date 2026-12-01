@@ -18,6 +18,7 @@ use crate::tr;
 use crate::ui::widgets;
 
 pub fn font_panel(app: &mut RunesApp, ui: &mut Ui) {
+    let lite = app.workspace_lite();
     let Some(doc) = &app.doc else { return };
     let selected = app.font_view.selected.clone();
     let ids: Vec<u64> = if app.mode == crate::app::Mode::Edit {
@@ -48,7 +49,7 @@ pub fn font_panel(app: &mut RunesApp, ui: &mut Ui) {
     ScrollArea::vertical()
         .auto_shrink([false, false])
         .show(ui, |ui| {
-            preview_card(ui, &font, &rune, master);
+            preview_card(ui, &font, &rune, master, lite);
 
             ui.add_space(theme::space::LG);
             ui.horizontal(|ui| {
@@ -201,7 +202,7 @@ pub fn font_panel(app: &mut RunesApp, ui: &mut Ui) {
             ui.add_space(theme::space::LG);
             widgets::hairline(ui);
             ui.add_space(theme::space::XS);
-            widgets::section_label(ui, t("Paths & layers"));
+            widgets::section_label(ui, if lite { t("Paths") } else { t("Paths & layers") });
             let (paths, points, components) = rune
                 .master_layer(master)
                 .map(|l| {
@@ -216,7 +217,9 @@ pub fn font_panel(app: &mut RunesApp, ui: &mut Ui) {
             info_row(ui, t("Contours"), &paths.to_string());
             info_row(ui, t("Points"), &points.to_string());
             info_row(ui, t("Components"), &components.to_string());
-            info_row(ui, t("Layers"), &rune.layers.len().to_string());
+            if !lite {
+                info_row(ui, t("Layers"), &rune.layers.len().to_string());
+            }
 
             if !rune.note.is_empty() {
                 ui.add_space(theme::space::MD);
@@ -232,6 +235,7 @@ pub fn font_panel(app: &mut RunesApp, ui: &mut Ui) {
 }
 
 pub fn edit_panel(app: &mut RunesApp, ui: &mut Ui) {
+    let lite = app.workspace_lite();
     let Some(tab) = app.editor.current().cloned() else {
         empty_state(ui);
         return;
@@ -254,7 +258,7 @@ pub fn edit_panel(app: &mut RunesApp, ui: &mut Ui) {
         scroll
     };
     scroll.show(ui, |ui| {
-        preview_card(ui, &font, &rune, master);
+        preview_card(ui, &font, &rune, master, lite);
         ui.add_space(theme::space::LG);
         ui.horizontal(|ui| {
             ui.label(
@@ -660,204 +664,206 @@ pub fn edit_panel(app: &mut RunesApp, ui: &mut Ui) {
             }
         }
 
-        ui.add_space(theme::space::LG);
-        widgets::hairline(ui);
-        ui.add_space(theme::space::XS);
-        ui.horizontal(|ui| {
-            widgets::section_label(ui, t("Layers"));
-            ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
-                if widgets::icon_button(ui, Icon::Minus, 22.0, t("Remove layer")).clicked() {
-                    app.actions.push(Action::RemoveLayer);
-                }
-                if widgets::icon_button(ui, Icon::Plus, 22.0, t("Add backup layer")).clicked() {
-                    app.actions.push(Action::AddBackupLayer);
-                }
-            });
-        });
-
-        let active_layer = tab.layer_id;
-        let mut toggle_mask: Option<(u64, bool)> = None;
-        // The JSON layer list runs bottom to top; the inspector shows the
-        // topmost layer first so masks sit above the rows they clip.
-        for layer in rune.layers.iter().rev() {
-            let is_master_layer = layer.kind == LayerKind::Master;
-            let active = layer.id == active_layer;
-            let (rect, response) =
-                ui.allocate_exact_size(Vec2::new(ui.available_width(), 24.0), Sense::click());
-            let mask_rect = Rect::from_center_size(
-                Pos2::new(rect.right() - 13.0, rect.center().y),
-                Vec2::splat(17.0),
-            );
-            let mask_tip = if layer.mask {
-                t("Remove mask")
-            } else {
-                t("Use as mask")
-            };
-            let mask_response = ui
-                .interact(
-                    mask_rect,
-                    egui::Id::new(("layer-mask", layer.id)),
-                    Sense::hover(),
-                )
-                .on_hover_text(mask_tip);
-            crate::ui::hits::record(ui, format!("layer.mask.{}", layer.id), mask_rect);
-            if active || response.has_focus() {
-                ui.painter()
-                    .rect_filled(rect, Radius::SM, surface::selected());
-            } else if response.hovered() {
-                ui.painter().rect_filled(rect, Radius::SM, surface::hover());
-            }
-            if layer.mask {
-                ui.painter()
-                    .rect_filled(mask_rect.shrink(1.0), Radius::SM, surface::selected());
-            }
-            icons::paint(
-                ui.painter(),
-                mask_rect.shrink(2.6),
-                Icon::Mask,
-                if layer.mask {
-                    ink::accent_ink()
-                } else if mask_response.hovered() {
-                    ink::text()
-                } else {
-                    ink::icon_muted()
-                },
-                1.5,
-            );
-            let mut indent = 6.0;
-            if layer.kind == LayerKind::Color {
-                let color = layer
-                    .color
-                    .as_deref()
-                    .and_then(parse_hex_color)
-                    .unwrap_or(ink::faint());
-                ui.painter()
-                    .circle_filled(Pos2::new(rect.left() + 8.0, rect.center().y), 3.5, color);
-                indent = 17.0;
-            }
-            let text_color = if active {
-                ink::text_strong()
-            } else {
-                ink::muted()
-            };
-            ui.painter().text(
-                Pos2::new(rect.left() + indent, rect.center().y),
-                Align2::LEFT_CENTER,
-                &layer.name,
-                if is_master_layer {
-                    theme::font_bold(theme::type_scale::LABEL)
-                } else {
-                    theme::font(theme::type_scale::LABEL)
-                },
-                text_color,
-            );
-            if layer.mask {
-                ui.painter().text(
-                    Pos2::new(rect.right() - 28.0, rect.center().y),
-                    Align2::RIGHT_CENTER,
-                    t("Mask"),
-                    theme::font(theme::type_scale::TINY),
-                    ink::accent_deep(),
-                );
-            } else if layer.kind != LayerKind::Master {
-                ui.painter().text(
-                    Pos2::new(rect.right() - 28.0, rect.center().y),
-                    Align2::RIGHT_CENTER,
-                    layer.kind.label(),
-                    theme::font(theme::type_scale::TINY),
-                    if active { ink::muted() } else { ink::faint() },
-                );
-            }
-            if response.clicked() {
-                let on_mask = response
-                    .interact_pointer_pos()
-                    .map(|pos| mask_rect.contains(pos))
-                    .unwrap_or(false);
-                if on_mask {
-                    toggle_mask = Some((layer.id, !layer.mask));
-                } else if let Some(tab) = app.editor.current_mut() {
-                    tab.layer_id = layer.id;
-                    tab.selection.clear();
-                    tab.anchor = None;
-                    tab.guide = None;
-                }
-            }
-        }
-        if let Some((layer_id, mask)) = toggle_mask {
-            if let Some(doc) = app.doc.as_mut() {
-                doc.set_layer_mask(tab.rune_id, layer_id, mask);
-            }
-        }
-        if let Some(active) = &layer {
-            if active.mask {
-                let index = rune
-                    .layers
-                    .iter()
-                    .position(|l| l.id == active.id)
-                    .unwrap_or(0);
-                let has_below = rune.layers[..index].iter().any(|l| {
-                    l.visible && l.master == master && l.kind != LayerKind::Background && !l.mask
-                });
-                let hint = if !has_below {
-                    Some(t("A mask on the bottom layer has nothing to clip."))
-                } else if active.shapes.is_empty() {
-                    Some(t("An empty mask hides all layers below."))
-                } else {
-                    None
-                };
-                if let Some(hint) = hint {
-                    ui.add_space(theme::space::XS);
-                    ui.label(
-                        egui::RichText::new(hint)
-                            .font(theme::font(theme::type_scale::MICRO))
-                            .color(ink::accent_ink()),
-                    );
-                }
-            }
-        }
-
-        if let Some(active) = &layer {
-            if active.kind == LayerKind::Color {
-                ui.add_space(theme::space::MD);
-                ui.horizontal(|ui| {
-                    widgets::field_label(ui, t("Fill"));
-                    let current = active.color.clone().unwrap_or_default();
-                    for color in RuneColor::ALL.into_iter().filter(|c| *c != RuneColor::None) {
-                        let Some([r, g, b]) = color.rgb() else {
-                            continue;
-                        };
-                        let hex = format!("#{r:02x}{g:02x}{b:02x}");
-                        let (rect, response) = ui.allocate_exact_size(Vec2::splat(17.0), Sense::click());
-                        let selected = current.eq_ignore_ascii_case(&hex);
-                        ui.painter().circle_filled(
-                            rect.center(),
-                            if selected { 7.0 } else { 6.0 },
-                            Color32::from_rgb(r, g, b),
-                        );
-                        if selected {
-                            ui.painter().circle_stroke(
-                                rect.center(),
-                                8.0,
-                                Stroke::new(1.5_f32, ink::text_strong()),
-                            );
-                        } else if response.has_focus() {
-                            ui.painter().circle_stroke(
-                                rect.center(),
-                                8.0,
-                                Stroke::new(1.5_f32, ink::accent_ink()),
-                            );
-                        }
-                        let response = response.on_hover_text(&hex);
-                        crate::ui::hits::record(ui, format!("inspector.color.{hex}"), response.rect);
-                        if response.clicked() {
-                            if let Some(doc) = app.doc.as_mut() {
-                                doc.set_layer_color(tab.rune_id, active.id, &hex);
-                            }
-                        }
+        if !lite {
+            ui.add_space(theme::space::LG);
+            widgets::hairline(ui);
+            ui.add_space(theme::space::XS);
+            ui.horizontal(|ui| {
+                widgets::section_label(ui, t("Layers"));
+                ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
+                    if widgets::icon_button(ui, Icon::Minus, 22.0, t("Remove layer")).clicked() {
+                        app.actions.push(Action::RemoveLayer);
+                    }
+                    if widgets::icon_button(ui, Icon::Plus, 22.0, t("Add backup layer")).clicked() {
+                        app.actions.push(Action::AddBackupLayer);
                     }
                 });
+            });
+    
+            let active_layer = tab.layer_id;
+            let mut toggle_mask: Option<(u64, bool)> = None;
+            // The JSON layer list runs bottom to top; the inspector shows the
+            // topmost layer first so masks sit above the rows they clip.
+            for layer in rune.layers.iter().rev() {
+                let is_master_layer = layer.kind == LayerKind::Master;
+                let active = layer.id == active_layer;
+                let (rect, response) =
+                    ui.allocate_exact_size(Vec2::new(ui.available_width(), 24.0), Sense::click());
+                let mask_rect = Rect::from_center_size(
+                    Pos2::new(rect.right() - 13.0, rect.center().y),
+                    Vec2::splat(17.0),
+                );
+                let mask_tip = if layer.mask {
+                    t("Remove mask")
+                } else {
+                    t("Use as mask")
+                };
+                let mask_response = ui
+                    .interact(
+                        mask_rect,
+                        egui::Id::new(("layer-mask", layer.id)),
+                        Sense::hover(),
+                    )
+                    .on_hover_text(mask_tip);
+                crate::ui::hits::record(ui, format!("layer.mask.{}", layer.id), mask_rect);
+                if active || response.has_focus() {
+                    ui.painter()
+                        .rect_filled(rect, Radius::SM, surface::selected());
+                } else if response.hovered() {
+                    ui.painter().rect_filled(rect, Radius::SM, surface::hover());
+                }
+                if layer.mask {
+                    ui.painter()
+                        .rect_filled(mask_rect.shrink(1.0), Radius::SM, surface::selected());
+                }
+                icons::paint(
+                    ui.painter(),
+                    mask_rect.shrink(2.6),
+                    Icon::Mask,
+                    if layer.mask {
+                        ink::accent_ink()
+                    } else if mask_response.hovered() {
+                        ink::text()
+                    } else {
+                        ink::icon_muted()
+                    },
+                    1.5,
+                );
+                let mut indent = 6.0;
+                if layer.kind == LayerKind::Color {
+                    let color = layer
+                        .color
+                        .as_deref()
+                        .and_then(parse_hex_color)
+                        .unwrap_or(ink::faint());
+                    ui.painter()
+                        .circle_filled(Pos2::new(rect.left() + 8.0, rect.center().y), 3.5, color);
+                    indent = 17.0;
+                }
+                let text_color = if active {
+                    ink::text_strong()
+                } else {
+                    ink::muted()
+                };
+                ui.painter().text(
+                    Pos2::new(rect.left() + indent, rect.center().y),
+                    Align2::LEFT_CENTER,
+                    &layer.name,
+                    if is_master_layer {
+                        theme::font_bold(theme::type_scale::LABEL)
+                    } else {
+                        theme::font(theme::type_scale::LABEL)
+                    },
+                    text_color,
+                );
+                if layer.mask {
+                    ui.painter().text(
+                        Pos2::new(rect.right() - 28.0, rect.center().y),
+                        Align2::RIGHT_CENTER,
+                        t("Mask"),
+                        theme::font(theme::type_scale::TINY),
+                        ink::accent_deep(),
+                    );
+                } else if layer.kind != LayerKind::Master {
+                    ui.painter().text(
+                        Pos2::new(rect.right() - 28.0, rect.center().y),
+                        Align2::RIGHT_CENTER,
+                        layer.kind.label(),
+                        theme::font(theme::type_scale::TINY),
+                        if active { ink::muted() } else { ink::faint() },
+                    );
+                }
+                if response.clicked() {
+                    let on_mask = response
+                        .interact_pointer_pos()
+                        .map(|pos| mask_rect.contains(pos))
+                        .unwrap_or(false);
+                    if on_mask {
+                        toggle_mask = Some((layer.id, !layer.mask));
+                    } else if let Some(tab) = app.editor.current_mut() {
+                        tab.layer_id = layer.id;
+                        tab.selection.clear();
+                        tab.anchor = None;
+                        tab.guide = None;
+                    }
+                }
             }
+            if let Some((layer_id, mask)) = toggle_mask {
+                if let Some(doc) = app.doc.as_mut() {
+                    doc.set_layer_mask(tab.rune_id, layer_id, mask);
+                }
+            }
+            if let Some(active) = &layer {
+                if active.mask {
+                    let index = rune
+                        .layers
+                        .iter()
+                        .position(|l| l.id == active.id)
+                        .unwrap_or(0);
+                    let has_below = rune.layers[..index].iter().any(|l| {
+                        l.visible && l.master == master && l.kind != LayerKind::Background && !l.mask
+                    });
+                    let hint = if !has_below {
+                        Some(t("A mask on the bottom layer has nothing to clip."))
+                    } else if active.shapes.is_empty() {
+                        Some(t("An empty mask hides all layers below."))
+                    } else {
+                        None
+                    };
+                    if let Some(hint) = hint {
+                        ui.add_space(theme::space::XS);
+                        ui.label(
+                            egui::RichText::new(hint)
+                                .font(theme::font(theme::type_scale::MICRO))
+                                .color(ink::accent_ink()),
+                        );
+                    }
+                }
+            }
+    
+            if let Some(active) = &layer {
+                if active.kind == LayerKind::Color {
+                    ui.add_space(theme::space::MD);
+                    ui.horizontal(|ui| {
+                        widgets::field_label(ui, t("Fill"));
+                        let current = active.color.clone().unwrap_or_default();
+                        for color in RuneColor::ALL.into_iter().filter(|c| *c != RuneColor::None) {
+                            let Some([r, g, b]) = color.rgb() else {
+                                continue;
+                            };
+                            let hex = format!("#{r:02x}{g:02x}{b:02x}");
+                            let (rect, response) = ui.allocate_exact_size(Vec2::splat(17.0), Sense::click());
+                            let selected = current.eq_ignore_ascii_case(&hex);
+                            ui.painter().circle_filled(
+                                rect.center(),
+                                if selected { 7.0 } else { 6.0 },
+                                Color32::from_rgb(r, g, b),
+                            );
+                            if selected {
+                                ui.painter().circle_stroke(
+                                    rect.center(),
+                                    8.0,
+                                    Stroke::new(1.5_f32, ink::text_strong()),
+                                );
+                            } else if response.has_focus() {
+                                ui.painter().circle_stroke(
+                                    rect.center(),
+                                    8.0,
+                                    Stroke::new(1.5_f32, ink::accent_ink()),
+                                );
+                            }
+                            let response = response.on_hover_text(&hex);
+                            crate::ui::hits::record(ui, format!("inspector.color.{hex}"), response.rect);
+                            if response.clicked() {
+                                if let Some(doc) = app.doc.as_mut() {
+                                    doc.set_layer_color(tab.rune_id, active.id, &hex);
+                                }
+                            }
+                        }
+                    });
+                }
 
+            }
         }
 
         ui.add_space(theme::space::LG);
@@ -907,94 +913,96 @@ pub fn edit_panel(app: &mut RunesApp, ui: &mut Ui) {
             }
         }
 
-        if let Some(active) = &layer {
-            ui.add_space(theme::space::LG);
-            widgets::section_label(ui, t("Hinting"));
-            let mut remove = None;
-            if active.hints.is_empty() {
-                ui.label(
-                    egui::RichText::new(t("No manual hints. Export snaps the nearest edges to the grid."))
-                        .font(theme::font(theme::type_scale::MICRO))
-                        .color(ink::muted()),
-                );
-            }
-            for (index, hint) in active.hints.iter().enumerate() {
-                let mut position = hint.position;
-                let mut width = hint.width;
-                let mut changed = false;
-                ui.horizontal(|ui| {
+        if !lite {
+            if let Some(active) = &layer {
+                ui.add_space(theme::space::LG);
+                widgets::section_label(ui, t("Hinting"));
+                let mut remove = None;
+                if active.hints.is_empty() {
                     ui.label(
-                        egui::RichText::new(hint.axis.label())
+                        egui::RichText::new(t("No manual hints. Export snaps the nearest edges to the grid."))
                             .font(theme::font(theme::type_scale::MICRO))
                             .color(ink::muted()),
                     );
-                    if widgets::number_input(ui, &mut position, "", 58.0).changed() {
-                        changed = true;
+                }
+                for (index, hint) in active.hints.iter().enumerate() {
+                    let mut position = hint.position;
+                    let mut width = hint.width;
+                    let mut changed = false;
+                    ui.horizontal(|ui| {
+                        ui.label(
+                            egui::RichText::new(hint.axis.label())
+                                .font(theme::font(theme::type_scale::MICRO))
+                                .color(ink::muted()),
+                        );
+                        if widgets::number_input(ui, &mut position, "", 58.0).changed() {
+                            changed = true;
+                        }
+                        ui.label(
+                            egui::RichText::new(t("width"))
+                                .font(theme::font(theme::type_scale::MICRO))
+                                .color(ink::faint()),
+                        );
+                        if widgets::number_input(ui, &mut width, "", 52.0).changed() {
+                            changed = true;
+                        }
+                        let remove_button =
+                            widgets::icon_button(ui, Icon::Minus, 20.0, t("Remove hint"));
+                        crate::ui::hits::record(
+                            ui,
+                            format!("inspector.hint.remove.{index}"),
+                            remove_button.rect,
+                        );
+                        if remove_button.clicked() {
+                            remove = Some(index);
+                        }
+                    });
+                    if changed {
+                        if let Some(doc) = app.doc.as_mut() {
+                            doc.update_hint(
+                                tab.rune_id,
+                                active.id,
+                                index,
+                                Hint::new(hint.axis, position, width),
+                            );
+                        }
                     }
-                    ui.label(
-                        egui::RichText::new(t("width"))
-                            .font(theme::font(theme::type_scale::MICRO))
-                            .color(ink::faint()),
-                    );
-                    if widgets::number_input(ui, &mut width, "", 52.0).changed() {
-                        changed = true;
+                }
+                if let Some(index) = remove {
+                    if let Some(doc) = app.doc.as_mut() {
+                        doc.remove_hint(tab.rune_id, active.id, index);
                     }
-                    let remove_button =
-                        widgets::icon_button(ui, Icon::Minus, 20.0, t("Remove hint"));
-                    crate::ui::hits::record(
-                        ui,
-                        format!("inspector.hint.remove.{index}"),
-                        remove_button.rect,
-                    );
-                    if remove_button.clicked() {
-                        remove = Some(index);
+                }
+                let (x, y) = active
+                    .bbox()
+                    .map(|(min, max)| ((min.x + max.x) * 0.5, (min.y + max.y) * 0.5))
+                    .unwrap_or((0.0, 0.0));
+                ui.horizontal(|ui| {
+                    let horizontal =
+                        widgets::button(ui, t("Add H stem"), widgets::ButtonKind::Secondary);
+                    crate::ui::hits::record(ui, "inspector.hint.add_h", horizontal.rect);
+                    if horizontal.clicked() {
+                        if let Some(doc) = app.doc.as_mut() {
+                            doc.add_hint(
+                                tab.rune_id,
+                                active.id,
+                                Hint::new(HintAxis::Horizontal, y, 50.0),
+                            );
+                        }
+                    }
+                    let vertical = widgets::button(ui, t("Add V stem"), widgets::ButtonKind::Secondary);
+                    crate::ui::hits::record(ui, "inspector.hint.add_v", vertical.rect);
+                    if vertical.clicked() {
+                        if let Some(doc) = app.doc.as_mut() {
+                            doc.add_hint(
+                                tab.rune_id,
+                                active.id,
+                                Hint::new(HintAxis::Vertical, x, 50.0),
+                            );
+                        }
                     }
                 });
-                if changed {
-                    if let Some(doc) = app.doc.as_mut() {
-                        doc.update_hint(
-                            tab.rune_id,
-                            active.id,
-                            index,
-                            Hint::new(hint.axis, position, width),
-                        );
-                    }
-                }
             }
-            if let Some(index) = remove {
-                if let Some(doc) = app.doc.as_mut() {
-                    doc.remove_hint(tab.rune_id, active.id, index);
-                }
-            }
-            let (x, y) = active
-                .bbox()
-                .map(|(min, max)| ((min.x + max.x) * 0.5, (min.y + max.y) * 0.5))
-                .unwrap_or((0.0, 0.0));
-            ui.horizontal(|ui| {
-                let horizontal =
-                    widgets::button(ui, t("Add H stem"), widgets::ButtonKind::Secondary);
-                crate::ui::hits::record(ui, "inspector.hint.add_h", horizontal.rect);
-                if horizontal.clicked() {
-                    if let Some(doc) = app.doc.as_mut() {
-                        doc.add_hint(
-                            tab.rune_id,
-                            active.id,
-                            Hint::new(HintAxis::Horizontal, y, 50.0),
-                        );
-                    }
-                }
-                let vertical = widgets::button(ui, t("Add V stem"), widgets::ButtonKind::Secondary);
-                crate::ui::hits::record(ui, "inspector.hint.add_v", vertical.rect);
-                if vertical.clicked() {
-                    if let Some(doc) = app.doc.as_mut() {
-                        doc.add_hint(
-                            tab.rune_id,
-                            active.id,
-                            Hint::new(HintAxis::Vertical, x, 50.0),
-                        );
-                    }
-                }
-            });
         }
 
         ui.add_space(theme::space::LG);
@@ -1602,7 +1610,13 @@ fn add_guide_at(app: &mut RunesApp, rune_id: u64, layer_id: u64, guide: Guide) {
     }
 }
 
-fn preview_card(ui: &mut Ui, font: &crate::model::Font, rune: &crate::model::Rune, master: usize) {
+fn preview_card(
+    ui: &mut Ui,
+    font: &crate::model::Font,
+    rune: &crate::model::Rune,
+    master: usize,
+    lite: bool,
+) {
     egui::Frame::new()
         .fill(surface::panel_raised())
         .corner_radius(Radius::LG)
@@ -1644,7 +1658,25 @@ fn preview_card(ui: &mut Ui, font: &crate::model::Font, rune: &crate::model::Run
                             Stroke::new(1.0_f32, surface::border_soft()),
                         );
                     }
-                    render::draw_rune(ui.painter(), font, rune, master, &view, ink::text_strong());
+                    if lite {
+                        render::draw_rune_master(
+                            ui.painter(),
+                            font,
+                            rune,
+                            master,
+                            &view,
+                            ink::text_strong(),
+                        );
+                    } else {
+                        render::draw_rune(
+                            ui.painter(),
+                            font,
+                            rune,
+                            master,
+                            &view,
+                            ink::text_strong(),
+                        );
+                    }
                 } else {
                     let baseline = rect.bottom() - 24.0;
                     ui.painter().line_segment(

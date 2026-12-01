@@ -4,6 +4,29 @@ use std::path::{Path, PathBuf};
 
 use serde::{Deserialize, Serialize};
 
+/// The two workspaces shown in the application switcher. This is a per-user
+/// preference, not project data: a `.runes` file always keeps its full font.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum WorkspaceMode {
+    #[default]
+    Runes,
+    Lite,
+}
+
+impl WorkspaceMode {
+    pub fn label(self) -> &'static str {
+        match self {
+            Self::Runes => crate::i18n::t("Runes"),
+            Self::Lite => crate::i18n::t("Runes Lite"),
+        }
+    }
+
+    pub fn is_lite(self) -> bool {
+        matches!(self, Self::Lite)
+    }
+}
+
 #[derive(Clone, Debug, Default, Serialize, Deserialize)]
 pub struct RecentDoc {
     pub path: PathBuf,
@@ -23,6 +46,9 @@ pub struct Preferences {
     /// Interface language. German is the default.
     #[serde(default)]
     pub language: crate::i18n::Lang,
+    /// Full editor or the reduced Runes Lite workspace.
+    #[serde(default)]
+    pub workspace: WorkspaceMode,
     /// Whether preferences may touch the disk. Tests disable this.
     #[serde(skip)]
     pub persist: bool,
@@ -43,6 +69,7 @@ impl Default for Preferences {
             show_start_window: true,
             node_size: 1.0,
             language: crate::i18n::Lang::De,
+            workspace: WorkspaceMode::Runes,
             persist: true,
         }
     }
@@ -213,6 +240,20 @@ mod tests {
         let parsed: Preferences = serde_json::from_str(legacy).unwrap();
         assert_eq!(parsed.language, crate::i18n::Lang::En);
         assert!(parsed.show_start_window);
+    }
+
+    #[test]
+    fn workspace_preference_roundtrips_and_old_files_use_runes() {
+        let mut prefs = Preferences::default();
+        assert_eq!(prefs.workspace, WorkspaceMode::Runes);
+        prefs.workspace = WorkspaceMode::Lite;
+        let json = serde_json::to_string(&prefs).unwrap();
+        let back: Preferences = serde_json::from_str(&json).unwrap();
+        assert_eq!(back.workspace, WorkspaceMode::Lite);
+
+        let old = r#"{"recent":[],"show_start_window":true,"node_size":1.0}"#;
+        let parsed: Preferences = serde_json::from_str(old).unwrap();
+        assert_eq!(parsed.workspace, WorkspaceMode::Runes);
     }
 
     #[test]

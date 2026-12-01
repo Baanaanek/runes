@@ -13,7 +13,7 @@ use crate::glyphsets;
 use crate::i18n::{t, tn};
 use crate::icons::Icon;
 use crate::model::Font;
-use crate::store::Preferences;
+use crate::store::{Preferences, WorkspaceMode};
 use crate::theme::{self, ink, surface, Radius};
 use crate::tr;
 use crate::ui;
@@ -335,6 +335,51 @@ pub struct RunesApp {
 }
 
 impl RunesApp {
+    pub fn workspace_mode(&self) -> WorkspaceMode {
+        self.prefs.workspace
+    }
+
+    pub fn workspace_lite(&self) -> bool {
+        self.prefs.workspace.is_lite()
+    }
+
+    /// Switches the visible workspace without changing project data. Lite is a
+    /// reduced UI over the same document: hidden masters, layers, features and
+    /// hints stay in the file and become available again in Runes.
+    pub fn set_workspace(&mut self, workspace: WorkspaceMode) {
+        if self.prefs.workspace == workspace {
+            return;
+        }
+        self.prefs.workspace = workspace;
+        self.prefs.save();
+        if workspace.is_lite() {
+            if let Some(doc) = self.doc.as_mut() {
+                doc.active_master = 0;
+            }
+            if let Some(doc) = self.doc.as_ref() {
+                for tab in &mut self.editor.tabs {
+                    if let Some(rune) = doc.font.runes.iter().find(|r| r.id == tab.rune_id) {
+                        if let Some(layer) = rune.master_layer(0) {
+                            tab.layer_id = layer.id;
+                            tab.selection.clear();
+                            tab.anchor = None;
+                            tab.guide = None;
+                        }
+                    }
+                }
+            }
+            self.kerning.group_mode = false;
+            if matches!(self.modal, Modal::Plugins(_)) {
+                self.modal = Modal::None;
+            }
+        }
+        self.notify(if workspace.is_lite() {
+            t("Switched to Runes Lite")
+        } else {
+            t("Switched to Runes")
+        });
+    }
+
     pub fn new(cc: &CreationContext<'_>) -> Self {
         let prefs = Preferences::load();
         theme::install(&cc.egui_ctx);
@@ -417,11 +462,17 @@ impl RunesApp {
         }
         let font = demo::build_demo_font();
         self.doc = Some(Document::new(font));
-        self.mode = if view == "edit" {
+        self.mode = if view == "edit" || view == "lite-edit" {
             Mode::Edit
         } else {
             Mode::Font
         };
+        if view == "lite" || view == "lite-edit" {
+            self.prefs.workspace = WorkspaceMode::Lite;
+            if let Some(doc) = self.doc.as_mut() {
+                doc.active_master = 0;
+            }
+        }
         if view == "font-multi" {
             if let Some(doc) = &self.doc {
                 self.font_view.selected = ["A", "E"]
@@ -478,7 +529,7 @@ impl RunesApp {
             let id = self.doc.as_ref().unwrap().font.runes[index].id;
             self.font_view.selected = vec![id];
         }
-        if view == "edit" {
+        if view == "edit" || view == "lite-edit" {
             if let Some(&id) = ids.get(1) {
                 self.editor.open_rune(self.doc.as_ref().unwrap(), id);
                 if let Some(tab) = self.editor.current_mut() {
@@ -1236,6 +1287,11 @@ impl RunesApp {
                 self.mode = Mode::Font;
                 self.editor = EditorState::default();
                 self.font_view = FontViewState::new();
+                if self.workspace_lite() {
+                    if let Some(doc) = self.doc.as_mut() {
+                        doc.active_master = 0;
+                    }
+                }
                 self.pending_open = None;
                 self.modal = Modal::None;
                 self.notify(tr!("{} opened", name));
@@ -1333,6 +1389,10 @@ impl RunesApp {
     /// Writes a static TrueType font for one master. Export is read-only, so it
     /// deliberately does not create an undo step.
     pub fn export_ttf(&mut self, master: usize) -> bool {
+        if self.workspace_lite() {
+            self.notify(t("TrueType export is available in Runes."));
+            return false;
+        }
         let Some(doc) = &self.doc else {
             return false;
         };
@@ -1387,7 +1447,13 @@ impl RunesApp {
         let Some(doc) = &self.doc else {
             return false;
         };
-        let font = doc.font.clone();
+        let lite = self.workspace_lite();
+        let font = if lite {
+            doc.font.lite_export()
+        } else {
+            doc.font.clone()
+        };
+        let master = if lite { 0 } else { master };
         let start_dir = doc
             .path
             .as_ref()
@@ -1444,6 +1510,9 @@ impl RunesApp {
                 let name = font.family_name.clone();
                 let mut doc = Document::new(font);
                 doc.mark_dirty();
+                if self.workspace_lite() {
+                    doc.active_master = 0;
+                }
                 self.doc = Some(doc);
                 self.mode = Mode::Font;
                 self.editor = EditorState::default();
@@ -1456,6 +1525,10 @@ impl RunesApp {
     }
 
     pub fn import_ufo(&mut self) {
+        if self.workspace_lite() {
+            self.notify(t("UFO import is available in Runes."));
+            return;
+        }
         let Some(dir) = self.dialogs.pick_folder() else {
             return;
         };
@@ -1476,6 +1549,10 @@ impl RunesApp {
     }
 
     pub fn export_ufo(&mut self) {
+        if self.workspace_lite() {
+            self.notify(t("UFO export is available in Runes."));
+            return;
+        }
         let Some(doc) = &self.doc else {
             return;
         };
@@ -1498,6 +1575,10 @@ impl RunesApp {
     /// document's current axes, instances and masters. Export never mutates the
     /// document and therefore creates no undo step.
     pub fn export_variable_ttf(&mut self) -> bool {
+        if self.workspace_lite() {
+            self.notify(t("Variable fonts are available in Runes."));
+            return false;
+        }
         let Some(doc) = &self.doc else {
             return false;
         };
@@ -1733,10 +1814,16 @@ impl RunesApp {
             Action::ImportUfo => self.import_ufo(),
             Action::ExportFont => {
                 if let Some(doc) = &self.doc {
-                    self.modal = Modal::ExportFont(ui::dialogs::ExportFontState::new(
+                    let mut state = ui::dialogs::ExportFontState::new(
                         &doc.font,
                         doc.active_master,
-                    ));
+                    );
+                    if self.workspace_lite() {
+                        state.mode = ui::dialogs::ExportMode::Static;
+                        state.format = ui::dialogs::ExportFormat::OpenTypeCff;
+                        state.master = doc.active_master;
+                    }
+                    self.modal = Modal::ExportFont(state);
                 }
             }
             Action::LoadBackgroundImage => {
@@ -1989,7 +2076,13 @@ impl RunesApp {
                 }
             }
             Action::Preferences => self.modal = Modal::Preferences,
-            Action::Plugins => self.modal = Modal::Plugins(crate::plugins::PluginsState::new()),
+            Action::Plugins => {
+                if self.workspace_lite() {
+                    self.notify(t("Plug-ins are available in Runes."));
+                } else {
+                    self.modal = Modal::Plugins(crate::plugins::PluginsState::new());
+                }
+            }
             Action::About => self.modal = Modal::About,
             Action::Shortcuts => self.modal = Modal::Shortcuts,
             Action::NextTab => {
@@ -2238,7 +2331,9 @@ impl RunesApp {
                 }
             }
             Action::AddBackupLayer => {
-                if let Some(tab) = self.editor.current().cloned() {
+                if self.workspace_lite() {
+                    self.notify(t("Layers are available in Runes."));
+                } else if let Some(tab) = self.editor.current().cloned() {
                     if let Some(doc) = self.doc.as_mut() {
                         if let Some(layer) = doc.add_backup_layer(tab.rune_id) {
                             if let Some(tab) = self.editor.current_mut() {
@@ -2250,7 +2345,9 @@ impl RunesApp {
                 }
             }
             Action::AddColorLayer => {
-                if let Some(tab) = self.editor.current().cloned() {
+                if self.workspace_lite() {
+                    self.notify(t("Layers are available in Runes."));
+                } else if let Some(tab) = self.editor.current().cloned() {
                     if let Some(doc) = self.doc.as_mut() {
                         if let Some(layer) = doc.add_color_layer(tab.rune_id) {
                             if let Some(tab) = self.editor.current_mut() {
@@ -2263,7 +2360,9 @@ impl RunesApp {
                 }
             }
             Action::RemoveLayer => {
-                if let Some(tab) = self.editor.current().cloned() {
+                if self.workspace_lite() {
+                    self.notify(t("Layers are available in Runes."));
+                } else if let Some(tab) = self.editor.current().cloned() {
                     let is_master = self
                         .doc
                         .as_ref()
@@ -2603,6 +2702,7 @@ impl RunesApp {
 
     pub fn show_menu(&mut self, ui: &mut egui::Ui) {
         let mut actions = Vec::new();
+        let lite = self.workspace_lite();
         {
             let style = ui.style_mut();
             style.visuals.window_fill = surface::panel_raised();
@@ -2660,7 +2760,9 @@ impl RunesApp {
                         actions.push(Action::ImportOpenType);
                         ui.close();
                     }
-                    if menu_icon_item(ui, Icon::Document, t("UFO Package…"), true).clicked() {
+                    if !lite
+                        && menu_icon_item(ui, Icon::Document, t("UFO Package…"), true).clicked()
+                    {
                         actions.push(Action::ImportUfo);
                         ui.close();
                     }
@@ -2733,11 +2835,13 @@ impl RunesApp {
                     actions.push(Action::ExportFont);
                     ui.close();
                 }
-                if menu_icon_item(ui, Icon::Export, t("Export UFO…"), self.doc.is_some())
-                    .clicked()
-                {
-                    actions.push(Action::ExportUfo);
-                    ui.close();
+                if !lite {
+                    if menu_icon_item(ui, Icon::Export, t("Export UFO…"), self.doc.is_some())
+                        .clicked()
+                    {
+                        actions.push(Action::ExportUfo);
+                        ui.close();
+                    }
                 }
                 if menu_icon_item(ui, Icon::Info, t("Font Info…\tCtrl+I"), self.doc.is_some())
                     .clicked()
@@ -2875,22 +2979,24 @@ impl RunesApp {
                 }
             });
             crate::ui::hits::record(ui, "menu.rune", rune_menu.response.rect);
-            let layer_menu = ui.menu_button(t("Layer"), |ui| {
-                menu_begin(ui);
-                if menu_icon_item(ui, Icon::Layers, t("Add Backup Layer"), true).clicked() {
-                    actions.push(Action::AddBackupLayer);
-                    ui.close();
-                }
-                if menu_icon_item(ui, Icon::Circle, t("Add Color Layer"), true).clicked() {
-                    actions.push(Action::AddColorLayer);
-                    ui.close();
-                }
-                if menu_icon_item(ui, Icon::Trash, t("Remove Layer"), true).clicked() {
-                    actions.push(Action::RemoveLayer);
-                    ui.close();
-                }
-            });
-            crate::ui::hits::record(ui, "menu.layer", layer_menu.response.rect);
+            if !lite {
+                let layer_menu = ui.menu_button(t("Layer"), |ui| {
+                    menu_begin(ui);
+                    if menu_icon_item(ui, Icon::Layers, t("Add Backup Layer"), true).clicked() {
+                        actions.push(Action::AddBackupLayer);
+                        ui.close();
+                    }
+                    if menu_icon_item(ui, Icon::Circle, t("Add Color Layer"), true).clicked() {
+                        actions.push(Action::AddColorLayer);
+                        ui.close();
+                    }
+                    if menu_icon_item(ui, Icon::Trash, t("Remove Layer"), true).clicked() {
+                        actions.push(Action::RemoveLayer);
+                        ui.close();
+                    }
+                });
+                crate::ui::hits::record(ui, "menu.layer", layer_menu.response.rect);
+            }
             let path_menu = ui.menu_button(t("Path"), |ui| {
                 menu_begin(ui);
                 let force = ui.input(|input| input.modifiers.alt);
@@ -3039,7 +3145,9 @@ impl RunesApp {
                     actions.push(Action::Preferences);
                     ui.close();
                 }
-                if menu_icon_item(ui, Icon::Sparkle, t("Plugins…"), true).clicked() {
+                if !lite
+                    && menu_icon_item(ui, Icon::Sparkle, t("Plugins…"), true).clicked()
+                {
                     actions.push(Action::Plugins);
                     ui.close();
                 }
@@ -3080,6 +3188,8 @@ impl RunesApp {
                             .color(ink::muted()),
                     );
                 }
+                ui.add_space(theme::space::LG);
+                workspace_switch(self, ui);
             });
         });
         self.actions.extend(actions);
@@ -3328,6 +3438,43 @@ fn with_extension(path: PathBuf, extension: &str) -> PathBuf {
 fn menu_begin(ui: &mut egui::Ui) {
     ui.set_width(theme::menu_width());
     ui.spacing_mut().item_spacing.y = theme::space::XXS;
+}
+
+/// Quiet two-state switcher in the chrome. It mirrors the setting in
+/// Preferences and changes only the visible workspace, never the document.
+fn workspace_switch(app: &mut RunesApp, ui: &mut egui::Ui) {
+    egui::Frame::new()
+        .fill(surface::field())
+        .corner_radius(Radius::FULL)
+        .inner_margin(egui::Margin::same(theme::space::XXS as i8))
+        .show(ui, |ui| {
+            ui.spacing_mut().item_spacing.x = theme::space::XXS;
+            // The chrome lays this out right-to-left; iterate in reverse so
+            // the visible order stays Runes | Runes Lite.
+            for workspace in [WorkspaceMode::Lite, WorkspaceMode::Runes] {
+                let selected = app.prefs.workspace == workspace;
+                let response = ui
+                    .scope(|ui| {
+                        ui.spacing_mut().button_padding =
+                            Vec2::new(theme::space::SM, theme::space::XXS);
+                        crate::ui::widgets::chip(ui, workspace.label(), selected)
+                    })
+                    .inner;
+                let hit = match workspace {
+                    WorkspaceMode::Runes => "workspace.runes",
+                    WorkspaceMode::Lite => "workspace.lite",
+                };
+                crate::ui::hits::record(ui, hit, response.rect);
+                if response.clicked() && !selected {
+                    app.set_workspace(workspace);
+                }
+                response.on_hover_text(if workspace.is_lite() {
+                    t("A simpler drawing workspace. Advanced font production is hidden.")
+                } else {
+                    t("The complete editor with masters, layers, plug-ins and font production.")
+                });
+            }
+        });
 }
 
 fn menu_icon_item(

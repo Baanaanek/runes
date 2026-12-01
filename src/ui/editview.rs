@@ -512,10 +512,14 @@ fn canvas(app: &mut RunesApp, ui: &mut Ui) {
         .iter()
         .find(|r| r.id == tab.rune_id)
         .map(|rune| {
-            render::layer_stack(rune, master)
-                .into_iter()
-                .cloned()
-                .collect()
+            if app.workspace_lite() {
+                rune.master_layer(master).into_iter().cloned().collect()
+            } else {
+                render::layer_stack(rune, master)
+                    .into_iter()
+                    .cloned()
+                    .collect()
+            }
         })
         .unwrap_or_default();
     for (index, other) in stack.iter().enumerate() {
@@ -672,7 +676,8 @@ fn canvas(app: &mut RunesApp, ui: &mut Ui) {
 
     // Manual hints stay visible while their layer is edited: two quiet accent
     // lines mark the stem edges that export snaps to the pixel grid.
-    if let Some(layer) = &layer {
+    if !app.workspace_lite() {
+        if let Some(layer) = &layer {
         let color = ink::alpha(ink::accent_ink(), 130);
         for hint in &layer.hints {
             let targets = if hint.width > 0.0 {
@@ -693,6 +698,7 @@ fn canvas(app: &mut RunesApp, ui: &mut Ui) {
                 };
                 dashed_line(&clip, a, b, Stroke::new(1.0_f32, color), 3.0);
             }
+        }
         }
     }
 

@@ -91,6 +91,42 @@ macro_rules! tr {
 const DE: &[(&str, &str)] = &[
     // Shell and menus
     ("Runes", "Runes"),
+    ("Runes Lite", "Runes Lite"),
+    ("Workspace", "Arbeitsumgebung"),
+    (
+        "A simpler drawing workspace. Advanced font production is hidden.",
+        "Eine einfachere Zeichenumgebung. Fortgeschrittene Font-Produktion ist ausgeblendet.",
+    ),
+    (
+        "The complete editor with masters, layers, plug-ins and font production.",
+        "Der vollständige Editor mit Mastern, Ebenen, Plug-ins und Font-Produktion.",
+    ),
+    (
+        "Runes Lite hides advanced font production while keeping every project intact.",
+        "Runes Lite blendet fortgeschrittene Font-Produktion aus und lässt jedes Projekt unverändert.",
+    ),
+    (
+        "Runes is the complete editor with masters, layers, plug-ins and font production.",
+        "Runes ist der vollständige Editor mit Mastern, Ebenen, Plug-ins und Font-Produktion.",
+    ),
+    (
+        "Switching workspaces never removes data. Hidden masters, layers, features and hints return when you switch back.",
+        "Der Wechsel der Arbeitsumgebung löscht keine Daten. Ausgeblendete Master, Ebenen, Features und Hinweise erscheinen beim Zurückwechseln wieder.",
+    ),
+    ("Switched to Runes Lite", "Zu Runes Lite gewechselt"),
+    ("Switched to Runes", "Zu Runes gewechselt"),
+    ("Layers are available in Runes.", "Ebenen sind in Runes verfügbar."),
+    (
+        "TrueType export is available in Runes.",
+        "Der TrueType-Export ist in Runes verfügbar.",
+    ),
+    ("UFO import is available in Runes.", "Der UFO-Import ist in Runes verfügbar."),
+    ("UFO export is available in Runes.", "Der UFO-Export ist in Runes verfügbar."),
+    (
+        "Variable fonts are available in Runes.",
+        "Variable Fonts sind in Runes verfügbar.",
+    ),
+    ("Plug-ins are available in Runes.", "Plug-ins sind in Runes verfügbar."),
     ("File", "Datei"),
     ("Edit", "Bearbeiten"),
     ("View", "Ansicht"),
@@ -793,7 +829,7 @@ const DE: &[(&str, &str)] = &[
     ("Font", "Schrift"),
     ("document", "Dokument"),
     ("documents", "Dokumente"),
-    ("Version {} · Phase 6", "Version {} · Phase 6"),
+    ("Version {} · Phase 8", "Version {} · Phase 8"),
     ("{} {} · {} sets", "{} {} · {} Sätze"),
     ("Ctrl+N", "Strg+N"),
     ("Ctrl+O", "Strg+O"),

@@ -1507,6 +1507,33 @@ pub struct Font {
 }
 
 impl Font {
+    /// A read-only export view of the font for Runes Lite. The document keeps
+    /// every master, layer, feature and hint; this copy only removes what the
+    /// Lite workspace does not expose, so OTF export matches what Lite shows.
+    pub fn lite_export(&self) -> Font {
+        let mut font = self.clone();
+        font.masters.truncate(1);
+        font.master_order = font.masters.first().map(|m| vec![m.id]).unwrap_or_default();
+        font.instances.clear();
+        font.axes = Axes::default();
+        font.features.clear();
+        font.custom_parameters.clear();
+        if let Some(master) = font.masters.first_mut() {
+            master.custom_axis_values.clear();
+        }
+        for rune in &mut font.runes {
+            rune.layers
+                .retain(|layer| layer.kind == LayerKind::Master && layer.master == 0);
+            for layer in &mut rune.layers {
+                layer.hints.clear();
+                layer.mask = false;
+                layer.color = None;
+            }
+        }
+        font.kerning.retain(|pair| !pair.is_group());
+        font
+    }
+
     pub fn new(family: &str) -> Self {
         let mut font = Self {
             family_name: family.to_string(),
@@ -3477,6 +3504,67 @@ mod tests {
             DocumentFile::parse(&bad_units.to_string()),
             Err(DocumentParseError::Damaged(_))
         ));
+    }
+
+    #[test]
+    fn lite_export_keeps_only_the_visible_lite_view() {
+        let mut font = crate::demo::build_demo_font();
+        let second = font.duplicate_master(0).expect("second master");
+        font.masters[second].name = "Bold".to_string();
+        font.features.push(FontFeature {
+            tag: "liga".to_string(),
+            code: "sub f i by fi;".to_string(),
+        });
+        font.custom_parameters.push(CustomParameter {
+            name: "Kept in the project".to_string(),
+            value: "yes".to_string(),
+        });
+        font.add_instance();
+        font.kerning
+            .push(KerningPair::group_pair("A", "V", -40.0));
+        let glyph_pair = KerningPair::glyph("A", "V", -70.0);
+        font.kerning.push(glyph_pair.clone());
+        let rune_id = font.rune_by_name("A").unwrap().id;
+        let mut backup = Layer::new_master(font.take_id(), "Backup", 0, 500.0);
+        backup.kind = LayerKind::Backup;
+        backup.hints.push(Hint::new(HintAxis::Vertical, 50.0, 60.0));
+        font.runes
+            .iter_mut()
+            .find(|rune| rune.id == rune_id)
+            .unwrap()
+            .layers
+            .push(backup);
+        let original = font.clone();
+
+        let lite = font.lite_export();
+        assert_eq!(lite.masters.len(), 1);
+        assert_eq!(lite.master_order, vec![lite.masters[0].id]);
+        assert!(lite.instances.is_empty());
+        assert!(lite.features.is_empty());
+        assert!(lite.custom_parameters.is_empty());
+        assert!(lite.axes.custom.is_empty());
+        assert!(lite.kerning.iter().all(|pair| !pair.is_group()));
+        assert!(lite.kerning.contains(&glyph_pair));
+        let rune = lite.rune_by_name("A").unwrap();
+        assert!(
+            rune.layers.iter().all(|layer| {
+                layer.kind == LayerKind::Master && layer.master == 0 && layer.hints.is_empty()
+            }),
+            "Lite export only carries the visible master layer"
+        );
+        assert_eq!(font.features.len(), 1, "the document itself is unchanged");
+        assert_eq!(font.custom_parameters.len(), 1);
+        assert_eq!(font.masters.len(), 2);
+        assert_eq!(
+            font.rune_by_name("A")
+                .unwrap()
+                .layers
+                .iter()
+                .filter(|layer| layer.kind == LayerKind::Backup)
+                .count(),
+            1
+        );
+        assert_eq!(font, original);
     }
 
     #[test]

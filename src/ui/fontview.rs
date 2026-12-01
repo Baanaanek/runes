@@ -93,7 +93,12 @@ fn toolbar(app: &mut RunesApp, ui: &mut Ui) {
     let font = &doc.font;
     let master = font.master_at(doc.active_master);
     let title = font.family_name.clone();
-    let subtitle = master.name.clone();
+    let lite = app.workspace_lite();
+    let subtitle = if lite {
+        t("Runes Lite").to_string()
+    } else {
+        master.name.clone()
+    };
     let count = font.runes.len();
     let active_master = doc.active_master;
     let master_names: Vec<String> = font.masters.iter().map(|m| m.name.clone()).collect();
@@ -125,26 +130,28 @@ fn toolbar(app: &mut RunesApp, ui: &mut Ui) {
             );
         });
         ui.add_space(theme::space::LG);
-        let mut chosen_master = active_master;
-        ui.scope(|ui| {
-            ui.spacing_mut().button_padding = Vec2::new(theme::space::LG, theme::space::SM);
-            egui::ComboBox::from_id_salt("fv-master-switch")
-                .selected_text(
-                    master_names
-                        .get(active_master)
-                        .cloned()
-                        .unwrap_or_default(),
-                )
-                .width(112.0)
-                .show_ui(ui, |ui| {
-                    for (index, name) in master_names.iter().enumerate() {
-                        ui.selectable_value(&mut chosen_master, index, name);
-                    }
-                });
-        });
-        if chosen_master != active_master {
-            if let Some(doc) = app.doc.as_mut() {
-                doc.active_master = chosen_master;
+        if !lite {
+            let mut chosen_master = active_master;
+            ui.scope(|ui| {
+                ui.spacing_mut().button_padding = Vec2::new(theme::space::LG, theme::space::SM);
+                egui::ComboBox::from_id_salt("fv-master-switch")
+                    .selected_text(
+                        master_names
+                            .get(active_master)
+                            .cloned()
+                            .unwrap_or_default(),
+                    )
+                    .width(112.0)
+                    .show_ui(ui, |ui| {
+                        for (index, name) in master_names.iter().enumerate() {
+                            ui.selectable_value(&mut chosen_master, index, name);
+                        }
+                    });
+            });
+            if chosen_master != active_master {
+                if let Some(doc) = app.doc.as_mut() {
+                    doc.active_master = chosen_master;
+                }
             }
         }
         ui.add_space(theme::space::SM);
@@ -242,9 +249,10 @@ fn sidebar(app: &mut RunesApp, ui: &mut Ui) {
                 }
             }
 
-            ui.add_space(theme::space::XL);
-            widgets::section_label(ui, t("Masters"));
-            for (index, master) in font.masters.iter().enumerate() {
+            if !app.workspace_lite() {
+                ui.add_space(theme::space::XL);
+                widgets::section_label(ui, t("Masters"));
+                for (index, master) in font.masters.iter().enumerate() {
                 let active = active_master == index;
                 let (rect, response) = ui.allocate_exact_size(
                     Vec2::new(ui.available_width(), theme::Theme::default().row_height),
@@ -285,9 +293,10 @@ fn sidebar(app: &mut RunesApp, ui: &mut Ui) {
                         },
                     ),
                 );
-                if response.clicked() {
-                    if let Some(doc) = app.doc.as_mut() {
-                        doc.active_master = index;
+                    if response.clicked() {
+                        if let Some(doc) = app.doc.as_mut() {
+                            doc.active_master = index;
+                        }
                     }
                 }
             }
@@ -530,6 +539,7 @@ fn grid(app: &mut RunesApp, ui: &mut Ui) {
                                 selected.contains(id),
                                 multi && selected.contains(id),
                                 app.font_view.show_empty_cells,
+                                app.workspace_lite(),
                             );
                             if response.double_clicked() {
                                 clicked_cell = Some((*id, response.clone(), true));
@@ -571,6 +581,7 @@ fn cell_widget(
     selected: bool,
     multi: bool,
     show_empty: bool,
+    lite: bool,
 ) -> egui::Response {
     let (rect, response) = ui.allocate_exact_size(size, Sense::click());
     crate::ui::hits::record(ui, format!("rune.{}", rune.name), rect);
@@ -641,7 +652,11 @@ fn cell_widget(
     let upem = font.units_per_em as f32;
     let view = render::em_transform(font, master, glyph_area, 2.0);
     if has_shapes {
-        render::draw_rune(ui.painter(), font, rune, master, &view, on_fill);
+        if lite {
+            render::draw_rune_master(ui.painter(), font, rune, master, &view, on_fill);
+        } else {
+            render::draw_rune(ui.painter(), font, rune, master, &view, on_fill);
+        }
     } else if show_empty {
         let baseline_y = view.to_screen(crate::model::P::new(0.0, 0.0)).y;
         ui.painter().line_segment(
@@ -771,7 +786,11 @@ fn list(app: &mut RunesApp, ui: &mut Ui) {
                     Vec2::splat(22.0),
                 );
                 let view = render::em_transform(&font, master, glyph_rect, 1.0);
-                render::draw_rune(ui.painter(), &font, rune, master, &view, muted);
+                if app.workspace_lite() {
+                    render::draw_rune_master(ui.painter(), &font, rune, master, &view, muted);
+                } else {
+                    render::draw_rune(ui.painter(), &font, rune, master, &view, muted);
+                }
                 let painter = ui.painter();
                 painter.text(
                     Pos2::new(rect.left() + rect.width() * 0.10, rect.center().y),

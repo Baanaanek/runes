@@ -169,7 +169,7 @@ pub fn show(app: &mut RunesApp, ctx: &egui::Context) {
                 .anchor(Align2::CENTER_CENTER, Vec2::ZERO)
                 .frame(window_frame())
                 .show(ctx, |ui| {
-                    let modal = font_info_body(ui, &mut state);
+                    let modal = font_info_body(ui, &mut state, app.workspace_lite());
                     apply = modal.apply;
                     close = modal.close;
                 });
@@ -230,7 +230,14 @@ pub fn show(app: &mut RunesApp, ctx: &egui::Context) {
                     };
                     let font = &doc.font;
                     state.master = state.master.min(font.masters.len().saturating_sub(1));
-                    let variable_available = font.has_variable_axes() && font.masters.len() > 1;
+                    let lite = app.workspace_lite();
+                    if lite {
+                        state.master = doc.active_master;
+                        state.mode = ExportMode::Static;
+                        state.format = ExportFormat::OpenTypeCff;
+                    }
+                    let variable_available =
+                        !lite && font.has_variable_axes() && font.masters.len() > 1;
                     if !variable_available {
                         state.mode = ExportMode::Static;
                     }
@@ -304,18 +311,20 @@ pub fn show(app: &mut RunesApp, ctx: &egui::Context) {
                     }
                     widgets::section_label(ui, t("Outline format"));
                     ui.horizontal(|ui| {
-                        let ttf = widgets::button(
-                            ui,
-                            t("TrueType"),
-                            if state.format == ExportFormat::TrueType {
-                                widgets::ButtonKind::Primary
-                            } else {
-                                widgets::ButtonKind::Ghost
-                            },
-                        );
-                        crate::ui::hits::record(ui, "export.format.ttf", ttf.rect);
-                        if ttf.clicked() {
-                            state.format = ExportFormat::TrueType;
+                        if !lite {
+                            let ttf = widgets::button(
+                                ui,
+                                t("TrueType"),
+                                if state.format == ExportFormat::TrueType {
+                                    widgets::ButtonKind::Primary
+                                } else {
+                                    widgets::ButtonKind::Ghost
+                                },
+                            );
+                            crate::ui::hits::record(ui, "export.format.ttf", ttf.rect);
+                            if ttf.clicked() {
+                                state.format = ExportFormat::TrueType;
+                            }
                         }
                         let cff = widgets::button(
                             ui,
@@ -417,28 +426,30 @@ pub fn show(app: &mut RunesApp, ctx: &egui::Context) {
                         );
                     } else {
                         widgets::section_label(ui, t("Master"));
-                        let selected = format!(
-                            "{} · {:.0}",
-                            font.master_at(state.master).name,
-                            font.master_at(state.master).weight
-                        );
-                        let combo = egui::ComboBox::from_id_salt("export-master")
-                            .selected_text(selected)
-                            .width(ui.available_width())
-                            .show_ui(ui, |ui| {
-                                for (index, master) in font.masters.iter().enumerate() {
-                                    if ui
-                                        .selectable_label(
-                                            state.master == index,
-                                            format!("{} · {:.0}", master.name, master.weight),
-                                        )
-                                        .clicked()
-                                    {
-                                        state.master = index;
+                        if !lite {
+                            let selected = format!(
+                                "{} · {:.0}",
+                                font.master_at(state.master).name,
+                                font.master_at(state.master).weight
+                            );
+                            let combo = egui::ComboBox::from_id_salt("export-master")
+                                .selected_text(selected)
+                                .width(ui.available_width())
+                                .show_ui(ui, |ui| {
+                                    for (index, master) in font.masters.iter().enumerate() {
+                                        if ui
+                                            .selectable_label(
+                                                state.master == index,
+                                                format!("{} · {:.0}", master.name, master.weight),
+                                            )
+                                            .clicked()
+                                        {
+                                            state.master = index;
+                                        }
                                     }
-                                }
-                            });
-                        crate::ui::hits::record(ui, "export.master", combo.response.rect);
+                                });
+                            crate::ui::hits::record(ui, "export.master", combo.response.rect);
+                        }
                         ui.add_space(theme::space::LG);
                         egui::Frame::new()
                             .fill(surface::panel())
@@ -501,7 +512,7 @@ pub fn show(app: &mut RunesApp, ctx: &egui::Context) {
                                 ui,
                                 if variable {
                                     t("Export variable TTF…")
-                                } else if state.format == ExportFormat::OpenTypeCff {
+                                } else if lite || state.format == ExportFormat::OpenTypeCff {
                                     t("Export OTF…")
                                 } else {
                                     t("Export TTF…")
@@ -548,6 +559,46 @@ pub fn show(app: &mut RunesApp, ctx: &egui::Context) {
                 .anchor(Align2::CENTER_CENTER, Vec2::ZERO)
                 .frame(window_frame())
                 .show(ctx, |ui| {
+                    widgets::heading(ui, t("Workspace"));
+                    ui.label(
+                        egui::RichText::new(if app.workspace_lite() {
+                            t("Runes Lite hides advanced font production while keeping every project intact.")
+                        } else {
+                            t("Runes is the complete editor with masters, layers, plug-ins and font production.")
+                        })
+                        .font(theme::font(theme::type_scale::CAPTION))
+                        .color(ink::muted()),
+                    );
+                    ui.add_space(theme::space::SM);
+                    ui.horizontal(|ui| {
+                        for workspace in [
+                            crate::store::WorkspaceMode::Runes,
+                            crate::store::WorkspaceMode::Lite,
+                        ] {
+                            let active = app.workspace_mode() == workspace;
+                            let response = widgets::chip(ui, workspace.label(), active);
+                            let hit = match workspace {
+                                crate::store::WorkspaceMode::Runes => "prefs.workspace.runes",
+                                crate::store::WorkspaceMode::Lite => "prefs.workspace.lite",
+                            };
+                            crate::ui::hits::record(ui, hit, response.rect);
+                            if response.clicked() && !active {
+                                app.set_workspace(workspace);
+                                changed = true;
+                            }
+                        }
+                    });
+                    ui.add_space(theme::space::XS);
+                    ui.label(
+                        egui::RichText::new(t(
+                            "Switching workspaces never removes data. Hidden masters, layers, features and hints return when you switch back.",
+                        ))
+                        .font(theme::font(theme::type_scale::MICRO))
+                        .color(ink::faint()),
+                    );
+                    ui.add_space(theme::space::LG);
+                    widgets::hairline(ui);
+                    ui.add_space(theme::space::SM);
                     widgets::heading(ui, t("Appearance"));
                     ui.add_space(theme::space::SM);
                     let mut show = app.prefs.show_start_window;
@@ -1029,7 +1080,7 @@ pub fn show(app: &mut RunesApp, ctx: &egui::Context) {
                                 .color(ink::text_strong()),
                         );
                         ui.label(
-                            egui::RichText::new(tr!("Version {} · Phase 6", env!("CARGO_PKG_VERSION")))
+                            egui::RichText::new(tr!("Version {} · Phase 8", env!("CARGO_PKG_VERSION")))
                                 .font(theme::font(theme::type_scale::CAPTION))
                                 .color(ink::faint()),
                         );
@@ -1255,7 +1306,7 @@ struct FontInfoResult {
     close: bool,
 }
 
-fn font_info_body(ui: &mut Ui, state: &mut FontInfoState) -> FontInfoResult {
+fn font_info_body(ui: &mut Ui, state: &mut FontInfoState, lite: bool) -> FontInfoResult {
     let mut apply = false;
     let mut close = false;
     let tabs = [
@@ -1268,8 +1319,14 @@ fn font_info_body(ui: &mut Ui, state: &mut FontInfoState) -> FontInfoResult {
         ("parameters", t("Parameters")),
         ("notes", t("Notes")),
     ];
+    if lite && matches!(state.tab, 1 | 2 | 3 | 5 | 6) {
+        state.tab = 0;
+    }
     ui.horizontal(|ui| {
         for (index, (key, label)) in tabs.iter().enumerate() {
+            if lite && matches!(index, 1 | 2 | 3 | 5 | 6) {
+                continue;
+            }
             let response = widgets::chip(ui, label, state.tab == index);
             crate::ui::hits::record(ui, format!("fontinfo.tab.{key}"), response.rect);
             if response.clicked() {
@@ -1295,11 +1352,15 @@ fn font_info_body(ui: &mut Ui, state: &mut FontInfoState) -> FontInfoResult {
     ui.add_space(theme::space::SM);
     ui.horizontal(|ui| {
         ui.label(
-            egui::RichText::new(tr!(
-                "{} runes · {} masters · .runes format",
-                state.draft.runes.len(),
-                state.draft.masters.len()
-            ))
+            egui::RichText::new(if lite {
+                tr!("{} runes · {} · .runes format", state.draft.runes.len(), t("Runes Lite"))
+            } else {
+                tr!(
+                    "{} runes · {} masters · .runes format",
+                    state.draft.runes.len(),
+                    state.draft.masters.len()
+                )
+            })
             .font(theme::font(theme::type_scale::CAPTION))
             .color(ink::faint()),
         );

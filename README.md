@@ -5,7 +5,7 @@ langfristig plattformübergreifendes Projekt angelegt: Windows-spezifisch sind
 nur Plattformpfade und die native Dateiauswahl; Grafik, Layout, Geometrie und
 die gebündelte UI-Schrift Inter sind plattformneutral.
 
-> **Status: Phasen 1–7 umgesetzt; als Nächstes Phase 8 — Runes Lite.**
+> **Status: Phasen 1–8 umgesetzt; als Nächstes Phase 9 — Gebrauchsanweisung.**
 > Runes schreibt statische TrueType- und CFF-OpenType-Schriften, löst Masken in
 > Binärformaten auf und liest/schreibt UFO-3-Pakete sowie bestehende
 > OpenType-Schriften ein. Dazu kommen `GSUB`-Substitutionen, manuelle
@@ -14,8 +14,9 @@ die gebündelte UI-Schrift Inter sind plattformneutral.
 > Startfenster und Font View sowie Edit View, Kerning, Dialoge und Menüs
 > umgestellt. Hover-, Fokus-, Drag-, Disabled- und Leerzustände sind über die
 > zentralen Tokens vereinheitlicht und durch UI-Interaktionstests abgedeckt.
-> Als Nächstes folgen Runes Lite (Phase 8) und das Handbuch (Phase 9). Siehe
-> [Roadmap](#roadmap).
+> Runes Lite (Phase 8) ist als umschaltbare, reduzierte Arbeitsumgebung
+> umgesetzt; die vollständigen Projektdaten bleiben dabei erhalten. Als
+> Nächstes folgt das Handbuch (Phase 9). Siehe [Roadmap](#roadmap).
 
 ![Startfenster im neuen UI-Redesign](docs/screenshot-start.png)
 
@@ -23,7 +24,7 @@ die gebündelte UI-Schrift Inter sind plattformneutral.
 
 ```bash
 cargo run            # startet Runes
-cargo test           # 209 Tests, davon 54 UI-Interaktionstests
+cargo test           # 212 Tests, davon 56 UI-Interaktionstests
 cargo build --release
 ```
 
@@ -80,6 +81,25 @@ Komponenten, Ankern, einer Sicherungsebene und Kerning liegt unter
   Mehrfachauswahl.
 - Sichern, Sichern unter, Öffnen, Zuletzt geöffnet, ungespeicherte Änderungen
   werden beim Beenden abgefragt.
+
+**Arbeitsumgebung**
+- **Runes** ist der Standard und behält den vollständigen Funktionsumfang.
+  **Runes Lite** ist eine reduzierte Sicht auf dasselbe Dokument und wird über
+  den Umschalter in der Kopfleiste oder unter Einstellungen → Arbeitsumgebung
+  gewählt.
+- Lite blendet Multiple-Master- und Variable-Fonts, Ebenen, Plug-ins/Skripte/
+  Python, eigenen Feature-Code, benutzerdefinierte Font-Parameter, manuelles
+  und TrueType-Hinting, Farbschriften, Smart Components und Pinsel, den
+  Ebenen-Bereich, die Masterverwaltung, Kerning-Modi sowie UFO-/Feature-/
+  Hinting-Import und TTF-/UFO-Export aus (EOT ist nicht implementiert).
+  OTF-, WOFF- und WOFF2-Export sowie alle gemeinsamen Zeichenfunktionen
+  bleiben verfügbar; Runen-Tags bleiben reine Farbmarkierungen.
+- Der Wechsel löscht keine Daten: Master, Ebenen, Features, Hinweise und
+  Farbebenen bleiben im Projekt und erscheinen nach dem Zurückwechseln wieder.
+  Die Auswahl „Runes“ oder „Runes Lite“ ist eine Benutzerpräferenz und wird
+  nicht in der `.runes`-Datei gespeichert.
+
+  ![Runes Lite mit ausgeblendeter Masterverwaltung, Ebenenleiste und reduziertem Export](docs/lite-v2.png)
 
 **Font View**
 - Glyphenraster mit echten Outlines (kubische Bézierkurven, Komponenten,
@@ -816,26 +836,36 @@ Schritten.
    Speichern unter wählt einen neuen. Fenstertitel und Statusleiste zeigen
    ungespeicherte Änderungen. Die Formatbeschreibung steht in
    [docs/RUNES-FORMAT.md](docs/RUNES-FORMAT.md).
-8. **Phase 8 — Runes Lite (bisher als Phase 7 geplant):** umschaltbare, einfachere Arbeitsumgebung in der
-   Anwendung, kein separater Download. **„Runes“ ist der Standard und behält
-   immer den vollständigen Funktionsumfang.** In den Einstellungen und im
-   Umschalter heißen die beiden Modi ausschließlich „Runes“ und „Runes Lite“;
-   die Bezeichnung „Runes (fortgeschritten)“ entfällt. Lite blendet
-   Multiple-Master- und Variable-Fonts, Ebenen, Plug-ins/Skripte/Python,
-   eigenen Feature-Code und benutzerdefinierte Font-Parameter, manuelles und
-   TrueType-Hinting, Farbschriften, Smart Components und Pinsel, den
-   Ebenen-Bereich, die Masterverwaltung, Kerning-Modi, UFO-/Feature-/Hinting-
-   Import sowie TTF-, EOT- und UFO-Export aus; Runen-Tags bleiben als reine
-   Farbmarkierungen. Alle gemeinsamen Funktionen – darunter Pixel-Werkzeug,
-   Eck- und Kappen-Komponenten, automatische Ausrichtung sowie OTF-, WOFF- und
-   **WOFF2-Export** – verhalten sich unverändert. **WOFF2 ist keine
-   Lite-Exklusivfunktion: Runes und Runes Lite schreiben beide WOFF2.** Die
-   übrigen im Lite-Dokument mit „Entscheide du“ markierten Bereiche werden in
-   dieser Phase bewertet.
+8. **Phase 8 — Runes Lite: Umgesetzt und abgeschlossen.** Die umschaltbare,
+   einfachere Arbeitsumgebung ist Teil derselben Anwendung, kein separater
+   Download. **„Runes“ ist der Standard und behält immer den vollständigen
+   Funktionsumfang.** In den Einstellungen und im Umschalter heißen die beiden
+   Modi ausschließlich „Runes“ und „Runes Lite“. Der Umschalter sitzt in der
+   Kopfleiste; die Einstellungen bieten denselben Wechsel mit einer kurzen
+   Erklärung. Lite blendet Multiple-Master- und Variable-Fonts, Ebenen,
+   Plug-ins/Skripte/Python, eigenen Feature-Code und benutzerdefinierte
+   Font-Parameter, manuelles und TrueType-Hinting, Farbschriften, Smart
+   Components und Pinsel, den Ebenen-Bereich, die Masterverwaltung,
+   Kerning-Modi sowie UFO-/Feature-/Hinting-Import und TTF-/UFO-Export aus;
+   Runen-Tags bleiben als reine Farbmarkierungen. Alle gemeinsamen Funktionen –
+   darunter Pixel-Werkzeug, Eck- und Kappen-Komponenten, automatische
+   Ausrichtung sowie OTF-, WOFF- und **WOFF2-Export** – verhalten sich
+   unverändert. OTF-Export nutzt in Lite eine reduzierte Kopie mit einem Master,
+   ausschließlich Master-Ebenen und ohne Features, eigene Parameter, Hints oder
+   Gruppen-Kerning. **WOFF2 ist keine Lite-Exklusivfunktion: Runes und Runes
+   Lite schreiben beide WOFF2.** Der Moduswechsel setzt den aktiven Master auf
+   0 und stellt geöffnete Editor-Tabs auf die Master-Ebene zurück; alle
+   übrigen Daten bleiben im Dokument erhalten. Die Auswahl ist eine
+   Benutzerpräferenz und wird nicht in `.runes` gespeichert. Getestet sind
+   Umschalter, ausgeblendete Menüs, Tabs, Ebenen- und Hinting-Bedienelemente, der
+   erzwungene OTF-Export, der Datenerhalt beim Zurückwechseln sowie ein echter
+   Speichern-/Öffnen-Roundtrip in Lite.
 9. **Phase 9 — Gebrauchsanweisung:** Hilfe → Handbuch mit zwei getrennten,
    knappen Anleitungen für Runes und Runes Lite. Nur reale Bedienabläufe und
    Einschränkungen, keine erfundenen Funktionen; die Bezeichnung „Runes
    (fortgeschritten)“ wird auch dort nicht verwendet.
+
+**Nächster offener Punkt: Phase 9 — Gebrauchsanweisung.**
 
 ## Lizenz
 

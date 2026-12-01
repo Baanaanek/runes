@@ -1,6 +1,6 @@
 # Runes — UI-Designsystem v2
 
-Status: **Phase 7 abgeschlossen — Projektformat, Dateisicherheit und Fehlerdialog umgesetzt.**
+Status: **Phase 8 abgeschlossen — Runes Lite als umschaltbare Arbeitsumgebung umgesetzt; als Nächstes folgt Phase 9, das Handbuch.**
 Grundlage ist das separat gelieferte Dokument „Runes – UI-Designsystem (v2)“.
 Die dortigen Maße sind ungefähre Referenzwerte aus einem etwa 850 × 705 px
 großen Testfenster; sie werden auf die tatsächliche Fenstergröße und die
@@ -92,7 +92,7 @@ Visualisierung und wird nicht in die Anwendung übernommen.
 
 ![Plug-in-Manager im neuen Dialogstil](dialogs-plugins-v2.png)
 
-![Über Runes mit Phase 6](dialogs-about-v2.png)
+![Über Runes mit Phase 8](dialogs-about-v2.png)
 
 ![Tastenkürzel-Übersicht](dialogs-shortcuts-v2.png)
 
@@ -121,7 +121,7 @@ Visualisierung und wird nicht in die Anwendung übernommen.
   `shadow::popup()`. Der Theme-Test prüft diese Werte zentral.
 - **Tests:** Zwei neue UI-Interaktionstests decken Hover/Disabled in Menüs und
   alle Leerzustände ab; ein Design-Test prüft die gemeinsamen
-  Hover-/Fokus-/Pressed-Pfade. Insgesamt laufen 209 Tests, davon 54
+  Hover-/Fokus-/Pressed-Pfade. Insgesamt laufen 212 Tests, davon 56
   UI-Interaktionstests.
 
 ### Projektdatei und Fehlerdialog (Phase 7, umgesetzt)
@@ -148,8 +148,43 @@ Visualisierung und wird nicht in die Anwendung übernommen.
   Metrik-Schlüsseln, Hinweisen, Guides, Ankern, Hintergrund, Farbebene und
   Kerning. Fehlerfall-Tests decken beschädigte, abgeschnittene, falsch
   gekennzeichnete, zukünftige sowie fehlende Dateien und Schreibfehler ab.
-  Phase 6 und Phase 7 sind abgeschlossen; als Nächstes folgt Runes Lite
-  (Phase 8).
+  Phase 6 und Phase 7 sind abgeschlossen.
+
+### Runes Lite (Phase 8, umgesetzt)
+
+- **Umschalter:** Die Kopfleiste trägt links vom Dokumenttitel einen ruhigen
+  Segmentumschalter „Runes | Runes Lite“; dieselbe Wahl steht unter
+  Einstellungen → Arbeitsumgebung mit einer kurzen Erklärung. Beide Wege
+  nutzen die bestehenden Kapsel-, Fokus-, Hover- und Auswahl-Tokens, keine neue
+  Farbe und keinen neuen Stil.
+- **Standard:** „Runes“ bleibt vorausgewählt und vollständig. Die Auswahl ist
+  eine Benutzerpräferenz im Profil und wird nicht in der `.runes`-Datei
+  gespeichert.
+- **Lite-Sicht:** Master-Umschalter und Masters-Sidebar, Ebenen-Bereich,
+  Ebenen-Menü und Ebenen-Inspektor, Hinting-Bedienelemente, Kerning-Gruppen
+  und -Modi, Plug-ins, UFO-/Feature-/Hinting-Import, TTF-/UFO-Export sowie die
+  Tabs für Master, Interpolation, Variable, Features und Parameter entfallen.
+  Der Exportdialog erzwingt statisches CFF-OTF; OTF-Export verwendet eine
+  reduzierte Dokumentkopie mit einem Master und ohne Features, eigene
+  Parameter, Hints oder Gruppen-Kerning. Runen-Tags bleiben reine
+  Farbmarkierungen, OTF/WOFF/WOFF2 und alle gemeinsamen Zeichenfunktionen
+  bleiben verfügbar.
+- **Daten:** Der Wechsel löscht nichts. Master, Ebenen, Features, Hinweise,
+  Farbschichten und Kerning bleiben im Dokument; beim Wechsel nach Lite wird
+  der aktive Master auf 0 gesetzt und geöffnete Editor-Tabs zeigen die
+  Master-Ebene. Zurück in Runes erscheinen alle Bereiche wieder.
+- **Tests:** Ein UI-Interaktionstest schaltet über die echten Chips um, prüft
+  ausgeblendete Menüs, Tabs, Ebenen- und Hinting-Hits, den erzwungenen
+  OTF-Export und die Wiederherstellung in Runes. Ein Modelltest prüft die
+  reduzierte Exportkopie, ein Store-Test die Präferenz und den alten Default;
+  ein echter `.runes`-Roundtrip in Lite erhält alle ausgeblendeten Daten.
+
+![Runes Lite in der Font View](lite-v2.png)
+
+![Runes Lite in der Edit View ohne Ebenen- und Hinting-Bereich](lite-edit-v2.png)
+
+**Abgeschlossen:** Phase 8. **Nächster offener Punkt:** Phase 9 —
+Gebrauchsanweisung.
 
 ## Leitentscheidungen
 
@@ -186,10 +221,12 @@ Visualisierung und wird nicht in die Anwendung übernommen.
 
 - **Startfenster:** Dokumentraster mit „Neues Dokument“, zuletzt geöffneten
   Dateien und Infopanel; Schließen-Aktion und Startoption bleiben erhalten.
-- **Kopfleiste:** Sidebar-/Inspector-Schalter, Master-Umschalter, Titel,
+- **Kopfleiste:** Sidebar-/Inspector-Schalter, Master-Umschalter (nur in
+  Runes), Arbeitsumgebungs-Chips „Runes | Runes Lite“, Titel,
   kontextsensitive Werkzeug-Kapsel und Ansichtsschalter.
-- **Sidebar:** Suche, Kategorien, Sprachen, Filter und Runendaten. Zeilen mit
-  Chevron, Monoline-Icon, Name und Zähler; Auswahl als volle grüne Fläche.
+- **Sidebar:** Suche, Kategorien, Sprachen, Filter und Runendaten; der
+  Masters-Bereich erscheint nur in Runes. Zeilen mit Chevron, Monoline-Icon,
+  Name und Zähler; Auswahl als volle grüne Fläche.
 - **Runenraster:** große Runen, dezente Namen, klare Auswahl, heller
   Mehrfachauswahl-Zustand, leere Platzhalter und ruhige Statusmarken.
 - **Inspector:** ausklappbare Sektionen für Maße, Pfade, Ebenen,
@@ -210,8 +247,8 @@ Hover, Fokus, Drag, gedrückt, deaktiviert und leer sind für die umgestellten
 Ansichten definiert und über die zentralen Tokens verdrahtet. Die Ansichten
 des ersten und zweiten Inkrements sind neu fotografiert und gegen diese Regeln
 sowie die feste Palette geprüft. Die Zustandsmatrix, der Projektdatei-Fehler-
-dialog und die UI-Interaktionstests sind umgesetzt; Phase 6 und Phase 7 sind
-abgeschlossen.
+dialog und die UI-Interaktionstests sind umgesetzt; Phase 6, Phase 7 und
+Phase 8 sind abgeschlossen. Als Nächstes folgt Phase 9, das Handbuch.
 
 ## Begriff „Rune“ und „Glyph“
 

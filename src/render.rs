@@ -539,6 +539,23 @@ pub fn draw_rune(
     }
 }
 
+/// Fills only the master layer. Runes Lite uses this so backup, colour and
+/// masked layers stay in the document but are not part of the drawing surface.
+pub fn draw_rune_master(
+    painter: &Painter,
+    font: &Font,
+    rune: &Rune,
+    master: usize,
+    view: &ViewTransform,
+    fill: Color32,
+) {
+    let Some(layer) = rune.master_layer(master) else {
+        return;
+    };
+    let contours = layer_contours(font, layer, master);
+    draw_outlines_masked(painter, view, &contours, &[], fill, None);
+}
+
 /// Computes a transform that fits the font's em box (plus overshoot) into `rect`.
 pub fn em_transform(font: &Font, master: usize, rect: Rect, padding: f32) -> ViewTransform {
     let m = font.master_at(master);

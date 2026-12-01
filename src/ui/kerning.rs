@@ -19,6 +19,11 @@ pub fn show(app: &mut RunesApp, ui: &mut Ui) {
     let Some(doc) = &app.doc else { return };
     let title = doc.font.family_name.clone();
     let master = doc.font.master_at(doc.active_master).name.clone();
+    let subtitle = if app.workspace_lite() {
+        t("Runes Lite").to_string()
+    } else {
+        master
+    };
 
     egui::TopBottomPanel::top("kern_toolbar")
         .exact_height(metrics.kerning_toolbar)
@@ -27,7 +32,7 @@ pub fn show(app: &mut RunesApp, ui: &mut Ui) {
                 .fill(surface::paper())
                 .inner_margin(Margin::symmetric(theme::space::XL as i8, theme::space::MD as i8)),
         )
-        .show_inside(ui, |ui| toolbar(app, ui, &title, &master));
+        .show_inside(ui, |ui| toolbar(app, ui, &title, &subtitle));
 
     egui::TopBottomPanel::bottom("kern_status")
         .exact_height(metrics.statusbar_height)
@@ -112,6 +117,24 @@ fn status_bar(app: &RunesApp, ui: &mut Ui) {
     let Some(font) = app.doc.as_ref().map(|doc| &doc.font) else {
         return;
     };
+    if app.workspace_lite() {
+        let pairs = font.kerning.iter().filter(|pair| !pair.is_group()).count();
+        ui.horizontal_centered(|ui| {
+            ui.label(
+                egui::RichText::new(tr!("{} Kerning pairs", pairs))
+                    .font(theme::font(theme::type_scale::CAPTION))
+                    .color(ink::faint()),
+            );
+            ui.with_layout(Layout::right_to_left(egui::Align::Center), |ui| {
+                ui.label(
+                    egui::RichText::new(t("Select a pair in the list or set a value for the current glyphs."))
+                        .font(theme::font(theme::type_scale::MICRO))
+                        .color(ink::faint()),
+                );
+            });
+        });
+        return;
+    }
     let groups = font.kerning.iter().filter(|pair| pair.is_group()).count();
     let exceptions = font.kerning.len() - groups;
     let group_label = if groups == 1 {
@@ -160,6 +183,7 @@ fn pairs_panel(app: &mut RunesApp, ui: &mut Ui) {
     );
     ui.add_space(theme::space::LG);
     let selected = app.kerning.selected;
+    let lite = app.workspace_lite();
     let mut remove_selected = false;
     ui.horizontal(|ui| {
         widgets::section_label(ui, t("Kerning pairs"));
@@ -195,7 +219,9 @@ fn pairs_panel(app: &mut RunesApp, ui: &mut Ui) {
                 .iter()
                 .enumerate()
                 .filter(|(_, pair)| {
-                    filter.is_empty() || pair_label(pair).to_lowercase().contains(&filter)
+                    (!lite || !pair.is_group())
+                        && (filter.is_empty()
+                            || pair_label(pair).to_lowercase().contains(&filter))
                 })
                 .map(|(index, pair)| (index, pair.clone()))
                 .collect();
@@ -257,7 +283,7 @@ fn pairs_panel(app: &mut RunesApp, ui: &mut Ui) {
 
     if let Some((index, pair)) = clicked {
         app.kerning.selected = Some(index);
-        app.kerning.group_mode = pair.is_group();
+        app.kerning.group_mode = !lite && pair.is_group();
         if let Some(id) = pair_side_rune(&font, &pair, true) {
             app.kerning.left = Some(id);
         }
@@ -334,25 +360,35 @@ fn controls(app: &mut RunesApp, ui: &mut Ui) {
             ui.add_space(theme::space::XS);
             widgets::section_label(ui, t("Kerning value"));
 
-            let mut group_mode = app.kerning.group_mode;
+            let lite = app.workspace_lite();
+            let mut group_mode = app.kerning.group_mode && !lite;
+            if lite {
+                app.kerning.group_mode = false;
+            }
             ui.horizontal(|ui| {
                 let pair_kind = if group_mode {
                     widgets::ButtonKind::Secondary
                 } else {
                     widgets::ButtonKind::Primary
                 };
-                if widgets::button(ui, t("Pair"), pair_kind).clicked() {
+                let pair = widgets::button(ui, t("Pair"), pair_kind);
+                crate::ui::hits::record(ui, "kerning.mode.pair", pair.rect);
+                if pair.clicked() {
                     group_mode = false;
                     app.kerning.group_mode = false;
                 }
-                let group_kind = if group_mode {
-                    widgets::ButtonKind::Primary
-                } else {
-                    widgets::ButtonKind::Secondary
-                };
-                if widgets::button(ui, t("Group"), group_kind).clicked() {
-                    group_mode = true;
-                    app.kerning.group_mode = true;
+                if !lite {
+                    let group_kind = if group_mode {
+                        widgets::ButtonKind::Primary
+                    } else {
+                        widgets::ButtonKind::Secondary
+                    };
+                    let group = widgets::button(ui, t("Group"), group_kind);
+                    crate::ui::hits::record(ui, "kerning.mode.group", group.rect);
+                    if group.clicked() {
+                        group_mode = true;
+                        app.kerning.group_mode = true;
+                    }
                 }
             });
             ui.add_space(theme::space::SM);
@@ -615,8 +651,13 @@ fn preview(app: &mut RunesApp, ui: &mut Ui, font: &Font, master: usize) {
         ],
         Stroke::new(1.0_f32, surface::border_soft()),
     );
-    render::draw_rune(painter, font, left, master, &left_view, ink::text_strong());
-    render::draw_rune(painter, font, right, master, &right_view, ink::text_strong());
+    if app.workspace_lite() {
+        render::draw_rune_master(painter, font, left, master, &left_view, ink::text_strong());
+        render::draw_rune_master(painter, font, right, master, &right_view, ink::text_strong());
+    } else {
+        render::draw_rune(painter, font, left, master, &left_view, ink::text_strong());
+        render::draw_rune(painter, font, right, master, &right_view, ink::text_strong());
+    }
 
     if kerning != 0.0 {
         let start = left_view.to_screen(crate::model::P::new(left.base_width(master), 0.0));
