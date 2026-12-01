@@ -64,11 +64,11 @@ Dokumentationsbilder: `docs/icons-v1.png`, `docs/screenshot-start.png`,
 ## Release-Asset
 
 - Datei: `dist/Runes-Setup-0.8.0.exe`
-- Größe: **5.766.731 Bytes**
+- Größe: **5.766.940 Bytes**
 - Produktversion: **0.8.0**
 - Dateiversion: **0.8.0.0**
 - SHA-256:
-  `2d12e075139736780e6b47ae8561d39656a45eccb069c9bc713409e49d08444b`
+  `736211a87b998f4a4b12a01129a479069290bada8d221836ebab5d0f7523ee82`
 
 Der Hash wird nach dem GitHub-Upload erneut aus dem heruntergeladenen Asset
 gebildet und muss identisch sein.
