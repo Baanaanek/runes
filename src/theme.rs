@@ -37,6 +37,10 @@ pub struct Colors {
     pub border_soft: Color32,
     pub hover: Color32,
     pub selected: Color32,
+    /// Secondary selection tint for a multi-rune selection.
+    pub multi_select: Color32,
+    /// Dark accent dot drawn inside a multi-selected tile.
+    pub multi_select_dot: Color32,
     /// Resting tone for secondary vector icons such as the layer eye.
     pub icon_muted: Color32,
     /// The light icon tone used on accent-filled controls.
@@ -75,6 +79,8 @@ impl Colors {
             border_soft: color(0xE2_E2E2),
             hover: color(0xE2_E2E2),
             selected: color(0xDE_DEDE),
+            multi_select: color(0xCC_F0A7),
+            multi_select_dot: color(0x0E_7A32),
             icon_muted: color(0x9B_9B9B),
             icon_light: color(0xEA_E9E7),
             icon_muted_active: color(0x60_CE80),
@@ -142,6 +148,14 @@ pub mod ink {
 
     pub fn accent_deep() -> Color32 {
         colors().accent_deep
+    }
+
+    pub fn multi_select() -> Color32 {
+        colors().multi_select
+    }
+
+    pub fn multi_select_dot() -> Color32 {
+        colors().multi_select_dot
     }
 
     pub fn on_accent() -> Color32 {
@@ -254,11 +268,37 @@ pub mod surface {
 pub struct Radius;
 
 impl Radius {
-    pub const SM: CornerRadius = CornerRadius::same(6);
-    pub const MD: CornerRadius = CornerRadius::same(9);
-    pub const LG: CornerRadius = CornerRadius::same(14);
-    pub const XL: CornerRadius = CornerRadius::same(20);
+    pub const SM: CornerRadius = CornerRadius::same(8);
+    pub const MD: CornerRadius = CornerRadius::same(10);
+    pub const LG: CornerRadius = CornerRadius::same(18);
+    pub const XL: CornerRadius = CornerRadius::same(26);
     pub const FULL: CornerRadius = CornerRadius::same(255);
+}
+
+/// Central spacing scale. Views should use these names instead of ad-hoc
+/// pixel values so the redesign stays consistent across panels.
+pub mod space {
+    pub const XXS: f32 = 2.0;
+    pub const XS: f32 = 4.0;
+    pub const SM: f32 = 6.0;
+    pub const MD: f32 = 8.0;
+    pub const LG: f32 = 12.0;
+    pub const XL: f32 = 16.0;
+    pub const XXL: f32 = 24.0;
+    pub const XXXL: f32 = 32.0;
+}
+
+/// Typography ramp shared by every screen. Sizes follow the 13 px UI base
+/// from the v2 design system; rune previews use the document font instead.
+pub mod type_scale {
+    pub const MICRO: f32 = 9.5;
+    pub const CAPTION: f32 = 10.5;
+    pub const LABEL: f32 = 11.5;
+    pub const BODY: f32 = 13.0;
+    pub const BUTTON: f32 = 13.0;
+    pub const TITLE: f32 = 13.5;
+    pub const HEADING: f32 = 15.0;
+    pub const DISPLAY: f32 = 17.0;
 }
 
 #[derive(Clone, Copy, Debug)]
@@ -269,19 +309,77 @@ pub struct Theme {
     pub toolbar_height: f32,
     pub menubar_height: f32,
     pub statusbar_height: f32,
+    pub fontview_header: f32,
+    pub fontview_footer: f32,
+    pub grid_cell: f32,
+    pub grid_gap: f32,
 }
 
 impl Default for Theme {
     fn default() -> Self {
         Self {
-            row_height: 26.0,
+            row_height: 28.0,
             sidebar_width: 248.0,
             inspector_width: 292.0,
             toolbar_height: 46.0,
-            menubar_height: 34.0,
-            statusbar_height: 26.0,
+            menubar_height: 36.0,
+            statusbar_height: 28.0,
+            fontview_header: 62.0,
+            fontview_footer: 32.0,
+            grid_cell: 88.0,
+            grid_gap: 8.0,
         }
     }
+}
+
+/// Central elevation and border tokens.
+pub mod shadow {
+    use eframe::egui::{epaint::Shadow, Margin, Stroke};
+
+    use super::{colors, ink};
+
+    pub fn window() -> Shadow {
+        Shadow {
+            offset: [0, 12],
+            blur: 32,
+            spread: 0,
+            color: ink::shadow(38),
+        }
+    }
+
+    pub fn popup() -> Shadow {
+        Shadow {
+            offset: [0, 8],
+            blur: 28,
+            spread: 0,
+            color: ink::shadow(34),
+        }
+    }
+
+    pub fn hairline() -> Stroke {
+        Stroke::new(1.0_f32, colors().border_soft)
+    }
+
+    pub fn card() -> Shadow {
+        Shadow {
+            offset: [0, 2],
+            blur: 10,
+            spread: 0,
+            color: ink::shadow(18),
+        }
+    }
+
+    pub fn menu_margin() -> Margin {
+        Margin::same(6)
+    }
+}
+
+pub fn font_medium(size: f32) -> FontId {
+    FontId::new(size, family_medium())
+}
+
+pub fn family_medium() -> FontFamily {
+    FontFamily::Name("medium".into())
 }
 
 /// Font families used across the app.
@@ -305,12 +403,8 @@ pub fn font_bold(size: f32) -> FontId {
     FontId::new(size, family_bold())
 }
 
-fn load_font(data: Vec<u8>) -> Option<egui::FontData> {
-    Some(egui::FontData::from_owned(data))
-}
-
-/// Installs fonts and the fixed light style. Uses the Windows UI font when
-/// available and falls back to egui's bundled fonts elsewhere.
+/// Installs the bundled Inter family and the fixed light style. Inter is
+/// embedded so the same typography is available on Windows and Debian.
 pub fn install(ctx: &egui::Context) {
     install_fonts(ctx);
     apply_style(ctx);
@@ -318,44 +412,30 @@ pub fn install(ctx: &egui::Context) {
 
 fn install_fonts(ctx: &egui::Context) {
     let mut fonts = egui::FontDefinitions::default();
-    let bold_data = if cfg!(windows) {
-        std::fs::read("C:/Windows/Fonts/segoeuib.ttf").ok()
-    } else {
-        None
-    };
-    let regular_data = if cfg!(windows) {
-        std::fs::read("C:/Windows/Fonts/segoeui.ttf")
-            .ok()
-            .or_else(|| std::fs::read("C:/Windows/Fonts/calibri.ttf").ok())
-    } else {
-        None
-    };
-
-    if let Some(data) = regular_data.and_then(load_font) {
-        fonts
-            .font_data
-            .insert("runes-ui".to_owned(), std::sync::Arc::new(data));
-        fonts.families.insert(
-            FontFamily::Proportional,
-            vec!["runes-ui".to_owned(), "NotoEmoji-Regular".to_owned()],
-        );
-    }
-    if let Some(data) = bold_data.and_then(load_font) {
-        fonts
-            .font_data
-            .insert("runes-bold".to_owned(), std::sync::Arc::new(data));
-        fonts.families.insert(
-            FontFamily::Name("bold".into()),
-            vec!["runes-bold".to_owned(), "runes-ui".to_owned()],
-        );
-    } else {
-        // Fall back to the default proportional family so bold text still works.
-        fonts.families.insert(
-            FontFamily::Name("bold".into()),
-            vec!["Ubuntu-Light".to_owned()],
-        );
-    }
-
+    let regular = egui::FontData::from_static(include_bytes!("../assets/fonts/Inter-Regular.ttf"));
+    let medium = egui::FontData::from_static(include_bytes!("../assets/fonts/Inter-Medium.ttf"));
+    let semibold = egui::FontData::from_static(include_bytes!("../assets/fonts/Inter-SemiBold.ttf"));
+    fonts
+        .font_data
+        .insert("runes-ui".to_owned(), std::sync::Arc::new(regular));
+    fonts
+        .font_data
+        .insert("runes-medium".to_owned(), std::sync::Arc::new(medium));
+    fonts
+        .font_data
+        .insert("runes-semibold".to_owned(), std::sync::Arc::new(semibold));
+    fonts.families.insert(
+        FontFamily::Proportional,
+        vec!["runes-ui".to_owned(), "NotoEmoji-Regular".to_owned()],
+    );
+    fonts.families.insert(
+        FontFamily::Name("medium".into()),
+        vec!["runes-medium".to_owned(), "runes-ui".to_owned()],
+    );
+    fonts.families.insert(
+        FontFamily::Name("bold".into()),
+        vec!["runes-semibold".to_owned(), "runes-ui".to_owned()],
+    );
     fonts.families.insert(
         FontFamily::Monospace,
         vec![
@@ -372,10 +452,10 @@ fn install_fonts(ctx: &egui::Context) {
 pub fn apply_style(ctx: &egui::Context) {
     let mut style = (*ctx.style()).clone();
     style.text_styles = [
-        (TextStyle::Heading, font_bold(17.0)),
-        (TextStyle::Body, font(13.5)),
-        (TextStyle::Button, font(13.0)),
-        (TextStyle::Small, font(11.0)),
+        (TextStyle::Heading, font_bold(type_scale::DISPLAY)),
+        (TextStyle::Body, font(type_scale::BODY)),
+        (TextStyle::Button, font_medium(type_scale::BUTTON)),
+        (TextStyle::Small, font(type_scale::LABEL)),
         (
             TextStyle::Monospace,
             FontId::new(12.0, FontFamily::Monospace),
@@ -396,18 +476,8 @@ pub fn apply_style(ctx: &egui::Context) {
     visuals.hyperlink_color = ink::accent_ink();
     visuals.window_corner_radius = Radius::LG;
     visuals.menu_corner_radius = Radius::MD;
-    visuals.window_shadow = egui::epaint::Shadow {
-        offset: [0, 10],
-        blur: 30,
-        spread: 0,
-        color: ink::shadow(38),
-    };
-    visuals.popup_shadow = egui::epaint::Shadow {
-        offset: [0, 6],
-        blur: 18,
-        spread: 0,
-        color: ink::shadow(30),
-    };
+    visuals.window_shadow = shadow::window();
+    visuals.popup_shadow = shadow::popup();
 
     let widgets = &mut visuals.widgets;
     widgets.noninteractive.bg_fill = surface::panel();
@@ -440,11 +510,11 @@ pub fn apply_style(ctx: &egui::Context) {
     widgets.open.corner_radius = Radius::SM;
     widgets.open.fg_stroke = Stroke::new(1.0_f32, ink::text_strong());
 
-    style.spacing.item_spacing = egui::vec2(8.0, 6.0);
-    style.spacing.button_padding = egui::vec2(10.0, 6.0);
-    style.spacing.menu_margin = egui::Margin::same(6);
-    style.spacing.indent = 16.0;
-    style.spacing.interact_size = egui::vec2(30.0, 26.0);
+    style.spacing.item_spacing = egui::vec2(space::MD, space::SM);
+    style.spacing.button_padding = egui::vec2(space::LG, space::SM);
+    style.spacing.menu_margin = shadow::menu_margin();
+    style.spacing.indent = space::XL;
+    style.spacing.interact_size = egui::vec2(30.0, theme_row_height());
     style.spacing.slider_width = 120.0;
     style.spacing.text_edit_width = 160.0;
 
@@ -466,6 +536,10 @@ pub fn paint_logo(painter: &egui::Painter, rect: egui::Rect, accent: Color32, ma
     painter.line_segment([pt(0.56, 0.46), pt(0.16, 0.46)], stroke);
     // Leg.
     painter.line_segment([pt(0.22, 0.44), pt(0.82, 0.90)], stroke);
+}
+
+fn theme_row_height() -> f32 {
+    Theme::default().row_height
 }
 
 /// Rasterises the app icon (64×64 RGBA) for the window/taskbar.
@@ -585,6 +659,26 @@ mod tests {
         assert_eq!(c.icon_light, rgb(0xEA_E9E7));
         assert_eq!(c.icon_muted_active, rgb(0x60_CE80));
         assert_eq!(c.on_accent, c.icon_light);
+        assert_eq!(c.multi_select, rgb(0xCC_F0A7));
+        assert_eq!(c.multi_select_dot, rgb(0x0E_7A32));
+    }
+
+    #[test]
+    fn design_tokens_are_shared_by_the_views() {
+        let metrics = Theme::default();
+        assert_eq!(metrics.sidebar_width, 248.0);
+        assert_eq!(metrics.inspector_width, 292.0);
+        assert_eq!(metrics.fontview_header, 62.0);
+        assert_eq!(metrics.fontview_footer, 32.0);
+        assert_eq!(metrics.grid_cell, 88.0);
+        assert_eq!(metrics.grid_gap, 8.0);
+        assert_eq!(Radius::SM.nw, 8);
+        assert_eq!(Radius::MD.nw, 10);
+        assert_eq!(Radius::LG.nw, 18);
+        assert_eq!(Radius::XL.nw, 26);
+        assert_eq!(space::XL, 16.0);
+        assert_eq!(type_scale::BODY, 13.0);
+        assert_eq!(family_medium(), FontFamily::Name("medium".into()));
     }
 
     #[test]
@@ -599,6 +693,8 @@ mod tests {
         for surface in [c.paper, c.panel, c.panel_raised, c.field, c.selected] {
             assert!(contrast(c.faint, surface) >= 4.5);
         }
+        // Multi-selected runes are black on the confirmed light green.
+        assert!(contrast(c.text, c.multi_select) >= 7.0);
         // Section labels and secondary icons are deliberately quiet; their
         // exact tones come from the design brief rather than the text ramp.
         assert_eq!(c.section, rgb(0x82_8280));

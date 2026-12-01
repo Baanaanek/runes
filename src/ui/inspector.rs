@@ -50,11 +50,11 @@ pub fn font_panel(app: &mut RunesApp, ui: &mut Ui) {
         .show(ui, |ui| {
             preview_card(ui, &font, &rune, master);
 
-            ui.add_space(10.0);
+            ui.add_space(theme::space::LG);
             ui.horizontal(|ui| {
                 ui.label(
                     egui::RichText::new(t("Rune"))
-                        .font(theme::font_bold(12.0))
+                        .font(theme::font_bold(theme::type_scale::BODY))
                         .color(ink::text_strong()),
                 );
                 ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
@@ -187,7 +187,7 @@ pub fn font_panel(app: &mut RunesApp, ui: &mut Ui) {
                 }
             }
 
-            ui.add_space(10.0);
+            ui.add_space(theme::space::LG);
             ui.horizontal(|ui| {
                 if widgets::button(ui, t("Edit Rune"), widgets::ButtonKind::Primary).clicked() {
                     app.open_in_editor(id);
@@ -1034,15 +1034,15 @@ fn multi_selection(app: &mut RunesApp, ui: &mut Ui, ids: &[u64]) {
         .show(ui, |ui| {
             ui.label(
                 egui::RichText::new(tr!("{} runes selected", ids.len()))
-                    .font(theme::font_bold(13.0))
+                    .font(theme::font_bold(theme::type_scale::HEADING))
                     .color(ink::text_strong()),
             );
             ui.label(
                 egui::RichText::new(t("Changes apply to every selected rune."))
-                    .font(theme::font(10.5))
+                    .font(theme::font(theme::type_scale::CAPTION))
                     .color(ink::faint()),
             );
-            ui.add_space(12.0);
+            ui.add_space(theme::space::LG);
             widgets::section_label(ui, t("Batch width"));
             let mut width = 500.0;
             let mut apply = false;
@@ -1600,95 +1600,88 @@ fn add_guide_at(app: &mut RunesApp, rune_id: u64, layer_id: u64, guide: Guide) {
 }
 
 fn preview_card(ui: &mut Ui, font: &crate::model::Font, rune: &crate::model::Rune, master: usize) {
-    let (rect, _) = ui.allocate_exact_size(Vec2::new(ui.available_width(), 132.0), Sense::hover());
-    ui.painter()
-        .rect_filled(rect, Radius::MD, surface::panel_raised());
-    ui.painter().rect_stroke(
-        rect,
-        Radius::MD,
-        Stroke::new(1.0_f32, surface::border_soft()),
-        egui::StrokeKind::Inside,
-    );
-    ui.painter().rect_filled(
-        Rect::from_min_size(
-            Pos2::new(rect.left() + 14.0, rect.top() + 0.5),
-            Vec2::new(rect.width() - 28.0, 2.5),
-        ),
-        Radius::FULL,
-        ink::accent(),
-    );
-    let inner = rect.shrink(12.0);
-    if let Some(layer) = rune.master_layer(master) {
-        if !layer.shapes.is_empty() {
-            let width = layer.width;
-            let (mut min, mut max) = layer.bbox().unwrap_or((
-                crate::model::P::new(0.0, 0.0),
-                crate::model::P::new(width, 500.0),
-            ));
-            min.x = min.x.min(0.0);
-            min.y = min.y.min(0.0);
-            max.x = max.x.max(width);
-            max.y = max.y.max(1.0);
-            let glyph_w = (max.x - min.x).max(1.0) as f32;
-            let glyph_h = (max.y - min.y).max(1.0) as f32;
-            let scale = ((inner.width() - 28.0) / glyph_w)
-                .min((inner.height() - 28.0) / glyph_h)
-                .clamp(0.01, 4.0);
-            let origin = Pos2::new(
-                inner.center().x - (min.x + max.x) as f32 * 0.5 * scale,
-                inner.center().y + (min.y + max.y) as f32 * 0.5 * scale,
+    egui::Frame::new()
+        .fill(surface::panel_raised())
+        .corner_radius(Radius::LG)
+        .shadow(theme::shadow::card())
+        .inner_margin(Margin::same(theme::space::XL as i8))
+        .show(ui, |ui| {
+            let (rect, _) = ui.allocate_exact_size(
+                Vec2::new(ui.available_width(), 116.0),
+                Sense::hover(),
             );
-            let view = render::ViewTransform::new(origin, scale);
-            let baseline = view.to_screen(crate::model::P::new(0.0, 0.0)).y;
-            if baseline > inner.top() && baseline < inner.bottom() {
-                ui.painter().line_segment(
-                    [
-                        Pos2::new(inner.left(), baseline),
-                        Pos2::new(inner.right(), baseline),
-                    ],
-                    Stroke::new(1.0_f32, surface::border_soft()),
+            if let Some(layer) = rune.master_layer(master) {
+                if !layer.shapes.is_empty() {
+                    let width = layer.width;
+                    let (mut min, mut max) = layer.bbox().unwrap_or((
+                        crate::model::P::new(0.0, 0.0),
+                        crate::model::P::new(width, 500.0),
+                    ));
+                    min.x = min.x.min(0.0);
+                    min.y = min.y.min(0.0);
+                    max.x = max.x.max(width);
+                    max.y = max.y.max(1.0);
+                    let glyph_w = (max.x - min.x).max(1.0) as f32;
+                    let glyph_h = (max.y - min.y).max(1.0) as f32;
+                    let scale = ((rect.width() - 24.0) / glyph_w)
+                        .min((rect.height() - 24.0) / glyph_h)
+                        .clamp(0.01, 4.0);
+                    let origin = Pos2::new(
+                        rect.center().x - (min.x + max.x) as f32 * 0.5 * scale,
+                        rect.center().y + (min.y + max.y) as f32 * 0.5 * scale,
+                    );
+                    let view = render::ViewTransform::new(origin, scale);
+                    let baseline = view.to_screen(crate::model::P::new(0.0, 0.0)).y;
+                    if baseline > rect.top() && baseline < rect.bottom() {
+                        ui.painter().line_segment(
+                            [
+                                Pos2::new(rect.left(), baseline),
+                                Pos2::new(rect.right(), baseline),
+                            ],
+                            Stroke::new(1.0_f32, surface::border_soft()),
+                        );
+                    }
+                    render::draw_rune(ui.painter(), font, rune, master, &view, ink::text_strong());
+                } else {
+                    let baseline = rect.bottom() - 24.0;
+                    ui.painter().line_segment(
+                        [
+                            Pos2::new(rect.left(), baseline),
+                            Pos2::new(rect.right(), baseline),
+                        ],
+                        Stroke::new(1.0_f32, surface::border_soft()),
+                    );
+                    ui.painter().text(
+                        rect.center(),
+                        Align2::CENTER_CENTER,
+                        t("empty"),
+                        theme::font(theme::type_scale::CAPTION),
+                        ink::faint(),
+                    );
+                }
+            }
+            if rune.locked {
+                icons::paint(
+                    ui.painter(),
+                    Rect::from_center_size(
+                        Pos2::new(rect.right() - 8.0, rect.top() + 8.0),
+                        Vec2::splat(12.0),
+                    ),
+                    Icon::Lock,
+                    ink::faint(),
+                    1.4,
                 );
             }
-            render::draw_rune(ui.painter(), font, rune, master, &view, ink::text_strong());
-        } else {
-            let baseline = inner.bottom() - 24.0;
-            ui.painter().line_segment(
-                [
-                    Pos2::new(inner.left(), baseline),
-                    Pos2::new(inner.right(), baseline),
-                ],
-                Stroke::new(1.0_f32, surface::border_soft()),
-            );
-            ui.painter().text(
-                inner.center(),
-                Align2::CENTER_CENTER,
-                t("empty"),
-                theme::font(10.0),
-                ink::faint(),
-            );
-        }
-    }
-    if rune.locked {
-        icons::paint(
-            ui.painter(),
-            Rect::from_center_size(
-                Pos2::new(rect.right() - 16.0, rect.top() + 16.0),
-                Vec2::splat(12.0),
-            ),
-            Icon::Lock,
-            ink::faint(),
-            1.4,
-        );
-    }
+        });
 }
 
 fn labelled(ui: &mut Ui, label: &str, add: impl FnOnce(&mut Ui)) {
     ui.horizontal(|ui| {
         ui.add_sized(
-            Vec2::new(58.0, 18.0),
+            Vec2::new(62.0, 20.0),
             egui::Label::new(
                 egui::RichText::new(label)
-                    .font(theme::font(10.5))
+                    .font(theme::font(theme::type_scale::CAPTION))
                     .color(ink::muted()),
             ),
         );
@@ -1776,14 +1769,14 @@ fn info_row(ui: &mut Ui, label: &str, value: &str) {
         Pos2::new(rect.left(), rect.center().y),
         Align2::LEFT_CENTER,
         label,
-        theme::font(10.5),
+        theme::font(theme::type_scale::CAPTION),
         ink::muted(),
     );
     painter.text(
         Pos2::new(rect.right(), rect.center().y),
         Align2::RIGHT_CENTER,
         value,
-        theme::font(10.5),
+        theme::font_medium(theme::type_scale::CAPTION),
         ink::text(),
     );
 }

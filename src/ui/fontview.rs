@@ -14,51 +14,55 @@ use crate::theme::{self, ink, surface, Radius};
 use crate::tr;
 use crate::ui::widgets;
 
-const SIDEBAR: f32 = 240.0;
-const INSPECTOR: f32 = 288.0;
-
 pub fn show(app: &mut RunesApp, ui: &mut Ui) {
     if app.doc.is_none() {
         return;
     }
+    let metrics = theme::Theme::default();
     egui::TopBottomPanel::top("fv_toolbar")
-        .exact_height(52.0)
+        .exact_height(metrics.fontview_header)
         .frame(
             egui::Frame::new()
-                .fill(surface::wash())
-                .inner_margin(Margin::symmetric(14, 8)),
+                .fill(surface::paper())
+                .inner_margin(Margin::symmetric(theme::space::XL as i8, theme::space::MD as i8)),
         )
         .show_inside(ui, |ui| toolbar(app, ui));
 
     egui::TopBottomPanel::bottom("fv_status")
-        .exact_height(26.0)
+        .exact_height(metrics.fontview_footer)
         .frame(
             egui::Frame::new()
-                .fill(surface::wash())
-                .inner_margin(Margin::symmetric(14, 4)),
+                .fill(surface::paper())
+                .inner_margin(Margin::symmetric(theme::space::XL as i8, 3)),
         )
         .show_inside(ui, |ui| status_bar(app, ui));
 
     if app.show_sidebar {
         egui::SidePanel::left("fv_side")
-            .exact_width(SIDEBAR)
+            .exact_width(metrics.sidebar_width)
             .resizable(false)
             .frame(
                 egui::Frame::new()
                     .fill(surface::panel())
-                    .inner_margin(Margin::symmetric(12, 12)),
+                    .inner_margin(Margin::symmetric(
+                        theme::space::XL as i8,
+                        theme::space::LG as i8,
+                    )),
             )
             .show_inside(ui, |ui| sidebar(app, ui));
     }
 
     if app.show_inspector {
         egui::SidePanel::right("fv_inspector")
-            .exact_width(INSPECTOR)
+            .exact_width(metrics.inspector_width)
             .resizable(false)
             .frame(
                 egui::Frame::new()
                     .fill(surface::panel())
-                    .inner_margin(Margin::symmetric(14, 12)),
+                    .inner_margin(Margin::symmetric(
+                        theme::space::XL as i8,
+                        theme::space::LG as i8,
+                    )),
             )
             .show_inside(ui, |ui| {
                 crate::ui::inspector::font_panel(app, ui);
@@ -69,7 +73,10 @@ pub fn show(app: &mut RunesApp, ui: &mut Ui) {
         .frame(
             egui::Frame::new()
                 .fill(surface::paper())
-                .inner_margin(Margin::symmetric(16, 14)),
+                .inner_margin(Margin::symmetric(
+                    theme::space::XXL as i8,
+                    theme::space::XL as i8,
+                )),
         )
         .show_inside(ui, |ui| {
             let mode = app.font_view.grid_mode;
@@ -90,22 +97,32 @@ fn toolbar(app: &mut RunesApp, ui: &mut Ui) {
     let count = font.runes.len();
 
     ui.horizontal_centered(|ui| {
+        if widgets::toggle_icon_button(
+            ui,
+            Icon::PanelLeft,
+            32.0,
+            app.show_sidebar,
+            t("Toggle Sidebar"),
+        )
+        .clicked()
+        {
+            app.show_sidebar = !app.show_sidebar;
+        }
+        ui.add_space(theme::space::XS);
         ui.vertical(|ui| {
             ui.spacing_mut().item_spacing.y = 1.0;
             ui.label(
                 egui::RichText::new(title)
-                    .font(theme::font_bold(13.0))
+                    .font(theme::font_bold(theme::type_scale::TITLE))
                     .color(ink::text_strong()),
             );
             ui.label(
                 egui::RichText::new(tr!("{} · {} runes", subtitle, count))
-                    .font(theme::font(10.5))
+                    .font(theme::font(theme::type_scale::CAPTION))
                     .color(ink::faint()),
             );
         });
-        ui.add_space(14.0);
-        ui.separator();
-        ui.add_space(6.0);
+        ui.add_space(theme::space::LG);
         widgets::segmented_icons(
             ui,
             &[(Icon::Grid, t("Grid view")), (Icon::List, t("List view"))],
@@ -113,28 +130,33 @@ fn toolbar(app: &mut RunesApp, ui: &mut Ui) {
         );
 
         ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
+            if widgets::toggle_icon_button(
+                ui,
+                Icon::PanelRight,
+                32.0,
+                app.show_inspector,
+                t("Toggle Inspector"),
+            )
+            .clicked()
+            {
+                app.show_inspector = !app.show_inspector;
+            }
             if widgets::button(ui, t("Edit Rune"), widgets::ButtonKind::Primary).clicked() {
                 app.actions.push(Action::ShowEditView);
             }
-            ui.add_space(6.0);
-            if widgets::icon_button(ui, Icon::Trash, 28.0, t("Delete selected runes")).clicked() {
+            ui.add_space(theme::space::SM);
+            if widgets::icon_button(ui, Icon::Trash, 30.0, t("Delete selected runes")).clicked() {
                 app.actions.push(Action::Delete);
             }
-            if widgets::icon_button(ui, Icon::Kerning, 28.0, t("Kerning")).clicked() {
+            if widgets::icon_button(ui, Icon::Kerning, 30.0, t("Kerning")).clicked() {
                 app.actions.push(Action::ShowKerning);
             }
-            if widgets::icon_button(ui, Icon::Layers, 28.0, t("Duplicate selected runes")).clicked()
+            if widgets::icon_button(ui, Icon::Layers, 30.0, t("Duplicate selected runes")).clicked()
             {
                 app.actions.push(Action::Duplicate);
             }
-            if widgets::icon_button(ui, Icon::Plus, 28.0, t("Add rune")).clicked() {
+            if widgets::icon_button(ui, Icon::Plus, 30.0, t("Add rune")).clicked() {
                 app.actions.push(Action::AddRune);
-            }
-            ui.add_space(10.0);
-            match widgets::zoom_control(ui, app.font_view.zoom) {
-                1 => app.font_view.zoom = (app.font_view.zoom * 1.15).min(1.7),
-                -1 => app.font_view.zoom = (app.font_view.zoom / 1.15).max(0.7),
-                _ => {}
             }
         });
     });
@@ -144,14 +166,9 @@ fn sidebar(app: &mut RunesApp, ui: &mut Ui) {
     let Some(doc) = &app.doc else { return };
     let font = doc.font.clone();
     let active_master = doc.active_master;
-    ui.add_space(2.0);
-    widgets::search_input(
-        ui,
-        &mut app.font_view.search,
-        t("Search runes"),
-        SIDEBAR - 24.0,
-    );
-    ui.add_space(10.0);
+    let width = ui.available_width();
+    widgets::search_input(ui, &mut app.font_view.search, t("Search runes"), width);
+    ui.add_space(theme::space::LG);
 
     ScrollArea::vertical()
         .auto_shrink([false, false])
@@ -164,7 +181,6 @@ fn sidebar(app: &mut RunesApp, ui: &mut Ui) {
                 None,
                 total,
                 app.font_view.category.is_none() && app.font_view.script.is_none(),
-                ink::text(),
             ) {
                 app.font_view.category = None;
                 app.font_view.script = None;
@@ -182,57 +198,58 @@ fn sidebar(app: &mut RunesApp, ui: &mut Ui) {
                     Some(category_icon(category)),
                     count,
                     active,
-                    category_color(category),
                 ) {
                     app.font_view.category = Some(category);
                     app.font_view.script = None;
                 }
             }
 
-            ui.add_space(14.0);
+            ui.add_space(theme::space::XL);
             widgets::section_label(ui, t("Scripts"));
             let mut scripts = font.sorted_scripts();
             scripts.sort();
             for script in scripts {
                 let count = font.runes.iter().filter(|r| r.script == script).count();
                 let active = app.font_view.script.as_deref() == Some(script.as_str());
-                if side_row(ui, &script, None, count, active, ink::text()) {
+                if side_row(ui, &script, None, count, active) {
                     app.font_view.script = Some(script.clone());
                     app.font_view.category = None;
                 }
             }
 
-            ui.add_space(14.0);
+            ui.add_space(theme::space::XL);
             widgets::section_label(ui, t("Masters"));
             for (index, master) in font.masters.iter().enumerate() {
                 let active = active_master == index;
-                let (rect, response) =
-                    ui.allocate_exact_size(Vec2::new(ui.available_width(), 24.0), Sense::click());
+                let (rect, response) = ui.allocate_exact_size(
+                    Vec2::new(ui.available_width(), theme::Theme::default().row_height),
+                    Sense::click(),
+                );
                 if active {
                     ui.painter()
-                        .rect_filled(rect, Radius::SM, surface::selected());
+                        .rect_filled(rect, Radius::MD, ink::accent_dark());
                 } else if response.hovered() {
-                    ui.painter().rect_filled(rect, Radius::SM, surface::hover());
+                    ui.painter().rect_filled(rect, Radius::MD, surface::hover());
                 }
                 let color = if active {
-                    ink::text_strong()
+                    ink::on_accent()
                 } else {
                     ink::muted()
                 };
                 ui.painter().text(
-                    Pos2::new(rect.left() + 6.0, rect.center().y),
+                    Pos2::new(rect.left() + theme::space::MD, rect.center().y),
                     Align2::LEFT_CENTER,
                     &master.name,
-                    theme::font(11.5),
+                    theme::font_medium(theme::type_scale::LABEL),
                     color,
                 );
                 ui.painter().circle_stroke(
-                    Pos2::new(rect.right() - 14.0, rect.center().y),
+                    Pos2::new(rect.right() - theme::space::LG, rect.center().y),
                     4.5,
                     Stroke::new(
                         1.2_f32,
                         if active {
-                            ink::accent_ink()
+                            ink::icon_light()
                         } else {
                             surface::border()
                         },
@@ -259,70 +276,77 @@ fn category_icon(category: Category) -> Icon {
     }
 }
 
-fn category_color(category: Category) -> Color32 {
-    match category {
-        Category::Letter => ink::ink_blue(),
-        Category::Number => Color32::from_rgb(120, 110, 96),
-        Category::Punctuation => Color32::from_rgb(146, 118, 78),
-        Category::Symbol => Color32::from_rgb(122, 106, 150),
-        Category::Separator => Color32::from_rgb(140, 140, 130),
-        Category::Mark => Color32::from_rgb(150, 120, 90),
-        Category::Other => ink::muted(),
-    }
-}
-
-fn side_row(
-    ui: &mut Ui,
-    label: &str,
-    icon: Option<Icon>,
-    count: usize,
-    active: bool,
-    accent: Color32,
-) -> bool {
-    let (rect, response) =
-        ui.allocate_exact_size(Vec2::new(ui.available_width(), 26.0), Sense::click());
+fn side_row(ui: &mut Ui, label: &str, icon: Option<Icon>, count: usize, active: bool) -> bool {
+    let (rect, response) = ui.allocate_exact_size(
+        Vec2::new(ui.available_width(), theme::Theme::default().row_height),
+        Sense::click(),
+    );
     crate::ui::hits::record(ui, label, rect);
-    if active {
-        ui.painter()
-            .rect_filled(rect, Radius::SM, surface::selected());
+    let fill = if active {
+        ink::accent_dark()
     } else if response.hovered() {
-        ui.painter().rect_filled(rect, Radius::SM, surface::hover());
+        surface::hover()
+    } else {
+        Color32::TRANSPARENT
+    };
+    if fill != Color32::TRANSPARENT {
+        ui.painter().rect_filled(rect, Radius::MD, fill);
     }
-    let mut text_x = rect.left() + 8.0;
+    let mut text_x = rect.left() + theme::space::MD;
     if let Some(icon) = icon {
         icons::paint(
             ui.painter(),
             Rect::from_center_size(
-                Pos2::new(rect.left() + 15.0, rect.center().y),
-                Vec2::splat(13.0),
+                Pos2::new(rect.left() + theme::space::LG, rect.center().y),
+                Vec2::splat(14.0),
             ),
             icon,
-            if active { accent } else { ink::faint() },
+            if active {
+                ink::on_accent()
+            } else {
+                ink::icon_muted()
+            },
             1.5,
         );
-        text_x += 18.0;
+        text_x += 20.0;
     }
     ui.painter().text(
         Pos2::new(text_x, rect.center().y),
         Align2::LEFT_CENTER,
         label,
-        theme::font(if active { 11.5 } else { 11.5 }),
+        theme::font_medium(theme::type_scale::LABEL),
         if active {
-            ink::text_strong()
+            ink::on_accent()
         } else {
             ink::muted()
         },
     );
-    ui.painter().text(
-        Pos2::new(rect.right() - 8.0, rect.center().y),
-        Align2::RIGHT_CENTER,
+    let count_galley = ui.painter().layout_no_wrap(
         count.to_string(),
-        theme::font(9.5),
-        if active { ink::text() } else { ink::faint() },
+        theme::font(theme::type_scale::MICRO),
+        if active { ink::on_accent() } else { ink::faint() },
     );
-    if active {
-        widgets::selection_mark(ui.painter(), rect);
-    }
+    let capsule = Rect::from_center_size(
+        Pos2::new(rect.right() - theme::space::MD - 12.0, rect.center().y),
+        Vec2::new(24.0, 16.0),
+    );
+    ui.painter().rect_filled(
+        capsule,
+        Radius::FULL,
+        if active {
+            Color32::from_rgba_unmultiplied(255, 255, 255, 30)
+        } else {
+            surface::field()
+        },
+    );
+    ui.painter().galley(
+        Pos2::new(
+            capsule.center().x - count_galley.size().x / 2.0,
+            capsule.center().y - count_galley.size().y / 2.0,
+        ),
+        count_galley,
+        if active { ink::on_accent() } else { ink::faint() },
+    );
     response
         .on_hover_cursor(egui::CursorIcon::PointingHand)
         .clicked()
@@ -386,26 +410,27 @@ fn grid(app: &mut RunesApp, ui: &mut Ui) {
                 (_, Some(script)) => format!("{} · {}", script, visible.len()),
                 _ => tr!("{} runes", visible.len()),
             })
-            .font(theme::font(10.5))
+            .font(theme::font(theme::type_scale::CAPTION))
             .color(ink::faint()),
         );
     });
-    ui.add_space(6.0);
+    ui.add_space(theme::space::SM);
 
     if visible.is_empty() {
         ui.vertical_centered(|ui| {
             ui.add_space(60.0);
             ui.label(
                 egui::RichText::new(t("No runes match this filter"))
-                    .font(theme::font(12.0))
+                    .font(theme::font(theme::type_scale::BODY))
                     .color(ink::faint()),
             );
         });
         return;
     }
 
-    let cell = 92.0 * app.font_view.zoom;
-    let gap = 8.0;
+    let metrics = theme::Theme::default();
+    let cell = metrics.grid_cell * app.font_view.zoom;
+    let gap = metrics.grid_gap;
     ScrollArea::vertical()
         .auto_shrink([false, false])
         .show(ui, |ui| {
@@ -427,19 +452,23 @@ fn grid(app: &mut RunesApp, ui: &mut Ui) {
             }
 
             let mut clicked_cell: Option<(u64, egui::Response, bool)> = None;
+            let multi = app.font_view.selected.len() > 1;
             for (group_label, ids) in groups {
                 if !group_label.is_empty() {
-                    ui.add_space(6.0);
+                    ui.add_space(theme::space::XL);
                     ui.horizontal(|ui| {
                         ui.label(
-                            egui::RichText::new(group_label.to_uppercase())
-                                .font(theme::font_bold(9.0))
+                            egui::RichText::new(&group_label)
+                                .font(theme::font_bold(theme::type_scale::HEADING))
+                                .color(ink::text_strong()),
+                        );
+                        ui.label(
+                            egui::RichText::new(ids.len().to_string())
+                                .font(theme::font(theme::type_scale::CAPTION))
                                 .color(ink::faint()),
                         );
-                        let line_start = ui.cursor().left();
-                        let _ = line_start;
                     });
-                    ui.add_space(4.0);
+                    ui.add_space(theme::space::MD);
                 }
                 let columns = ((ui.available_width() - 4.0 + gap) / (cell + gap))
                     .floor()
@@ -462,6 +491,7 @@ fn grid(app: &mut RunesApp, ui: &mut Ui) {
                                 master,
                                 Vec2::splat(cell),
                                 selected.contains(id),
+                                multi && selected.contains(id),
                                 app.font_view.show_empty_cells,
                             );
                             if response.double_clicked() {
@@ -502,45 +532,49 @@ fn cell_widget(
     master: usize,
     size: Vec2,
     selected: bool,
+    multi: bool,
     show_empty: bool,
 ) -> egui::Response {
     let (rect, response) = ui.allocate_exact_size(size, Sense::click());
     crate::ui::hits::record(ui, format!("rune.{}", rune.name), rect);
     let hovered = response.hovered();
-    let fill = if selected {
-        surface::selected()
+    let has_shapes = rune
+        .master_layer(master)
+        .map(|l| !l.shapes.is_empty())
+        .unwrap_or(false);
+    let fill = if selected && multi {
+        ink::multi_select()
+    } else if selected {
+        ink::accent_dark()
     } else if hovered {
         surface::hover()
+    } else if !has_shapes && show_empty {
+        surface::field()
     } else {
-        surface::panel_raised()
+        Color32::TRANSPARENT
     };
-    let stroke = if selected {
-        Stroke::new(1.5_f32, ink::accent_ink())
-    } else if hovered {
-        Stroke::new(1.0_f32, surface::border())
-    } else {
-        Stroke::new(1.0_f32, surface::border_soft())
-    };
-    ui.painter()
-        .rect(rect, Radius::MD, fill, stroke, egui::StrokeKind::Inside);
-    if selected {
-        // Vivid cap on the selected tile, matching the tab and tool marks.
-        ui.painter().line_segment(
-            [
-                Pos2::new(rect.left() + 10.0, rect.top() + 1.5),
-                Pos2::new(rect.right() - 10.0, rect.top() + 1.5),
-            ],
-            Stroke::new(2.5_f32, ink::accent()),
-        );
+    if fill != Color32::TRANSPARENT {
+        ui.painter().rect_filled(rect, Radius::MD, fill);
     }
 
+    let on_fill = if selected && multi {
+        ink::text_strong()
+    } else if selected {
+        ink::on_accent()
+    } else {
+        ink::text()
+    };
     if let Some(color) = (!matches!(rune.color, crate::model::RuneColor::None))
         .then(|| widgets::rune_color(rune.color))
     {
         ui.painter().circle_filled(
             Pos2::new(rect.right() - 10.0, rect.top() + 10.0),
             3.5,
-            color,
+            if selected {
+                ink::multi_select_dot()
+            } else {
+                color
+            },
         );
     }
     if rune.locked {
@@ -551,34 +585,22 @@ fn cell_widget(
                 Vec2::splat(9.0),
             ),
             Icon::Lock,
-            ink::faint(),
+            if selected { on_fill } else { ink::faint() },
             1.4,
         );
     }
 
     let glyph_area = Rect::from_min_max(
-        Pos2::new(rect.left() + 6.0, rect.top() + 12.0),
-        Pos2::new(rect.right() - 6.0, rect.bottom() - 22.0),
+        Pos2::new(rect.left() + theme::space::SM, rect.top() + theme::space::LG),
+        Pos2::new(
+            rect.right() - theme::space::SM,
+            rect.bottom() - theme::space::XXL,
+        ),
     );
     let upem = font.units_per_em as f32;
     let view = render::em_transform(font, master, glyph_area, 2.0);
-    let has_shapes = rune
-        .master_layer(master)
-        .map(|l| !l.shapes.is_empty())
-        .unwrap_or(false);
     if has_shapes {
-        render::draw_rune(
-            ui.painter(),
-            font,
-            rune,
-            master,
-            &view,
-            if selected {
-                ink::text_strong()
-            } else {
-                ink::text()
-            },
-        );
+        render::draw_rune(ui.painter(), font, rune, master, &view, on_fill);
     } else if show_empty {
         let baseline_y = view.to_screen(crate::model::P::new(0.0, 0.0)).y;
         ui.painter().line_segment(
@@ -593,22 +615,18 @@ fn cell_widget(
 
     let label = rune.unicode_string();
     ui.painter().text(
-        Pos2::new(rect.left() + 8.0, rect.top() + 10.0),
+        Pos2::new(rect.left() + theme::space::MD, rect.top() + theme::space::SM + 2.0),
         Align2::LEFT_CENTER,
         label,
-        theme::font(8.0),
-        if selected { ink::muted() } else { ink::faint() },
+        theme::font(theme::type_scale::MICRO),
+        if selected { on_fill } else { ink::faint() },
     );
     ui.painter().text(
-        Pos2::new(rect.center().x, rect.bottom() - 12.0),
+        Pos2::new(rect.center().x, rect.bottom() - theme::space::LG),
         Align2::CENTER_CENTER,
         &rune.name,
-        theme::font(9.5),
-        if selected {
-            ink::text_strong()
-        } else {
-            ink::muted()
-        },
+        theme::font_medium(theme::type_scale::CAPTION),
+        if selected { on_fill } else { ink::muted() },
     );
 
     response
@@ -632,7 +650,7 @@ fn cell_widget(
                     t("width"),
                     size.round()
                 ))
-                .font(theme::font(10.0))
+                .font(theme::font(theme::type_scale::CAPTION))
                 .color(ink::muted()),
             );
         })
@@ -645,7 +663,7 @@ fn list(app: &mut RunesApp, ui: &mut Ui) {
     let visible = visible_runes(&font, &app.font_view);
     let selected: std::collections::HashSet<u64> = app.font_view.selected.iter().copied().collect();
 
-    let (header, _) = ui.allocate_exact_size(Vec2::new(ui.available_width(), 24.0), Sense::hover());
+    let (header, _) = ui.allocate_exact_size(Vec2::new(ui.available_width(), 28.0), Sense::hover());
     let columns = [
         (0.0, 46.0),
         (46.0, 0.36),
@@ -656,17 +674,17 @@ fn list(app: &mut RunesApp, ui: &mut Ui) {
     let x_of = |frac: f32| header.left() + header.width() * frac;
     let painter = ui.painter();
     for (label, x) in [
-        (t("RUN"), x_of(0.0) + 6.0),
-        (t("NAME"), x_of(0.10)),
-        (t("UNICODE"), x_of(0.46)),
-        (t("WIDTH"), x_of(0.64)),
-        (t("CATEGORY"), x_of(0.80)),
+        (t("Rune"), x_of(0.0) + theme::space::SM),
+        (t("Name"), x_of(0.10)),
+        (t("Unicode"), x_of(0.46)),
+        (t("Width"), x_of(0.64)),
+        (t("Category"), x_of(0.80)),
     ] {
         painter.text(
             Pos2::new(x, header.center().y),
             Align2::LEFT_CENTER,
             label,
-            theme::font(8.5),
+            theme::font_bold(theme::type_scale::CAPTION),
             ink::faint(),
         );
     }
@@ -675,33 +693,49 @@ fn list(app: &mut RunesApp, ui: &mut Ui) {
     ScrollArea::vertical()
         .auto_shrink([false, false])
         .show(ui, |ui| {
+            let multi = app.font_view.selected.len() > 1;
             for id in visible {
                 let Some(rune) = font.runes.iter().find(|r| r.id == id) else {
                     continue;
                 };
                 let is_selected = selected.contains(&id);
-                let (rect, response) =
-                    ui.allocate_exact_size(Vec2::new(ui.available_width(), 30.0), Sense::click());
+                let (rect, response) = ui.allocate_exact_size(
+                    Vec2::new(ui.available_width(), 32.0),
+                    Sense::click(),
+                );
+                let muted = if is_selected && multi {
+                    ink::text_strong()
+                } else if is_selected {
+                    ink::on_accent()
+                } else {
+                    ink::muted()
+                };
                 if is_selected {
-                    ui.painter()
-                        .rect_filled(rect, Radius::SM, surface::selected());
-                    widgets::selection_mark(ui.painter(), rect);
+                    ui.painter().rect_filled(
+                        rect,
+                        Radius::MD,
+                        if multi {
+                            ink::multi_select()
+                        } else {
+                            ink::accent_dark()
+                        },
+                    );
                 } else if response.hovered() {
-                    ui.painter().rect_filled(rect, Radius::SM, surface::hover());
+                    ui.painter().rect_filled(rect, Radius::MD, surface::hover());
                 }
                 let glyph_rect = Rect::from_center_size(
                     Pos2::new(rect.left() + 24.0, rect.center().y),
                     Vec2::splat(22.0),
                 );
                 let view = render::em_transform(&font, master, glyph_rect, 1.0);
-                render::draw_rune(ui.painter(), &font, rune, master, &view, ink::text());
+                render::draw_rune(ui.painter(), &font, rune, master, &view, muted);
                 let painter = ui.painter();
                 painter.text(
                     Pos2::new(rect.left() + rect.width() * 0.10, rect.center().y),
                     Align2::LEFT_CENTER,
                     &rune.name,
-                    theme::font(11.5),
-                    ink::text(),
+                    theme::font_medium(theme::type_scale::LABEL),
+                    if is_selected { muted } else { ink::text() },
                 );
                 let ch = rune
                     .display_char()
@@ -711,8 +745,8 @@ fn list(app: &mut RunesApp, ui: &mut Ui) {
                     Pos2::new(rect.left() + rect.width() * 0.46, rect.center().y),
                     Align2::LEFT_CENTER,
                     format!("{}  {}", rune.unicode_string(), ch),
-                    theme::font(10.5),
-                    ink::muted(),
+                    theme::font(theme::type_scale::CAPTION),
+                    muted,
                 );
                 painter.text(
                     Pos2::new(rect.left() + rect.width() * 0.64, rect.center().y),
@@ -723,15 +757,15 @@ fn list(app: &mut RunesApp, ui: &mut Ui) {
                             .map(|l| l.width.round())
                             .unwrap_or(0.0)
                     ),
-                    theme::font(10.5),
-                    ink::muted(),
+                    theme::font(theme::type_scale::CAPTION),
+                    muted,
                 );
                 painter.text(
                     Pos2::new(rect.left() + rect.width() * 0.80, rect.center().y),
                     Align2::LEFT_CENTER,
                     rune.category.label(),
-                    theme::font(10.5),
-                    ink::muted(),
+                    theme::font(theme::type_scale::CAPTION),
+                    muted,
                 );
 
                 if response.clicked() {
@@ -758,6 +792,7 @@ fn list(app: &mut RunesApp, ui: &mut Ui) {
 fn status_bar(app: &mut RunesApp, ui: &mut Ui) {
     let Some(doc) = &app.doc else { return };
     let total = doc.font.runes.len();
+    let dirty = doc.dirty;
     let selected = app.font_view.selected.len();
     ui.horizontal_centered(|ui| {
         ui.label(
@@ -767,29 +802,39 @@ fn status_bar(app: &mut RunesApp, ui: &mut Ui) {
                 total,
                 t(tn(total, "rune", "runes"))
             ))
-            .font(theme::font(10.5))
-            .color(ink::muted()),
+            .font(theme::font(theme::type_scale::CAPTION))
+            .color(if selected > 0 {
+                ink::text_strong()
+            } else {
+                ink::muted()
+            }),
+        );
+        ui.label(
+            egui::RichText::new(tr!("Double-click a rune to edit"))
+                .font(theme::font(theme::type_scale::CAPTION))
+                .color(ink::faint()),
         );
         ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
-            let modified = if doc.dirty {
+            match widgets::zoom_control(ui, app.font_view.zoom) {
+                1 => app.font_view.zoom = (app.font_view.zoom * 1.15).min(1.7),
+                -1 => app.font_view.zoom = (app.font_view.zoom / 1.15).max(0.7),
+                _ => {}
+            }
+            ui.add_space(theme::space::LG);
+            let modified = if dirty {
                 t("Unsaved changes")
             } else {
                 t("All changes saved")
             };
-            ui.label(
+            let saved = ui.label(
                 egui::RichText::new(modified)
-                    .font(theme::font(10.0))
-                    .color(if doc.dirty {
-                        ink::accent_ink()
-                    } else {
-                        ink::faint()
-                    }),
+                    .font(theme::font(theme::type_scale::CAPTION))
+                    .color(if dirty { ink::accent_ink() } else { ink::faint() }),
             );
-            ui.add_space(12.0);
-            ui.label(
-                egui::RichText::new(t("Double-click a rune to edit"))
-                    .font(theme::font(10.0))
-                    .color(ink::muted()),
+            ui.painter().circle_filled(
+                Pos2::new(saved.rect.left() - 8.0, saved.rect.center().y),
+                3.0,
+                if dirty { ink::accent() } else { ink::icon_muted() },
             );
         });
     });

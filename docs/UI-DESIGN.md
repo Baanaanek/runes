@@ -1,11 +1,61 @@
 # Runes — UI-Designsystem v2
 
-Status: **geplant, noch nicht umgesetzt.** Grundlage ist das separat gelieferte
-Dokument „Runes – UI-Designsystem (v2)“. Die dortigen Maße sind ungefähre
-Referenzwerte aus einem etwa 850 × 705 px großen Testfenster; sie werden auf
-die tatsächliche Fenstergröße und die 13-px-Basisschrift angepasst. HTML-Code
-aus der Vorlage dient nur der Visualisierung und wird nicht in die Anwendung
-übernommen.
+Status: **in Umsetzung — erstes Inkrement im laufenden Programm sichtbar.**
+Grundlage ist das separat gelieferte Dokument „Runes – UI-Designsystem (v2)“.
+Die dortigen Maße sind ungefähre Referenzwerte aus einem etwa 850 × 705 px
+großen Testfenster; sie werden auf die tatsächliche Fenstergröße und die
+13-px-Basisschrift angepasst. HTML-Code aus der Vorlage dient nur der
+Visualisierung und wird nicht in die Anwendung übernommen.
+
+## Umsetzungsstand
+
+### Erstes Inkrement (umgesetzt)
+
+- **Tokens:** `src/theme.rs` enthält die feste helle Palette, die
+  Typografie-Skala, den Abstandsmaßstab, die Radien (8/10/18/26 px plus
+  Kapsel), Fenster-/Karten-Schatten und die Layoutmaße für Kopfleiste,
+  Sidebar, Inspector, Runenraster und Statusleiste. Die überarbeiteten
+  Ansichten lesen diese Werte zentral statt eigene Farben oder Radien zu
+  setzen.
+- **Schrift:** Inter Regular, Medium und SemiBold sind als OFL-lizenzierte
+  TTFs in `assets/fonts/` gebündelt. `FontFamily::Proportional` ist Inter;
+  Überschriften und Buttons nutzen die Medium-/SemiBold-Schnitte. Keine
+  Systemschrift mehr.
+- **Icons:** Der eigene 24×24-Monoline-Satz in `src/icons.rs` wurde um
+  `PanelLeft` und `PanelRight` ergänzt. Die UI verwendet weiterhin nur diese
+  Vektorgrafiken, keine Emojis oder Unicode-Symbole als Icons.
+- **App-Gerüst und Startfenster:** Ruhige Papierfläche mit Haarlinie statt
+  grüner Menüleistenkante, Inter-Typografie, neue Radien und
+  Kapsel-Buttons; das Startfenster nutzt die neue Flächenhierarchie.
+- **Font View:** Kopfleiste mit Sidebar-/Inspector-Schaltern, Titel,
+  Ansichtsschalter und Aktionen; Sidebar mit Suchkapsel, ruhigeren
+  Sektionsüberschriften und voller grüner Auswahl; Runenraster mit
+  großzügigeren Kacheln, dezenter Einzelauswahl und bestätigtem
+  `#ccf0a7`-Mehrfachauswahlzustand (schwarze Rune); Statusleiste mit Zähler,
+  Zoom und Speicherzustand.
+- **Inspector:** Vorschaukarte mit 18-px-Radius und weichem Schatten statt
+  Akzentlinie; Felder und Abschnitte verwenden die neuen Abstands- und
+  Typografie-Tokens.
+
+![Font View mit grüner Einzelauswahl](font-view-v2.png)
+
+![Mehrfachauswahl im bestätigten hellen Grün #ccf0a7](font-view-multi-v2.png)
+
+![Startfenster mit Inter und neuen Kapsel-Aktionen](screenshot-start.png)
+
+![Monoline-Icon-Satz inklusive PanelLeft/PanelRight](icons-v2.png)
+
+### Verbleibend
+
+- Edit View, Kerning-/Gruppenfenster, Dialoge sowie Menüs/Popover vollständig
+  auf die Tokens umstellen; dort bestehen noch einzelne hartkodierte
+  Schriftgrößen und Abstände.
+- Leer-, Hover-, Fokus-, Drag-, Disabled- und Auswahlzustände aller
+  Komponenten systematisch prüfen und die übrigen Ansichten neu fotografieren.
+- Den Master-Umschalter und die kontextsensitive Werkzeug-Kapsel der
+  Font-View-Kopfleiste in das neue System übernehmen.
+- Restliche Unicode-/Symbolzeichen, die als Ersatz für Icons dienen, durch
+  Monoline-Icons ersetzen; beschreibende Satzzeichen bleiben Text.
 
 ## Leitentscheidungen
 

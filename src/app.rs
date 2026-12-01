@@ -407,6 +407,16 @@ impl RunesApp {
         } else {
             Mode::Font
         };
+        if view == "font-multi" {
+            if let Some(doc) = &self.doc {
+                self.font_view.selected = ["A", "E"]
+                    .iter()
+                    .filter_map(|name| doc.font.rune_by_name(name).map(|rune| rune.id))
+                    .collect();
+            }
+            self.mode = Mode::Font;
+            return;
+        }
         if view == "file-menu" {
             self.screenshot_file_menu = true;
             self.mode = Mode::Font;
@@ -3006,17 +3016,18 @@ impl RunesApp {
             return;
         }
         egui::Area::new(egui::Id::new("toast"))
-            .anchor(egui::Align2::CENTER_BOTTOM, Vec2::new(0.0, -28.0))
+            .anchor(egui::Align2::CENTER_BOTTOM, Vec2::new(0.0, -34.0))
             .order(egui::Order::Tooltip)
             .show(ctx, |ui| {
                 egui::Frame::new()
                     .fill(ink::text())
                     .corner_radius(theme::Radius::FULL)
-                    .inner_margin(egui::Margin::symmetric(14, 7))
+                    .shadow(theme::shadow::popup())
+                    .inner_margin(egui::Margin::symmetric(16, 8))
                     .show(ui, |ui| {
                         ui.label(
                             egui::RichText::new(text)
-                                .font(theme::font(11.5))
+                                .font(theme::font_medium(theme::type_scale::LABEL))
                                 .color(ink::on_accent()),
                         );
                     });
@@ -3149,20 +3160,19 @@ impl RunesApp {
             .exact_height(theme::Theme::default().menubar_height)
             .frame(
                 egui::Frame::new()
-                    .fill(surface::wash())
-                    .inner_margin(egui::Margin::symmetric(8, 4)),
+                    .fill(surface::paper())
+                    .inner_margin(egui::Margin::symmetric(10, 4)),
             )
             .show(ctx, |ui| {
                 let strip = ui.max_rect().expand2(Vec2::new(20.0, 0.0));
                 ui.painter()
-                    .rect_filled(strip, egui::CornerRadius::ZERO, surface::wash());
-                ui.painter().rect_filled(
-                    Rect::from_min_size(
-                        Pos2::new(strip.left(), strip.bottom() - 2.0),
-                        Vec2::new(strip.width(), 2.0),
-                    ),
-                    egui::CornerRadius::ZERO,
-                    ink::accent(),
+                    .rect_filled(strip, egui::CornerRadius::ZERO, surface::paper());
+                ui.painter().line_segment(
+                    [
+                        Pos2::new(strip.left(), strip.bottom() - 0.5),
+                        Pos2::new(strip.right(), strip.bottom() - 0.5),
+                    ],
+                    theme::shadow::hairline(),
                 );
                 ui.style_mut().spacing.button_padding = Vec2::new(8.0, 5.0);
                 ui.horizontal_centered(|ui| {

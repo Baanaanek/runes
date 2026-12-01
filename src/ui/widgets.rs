@@ -6,7 +6,7 @@ use eframe::egui::{
 };
 
 use crate::icons::{self, Icon};
-use crate::theme::{ink, surface, Radius};
+use crate::theme::{ink, space, surface, type_scale, Radius};
 
 #[derive(Clone, Copy, PartialEq, Eq)]
 pub enum ButtonKind {
@@ -20,11 +20,11 @@ pub fn button(ui: &mut Ui, label: &str, kind: ButtonKind) -> Response {
 }
 
 pub fn button_enabled(ui: &mut Ui, label: &str, kind: ButtonKind, enabled: bool) -> Response {
-    let font = crate::theme::font(12.5);
+    let font = crate::theme::font_medium(type_scale::BUTTON);
     let galley = ui
         .painter()
         .layout_no_wrap(label.to_string(), font.clone(), ink::text());
-    let padding = Vec2::new(14.0, 7.0);
+    let padding = Vec2::new(space::XL, space::SM + 1.0);
     let size = galley.size() + padding * 2.0;
     let sense = if enabled {
         Sense::click()
@@ -54,10 +54,10 @@ pub fn button_enabled(ui: &mut Ui, label: &str, kind: ButtonKind, enabled: bool)
             } else if hovered {
                 surface::hover()
             } else {
-                surface::panel_raised()
+                surface::field()
             };
             let fg = if enabled { ink::text() } else { ink::faint() };
-            (bg, fg, Stroke::new(1.0_f32, surface::border()))
+            (bg, fg, Stroke::NONE)
         }
         ButtonKind::Ghost => {
             let bg = if hovered {
@@ -71,13 +71,13 @@ pub fn button_enabled(ui: &mut Ui, label: &str, kind: ButtonKind, enabled: bool)
     };
     if bg != Color32::TRANSPARENT {
         ui.painter()
-            .rect(rect, Radius::SM, bg, stroke, egui::StrokeKind::Inside);
+            .rect(rect, Radius::FULL, bg, stroke, egui::StrokeKind::Inside);
     }
     ui.painter().text(
         rect.center(),
         Align2::CENTER_CENTER,
         label,
-        crate::theme::font(12.5),
+        crate::theme::font_medium(type_scale::BUTTON),
         fg,
     );
     if enabled {
@@ -102,24 +102,15 @@ pub fn toggle_icon_button(
     icons::icon_button(ui, icon, size, active, tooltip)
 }
 
-/// Uppercase section label with a small solid accent marker.
+/// Quiet section label in normal sentence case, as in the v2 design system.
 pub fn section_label(ui: &mut Ui, text: &str) {
-    ui.add_space(2.0);
-    ui.horizontal(|ui| {
-        ui.spacing_mut().item_spacing.x = 6.0;
-        let (rect, _) = ui.allocate_exact_size(Vec2::splat(9.0), Sense::hover());
-        ui.painter().rect_filled(
-            Rect::from_center_size(rect.center(), Vec2::splat(8.0)),
-            egui::CornerRadius::same(2),
-            ink::accent(),
-        );
-        ui.label(
-            egui::RichText::new(text.to_uppercase())
-                .font(crate::theme::font(9.5))
-                .color(ink::section()),
-        );
-    });
-    ui.add_space(2.0);
+    ui.add_space(space::XS);
+    ui.label(
+        egui::RichText::new(text)
+            .font(crate::theme::font_bold(type_scale::LABEL))
+            .color(ink::section()),
+    );
+    ui.add_space(space::XS);
 }
 
 /// Dialog section heading with a vertical accent rule.
@@ -169,9 +160,9 @@ pub fn hairline(ui: &mut Ui) {
 pub fn text_input(ui: &mut Ui, value: &mut String, hint: &str, width: f32) -> Response {
     let frame = egui::Frame::new()
         .fill(surface::field())
-        .stroke(Stroke::new(1.0_f32, surface::border()))
-        .corner_radius(Radius::SM)
-        .inner_margin(Margin::symmetric(8, 5));
+        .stroke(Stroke::NONE)
+        .corner_radius(Radius::MD)
+        .inner_margin(Margin::symmetric(space::MD as i8, space::SM as i8));
     let inner = frame.show(ui, |ui| {
         ui.add_sized(
             Vec2::new(width, 18.0),
@@ -196,9 +187,9 @@ pub fn text_input_with_id(
 ) -> Response {
     let frame = egui::Frame::new()
         .fill(surface::field())
-        .stroke(Stroke::new(1.0_f32, surface::border()))
-        .corner_radius(Radius::SM)
-        .inner_margin(Margin::symmetric(8, 5));
+        .stroke(Stroke::NONE)
+        .corner_radius(Radius::MD)
+        .inner_margin(Margin::symmetric(space::MD as i8, space::SM as i8));
     frame
         .show(ui, |ui| {
             ui.add_sized(
@@ -219,13 +210,13 @@ pub fn text_input_with_id(
 pub fn search_input(ui: &mut Ui, value: &mut String, hint: &str, width: f32) -> Response {
     let frame = egui::Frame::new()
         .fill(surface::field())
-        .stroke(Stroke::new(1.0_f32, surface::border()))
-        .corner_radius(Radius::SM)
+        .stroke(Stroke::NONE)
+        .corner_radius(Radius::FULL)
         .inner_margin(Margin {
-            left: 26,
-            right: 8,
-            top: 5,
-            bottom: 5,
+            left: 28,
+            right: space::MD as i8,
+            top: space::SM as i8,
+            bottom: space::SM as i8,
         });
     let inner = frame.show(ui, |ui| {
         let edit = ui.add_sized(
@@ -281,8 +272,8 @@ pub fn search_input(ui: &mut Ui, value: &mut String, hint: &str, width: f32) -> 
 pub fn number_input(ui: &mut Ui, value: &mut f64, suffix: &str, width: f32) -> Response {
     let frame = egui::Frame::new()
         .fill(surface::field())
-        .stroke(Stroke::new(1.0_f32, surface::border()))
-        .corner_radius(Radius::SM)
+        .stroke(Stroke::NONE)
+        .corner_radius(Radius::MD)
         .inner_margin(Margin::symmetric(7, 4));
     let mut buffer = if (value.fract()).abs() < 0.005 {
         format!("{}", value.round() as i64)
@@ -340,13 +331,7 @@ pub fn checkbox(ui: &mut Ui, value: &mut bool, label: &str) -> Response {
     } else {
         surface::field()
     };
-    let stroke = if *value {
-        Stroke::NONE
-    } else {
-        Stroke::new(1.0_f32, surface::border())
-    };
-    ui.painter()
-        .rect(box_rect, Radius::SM, fill, stroke, egui::StrokeKind::Inside);
+    ui.painter().rect_filled(box_rect, Radius::SM, fill);
     if *value {
         icons::paint(
             ui.painter(),
@@ -372,16 +357,11 @@ pub fn checkbox(ui: &mut Ui, value: &mut bool, label: &str) -> Response {
 
 /// Segmented control with icons only.
 pub fn segmented_icons(ui: &mut Ui, icons_list: &[(Icon, &str)], selected: &mut usize) {
-    let size = 26.0;
+    let size = 28.0;
     let total = Vec2::new(size * icons_list.len() as f32 + 4.0, size + 4.0);
     let (rect, _) = ui.allocate_exact_size(total, Sense::hover());
-    ui.painter().rect(
-        rect,
-        Radius::SM,
-        surface::field(),
-        Stroke::NONE,
-        egui::StrokeKind::Inside,
-    );
+    ui.painter()
+        .rect_filled(rect, Radius::FULL, surface::field());
     for (index, (icon, tooltip)) in icons_list.iter().enumerate() {
         let cell = Rect::from_min_size(
             Pos2::new(rect.left() + 2.0 + index as f32 * size, rect.top() + 2.0),
@@ -390,7 +370,8 @@ pub fn segmented_icons(ui: &mut Ui, icons_list: &[(Icon, &str)], selected: &mut 
         let response = ui.interact(cell, Id::new(("seg", index, tooltip)), Sense::click());
         crate::ui::hits::record(ui, *tooltip, cell);
         if *selected == index {
-            ui.painter().rect_filled(cell.shrink(1.0), Radius::SM, ink::accent());
+            ui.painter()
+                .rect_filled(cell.shrink(1.0), Radius::FULL, ink::accent_dark());
         }
         icons::paint(
             ui.painter(),

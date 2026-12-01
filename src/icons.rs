@@ -25,6 +25,8 @@ pub enum Icon {
     Redo,
     Grid,
     List,
+    PanelLeft,
+    PanelRight,
     Plus,
     Minus,
     ChevronDown,
@@ -80,6 +82,8 @@ impl Icon {
         Icon::Redo,
         Icon::Grid,
         Icon::List,
+        Icon::PanelLeft,
+        Icon::PanelRight,
         Icon::Plus,
         Icon::Minus,
         Icon::ChevronDown,
@@ -145,6 +149,8 @@ impl Icon {
             Icon::Redo => "Redo",
             Icon::Grid => "Grid",
             Icon::List => "List",
+            Icon::PanelLeft => "PanelLeft",
+            Icon::PanelRight => "PanelRight",
             Icon::Plus => "Plus",
             Icon::Minus => "Minus",
             Icon::ChevronDown => "ChevronDown",
@@ -413,6 +419,28 @@ pub fn paint(painter: &Painter, rect: Rect, icon: Icon, color: Color32, weight: 
             for y in [6.0, 12.0, 18.0] {
                 line(p(4.0, y), p(20.0, y));
             }
+        }
+        Icon::PanelLeft => {
+            rounded(
+                Rect::from_min_max(Pos2::new(4.0, 5.0), Pos2::new(20.0, 19.0)),
+                3.0,
+                false,
+            );
+            line(p(9.0, 5.0), p(9.0, 19.0));
+            line(p(6.2, 8.4), p(6.8, 8.4));
+            line(p(6.2, 12.0), p(6.8, 12.0));
+            line(p(6.2, 15.6), p(6.8, 15.6));
+        }
+        Icon::PanelRight => {
+            rounded(
+                Rect::from_min_max(Pos2::new(4.0, 5.0), Pos2::new(20.0, 19.0)),
+                3.0,
+                false,
+            );
+            line(p(15.0, 5.0), p(15.0, 19.0));
+            line(p(17.2, 8.4), p(17.8, 8.4));
+            line(p(17.2, 12.0), p(17.8, 12.0));
+            line(p(17.2, 15.6), p(17.8, 15.6));
         }
         Icon::Plus => {
             line(p(12.0, 4.6), p(12.0, 19.4));
@@ -704,6 +732,14 @@ pub fn paint(painter: &Painter, rect: Rect, icon: Icon, color: Color32, weight: 
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn shell_panels_have_monoline_icons() {
+        assert!(Icon::ALL.contains(&Icon::PanelLeft));
+        assert!(Icon::ALL.contains(&Icon::PanelRight));
+        assert_eq!(Icon::PanelLeft.name(), "PanelLeft");
+        assert_eq!(Icon::PanelRight.name(), "PanelRight");
+    }
 
     #[test]
     fn active_icons_use_the_two_palette_tones() {

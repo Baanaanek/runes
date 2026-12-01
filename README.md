@@ -1,32 +1,35 @@
 # Runes
 
 Runes ist ein Font-Editor für Windows, geschrieben in Rust. Er ist als
-langfristig plattformübergreifendes Projekt angelegt: Die einzige
-Windows-spezifische Stelle ist das Laden der UI-Schrift und die native
-Dateiauswahl; Grafik, Layout und Geometrie sind plattformneutral.
+langfristig plattformübergreifendes Projekt angelegt: Windows-spezifisch sind
+nur Plattformpfade und die native Dateiauswahl; Grafik, Layout, Geometrie und
+die gebündelte UI-Schrift Inter sind plattformneutral.
 
-> **Status: Phase 4 vollständig, Phase 5 — Erweitert umgesetzt.** Runes schreibt
-> statische TrueType- und CFF-OpenType-Schriften, löst Masken in Binärformaten
-> auf und liest/schreibt UFO-3-Pakete sowie bestehende OpenType-Schriften ein.
-> Dazu kommen `GSUB`-Substitutionen, manuelle TrueType-Hints,
-> `COLR`/`CPAL`-Farbglyphen und der lokale Python-Plugin-Manager. Unter Debian
-> bauen ein Skript und eine CI-Matrix ein portables Tarball. Als Nächstes folgt
-> das eigenständige UI-Redesign v2 (Phase 6), danach Runes Lite (Phase 7) und
-> das Handbuch (Phase 8). Siehe [Roadmap](#roadmap).
+> **Status: Phase 5 umgesetzt, Phase 6 — UI-Redesign v2 in Arbeit.** Runes
+> schreibt statische TrueType- und CFF-OpenType-Schriften, löst Masken in
+> Binärformaten auf und liest/schreibt UFO-3-Pakete sowie bestehende
+> OpenType-Schriften ein. Dazu kommen `GSUB`-Substitutionen, manuelle
+> TrueType-Hints, `COLR`/`CPAL`-Farbglyphen und der lokale Python-Plugin-Manager.
+> Das UI-Redesign ist mit Design-Tokens, gebündeltem Inter, dem Monoline-Icon-Satz
+> und den ersten Ansichten (Startfenster, App-Gerüst, Font View) begonnen.
+> Danach folgen Runes Lite (Phase 7) und das Handbuch (Phase 8). Siehe
+> [Roadmap](#roadmap).
 
-![Startfenster](docs/screenshot-start.png)
+![Startfenster im neuen UI-Redesign](docs/screenshot-start.png)
 
 ## Starten
 
 ```bash
 cargo run            # startet Runes
-cargo test           # 188 Tests, davon 49 UI-Interaktionstests
+cargo test           # 190 Tests, davon 49 UI-Interaktionstests
 cargo build --release
 ```
 
 Voraussetzung ist eine Rust-Toolchain (stable). Das Projekt baut auf Windows
 mit dem GNU- wie mit dem MSVC-Host und unter Debian/Ubuntu mit den
-GTK-/X11-/Wayland-Entwicklungspaketen aus dem Debian-Abschnitt.
+GTK-/X11-/Wayland-Entwicklungspaketen aus dem Debian-Abschnitt. Die
+gebündelte UI-Schrift Inter steht unter der SIL Open Font License 1.1
+(`assets/fonts/Inter-OFL.txt`).
 
 ## Installation (Windows)
 
@@ -79,6 +82,8 @@ Komponenten, Ankern, einer Sicherungsebene und Kerning liegt unter
 **Font View**
 - Glyphenraster mit echten Outlines (kubische Bézierkurven, Komponenten,
   Konturzähler), Unicode- und Namensbeschriftung, Farbmarkierungen, Lock-Symbol.
+
+  ![Font View im neuen UI-Redesign mit grüner Einzelauswahl](docs/font-view-v2.png)
 - Filter nach Kategorie und Script, Volltextsuche über Name, Unicode und Tags.
 - Grid- und Listenansicht, Zoom, Mehrfachauswahl, Duplizieren, Löschen.
 - Inspector: Name, Unicode, Breite, LSB, Kerning-Gruppen, Kategorie, Farbe,
@@ -420,7 +425,7 @@ src/export.rs     SVG-Export
 src/fontimport.rs OpenType-Import für CFF-, CFF2- und glyf-Umrisse
 src/opentype.rs   TrueType-/variable-/CFF-Export (Masken, Tabellen, Metriken)
 src/ufo.rs        UFO-3-Import/-Export (GLIF, Plists, Gruppen, Kerning)
-src/theme.rs      Farben, Typografie, Icons-Grundlage, App-Icon
+src/theme.rs      Design-Tokens: Farben, Typografie, Abstände, Radien, Schatten, Inter
 src/icons.rs      Vektor-Icons (24×24-Designraster)
 src/ui/           Startfenster, Font View, Edit View, Inspector, Dialoge
 docs/             Dateiformat- und UI-Spezifikation
@@ -504,12 +509,14 @@ Abgedeckt sind:
   Befehl, ein Klick darauf ändert nichts. Dokumenttests prüfen Außenkontur
   plus Zähler, offene/geschlossene Pfade, Richtungssignatur, Auswahl-Mapping
   und No-op ohne Historie.
-- Feste Light-Palette: Unit-Tests prüfen die exakten Farbwerte für Akzent,
-  Papier, Seitenleisten, Eingabefelder, Auswahl, Sektionsüberschriften und
-  Icons sowie Textkontrast auf Papier, Feld und Auswahl. Ein UI-Test stellt
-  sicher, dass die Palette vor dem ersten Frame installiert ist; alte
-  Einstellungsdateien mit Palettenfeldern laden weiterhin und ignorieren diese
-  Felder.
+- Feste Light-Palette und Design-Tokens: Unit-Tests prüfen die exakten
+  Farbwerte für Akzent, Papier, Seitenleisten, Eingabefelder, Auswahl,
+  Mehrfachauswahl (`#ccf0a7`), Sektionsüberschriften und Icons sowie
+  Textkontrast auf Papier, Feld und Auswahl. Weitere Tests sichern die
+  zentralen Typografie-, Abstands- und Radienwerte sowie die beiden neuen
+  Panel-Icons. Ein UI-Test stellt sicher, dass die Palette vor dem ersten Frame
+  installiert ist; alte Einstellungsdateien mit Palettenfeldern laden weiterhin
+  und ignorieren diese Felder.
 - Kerning-Fenster: Ein Paar wird aus der Liste geladen, der Wert über die
   Plus-/Minus-Schaltflächen geändert und mit einem Undo zurückgesetzt; im
   Gruppenmodus entsteht ein Gruppenpaar und die Glyph-Ausnahme gewinnt weiter.
@@ -762,22 +769,21 @@ Schritten.
    Plugin-Manager lädt lokale Python-Skripte, tauscht das Dokument als JSON aus
    und übernimmt das Ergebnis als Undo-Schritt. Unter Debian bauen ein
    Build-Skript und eine CI-Matrix ein portables Tarball mit Desktop-Datei.
-6. **Phase 6 — UI-Redesign (v2):** Eigene, zusammenhängende Phase nach dem
-   vollständigen Funktionsumfang und ausdrücklich **vor** Lite und Handbuch;
-   sie wird nicht zwischen Feature-Arbeiten geschoben. Grundlage ist das
-   [UI-Designsystem v2](docs/UI-DESIGN.md): Startfenster, Kopfleiste, Sidebar,
-   Runenraster, Inspector, Edit View, Kerning-/Gruppenfenster, Dialoge,
-   Menüs/Popover sowie Leer-, Hover-, Fokus-, Drag-, Disabled- und
-   Auswahlzustände werden als ein System überarbeitet. Die bestehende feste
-   helle Palette bleibt die Farbquelle: eine Akzentfarbe, kein Dark Mode, keine
-   zweite Akzentfarbe; die bestätigte Mehrfachauswahl #ccf0a7 ergänzt nur den
-   hellen Grünton. Buttons, Suche und Segmente werden Kapseln, Felder und
-   Zeilen erhalten 8–10 px, Panels und Dialoge 18–26 px Radius, aktive Zustände
-   sind gefüllte Flächen, Monoline-Icons ersetzen Emojis und Unicode-Zeichen.
-   Die UI-Schrift wird lizenzsicher Inter oder Geist (nicht SF Pro), Basis
-   13 px mit etwa ×1,1-Skalierung. Alle Funktionen, Tastenkürzel und
-   Bedienabläufe bleiben unverändert; jede betroffene Ansicht wird vor dem
-   Phasenabschluss neu fotografiert und visuell geprüft.
+6. **Phase 6 — UI-Redesign (v2): In Umsetzung, erstes Inkrement umgesetzt.**
+   Eigene, zusammenhängende Phase nach dem vollständigen Funktionsumfang und
+   ausdrücklich **vor** Lite und Handbuch. Grundlage ist das
+   [UI-Designsystem v2](docs/UI-DESIGN.md). **Umgesetzt:** zentrale Tokens für
+   Farben, Typografie, Abstände, Radien und Schatten in `theme.rs`; gebündeltes
+   Inter (Regular/Medium/SemiBold) statt Systemschrift; eigene Monoline-Icons
+   inklusive Sidebar-/Inspector-Schaltern; überarbeitetes App-Gerüst,
+   Startfenster, Font-View-Kopfleiste, Sidebar mit grüner Auswahl,
+   Runenraster mit grüner Einzel- und `#ccf0a7`-Mehrfachauswahl,
+   Inspector-Vorschaukarte und Statusleiste. **Verbleibt:** Edit View,
+   Kerning-/Gruppenfenster, Dialoge, Menüs/Popover, restliche Hover-/Fokus-/
+   Drag-/Disabled-Zustände sowie die vollständige Ablösung verbliebener
+   Hartkodierungen in den noch nicht überarbeiteten Ansichten. Alle Funktionen,
+   Tastenkürzel und Bedienabläufe bleiben unverändert; jede betroffene Ansicht
+   wird vor dem Phasenabschluss neu fotografiert und visuell geprüft.
 7. **Phase 7 — Runes Lite:** umschaltbare, einfachere Arbeitsumgebung in der
    Anwendung, kein separater Download. **„Runes“ ist der Standard und behält
    immer den vollständigen Funktionsumfang.** In den Einstellungen und im

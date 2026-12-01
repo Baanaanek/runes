@@ -20,7 +20,7 @@ const SIDE_WIDTH: f32 = 300.0;
 pub fn show(app: &mut RunesApp, ui: &mut Ui) {
     let rect = ui.max_rect();
     ui.painter()
-        .rect_filled(rect, CornerRadius::ZERO, surface::paper());
+        .rect_filled(rect, CornerRadius::ZERO, surface::canvas());
 
     let side_width = SIDE_WIDTH.min(rect.width() * 0.32);
     let content = Rect::from_min_max(
@@ -30,13 +30,13 @@ pub fn show(app: &mut RunesApp, ui: &mut Ui) {
     let side = Rect::from_min_max(Pos2::new(rect.right() - side_width, rect.top()), rect.max);
 
     ui.painter()
-        .rect_filled(side, CornerRadius::ZERO, surface::panel());
+        .rect_filled(side, CornerRadius::ZERO, surface::paper());
     ui.painter().line_segment(
         [
             Pos2::new(side.left(), side.top()),
             Pos2::new(side.left(), side.bottom()),
         ],
-        Stroke::new(1.0_f32, surface::border_soft()),
+        theme::shadow::hairline(),
     );
 
     // ---- document grid ----------------------------------------------------
@@ -45,7 +45,7 @@ pub fn show(app: &mut RunesApp, ui: &mut Ui) {
             ui.horizontal(|ui| {
                 ui.label(
                     egui::RichText::new(t("Recent"))
-                        .font(theme::font_bold(13.0))
+                        .font(theme::font_bold(theme::type_scale::DISPLAY))
                         .color(ink::text_strong()),
                 );
                 ui.add_space(4.0);
@@ -135,13 +135,13 @@ pub fn show(app: &mut RunesApp, ui: &mut Ui) {
                 ui.vertical_centered(|ui| {
                     ui.label(
                         egui::RichText::new(t("Welcome to Runes"))
-                            .font(theme::font_bold(15.0))
+                            .font(theme::font_bold(theme::type_scale::DISPLAY))
                             .color(ink::text_strong()),
                     );
                     ui.add_space(2.0);
                     ui.label(
-                        egui::RichText::new(tr!("Version {} · Phase 4", env!("CARGO_PKG_VERSION")))
-                            .font(theme::font(10.5))
+                        egui::RichText::new(tr!("Version {}", env!("CARGO_PKG_VERSION")))
+                            .font(theme::font(theme::type_scale::CAPTION))
                             .color(ink::faint()),
                     );
                 });
