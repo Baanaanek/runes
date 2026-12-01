@@ -49,6 +49,7 @@ pub enum Icon {
     ReverseDirection,
     Mask,
     Guides,
+    Kerning,
     Dot,
     Align,
     ArrowRight,
@@ -102,6 +103,7 @@ impl Icon {
         Icon::ReverseDirection,
         Icon::Mask,
         Icon::Guides,
+        Icon::Kerning,
         Icon::Dot,
         Icon::Align,
         Icon::ArrowRight,
@@ -154,6 +156,7 @@ impl Icon {
             Icon::ReverseDirection => "ReverseDirection",
             Icon::Mask => "Mask",
             Icon::Guides => "Guides",
+            Icon::Kerning => "Kerning",
             Icon::Dot => "Dot",
             Icon::Align => "Align",
             Icon::ArrowRight => "ArrowRight",
@@ -341,6 +344,12 @@ pub fn paint(painter: &Painter, rect: Rect, icon: Icon, color: Color32, weight: 
                 let depth = if i % 2 == 0 { 4.0 } else { 2.4 };
                 line(p(*x, 8.6), p(*x, 8.6 + depth));
             }
+        }
+        Icon::Kerning => {
+            line(p(5.4, 4.8), p(5.4, 19.2));
+            line(p(18.6, 4.8), p(18.6, 19.2));
+            poly(&[p(9.0, 8.4), p(11.4, 12.0), p(9.0, 15.6)]);
+            poly(&[p(15.0, 8.4), p(12.6, 12.0), p(15.0, 15.6)]);
         }
         Icon::Guides => {
             for (a, b) in [(3.2, 8.0), (9.6, 14.4), (16.0, 20.8)] {

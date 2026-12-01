@@ -120,6 +120,9 @@ fn toolbar(app: &mut RunesApp, ui: &mut Ui) {
             if widgets::icon_button(ui, Icon::Trash, 28.0, t("Delete selected runes")).clicked() {
                 app.actions.push(Action::Delete);
             }
+            if widgets::icon_button(ui, Icon::Kerning, 28.0, t("Kerning")).clicked() {
+                app.actions.push(Action::ShowKerning);
+            }
             if widgets::icon_button(ui, Icon::Layers, 28.0, t("Duplicate selected runes")).clicked()
             {
                 app.actions.push(Action::Duplicate);

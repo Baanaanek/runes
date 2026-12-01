@@ -16,7 +16,7 @@ Dateiauswahl; Grafik, Layout und Geometrie sind plattformneutral.
 
 ```bash
 cargo run            # startet Runes
-cargo test           # 127 Tests, davon 32 UI-Interaktionstests
+cargo test           # 131 Tests, davon 33 UI-Interaktionstests
 cargo build --release
 ```
 
@@ -181,6 +181,15 @@ Komponenten, Ankern, einer Sicherungsebene und Kerning liegt unter
   direkt auf der Zeichenfläche, und alle Linien passen sich der Palette an.
 
   ![Messhilfslinien auf der A-Kontur, ausgewählt mit Wert-Chip und Inspector-Liste](docs/guides.png)
+- Kerning-Fenster (Strg+K, Toolbar-Symbol in der Font-Ansicht): zwei Glyphen
+  wählen, das Paar in echter Größe mit Kerning-Vorschau sehen und den Wert
+  direkt ändern. Glyph-Paare sind **Ausnahmen** und überschreiben
+  Gruppenpaare; im Gruppenmodus werden Paare aus den Kerning-Gruppen der
+  Glyphen bearbeitet. Gruppen lassen sich im Fenster zuweisen, alle Einträge
+  stehen durchsuchbar in einer Liste, und Anlegen, Ändern, Gruppenzuweisung
+  und Löschen sind Undo-Schritte.
+
+  ![Kerning-Fenster mit Ausnahme T/o, Gruppenpaar und Vorschau](docs/kerning.png)
 
 **Darstellung**
 - Vier Farbpaletten in Einstellungen → Darstellung → Farbpalette: **Limette**,
@@ -315,6 +324,12 @@ Abgedeckt sind:
   Hinweis-Kontrast (Hinweise ≥ 4,5:1 auf Papier, Panel und Karte), den Abstand
   zwischen Sekundärtext und Hinweisen, die Lesbarkeit von Text auf
   Auswahlflächen und dass Auswahlflächen den Farbton der Palette tragen.
+- Kerning-Fenster: Ein Paar wird aus der Liste geladen, der Wert über die
+  Plus-/Minus-Schaltflächen geändert und mit einem Undo zurückgesetzt; im
+  Gruppenmodus entsteht ein Gruppenpaar und die Glyph-Ausnahme gewinnt weiter.
+  Gruppennamen lassen sich im Feld bearbeiten (mit Undo), das Löschen der
+  Ausnahme fällt auf die Gruppe zurück, und nach Speichern und Wiederöffnen
+  stehen Ausnahme, Gruppenpaar und Gruppenzuordnung unverändert im Dokument.
 - Messhilfslinien: Das Werkzeug legt per Klick eine waagerechte und per
   Umschalt-Klick eine senkrechte Linie an, Ziehen verschiebt sie mit genau
   einem Undo-Schritt, der Inspector wählt und löscht sie, und nach Speichern
@@ -393,10 +408,13 @@ Schritten.
    **Messhilfslinien** werden pro Ebene gespeichert, per Werkzeug (G) mit
    Klick/Umschalt-Klick angelegt, auf der Zeichenfläche gezogen und im
    Inspector mit exakter Position verwaltet; Anlegen, Ziehen und Löschen sind
-   Undo-Schritte. **Phase 2 ist damit vollständig. Als Nächstes offen:
-   Phase 3 – Kerning-Fenster.**
+   Undo-Schritte. **Phase 2 ist damit vollständig.**
 3. **Phase 3 — Metriken & Kerning:** Kerning-Fenster mit Gruppen und Ausnahmen,
-   Metrik-Schlüssel, automatische Ausrichtung, vertikale Metriken.
+   Metrik-Schlüssel, automatische Ausrichtung, vertikale Metriken. **Fertig:
+   Kerning-Fenster** – Paarliste mit Suche, Glyphenauswahl, Vorschau in echter
+   Größe, Ausnahmen und Gruppenpaare mit Nachvollziehen der Priorität sowie
+   bearbeitbaren Gruppen; jede Änderung ist Undo-fähig. **Als Nächstes offen:
+   Metrik-Schlüssel.**
 4. **Phase 4 — Fonts:** Font Info (Exports, Features, Custom Parameters),
    Master-Verwaltung, Interpolation und Variable Fonts, OpenType-Export
    (CFF/TTF), UFO-Import/-Export.

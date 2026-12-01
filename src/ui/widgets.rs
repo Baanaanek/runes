@@ -186,6 +186,35 @@ pub fn text_input(ui: &mut Ui, value: &mut String, hint: &str, width: f32) -> Re
     inner.response
 }
 
+/// Same field with an explicit id, for buffers that must survive frames.
+pub fn text_input_with_id(
+    ui: &mut Ui,
+    value: &mut String,
+    hint: &str,
+    width: f32,
+    id: Id,
+) -> Response {
+    let frame = egui::Frame::new()
+        .fill(surface::panel_raised())
+        .stroke(Stroke::new(1.0_f32, surface::border()))
+        .corner_radius(Radius::SM)
+        .inner_margin(Margin::symmetric(8, 5));
+    frame
+        .show(ui, |ui| {
+            ui.add_sized(
+                Vec2::new(width, 18.0),
+                TextEdit::singleline(value)
+                    .id(id)
+                    .frame(false)
+                    .background_color(Color32::TRANSPARENT)
+                    .hint_text(egui::RichText::new(hint).color(ink::faint()))
+                    .font(crate::theme::font(12.5))
+                    .margin(Vec2::ZERO),
+            )
+        })
+        .inner
+}
+
 /// Text input with a leading icon (search fields).
 pub fn search_input(ui: &mut Ui, value: &mut String, hint: &str, width: f32) -> Response {
     let frame = egui::Frame::new()

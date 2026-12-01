@@ -5,5 +5,6 @@ pub mod editview;
 pub mod fontview;
 pub mod hits;
 pub mod inspector;
+pub mod kerning;
 pub mod start;
 pub mod widgets;

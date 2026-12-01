@@ -23,6 +23,7 @@ pub enum Mode {
     Start,
     Font,
     Edit,
+    Kerning,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -100,6 +101,35 @@ impl FontViewState {
 
     pub fn selection_set(&self) -> HashSet<u64> {
         self.selected.iter().copied().collect()
+    }
+}
+
+#[derive(Clone, Debug)]
+pub struct KerningState {
+    pub left: Option<u64>,
+    pub right: Option<u64>,
+    /// Edit the group pair instead of the glyph-pair exception.
+    pub group_mode: bool,
+    pub selected: Option<usize>,
+    pub filter: String,
+    /// Persistent edit buffers for the two group fields, keyed by glyph pair.
+    pub group_key: Option<(u64, u64)>,
+    pub group_left: String,
+    pub group_right: String,
+}
+
+impl Default for KerningState {
+    fn default() -> Self {
+        Self {
+            left: None,
+            right: None,
+            group_mode: false,
+            selected: None,
+            filter: String::new(),
+            group_key: None,
+            group_left: String::new(),
+            group_right: String::new(),
+        }
     }
 }
 
@@ -224,6 +254,7 @@ pub enum Action {
     Deselect,
     ShowFontView,
     ShowEditView,
+    ShowKerning,
     FontInfo,
     Preferences,
     About,
@@ -260,6 +291,7 @@ pub struct RunesApp {
     pub doc: Option<Document>,
     pub mode: Mode,
     pub font_view: FontViewState,
+    pub kerning: KerningState,
     pub editor: EditorState,
     pub modal: Modal,
     pub toast: Option<(String, f64)>,
@@ -312,6 +344,7 @@ impl RunesApp {
             doc: None,
             mode: Mode::Start,
             font_view: FontViewState::new(),
+            kerning: KerningState::default(),
             editor: EditorState::default(),
             modal: Modal::None,
             toast: None,
@@ -450,6 +483,31 @@ impl RunesApp {
                 self.screenshot_scroll_inspector = Some(560.0);
             }
             self.mode = Mode::Edit;
+        }
+        if view == "kerning" {
+            if let Some(doc) = self.doc.as_mut() {
+                let t_id = doc.font.rune_by_name("T").map(|rune| rune.id);
+                let o_id = doc.font.rune_by_name("o").map(|rune| rune.id);
+                if let (Some(t_id), Some(o_id)) = (t_id, o_id) {
+                    if let Some(t) = doc.font.runes.iter_mut().find(|rune| rune.id == t_id) {
+                        t.left_group = "Round".to_string();
+                    }
+                    if let Some(o) = doc.font.runes.iter_mut().find(|rune| rune.id == o_id) {
+                        o.right_group = "Round".to_string();
+                    }
+                    doc.font.set_kerning_entry(crate::model::KerningPair::group_pair(
+                        "Round",
+                        "Round",
+                        -40.0,
+                    ));
+                    self.kerning.left = Some(t_id);
+                    self.kerning.right = Some(o_id);
+                    self.kerning.selected = doc.font.kerning.iter().position(|pair| {
+                        pair.left == "T" && pair.right == "o" && !pair.is_group()
+                    });
+                }
+            }
+            self.mode = Mode::Kerning;
         }
         if view == "anchors" {
             if let Some(id) = self
@@ -945,6 +1003,43 @@ impl RunesApp {
         self.mode = Mode::Edit;
     }
 
+    /// Keeps the kerning window pointed at existing runes and entries after
+    /// opening a document or undoing an insertion.
+    pub fn ensure_kerning_selection(&mut self) {
+        let Some(doc) = self.doc.as_ref() else {
+            return;
+        };
+        let runes = &doc.font.runes;
+        if runes.is_empty() {
+            self.kerning.left = None;
+            self.kerning.right = None;
+            self.kerning.selected = None;
+            return;
+        }
+        let valid = |id: Option<u64>| {
+            id.map(|id| runes.iter().any(|rune| rune.id == id))
+                .unwrap_or(false)
+        };
+        let left_valid = valid(self.kerning.left);
+        let right_valid = valid(self.kerning.right);
+        let selected_valid = self
+            .kerning
+            .selected
+            .map(|index| index < doc.font.kerning.len())
+            .unwrap_or(true);
+        let first = runes[0].id;
+        let second = runes.get(1).map(|rune| rune.id).unwrap_or(first);
+        if !left_valid {
+            self.kerning.left = Some(first);
+        }
+        if !right_valid {
+            self.kerning.right = Some(second);
+        }
+        if !selected_valid {
+            self.kerning.selected = None;
+        }
+    }
+
     pub fn handle_builtin_shortcuts(&mut self, ctx: &egui::Context) {
         if !matches!(self.modal, Modal::None) {
             return;
@@ -996,6 +1091,9 @@ impl RunesApp {
             }
             if input.consume_key(Modifiers::COMMAND, Key::Num1) {
                 actions.push(Action::ShowFontView);
+            }
+            if input.consume_key(Modifiers::COMMAND, Key::K) {
+                actions.push(Action::ShowKerning);
             }
             if input.consume_key(Modifiers::COMMAND, Key::Plus)
                 || input.consume_key(Modifiers::COMMAND, Key::Equals)
@@ -1130,6 +1228,9 @@ impl RunesApp {
                     Some(selection) => self.apply_selection_snapshot(selection),
                     None => self.notify(t("Nothing to undo")),
                 }
+                if self.mode == Mode::Kerning {
+                    self.kerning.group_key = None;
+                }
                 if is_edit {
                     self.clamp_editor_selection();
                 }
@@ -1143,6 +1244,9 @@ impl RunesApp {
                 match restored {
                     Some(selection) => self.apply_selection_snapshot(selection),
                     None => self.notify(t("Nothing to redo")),
+                }
+                if self.mode == Mode::Kerning {
+                    self.kerning.group_key = None;
                 }
                 self.clamp_editor_selection();
             }
@@ -1239,8 +1343,13 @@ impl RunesApp {
                             }
                         }
                     }
-                } else if let Some(doc) = self.doc.as_mut() {
-                    let removed = doc.delete_runes(&self.font_view.selected.clone());
+                } else if self.mode == Mode::Font {
+                    let selected = self.font_view.selected.clone();
+                    let removed = self
+                        .doc
+                        .as_mut()
+                        .map(|doc| doc.delete_runes(&selected))
+                        .unwrap_or(0);
                     if removed > 0 {
                         self.font_view.selected.clear();
                         self.notify(tr!(
@@ -1285,6 +1394,12 @@ impl RunesApp {
                 }
             }
             Action::ShowFontView => self.mode = Mode::Font,
+            Action::ShowKerning => {
+                self.ensure_kerning_selection();
+                if self.doc.is_some() {
+                    self.mode = Mode::Kerning;
+                }
+            }
             Action::ShowEditView => {
                 let id = self.font_view.selected.first().copied().or_else(|| {
                     self.doc
@@ -2000,6 +2115,10 @@ impl RunesApp {
                     actions.push(Action::ShowEditView);
                     ui.close();
                 }
+                if ui.button(t("Kerning\tCtrl+K")).clicked() {
+                    actions.push(Action::ShowKerning);
+                    ui.close();
+                }
                 ui.separator();
                 if ui.button(t("Zoom In\tCtrl++")).clicked() {
                     actions.push(Action::ZoomIn);
@@ -2433,6 +2552,7 @@ impl RunesApp {
                 Mode::Start => ui::start::show(self, ui),
                 Mode::Font => ui::fontview::show(self, ui),
                 Mode::Edit => ui::editview::show(self, ui),
+                Mode::Kerning => ui::kerning::show(self, ui),
             });
 
         ui::dialogs::show(self, ctx);

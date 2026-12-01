@@ -4,7 +4,8 @@ use std::path::{Path, PathBuf};
 
 use crate::boolean::BooleanOp;
 use crate::model::{
-    Anchor, Component, DocumentFile, Font, Guide, GuideAxis, Layer, LayerKind, RPath, Rune, Shape, P,
+    Anchor, Component, DocumentFile, Font, Guide, GuideAxis, KerningPair, Layer, LayerKind, RPath,
+    Rune, Shape, P,
 };
 
 const UNDO_LIMIT: usize = 80;
@@ -806,6 +807,60 @@ impl Document {
             } else {
                 guide.pos.x = value;
             }
+        }
+        self.dirty = true;
+        true
+    }
+
+    /// Adds, updates or removes a kerning entry as one undo step. A glyph pair
+    /// that overrides a group pair is the exception; flags mark group names.
+    pub fn set_kerning_entry(&mut self, entry: KerningPair) -> bool {
+        let existing = self
+            .font
+            .kerning
+            .iter()
+            .find(|pair| {
+                pair.left == entry.left
+                    && pair.right == entry.right
+                    && pair.left_is_group == entry.left_is_group
+                    && pair.right_is_group == entry.right_is_group
+            })
+            .map(|pair| pair.value);
+        let unchanged = match existing {
+            Some(value) => (value - entry.value).abs() < 1e-9,
+            None => entry.value == 0.0,
+        };
+        if unchanged {
+            return false;
+        }
+        self.snapshot();
+        self.font.set_kerning_entry(entry);
+        self.dirty = true;
+        true
+    }
+
+    pub fn remove_kerning_entry(&mut self, index: usize) -> bool {
+        if index >= self.font.kerning.len() {
+            return false;
+        }
+        self.snapshot();
+        self.font.remove_kerning_at(index);
+        self.dirty = true;
+        true
+    }
+
+    /// Sets both kerning group names of a rune as one undo step.
+    pub fn set_rune_groups(&mut self, rune_id: u64, left: &str, right: &str) -> bool {
+        let Some(rune) = self.font.runes.iter().find(|rune| rune.id == rune_id) else {
+            return false;
+        };
+        if rune.left_group == left && rune.right_group == right {
+            return false;
+        }
+        self.snapshot();
+        if let Some(rune) = self.rune_mut(rune_id) {
+            rune.left_group = left.to_string();
+            rune.right_group = right.to_string();
         }
         self.dirty = true;
         true
@@ -1811,6 +1866,52 @@ mod tests {
         assert!(doc.remove_overlap(rune_id, layer_id, &[], before).is_none());
         assert_eq!(doc.font, font_before, "nothing changed");
         assert!(!doc.dirty, "nothing to merge means no history step");
+    }
+
+    #[test]
+    fn kerning_edits_are_undo_steps_and_persist() {
+        let mut doc = Document::new(build_demo_font());
+        let left_id = doc.font.rune_by_name("T").unwrap().id;
+        let right_id = doc.font.rune_by_name("o").unwrap().id;
+        let before = doc.font.kerning.clone();
+
+        assert!(doc.set_kerning_entry(KerningPair::glyph("T", "o", -75.0)));
+        assert_eq!(doc.font.kerning_value("T", "o"), -75.0);
+        assert!(doc.dirty);
+        assert!(!doc.set_kerning_entry(KerningPair::glyph("T", "o", -75.0)));
+        assert!(doc.undo());
+        assert_eq!(doc.font.kerning, before);
+
+        assert!(doc.set_rune_groups(left_id, "Round", ""));
+        assert!(doc.set_rune_groups(right_id, "", "Round"));
+        assert_eq!(
+            doc.font.runes.iter().find(|r| r.id == left_id).unwrap().left_group,
+            "Round"
+        );
+        assert!(doc.set_kerning_entry(KerningPair::group_pair("Round", "Round", -40.0)));
+        assert_eq!(
+            doc.font.kerning_value("T", "o"),
+            -60.0,
+            "the demo exception still wins over the group"
+        );
+        assert!(doc.set_kerning_entry(KerningPair::glyph("T", "o", 0.0)));
+        assert_eq!(doc.font.kerning_value("T", "o"), -40.0);
+
+        let group_index = doc
+            .font
+            .kerning
+            .iter()
+            .position(|pair| pair.is_group())
+            .unwrap();
+        assert!(doc.remove_kerning_entry(group_index));
+        assert!(doc.font.kerning.iter().all(|pair| !pair.is_group()));
+        assert!(doc.undo());
+        assert_eq!(doc.font.kerning_value("T", "o"), -40.0);
+
+        let json = serde_json::to_string(&doc.font).unwrap();
+        let font: Font = serde_json::from_str(&json).unwrap();
+        assert!(font.kerning.iter().any(|pair| pair.is_group()));
+        assert_eq!(font.kerning_value("T", "o"), -40.0);
     }
 
     #[test]

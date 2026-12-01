@@ -1121,10 +1121,51 @@ impl Default for GridSettings {
 }
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
 pub struct KerningPair {
     pub left: String,
     pub right: String,
     pub value: f64,
+    /// `left` names a kerning group instead of a glyph. Optional in the file so
+    /// existing documents load unchanged.
+    #[serde(default, skip_serializing_if = "is_false")]
+    pub left_is_group: bool,
+    #[serde(default, skip_serializing_if = "is_false")]
+    pub right_is_group: bool,
+}
+
+fn is_false(value: &bool) -> bool {
+    !*value
+}
+
+impl KerningPair {
+    pub fn glyph(left: impl Into<String>, right: impl Into<String>, value: f64) -> Self {
+        Self {
+            left: left.into(),
+            right: right.into(),
+            value,
+            left_is_group: false,
+            right_is_group: false,
+        }
+    }
+
+    pub fn group_pair(
+        left: impl Into<String>,
+        right: impl Into<String>,
+        value: f64,
+    ) -> Self {
+        Self {
+            left: left.into(),
+            right: right.into(),
+            value,
+            left_is_group: true,
+            right_is_group: true,
+        }
+    }
+
+    pub fn is_group(&self) -> bool {
+        self.left_is_group || self.right_is_group
+    }
 }
 
 #[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
@@ -1256,28 +1297,107 @@ impl Font {
         self.runes.iter().filter(|r| r.category == category).count()
     }
 
+    fn kerning_group_name(&self, rune: &str, left: bool) -> String {
+        self.rune_by_name(rune)
+            .map(|rune| {
+                if left {
+                    rune.left_group.clone()
+                } else {
+                    rune.right_group.clone()
+                }
+            })
+            .unwrap_or_default()
+    }
+
+    /// Finds an entry with exactly these names and group flags.
+    pub fn kerning_entry(
+        &self,
+        left: &str,
+        right: &str,
+        left_is_group: bool,
+        right_is_group: bool,
+    ) -> Option<&KerningPair> {
+        self.kerning.iter().find(|pair| {
+            pair.left == left
+                && pair.right == right
+                && pair.left_is_group == left_is_group
+                && pair.right_is_group == right_is_group
+        })
+    }
+
+    /// The entry that applies to a glyph pair. An exact glyph pair is an
+    /// exception and wins over group pairs; the most specific group match wins
+    /// next (glyph/group, group/glyph, group/group).
+    pub fn kerning_entry_for(&self, left: &str, right: &str) -> Option<&KerningPair> {
+        if let Some(pair) = self.kerning_entry(left, right, false, false) {
+            return Some(pair);
+        }
+        let left_group = self.kerning_group_name(left, true);
+        let right_group = self.kerning_group_name(right, false);
+        if !right_group.is_empty() {
+            if let Some(pair) = self.kerning_entry(left, &right_group, false, true) {
+                return Some(pair);
+            }
+        }
+        if !left_group.is_empty() {
+            if let Some(pair) = self.kerning_entry(&left_group, right, true, false) {
+                return Some(pair);
+            }
+        }
+        if !left_group.is_empty() && !right_group.is_empty() {
+            if let Some(pair) = self.kerning_entry(&left_group, &right_group, true, true) {
+                return Some(pair);
+            }
+        }
+        None
+    }
+
     pub fn kerning_value(&self, left: &str, right: &str) -> f64 {
-        self.kerning
-            .iter()
-            .find(|p| p.left == left && p.right == right)
-            .map(|p| p.value)
+        self.kerning_entry_for(left, right)
+            .map(|pair| pair.value)
             .unwrap_or(0.0)
     }
 
-    pub fn set_kerning(&mut self, left: &str, right: &str, value: f64) {
-        if let Some(pair) = self
-            .kerning
-            .iter_mut()
-            .find(|p| p.left == left && p.right == right)
-        {
-            pair.value = value;
-        } else if value != 0.0 {
-            self.kerning.push(KerningPair {
-                left: left.to_string(),
-                right: right.to_string(),
-                value,
-            });
+    /// Updates, inserts or removes (value 0) one entry. Returns `true` when the
+    /// font actually changed. Callers that need history snapshot first.
+    pub fn set_kerning_entry(&mut self, entry: KerningPair) -> bool {
+        let index = self.kerning.iter().position(|pair| {
+            pair.left == entry.left
+                && pair.right == entry.right
+                && pair.left_is_group == entry.left_is_group
+                && pair.right_is_group == entry.right_is_group
+        });
+        match index {
+            Some(index) if entry.value == 0.0 => {
+                self.kerning.remove(index);
+                true
+            }
+            Some(index) => {
+                if self.kerning[index].value == entry.value {
+                    false
+                } else {
+                    self.kerning[index].value = entry.value;
+                    true
+                }
+            }
+            None if entry.value != 0.0 => {
+                self.kerning.push(entry);
+                true
+            }
+            None => false,
         }
+    }
+
+    pub fn remove_kerning_at(&mut self, index: usize) -> Option<KerningPair> {
+        if index < self.kerning.len() {
+            Some(self.kerning.remove(index))
+        } else {
+            None
+        }
+    }
+
+    pub fn set_kerning(&mut self, left: &str, right: &str, value: f64) {
+        self.set_kerning_entry(KerningPair::glyph(left, right, value));
     }
 
     /// All layers of a rune that belong to the given master (master layer first,
@@ -1717,6 +1837,84 @@ mod tests {
         let mut path = RPath::rectangle(0.0, 0.0, 100.0, 100.0);
         assert_eq!(path.add_extremes(0.0), 0);
         assert_eq!(path.nodes.len(), 4);
+    }
+
+    #[test]
+    fn kerning_resolves_exceptions_before_groups() {
+        let mut font = Font::new("Kerning Test");
+        let t = font.take_id();
+        font.add_rune(Rune::new(t, "T", Some(84)));
+        let o = font.take_id();
+        font.add_rune(Rune::new(o, "o", Some(111)));
+        font.set_kerning_entry(KerningPair::glyph("T", "o", -60.0));
+        font.set_kerning_entry(KerningPair::group_pair("Round", "Round", -40.0));
+
+        font.runes.iter_mut().find(|r| r.name == "T").unwrap().left_group = "Round".into();
+        font.runes.iter_mut().find(|r| r.name == "o").unwrap().right_group = "Round".into();
+
+        assert_eq!(
+            font.kerning_value("T", "o"),
+            -60.0,
+            "a glyph pair is an exception and wins"
+        );
+        assert!(!font.kerning_entry_for("T", "o").unwrap().is_group());
+
+        // Delete the exception: the group pair applies now.
+        assert!(font.set_kerning_entry(KerningPair::glyph("T", "o", 0.0)));
+        assert_eq!(font.kerning_value("T", "o"), -40.0);
+        assert!(font.kerning_entry_for("T", "o").unwrap().is_group());
+
+        // A glyph/group pair is more specific than the group/group pair.
+        font.set_kerning_entry(KerningPair {
+            left: "T".into(),
+            right: "Round".into(),
+            value: -25.0,
+            left_is_group: false,
+            right_is_group: true,
+        });
+        assert_eq!(font.kerning_value("T", "o"), -25.0);
+        assert!(font.set_kerning_entry(KerningPair {
+            left: "T".into(),
+            right: "Round".into(),
+            value: 0.0,
+            left_is_group: false,
+            right_is_group: true,
+        }));
+
+        // A group/glyph pair is likewise more specific.
+        font.set_kerning_entry(KerningPair {
+            left: "Round".into(),
+            right: "o".into(),
+            value: -15.0,
+            left_is_group: true,
+            right_is_group: false,
+        });
+        assert_eq!(font.kerning_value("T", "o"), -15.0);
+
+        let mut other = Rune::new(font.take_id(), "A", Some(65));
+        other.left_group = "Round".into();
+        font.add_rune(other);
+        assert_eq!(font.kerning_value("A", "o"), -15.0);
+        assert_eq!(font.kerning_value("A", "A"), 0.0);
+    }
+
+    #[test]
+    fn kerning_group_flags_are_optional_in_the_file() {
+        let old: KerningPair =
+            serde_json::from_str(r#"{"left":"A","right":"V","value":-80}"#).unwrap();
+        assert!(!old.left_is_group && !old.right_is_group);
+        assert!(!old.is_group());
+
+        let group = KerningPair::group_pair("Round", "Round", -40.0);
+        let json = serde_json::to_value(&group).unwrap();
+        assert_eq!(json.get("leftIsGroup"), Some(&serde_json::Value::Bool(true)));
+        let loaded: KerningPair = serde_json::from_value(json).unwrap();
+        assert_eq!(loaded, group);
+
+        let glyph = KerningPair::glyph("A", "V", -80.0);
+        let json = serde_json::to_value(&glyph).unwrap();
+        assert!(json.get("leftIsGroup").is_none());
+        assert!(json.get("rightIsGroup").is_none());
     }
 
     #[test]

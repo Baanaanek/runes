@@ -1959,6 +1959,159 @@ fn background_image_loads_toggles_removes_and_persists() {
 }
 
 #[test]
+fn kerning_window_edits_groups_exceptions_and_persists() {
+    let mut ui = Ui::new();
+    ui.open_demo();
+    let t_id = ui.app.doc.as_ref().unwrap().font.rune_by_name("T").unwrap().id;
+    let o_id = ui.app.doc.as_ref().unwrap().font.rune_by_name("o").unwrap().id;
+    {
+        let doc = ui.app.doc.as_mut().unwrap();
+        doc.font
+            .runes
+            .iter_mut()
+            .find(|rune| rune.id == t_id)
+            .unwrap()
+            .left_group = "Round".to_string();
+        doc.font
+            .runes
+            .iter_mut()
+            .find(|rune| rune.id == o_id)
+            .unwrap()
+            .right_group = "Round".to_string();
+        doc.dirty = false;
+    }
+    ui.frame();
+
+    ui.click(crate::i18n::t("Kerning"));
+    assert_eq!(ui.app.mode, Mode::Kerning);
+    let index = ui
+        .app
+        .doc
+        .as_ref()
+        .unwrap()
+        .font
+        .kerning
+        .iter()
+        .position(|pair| pair.left == "T" && pair.right == "o" && !pair.is_group())
+        .unwrap();
+    ui.click(&format!("kerning.entry.{index}"));
+    assert_eq!(ui.app.kerning.left, Some(t_id));
+    assert_eq!(ui.app.kerning.right, Some(o_id));
+
+    let before = ui.app.doc.as_ref().unwrap().font.kerning_value("T", "o");
+    assert_eq!(before, -60.0);
+    ui.click(crate::i18n::t("Increase kerning"));
+    assert_eq!(
+        ui.app.doc.as_ref().unwrap().font.kerning_value("T", "o"),
+        before + 10.0
+    );
+    ui.key(Key::Z, command());
+    assert_eq!(
+        ui.app.doc.as_ref().unwrap().font.kerning_value("T", "o"),
+        before
+    );
+
+    // Group mode creates a group pair; the glyph exception still wins.
+    ui.click(crate::i18n::t("Group"));
+    assert!(ui.app.kerning.group_mode);
+    ui.click(crate::i18n::t("Increase kerning"));
+    let group = ui
+        .app
+        .doc
+        .as_ref()
+        .unwrap()
+        .font
+        .kerning_entry("Round", "Round", true, true)
+        .cloned()
+        .expect("group pair created");
+    assert_eq!(group.value, 10.0);
+    assert_eq!(
+        ui.app.doc.as_ref().unwrap().font.kerning_value("T", "o"),
+        -60.0,
+        "the exception still overrides the group pair"
+    );
+
+    // Group names are editable in the window and undoable.
+    ui.click("kerning.left_group");
+    for _ in 0..5 {
+        ui.key(Key::Backspace, Modifiers::default());
+    }
+    ui.type_text("Top");
+    ui.key(Key::Tab, Modifiers::default());
+    let left_group = ui
+        .app
+        .doc
+        .as_ref()
+        .unwrap()
+        .font
+        .runes
+        .iter()
+        .find(|rune| rune.id == t_id)
+        .unwrap()
+        .left_group
+        .clone();
+    assert_eq!(left_group, "Top");
+    ui.key(Key::Z, command());
+    assert_eq!(
+        ui.app
+            .doc
+            .as_ref()
+            .unwrap()
+            .font
+            .runes
+            .iter()
+            .find(|rune| rune.id == t_id)
+            .unwrap()
+            .left_group,
+        "Round"
+    );
+
+    // Removing the exception falls back to the group pair; undo restores it.
+    ui.click(crate::i18n::t("Pair"));
+    ui.click(crate::i18n::t("Delete entry"));
+    assert_eq!(
+        ui.app.doc.as_ref().unwrap().font.kerning_value("T", "o"),
+        10.0
+    );
+    ui.key(Key::Z, command());
+    assert_eq!(
+        ui.app.doc.as_ref().unwrap().font.kerning_value("T", "o"),
+        -60.0
+    );
+
+    // Both the exception and the group pair survive save and reopen.
+    let path = sample_path("kerning.runes");
+    ui.app
+        .doc
+        .as_mut()
+        .unwrap()
+        .save_as(&path)
+        .expect("save kerning");
+    let reopened = Document::open(&path).expect("reopen kerning");
+    assert_eq!(
+        reopened
+            .font
+            .kerning_entry("T", "o", false, false)
+            .unwrap()
+            .value,
+        -60.0
+    );
+    assert_eq!(
+        reopened
+            .font
+            .kerning_entry("Round", "Round", true, true)
+            .unwrap()
+            .value,
+        10.0
+    );
+    assert_eq!(
+        reopened.font.rune_by_name("T").unwrap().left_group,
+        "Round"
+    );
+    let _ = std::fs::remove_file(&path);
+}
+
+#[test]
 fn measurement_guides_create_drag_delete_and_persist() {
     let mut ui = Ui::new();
     ui.open_demo();

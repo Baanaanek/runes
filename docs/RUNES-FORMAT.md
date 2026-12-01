@@ -53,7 +53,7 @@ diffbar und von Werkzeugen außerhalb von Runes gelesen werden können.
 | `masters` | Array | Master |
 | `instances` | Array | statische Instanzen |
 | `runes` | Array | Glyphen |
-| `kerning` | Array | `{ left, right, value }` |
+| `kerning` | Array | `{ left, right, value, leftIsGroup?, rightIsGroup? }` |
 | `nextId` | Zahl | nächste freie Objekt-ID |
 
 ### Master
@@ -261,9 +261,22 @@ senkrechte Linien. Hilfslinien gehören bereits zum Format, daher bleibt es bei
 { "left": "A", "right": "V", "value": -80 }
 ```
 
-Paare werden pro Schreibrichtung in Font-Units gespeichert. Gruppenkerning ist
-im Modell über `leftGroup`/`rightGroup` vorbereitet; das Kerning-Fenster folgt
-in Phase 3.
+```json
+{ "left": "Round", "right": "Round", "value": -40,
+  "leftIsGroup": true, "rightIsGroup": true }
+```
+
+Paare werden pro Schreibrichtung in Font-Units gespeichert. `leftIsGroup` und
+`rightIsGroup` sind optional und standardmäßig `false`; sie markieren, dass
+der jeweilige Name eine Kerning-Gruppe statt eines Glyphen meint. Ältere
+Dateien ohne diese Felder laden unverändert, das Format bleibt bei
+`formatVersion: 1`.
+
+Die Gruppen eines Glyphen stehen in `leftGroup` und `rightGroup` der Rune.
+Beim Auflösen gilt: ein Glyph-Paar (`false`/`false`) ist eine Ausnahme und
+gewinnt immer; danach folgen Glyph/Gruppe, Gruppe/Glyph und zuletzt
+Gruppe/Gruppe. Ein Wert von `0` bedeutet keinen Eintrag – das Kerning-Fenster
+entfernt den Eintrag dann aus der Liste.
 
 ## Validierung beim Laden
 
