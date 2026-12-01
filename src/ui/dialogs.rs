@@ -3,7 +3,7 @@
 use std::collections::HashSet;
 
 use eframe::egui::{
-    self, Align, Align2, CornerRadius, Id, Layout, Margin, Pos2, Rect, ScrollArea, Sense, Stroke,
+    self, Align, Align2, Id, Layout, Margin, Pos2, Rect, ScrollArea, Sense, Stroke,
     Ui, Vec2,
 };
 
@@ -235,7 +235,7 @@ pub fn show(app: &mut RunesApp, ctx: &egui::Context) {
                     }
                     let variable = state.mode == ExportMode::Variable && variable_available;
                     ui.horizontal(|ui| {
-                        ui.spacing_mut().item_spacing.x = 11.0;
+                        ui.spacing_mut().item_spacing.x = theme::space::LG;
                         let (rect, _) = ui.allocate_exact_size(Vec2::splat(36.0), Sense::hover());
                         ui.painter().rect_filled(rect, Radius::MD, ink::accent_soft());
                         icons::paint(ui.painter(), rect, Icon::Export, ink::accent_deep(), 1.7);
@@ -248,7 +248,7 @@ pub fn show(app: &mut RunesApp, ctx: &egui::Context) {
                                 } else {
                                     t("Static TrueType")
                                 })
-                                .font(theme::font(14.0))
+                                .font(theme::font(theme::type_scale::LARGE))
                                 .color(ink::text_strong()),
                             );
                             ui.label(
@@ -259,12 +259,12 @@ pub fn show(app: &mut RunesApp, ctx: &egui::Context) {
                                 } else {
                                     t("Outlines, metrics and names for one master.")
                                 })
-                                .font(theme::font(10.5))
+                                .font(theme::font(theme::type_scale::CAPTION))
                                 .color(ink::muted()),
                             );
                         });
                     });
-                    ui.add_space(12.0);
+                    ui.add_space(theme::space::LG);
                     if variable_available {
                         ui.horizontal(|ui| {
                             let variable_button = widgets::button(
@@ -299,7 +299,7 @@ pub fn show(app: &mut RunesApp, ctx: &egui::Context) {
                                 state.mode = ExportMode::Static;
                             }
                         });
-                        ui.add_space(10.0);
+                        ui.add_space(theme::space::LG);
                     }
                     widgets::section_label(ui, t("Outline format"));
                     ui.horizontal(|ui| {
@@ -336,11 +336,11 @@ pub fn show(app: &mut RunesApp, ctx: &egui::Context) {
                             } else {
                                 t("Quadratic TrueType outlines.")
                             })
-                            .font(theme::font(9.5))
+                            .font(theme::font(theme::type_scale::MICRO))
                             .color(ink::faint()),
                         );
                     });
-                    ui.add_space(8.0);
+                    ui.add_space(theme::space::MD);
                     if variable {
                         let axis_count = usize::from(font.axes.weight)
                             + usize::from(font.axes.width)
@@ -377,7 +377,7 @@ pub fn show(app: &mut RunesApp, ctx: &egui::Context) {
                             .fill(surface::panel())
                             .stroke(Stroke::new(1.0_f32, surface::border_soft()))
                             .corner_radius(Radius::MD)
-                            .inner_margin(Margin::same(12))
+                            .inner_margin(Margin::same(theme::space::LG as i8))
                             .show(ui, |ui| {
                                 ui.label(
                                     egui::RichText::new(tr!(
@@ -385,33 +385,33 @@ pub fn show(app: &mut RunesApp, ctx: &egui::Context) {
                                         axis_count,
                                         font.instances.len()
                                     ))
-                                    .font(theme::font(11.5))
+                                    .font(theme::font(theme::type_scale::LABEL))
                                     .color(ink::text()),
                                 );
                                 for line in axis_lines {
                                     ui.label(
                                         egui::RichText::new(line)
-                                            .font(theme::font_mono(10.0))
+                                            .font(theme::font_mono(theme::type_scale::CAPTION))
                                             .color(ink::muted()),
                                     );
                                 }
-                                ui.add_space(4.0);
+                                ui.add_space(theme::space::XS);
                                 ui.label(
                                     egui::RichText::new(tr!(
                                         "{} glyphs · {} units per em",
                                         font.runes.iter().filter(|rune| rune.export).count() + 1,
                                         font.units_per_em.round() as i64
                                     ))
-                                    .font(theme::font(10.0))
+                                    .font(theme::font(theme::type_scale::CAPTION))
                                     .color(ink::faint()),
                                 );
                             });
-                        ui.add_space(8.0);
+                        ui.add_space(theme::space::MD);
                         ui.label(
                             egui::RichText::new(t(
                                 "Exports fvar axes and instances, plus gvar deltas interpolated from every master. Masks are resolved; CFF is available for single-master exports.",
                             ))
-                            .font(theme::font(9.5))
+                            .font(theme::font(theme::type_scale::MICRO))
                             .color(ink::faint()),
                         );
                     } else {
@@ -438,12 +438,12 @@ pub fn show(app: &mut RunesApp, ctx: &egui::Context) {
                                 }
                             });
                         crate::ui::hits::record(ui, "export.master", combo.response.rect);
-                        ui.add_space(12.0);
+                        ui.add_space(theme::space::LG);
                         egui::Frame::new()
                             .fill(surface::panel())
                             .stroke(Stroke::new(1.0_f32, surface::border_soft()))
                             .corner_radius(Radius::MD)
-                            .inner_margin(Margin::same(12))
+                            .inner_margin(Margin::same(theme::space::LG as i8))
                             .show(ui, |ui| {
                                 ui.horizontal(|ui| {
                                     let glyphs = font
@@ -457,7 +457,7 @@ pub fn show(app: &mut RunesApp, ctx: &egui::Context) {
                                     ui.vertical(|ui| {
                                         ui.label(
                                             egui::RichText::new(tr!("{} glyphs", glyphs))
-                                                .font(theme::font(12.0))
+                                                .font(theme::font(theme::type_scale::SMALL))
                                                 .color(ink::text()),
                                         );
                                         ui.label(
@@ -465,7 +465,7 @@ pub fn show(app: &mut RunesApp, ctx: &egui::Context) {
                                                 "{} units per em",
                                                 font.units_per_em.round() as i64
                                             ))
-                                            .font(theme::font(10.0))
+                                            .font(theme::font(theme::type_scale::CAPTION))
                                             .color(ink::faint()),
                                         );
                                     });
@@ -476,24 +476,24 @@ pub fn show(app: &mut RunesApp, ctx: &egui::Context) {
                                                 font.export_settings.family(font),
                                                 font.export_settings.style()
                                             ))
-                                            .font(theme::font_mono(10.0))
+                                            .font(theme::font_mono(theme::type_scale::CAPTION))
                                             .color(ink::muted()),
                                         );
                                     });
                                 });
                             });
-                        ui.add_space(8.0);
+                        ui.add_space(theme::space::MD);
                         ui.label(
                             egui::RichText::new(t(
                                 "Masks are resolved before export; feature code and color glyphs are included. CFF keeps the original cubic curves.",
                             ))
-                            .font(theme::font(9.5))
+                            .font(theme::font(theme::type_scale::MICRO))
                             .color(ink::faint()),
                         );
                     }
-                    ui.add_space(14.0);
+                    ui.add_space(theme::space::XL);
                     widgets::hairline(ui);
-                    ui.add_space(6.0);
+                    ui.add_space(theme::space::SM);
                     ui.horizontal(|ui| {
                         ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
                             let button = widgets::button(
@@ -548,14 +548,14 @@ pub fn show(app: &mut RunesApp, ctx: &egui::Context) {
                 .frame(window_frame())
                 .show(ctx, |ui| {
                     widgets::heading(ui, t("Appearance"));
-                    ui.add_space(6.0);
+                    ui.add_space(theme::space::SM);
                     let mut show = app.prefs.show_start_window;
                     if widgets::checkbox(ui, &mut show, t("Show the start window on launch")).changed()
                     {
                         app.prefs.show_start_window = show;
                         changed = true;
                     }
-                    ui.add_space(10.0);
+                    ui.add_space(theme::space::LG);
                     ui.horizontal(|ui| {
                         widgets::field_label(ui, t("Node size"));
                         let mut size = app.prefs.node_size;
@@ -572,16 +572,16 @@ pub fn show(app: &mut RunesApp, ctx: &egui::Context) {
                         }
                         ui.label(
                             egui::RichText::new(format!("{:.1}×", app.prefs.node_size))
-                                .font(theme::font(10.0))
+                                .font(theme::font(theme::type_scale::CAPTION))
                                 .color(ink::faint()),
                         );
                     });
 
-                    ui.add_space(12.0);
+                    ui.add_space(theme::space::LG);
                     widgets::hairline(ui);
-                    ui.add_space(6.0);
+                    ui.add_space(theme::space::SM);
                     widgets::heading(ui, t("Language"));
-                    ui.add_space(4.0);
+                    ui.add_space(theme::space::XS);
                     ui.horizontal(|ui| {
                         for language in [crate::i18n::Lang::De, crate::i18n::Lang::En] {
                             let active = app.prefs.language == language;
@@ -593,14 +593,14 @@ pub fn show(app: &mut RunesApp, ctx: &egui::Context) {
                         }
                     });
 
-                    ui.add_space(12.0);
+                    ui.add_space(theme::space::LG);
                     widgets::hairline(ui);
-                    ui.add_space(6.0);
+                    ui.add_space(theme::space::SM);
                     widgets::heading(ui, t("Recent documents"));
                     if app.prefs.recent.is_empty() {
                         ui.label(
                             egui::RichText::new(t("No recent documents"))
-                                .font(theme::font(10.5))
+                                .font(theme::font(theme::type_scale::CAPTION))
                                 .color(ink::faint()),
                         );
                     }
@@ -609,14 +609,14 @@ pub fn show(app: &mut RunesApp, ctx: &egui::Context) {
                         ui.horizontal(|ui| {
                             ui.label(
                                 egui::RichText::new(&entry.name)
-                                    .font(theme::font(10.5))
+                                    .font(theme::font(theme::type_scale::CAPTION))
                                     .color(ink::muted()),
                             );
                             ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
                                 if ui
                                     .add(egui::Button::new(
                                         egui::RichText::new(t("Remove"))
-                                            .font(theme::font(9.5))
+                                            .font(theme::font(theme::type_scale::MICRO))
                                             .color(ink::faint()),
                                     ))
                                     .clicked()
@@ -627,12 +627,12 @@ pub fn show(app: &mut RunesApp, ctx: &egui::Context) {
                             });
                         });
                     }
-                    ui.add_space(12.0);
+                    ui.add_space(theme::space::LG);
                     ui.label(
                         egui::RichText::new(
                             t("Runes stores preferences in your user profile. Documents are plain JSON inside a .runes file."),
                         )
-                        .font(theme::font(10.0))
+                        .font(theme::font(theme::type_scale::CAPTION))
                         .color(ink::faint()),
                     );
                 });
@@ -658,10 +658,10 @@ pub fn show(app: &mut RunesApp, ctx: &egui::Context) {
                         egui::RichText::new(t(
                             "Python scripts can read and rewrite the open font. They receive the input and output paths as arguments.",
                         ))
-                        .font(theme::font(10.0))
+                        .font(theme::font(theme::type_scale::CAPTION))
                         .color(ink::muted()),
                     );
-                    ui.add_space(7.0);
+                    ui.add_space(theme::space::MD);
                     ui.horizontal(|ui| {
                         widgets::field_label(ui, t("Python"));
                         widgets::text_input(ui, &mut state.python, "py", 110.0);
@@ -672,20 +672,20 @@ pub fn show(app: &mut RunesApp, ctx: &egui::Context) {
                             state.reload();
                         }
                     });
-                    ui.add_space(4.0);
+                    ui.add_space(theme::space::XS);
                     ui.label(
                         egui::RichText::new(t("Plug-in folder: <app data>/plugins"))
-                            .font(theme::font_mono(9.5))
+                            .font(theme::font_mono(theme::type_scale::MICRO))
                             .color(ink::faint()),
                     )
                     .on_hover_text(state.dir.display().to_string());
-                    ui.add_space(7.0);
+                    ui.add_space(theme::space::MD);
                     widgets::hairline(ui);
-                    ui.add_space(5.0);
+                    ui.add_space(theme::space::SM);
                     if state.scripts.is_empty() {
                         ui.label(
                             egui::RichText::new(&state.status)
-                                .font(theme::font(10.5))
+                                .font(theme::font(theme::type_scale::CAPTION))
                                 .color(ink::muted()),
                         );
                     } else {
@@ -704,7 +704,7 @@ pub fn show(app: &mut RunesApp, ctx: &egui::Context) {
                         }
                         state.selected = selected;
                     }
-                    ui.add_space(8.0);
+                    ui.add_space(theme::space::MD);
                     ui.horizontal(|ui| {
                         let enabled = state.selected_script().is_some();
                         let run_button = widgets::button_enabled(
@@ -728,18 +728,18 @@ pub fn show(app: &mut RunesApp, ctx: &egui::Context) {
                         }
                     });
                     if let Some(error) = &state.error {
-                        ui.add_space(7.0);
+                        ui.add_space(theme::space::MD);
                         ui.label(
                             egui::RichText::new(error)
-                                .font(theme::font(9.5))
+                                .font(theme::font(theme::type_scale::MICRO))
                                 .color(ink::node_corner()),
                         );
                     } else if !state.log.is_empty() {
-                        ui.add_space(7.0);
+                        ui.add_space(theme::space::MD);
                         ScrollArea::vertical().max_height(90.0).show(ui, |ui| {
                             ui.label(
                                 egui::RichText::new(&state.log)
-                                    .font(theme::font_mono(9.0))
+                                    .font(theme::font_mono(theme::type_scale::MICRO))
                                     .color(ink::muted()),
                             );
                         });
@@ -821,12 +821,12 @@ pub fn show(app: &mut RunesApp, ctx: &egui::Context) {
                             for (label, keys) in rows {
                                 ui.label(
                                     egui::RichText::new(t(label))
-                                        .font(theme::font(11.0))
+                                        .font(theme::font(theme::type_scale::LABEL))
                                         .color(ink::muted()),
                                 );
                                 ui.label(
                                     egui::RichText::new(t(keys))
-                                        .font(theme::font(11.0))
+                                        .font(theme::font(theme::type_scale::LABEL))
                                         .color(ink::text()),
                                 );
                                 ui.end_row();
@@ -852,18 +852,18 @@ pub fn show(app: &mut RunesApp, ctx: &egui::Context) {
                 .show(ctx, |ui| {
                     ui.label(
                         egui::RichText::new(t("Save the changes to your font before closing?"))
-                            .font(theme::font(12.0))
+                            .font(theme::font(theme::type_scale::SMALL))
                             .color(ink::text()),
                     );
-                    ui.add_space(4.0);
+                    ui.add_space(theme::space::XS);
                     ui.label(
                         egui::RichText::new(
                             t("Your document has unsaved edits. Closing without saving discards them."),
                         )
-                        .font(theme::font(10.5))
+                        .font(theme::font(theme::type_scale::CAPTION))
                         .color(ink::faint()),
                     );
-                    ui.add_space(14.0);
+                    ui.add_space(theme::space::XL);
                     ui.horizontal(|ui| {
                         if widgets::button(ui, t("Save and Quit"), widgets::ButtonKind::Primary)
                             .clicked()
@@ -918,27 +918,27 @@ pub fn show(app: &mut RunesApp, ctx: &egui::Context) {
                             ink::accent_dark(),
                             ink::on_accent(),
                         );
-                        ui.add_space(8.0);
+                        ui.add_space(theme::space::MD);
                         ui.label(
                             egui::RichText::new(t("Runes"))
-                                .font(theme::font_bold(16.0))
+                                .font(theme::font_bold(theme::type_scale::DIALOG_TITLE))
                                 .color(ink::text_strong()),
                         );
                         ui.label(
-                            egui::RichText::new(tr!("Version {} · Phase 4", env!("CARGO_PKG_VERSION")))
-                                .font(theme::font(10.5))
+                            egui::RichText::new(tr!("Version {} · Phase 6", env!("CARGO_PKG_VERSION")))
+                                .font(theme::font(theme::type_scale::CAPTION))
                                 .color(ink::faint()),
                         );
-                        ui.add_space(8.0);
+                        ui.add_space(theme::space::MD);
                         ui.label(
                             egui::RichText::new(
                                 t("A font editor for drawing, spacing and exporting type.\nBuilt in Rust with egui."),
                             )
-                            .font(theme::font(11.0))
+                            .font(theme::font(theme::type_scale::LABEL))
                             .color(ink::muted()),
                         );
                     });
-                    ui.add_space(12.0);
+                    ui.add_space(theme::space::LG);
                     if widgets::button(ui, t("Close"), widgets::ButtonKind::Secondary).clicked() {
                         ui.close();
                     }
@@ -974,7 +974,7 @@ fn new_document_window(
             ui.horizontal(|ui| {
                 ui.label(
                     egui::RichText::new(t("Choose rune sets"))
-                        .font(theme::font_bold(13.0))
+                        .font(theme::font_bold(theme::type_scale::BODY))
                         .color(ink::text_strong()),
                 );
                 ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
@@ -982,7 +982,7 @@ fn new_document_window(
                         Vec2::new(150.0, 24.0),
                         egui::TextEdit::singleline(&mut state.search)
                             .hint_text(t("Search sets"))
-                            .font(theme::font(11.0)),
+                            .font(theme::font(theme::type_scale::LABEL)),
                     );
                 });
             });
@@ -990,10 +990,10 @@ fn new_document_window(
                 egui::RichText::new(
                     t("Runes creates an empty rune for every character in the selected sets. Add more later from the Font View."),
                 )
-                .font(theme::font(10.5))
+                .font(theme::font(theme::type_scale::CAPTION))
                 .color(ink::faint()),
             );
-            ui.add_space(10.0);
+            ui.add_space(theme::space::LG);
 
             let sets = glyphsets::all_sets();
             let query = state.search.trim().to_lowercase();
@@ -1028,34 +1028,21 @@ fn new_document_window(
                                     rect,
                                 );
                                 let fill = if selected {
-                                    ink::accent_soft()
+                                    ink::multi_select()
                                 } else if response.hovered() {
                                     surface::hover()
                                 } else {
                                     surface::panel_raised()
                                 };
-                                ui.painter().rect(
-                                    rect,
-                                    Radius::MD,
-                                    fill,
-                                    Stroke::new(
-                                        if selected { 1.5_f32 } else { 1.0_f32 },
-                                        if selected {
-                                            ink::accent_ink()
-                                        } else {
-                                            surface::border_soft()
-                                        },
-                                    ),
-                                    egui::StrokeKind::Inside,
-                                );
                                 if selected {
-                                    ui.painter().rect_filled(
-                                        Rect::from_min_size(
-                                            Pos2::new(rect.left() + 10.0, rect.top() + 1.0),
-                                            Vec2::new(rect.width() - 20.0, 2.5),
-                                        ),
-                                        Radius::FULL,
-                                        ink::accent(),
+                                    ui.painter().rect_filled(rect, Radius::MD, fill);
+                                } else {
+                                    ui.painter().rect(
+                                        rect,
+                                        Radius::MD,
+                                        fill,
+                                        Stroke::new(1.0_f32, surface::border_soft()),
+                                        egui::StrokeKind::Inside,
                                     );
                                 }
                                 let sample: String = set.sample_chars().into_iter().collect();
@@ -1063,21 +1050,21 @@ fn new_document_window(
                                     Pos2::new(rect.center().x, rect.top() + 34.0),
                                     Align2::CENTER_CENTER,
                                     if sample.is_empty() { "Aa" } else { &sample },
-                                    theme::font(26.0),
-                                    if selected { ink::accent_ink() } else { ink::text() },
+                                    theme::font(theme::type_scale::HERO),
+                                    ink::text(),
                                 );
                                 ui.painter().text(
                                     Pos2::new(rect.center().x, rect.bottom() - 24.0),
                                     Align2::CENTER_CENTER,
                                     set.name,
-                                    theme::font(10.5),
+                                    theme::font(theme::type_scale::CAPTION),
                                     ink::text(),
                                 );
                                 ui.painter().text(
                                     Pos2::new(rect.center().x, rect.bottom() - 11.0),
                                     Align2::CENTER_CENTER,
                                     tr!("{} characters", set.count()),
-                                    theme::font(8.5),
+                                    theme::font(theme::type_scale::TINY),
                                     if selected { ink::muted() } else { ink::faint() },
                                 );
                                 if selected {
@@ -1085,7 +1072,8 @@ fn new_document_window(
                                         Pos2::new(rect.right() - 14.0, rect.top() + 14.0),
                                         Vec2::splat(16.0),
                                     );
-                                    ui.painter().circle_filled(check.center(), 8.0, ink::accent_dark());
+                                    ui.painter()
+                                        .circle_filled(check.center(), 8.0, ink::multi_select_dot());
                                     icons::paint(
                                         ui.painter(),
                                         check.shrink(3.0),
@@ -1105,9 +1093,9 @@ fn new_document_window(
                         });
                 });
 
-            ui.add_space(12.0);
+            ui.add_space(theme::space::LG);
             widgets::hairline(ui);
-            ui.add_space(6.0);
+            ui.add_space(theme::space::SM);
             let total: usize = sets
                 .iter()
                 .filter(|s| state.selected.contains(s.id))
@@ -1116,7 +1104,7 @@ fn new_document_window(
             ui.horizontal(|ui| {
                 widgets::field_label(ui, t("Font name"));
                 widgets::text_input(ui, &mut state.name, t("Untitled"), 170.0);
-                ui.add_space(10.0);
+                ui.add_space(theme::space::LG);
                 ui.label(
                     egui::RichText::new(tr!(
                         "{} {} · {} sets",
@@ -1124,7 +1112,7 @@ fn new_document_window(
                         t(tn(total, "rune", "runes")),
                         state.selected.len()
                     ))
-                    .font(theme::font(10.0))
+                    .font(theme::font(theme::type_scale::CAPTION))
                     .color(ink::faint()),
                 );
                 ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
@@ -1178,7 +1166,7 @@ fn font_info_body(ui: &mut Ui, state: &mut FontInfoState) -> FontInfoResult {
             }
         }
     });
-    ui.add_space(10.0);
+    ui.add_space(theme::space::LG);
 
     match state.tab {
         0 => general_tab(ui, &mut state.draft),
@@ -1191,9 +1179,9 @@ fn font_info_body(ui: &mut Ui, state: &mut FontInfoState) -> FontInfoResult {
         _ => notes_tab(ui, &mut state.draft),
     }
 
-    ui.add_space(14.0);
+    ui.add_space(theme::space::XL);
     widgets::hairline(ui);
-    ui.add_space(6.0);
+    ui.add_space(theme::space::SM);
     ui.horizontal(|ui| {
         ui.label(
             egui::RichText::new(tr!(
@@ -1201,7 +1189,7 @@ fn font_info_body(ui: &mut Ui, state: &mut FontInfoState) -> FontInfoResult {
                 state.draft.runes.len(),
                 state.draft.masters.len()
             ))
-            .font(theme::font(10.0))
+            .font(theme::font(theme::type_scale::CAPTION))
             .color(ink::faint()),
         );
         ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
@@ -1229,20 +1217,20 @@ fn general_tab(ui: &mut Ui, font: &mut Font) {
         ui.vertical(|ui| {
             widgets::field_label(ui, t("Family name"));
             widgets::text_input(ui, &mut family, t("Family"), 240.0);
-            ui.add_space(6.0);
+            ui.add_space(theme::space::SM);
             widgets::field_label(ui, t("Designer"));
             widgets::text_input(ui, &mut designer, t("Your name"), 240.0);
-            ui.add_space(6.0);
+            ui.add_space(theme::space::SM);
             widgets::field_label(ui, t("Designer URL"));
             widgets::text_input(ui, &mut designer_url, "https://", 240.0);
         });
-        ui.add_space(20.0);
+        ui.add_space(theme::space::XXL);
         ui.vertical(|ui| {
             ui.horizontal(|ui| {
                 widgets::field_label(ui, t("Units per em"));
                 widgets::number_input(ui, &mut upem, "", 74.0);
             });
-            ui.add_space(4.0);
+            ui.add_space(theme::space::XS);
             ui.horizontal(|ui| {
                 widgets::field_label(ui, t("Version"));
                 widgets::number_input(ui, &mut major, "", 52.0);
@@ -1250,10 +1238,10 @@ fn general_tab(ui: &mut Ui, font: &mut Font) {
             });
         });
     });
-    ui.add_space(10.0);
+    ui.add_space(theme::space::LG);
     widgets::field_label(ui, t("Copyright"));
     widgets::text_input(ui, &mut copyright, "© 2026", 480.0);
-    ui.add_space(6.0);
+    ui.add_space(theme::space::SM);
     widgets::field_label(ui, t("License"));
     widgets::text_input(ui, &mut license, t("MIT"), 480.0);
 
@@ -1301,7 +1289,7 @@ fn masters_tab(ui: &mut Ui, font: &mut Font, selected_master: &mut usize) {
             }
         }
     });
-    ui.add_space(5.0);
+    ui.add_space(theme::space::SM);
 
     let mut action = None;
     ui.horizontal(|ui| {
@@ -1315,7 +1303,7 @@ fn masters_tab(ui: &mut Ui, font: &mut Font, selected_master: &mut usize) {
         if duplicate.clicked() {
             action = Some(MasterAction::Duplicate);
         }
-        ui.add_space(4.0);
+        ui.add_space(theme::space::XS);
         let left = widgets::icon_button(ui, Icon::ChevronLeft, 24.0, t("Move master left"));
         crate::ui::hits::record(ui, "fontinfo.master.left", left.rect);
         if left.clicked() && index > 0 {
@@ -1339,7 +1327,7 @@ fn masters_tab(ui: &mut Ui, font: &mut Font, selected_master: &mut usize) {
             }
             ui.label(
                 egui::RichText::new(format!("{} / {}", index + 1, master_count))
-                    .font(theme::font(9.5))
+                    .font(theme::font(theme::type_scale::MICRO))
                     .color(ink::faint()),
             );
         });
@@ -1372,7 +1360,7 @@ fn masters_tab(ui: &mut Ui, font: &mut Font, selected_master: &mut usize) {
         return;
     }
 
-    ui.add_space(8.0);
+    ui.add_space(theme::space::MD);
     let master = font.masters[index].clone();
     let custom_axes = font.axes.custom.clone();
     let mut name = master.name.clone();
@@ -1397,14 +1385,14 @@ fn masters_tab(ui: &mut Ui, font: &mut Font, selected_master: &mut usize) {
             egui::TextEdit::singleline(&mut name)
                 .id(Id::new("fontinfo-master-name"))
                 .desired_width(140.0)
-                .font(theme::font(12.5))
+                .font(theme::font(theme::type_scale::SMALL))
                 .margin(Vec2::new(8.0, 5.0))
                 .hint_text(t("Regular")),
         );
         name_lost_focus = name_response.lost_focus();
         crate::ui::hits::record(ui, "fontinfo.master.name", name_response.rect);
     });
-    ui.add_space(4.0);
+    ui.add_space(theme::space::XS);
     egui::Grid::new("master-fields")
         .num_columns(4)
         .spacing(Vec2::new(14.0, 8.0))
@@ -1430,14 +1418,14 @@ fn masters_tab(ui: &mut Ui, font: &mut Font, selected_master: &mut usize) {
         });
 
     if !custom_axes.is_empty() {
-        ui.add_space(8.0);
+        ui.add_space(theme::space::MD);
         widgets::section_label(ui, t("Design space position"));
         ui.label(
             egui::RichText::new(t("Coordinates of this master on the custom axes."))
-                .font(theme::font(9.5))
+                .font(theme::font(theme::type_scale::MICRO))
                 .color(ink::faint()),
         );
-        ui.add_space(4.0);
+        ui.add_space(theme::space::XS);
         egui::Grid::new("master-axis-fields")
             .num_columns(2)
             .spacing(Vec2::new(14.0, 8.0))
@@ -1460,10 +1448,10 @@ fn masters_tab(ui: &mut Ui, font: &mut Font, selected_master: &mut usize) {
             });
     }
 
-    ui.add_space(4.0);
+    ui.add_space(theme::space::XS);
     ui.label(
         egui::RichText::new(t("Each master owns one layer per rune."))
-            .font(theme::font(9.5))
+            .font(theme::font(theme::type_scale::MICRO))
             .color(ink::faint()),
     );
 
@@ -1514,18 +1502,18 @@ fn interpolation_tab(ui: &mut Ui, state: &mut FontInfoState) {
     let tab = &mut state.tab;
 
     widgets::heading(ui, t("Interpolation"));
-    ui.add_space(4.0);
+    ui.add_space(theme::space::XS);
     ui.label(
         egui::RichText::new(t("Blend two masters into a new static master."))
-            .font(theme::font(10.0))
+            .font(theme::font(theme::type_scale::CAPTION))
             .color(ink::muted()),
     );
-    ui.add_space(10.0);
+    ui.add_space(theme::space::LG);
 
     if font.masters.len() < 2 {
         ui.label(
             egui::RichText::new(t("Add at least two masters to interpolate."))
-                .font(theme::font(10.5))
+                .font(theme::font(theme::type_scale::CAPTION))
                 .color(ink::faint()),
         );
         return;
@@ -1552,7 +1540,7 @@ fn interpolation_tab(ui: &mut Ui, state: &mut FontInfoState) {
                 Vec2::new(82.0, 20.0),
                 egui::Label::new(
                     egui::RichText::new(label)
-                        .font(theme::font(9.5))
+                        .font(theme::font(theme::type_scale::MICRO))
                         .color(ink::faint()),
                 ),
             );
@@ -1574,10 +1562,10 @@ fn interpolation_tab(ui: &mut Ui, state: &mut FontInfoState) {
                 }
             }
         });
-        ui.add_space(2.0);
+        ui.add_space(theme::space::XXS);
     }
 
-    ui.add_space(6.0);
+    ui.add_space(theme::space::SM);
     ui.horizontal(|ui| {
         ui.vertical(|ui| {
             widgets::field_label(ui, t("Position"));
@@ -1591,7 +1579,7 @@ fn interpolation_tab(ui: &mut Ui, state: &mut FontInfoState) {
                 interpolation.error = None;
             }
         });
-        ui.add_space(18.0);
+        ui.add_space(theme::space::XXL);
         ui.vertical(|ui| {
             widgets::field_label(ui, t("Master name"));
             let response = widgets::text_input_with_id(
@@ -1605,7 +1593,7 @@ fn interpolation_tab(ui: &mut Ui, state: &mut FontInfoState) {
         });
     });
 
-    ui.add_space(8.0);
+    ui.add_space(theme::space::MD);
     widgets::section_label(ui, t("Preview"));
     let compatible = |rune: &crate::model::Rune| {
         rune.master_layer(a_index)
@@ -1630,7 +1618,7 @@ fn interpolation_tab(ui: &mut Ui, state: &mut FontInfoState) {
     if let Some(rune) = preview_rune {
         ui.label(
             egui::RichText::new(format!("{} · {}%", rune.name, interpolation.t.round() as i32))
-                .font(theme::font(10.0))
+                .font(theme::font(theme::type_scale::CAPTION))
                 .color(ink::faint()),
         );
         match font.interpolate_layer_for_rune(a_index, b_index, rune, interpolation.t / 100.0) {
@@ -1640,21 +1628,21 @@ fn interpolation_tab(ui: &mut Ui, state: &mut FontInfoState) {
     } else {
         ui.label(
             egui::RichText::new(t("No compatible rune to preview."))
-                .font(theme::font(10.0))
+                .font(theme::font(theme::type_scale::CAPTION))
                 .color(ink::faint()),
         );
     }
 
     if let Some(error) = interpolation.error.as_ref().or(preview_error.as_ref()) {
-        ui.add_space(4.0);
+        ui.add_space(theme::space::XS);
         ui.label(
             egui::RichText::new(error)
-                .font(theme::font(10.0))
+                .font(theme::font(theme::type_scale::CAPTION))
                 .color(ink::node_corner()),
         );
     }
 
-    ui.add_space(8.0);
+    ui.add_space(theme::space::MD);
     let create = widgets::button(
         ui,
         t("Create interpolated master"),
@@ -1681,21 +1669,7 @@ fn interpolation_tab(ui: &mut Ui, state: &mut FontInfoState) {
 fn interpolation_preview_card(ui: &mut Ui, font: &Font, layer: &crate::model::Layer, master: usize) {
     let (rect, _) = ui.allocate_exact_size(Vec2::new(ui.available_width(), 132.0), Sense::hover());
     ui.painter()
-        .rect_filled(rect, Radius::MD, surface::panel_raised());
-    ui.painter().rect_stroke(
-        rect,
-        Radius::MD,
-        Stroke::new(1.0_f32, surface::border_soft()),
-        egui::StrokeKind::Inside,
-    );
-    ui.painter().rect_filled(
-        Rect::from_min_size(
-            Pos2::new(rect.left() + 14.0, rect.top() + 0.5),
-            Vec2::new(rect.width() - 28.0, 2.5),
-        ),
-        Radius::FULL,
-        ink::accent(),
-    );
+        .rect_filled(rect, Radius::LG, surface::panel_raised());
     let inner = rect.shrink(12.0);
     let contours = crate::render::layer_contours(font, layer, master);
     if contours.is_empty() {
@@ -1711,7 +1685,7 @@ fn interpolation_preview_card(ui: &mut Ui, font: &Font, layer: &crate::model::La
             inner.center(),
             Align2::CENTER_CENTER,
             t("empty"),
-            theme::font(10.0),
+            theme::font(theme::type_scale::CAPTION),
             ink::faint(),
         );
         return;
@@ -1756,15 +1730,15 @@ fn interpolation_preview_card(ui: &mut Ui, font: &Font, layer: &crate::model::La
 
 fn variable_tab(ui: &mut Ui, font: &mut Font) {
     widgets::heading(ui, t("Variable font"));
-    ui.add_space(4.0);
+    ui.add_space(theme::space::XS);
     ui.label(
         egui::RichText::new(t(
             "Define the design space and named instances, then export fvar and gvar from File → Export as OpenType.",
         ))
-        .font(theme::font(10.0))
+        .font(theme::font(theme::type_scale::CAPTION))
         .color(ink::muted()),
     );
-    ui.add_space(8.0);
+    ui.add_space(theme::space::MD);
 
     ScrollArea::vertical()
         .max_height(470.0)
@@ -1773,18 +1747,18 @@ fn variable_tab(ui: &mut Ui, font: &mut Font) {
             widgets::section_label(ui, t("Axes"));
             ui.label(
                 egui::RichText::new(t("Weight and width follow the master metrics."))
-                    .font(theme::font(9.5))
+                    .font(theme::font(theme::type_scale::MICRO))
                     .color(ink::faint()),
             );
-            ui.add_space(4.0);
+            ui.add_space(theme::space::XS);
             ui.horizontal(|ui| {
                 let weight = widgets::checkbox(ui, &mut font.axes.weight, t("Weight axis"));
                 crate::ui::hits::record(ui, "fontinfo.variable.axis.weight", weight.rect);
-                ui.add_space(10.0);
+                ui.add_space(theme::space::LG);
                 let width = widgets::checkbox(ui, &mut font.axes.width, t("Width axis"));
                 crate::ui::hits::record(ui, "fontinfo.variable.axis.width", width.rect);
             });
-            ui.add_space(8.0);
+            ui.add_space(theme::space::MD);
 
             let axis_tags: Vec<String> = font
                 .axes
@@ -1808,7 +1782,7 @@ fn variable_tab(ui: &mut Ui, font: &mut Font) {
                     .fill(surface::panel())
                     .stroke(Stroke::new(1.0_f32, surface::border_soft()))
                     .corner_radius(Radius::SM)
-                    .inner_margin(Margin::same(9))
+                    .inner_margin(Margin::same(theme::space::LG as i8))
                     .show(ui, |ui| {
                         ui.horizontal(|ui| {
                             widgets::field_label(ui, t("Tag"));
@@ -1854,7 +1828,7 @@ fn variable_tab(ui: &mut Ui, font: &mut Font) {
                                 }
                             });
                         });
-                        ui.add_space(4.0);
+                        ui.add_space(theme::space::XS);
                         ui.horizontal(|ui| {
                             widgets::field_label(ui, t("Min"));
                             let min = widgets::number_input(ui, &mut axis.min, "", 64.0);
@@ -1869,17 +1843,17 @@ fn variable_tab(ui: &mut Ui, font: &mut Font) {
                         if !axis.is_valid()
                             || duplicate_tags.get(index).copied().unwrap_or(false)
                         {
-                            ui.add_space(2.0);
+                            ui.add_space(theme::space::XXS);
                             ui.label(
                                 egui::RichText::new(t(
                                     "Use a unique 1–4 character tag and a valid min/default/max range.",
                                 ))
-                                .font(theme::font(9.0))
+                                .font(theme::font(theme::type_scale::MICRO))
                                 .color(ink::node_corner()),
                             );
                         }
                     });
-                ui.add_space(5.0);
+                ui.add_space(theme::space::SM);
             }
             if let Some(index) = remove_axis {
                 font.remove_custom_axis(index);
@@ -1890,14 +1864,14 @@ fn variable_tab(ui: &mut Ui, font: &mut Font) {
                 font.add_custom_axis();
             }
 
-            ui.add_space(12.0);
+            ui.add_space(theme::space::LG);
             widgets::section_label(ui, t("Named instances"));
             ui.label(
                 egui::RichText::new(t("Instances are part of the variable font design space."))
-                    .font(theme::font(9.5))
+                    .font(theme::font(theme::type_scale::MICRO))
                     .color(ink::faint()),
             );
-            ui.add_space(4.0);
+            ui.add_space(theme::space::XS);
 
             let axis_specs: Vec<(String, f64, f64, f64)> = font
                 .axes
@@ -1919,7 +1893,7 @@ fn variable_tab(ui: &mut Ui, font: &mut Font) {
                     .fill(surface::panel())
                     .stroke(Stroke::new(1.0_f32, surface::border_soft()))
                     .corner_radius(Radius::SM)
-                    .inner_margin(Margin::same(9))
+                    .inner_margin(Margin::same(theme::space::LG as i8))
                     .show(ui, |ui| {
                         ui.horizontal(|ui| {
                             widgets::field_label(ui, t("Name"));
@@ -1973,7 +1947,7 @@ fn variable_tab(ui: &mut Ui, font: &mut Font) {
                                 }
                             });
                         });
-                        ui.add_space(4.0);
+                        ui.add_space(theme::space::XS);
                         ui.horizontal(|ui| {
                             if weight_axis {
                                 widgets::field_label(ui, t("Weight"));
@@ -1987,7 +1961,7 @@ fn variable_tab(ui: &mut Ui, font: &mut Font) {
                             widgets::checkbox(ui, &mut instance.is_italic, t("Italic"));
                         });
                         if !axis_specs.is_empty() {
-                            ui.add_space(3.0);
+                            ui.add_space(theme::space::XS);
                             ui.horizontal_wrapped(|ui| {
                                 for (axis_index, (name, min, max, _)) in
                                     axis_specs.iter().enumerate()
@@ -2006,7 +1980,7 @@ fn variable_tab(ui: &mut Ui, font: &mut Font) {
                                 }
                             });
                         }
-                        ui.add_space(3.0);
+                        ui.add_space(theme::space::XS);
                         ui.horizontal(|ui| {
                             widgets::field_label(ui, t("Linked style"));
                             widgets::text_input_with_id(
@@ -2018,7 +1992,7 @@ fn variable_tab(ui: &mut Ui, font: &mut Font) {
                             );
                         });
                     });
-                ui.add_space(5.0);
+                ui.add_space(theme::space::SM);
             }
             if let Some(index) = duplicate_instance {
                 font.duplicate_instance(index);
@@ -2037,13 +2011,13 @@ fn variable_tab(ui: &mut Ui, font: &mut Font) {
 fn exports_tab(ui: &mut Ui, font: &mut Font) {
     let mut settings = font.export_settings.clone();
     widgets::heading(ui, t("SVG export"));
-    ui.add_space(4.0);
+    ui.add_space(theme::space::XS);
     ui.label(
         egui::RichText::new(t("These names and the coordinate precision are used by SVG export."))
-            .font(theme::font(10.0))
+            .font(theme::font(theme::type_scale::CAPTION))
             .color(ink::muted()),
     );
-    ui.add_space(10.0);
+    ui.add_space(theme::space::LG);
 
     ui.horizontal(|ui| {
         ui.vertical(|ui| {
@@ -2051,13 +2025,13 @@ fn exports_tab(ui: &mut Ui, font: &mut Font) {
             let response =
                 widgets::text_input(ui, &mut settings.family_name, &font.family_name, 240.0);
             crate::ui::hits::record(ui, "fontinfo.export.family", response.rect);
-            ui.add_space(6.0);
+            ui.add_space(theme::space::SM);
             widgets::field_label(ui, t("Style name"));
             let response =
                 widgets::text_input(ui, &mut settings.style_name, t("Regular"), 240.0);
             crate::ui::hits::record(ui, "fontinfo.export.style", response.rect);
         });
-        ui.add_space(20.0);
+        ui.add_space(theme::space::XXL);
         ui.vertical(|ui| {
             widgets::field_label(ui, t("Coordinate precision"));
             let mut precision = settings.decimals as f64;
@@ -2066,7 +2040,7 @@ fn exports_tab(ui: &mut Ui, font: &mut Font) {
             if response.changed() {
                 settings.decimals = precision.round().clamp(0.0, 4.0) as u32;
             }
-            ui.add_space(8.0);
+            ui.add_space(theme::space::MD);
             let response = widgets::checkbox(
                 ui,
                 &mut settings.include_metadata,
@@ -2076,7 +2050,7 @@ fn exports_tab(ui: &mut Ui, font: &mut Font) {
         });
     });
 
-    ui.add_space(16.0);
+    ui.add_space(theme::space::XL);
     widgets::section_label(ui, t("Preview"));
     let family = settings.family(font).to_string();
     let style = settings.style().to_string();
@@ -2090,7 +2064,7 @@ fn exports_tab(ui: &mut Ui, font: &mut Font) {
                 t("decimals")
             }
         ))
-        .font(theme::font(12.0))
+        .font(theme::font(theme::type_scale::SMALL))
         .color(ink::text()),
     );
     ui.label(
@@ -2099,7 +2073,7 @@ fn exports_tab(ui: &mut Ui, font: &mut Font) {
         } else {
             t("Metadata is omitted from exported SVG files.")
         })
-        .font(theme::font(10.0))
+        .font(theme::font(theme::type_scale::CAPTION))
         .color(ink::faint()),
     );
 
@@ -2111,10 +2085,10 @@ fn exports_tab(ui: &mut Ui, font: &mut Font) {
 fn features_tab(ui: &mut Ui, font: &mut Font) {
     ui.label(
         egui::RichText::new(t("OpenType feature code is stored with the project."))
-            .font(theme::font(10.0))
+            .font(theme::font(theme::type_scale::CAPTION))
             .color(ink::muted()),
     );
-    ui.add_space(6.0);
+    ui.add_space(theme::space::SM);
     let mut remove = None;
     ScrollArea::vertical()
         .max_height(300.0)
@@ -2123,17 +2097,17 @@ fn features_tab(ui: &mut Ui, font: &mut Font) {
             if font.features.is_empty() {
                 ui.label(
                     egui::RichText::new(t("No features yet. Add one to start writing feature code."))
-                        .font(theme::font(10.5))
+                        .font(theme::font(theme::type_scale::CAPTION))
                         .color(ink::faint()),
                 );
-                ui.add_space(6.0);
+                ui.add_space(theme::space::SM);
             }
             for (index, feature) in font.features.iter_mut().enumerate() {
                 egui::Frame::new()
                     .fill(surface::panel())
                     .stroke(Stroke::new(1.0_f32, surface::border_soft()))
                     .corner_radius(Radius::SM)
-                    .inner_margin(Margin::same(10))
+                    .inner_margin(Margin::same(theme::space::LG as i8))
                     .show(ui, |ui| {
                         ui.horizontal(|ui| {
                             widgets::field_label(ui, t("Tag"));
@@ -2152,7 +2126,7 @@ fn features_tab(ui: &mut Ui, font: &mut Font) {
                             if !feature.is_valid_tag() {
                                 ui.label(
                                     egui::RichText::new(t("Use 1–4 letters or digits."))
-                                        .font(theme::font(9.0))
+                                        .font(theme::font(theme::type_scale::MICRO))
                                         .color(ink::node_corner()),
                                 );
                             }
@@ -2164,12 +2138,12 @@ fn features_tab(ui: &mut Ui, font: &mut Font) {
                                 }
                             });
                         });
-                        ui.add_space(5.0);
+                        ui.add_space(theme::space::SM);
                         let code = ui.add(
                             egui::TextEdit::multiline(&mut feature.code)
                                 .desired_rows(3)
                                 .desired_width(f32::INFINITY)
-                                .font(theme::font_mono(10.5))
+                                .font(theme::font_mono(theme::type_scale::CAPTION))
                                 .hint_text(t("sub f i by fi;"))
                                 .margin(Vec2::new(8.0, 6.0)),
                         );
@@ -2179,13 +2153,13 @@ fn features_tab(ui: &mut Ui, font: &mut Font) {
                             code.rect,
                         );
                     });
-                ui.add_space(6.0);
+                ui.add_space(theme::space::SM);
             }
         });
     if let Some(index) = remove {
         font.features.remove(index);
     }
-    ui.add_space(6.0);
+    ui.add_space(theme::space::SM);
     let add = widgets::button(ui, t("Add feature"), widgets::ButtonKind::Secondary);
     crate::ui::hits::record(ui, "fontinfo.feature.add", add.rect);
     if add.clicked() {
@@ -2194,7 +2168,7 @@ fn features_tab(ui: &mut Ui, font: &mut Font) {
             code: String::new(),
         });
     }
-    ui.add_space(5.0);
+    ui.add_space(theme::space::SM);
     match crate::opentype::feature_report(font) {
         Ok(report) if report.features > 0 => {
             ui.label(
@@ -2204,21 +2178,21 @@ fn features_tab(ui: &mut Ui, font: &mut Font) {
                     report.ligatures,
                     report.tags.join(", ")
                 ))
-                .font(theme::font(9.5))
+                .font(theme::font(theme::type_scale::MICRO))
                 .color(ink::accent_deep()),
             );
         }
         Ok(_) => {
             ui.label(
                 egui::RichText::new(t("Add a feature block to generate GSUB."))
-                    .font(theme::font(9.5))
+                    .font(theme::font(theme::type_scale::MICRO))
                     .color(ink::muted()),
             );
         }
         Err(error) => {
             ui.label(
                 egui::RichText::new(error)
-                    .font(theme::font(9.5))
+                    .font(theme::font(theme::type_scale::MICRO))
                     .color(ink::node_corner()),
             );
         }
@@ -2228,10 +2202,10 @@ fn features_tab(ui: &mut Ui, font: &mut Font) {
 fn parameters_tab(ui: &mut Ui, font: &mut Font) {
     ui.label(
         egui::RichText::new(t("Custom parameters are stored with the project."))
-            .font(theme::font(10.0))
+            .font(theme::font(theme::type_scale::CAPTION))
             .color(ink::muted()),
     );
-    ui.add_space(6.0);
+    ui.add_space(theme::space::SM);
     let mut remove = None;
     ScrollArea::vertical()
         .max_height(300.0)
@@ -2240,10 +2214,10 @@ fn parameters_tab(ui: &mut Ui, font: &mut Font) {
             if font.custom_parameters.is_empty() {
                 ui.label(
                     egui::RichText::new(t("No custom parameters yet."))
-                        .font(theme::font(10.5))
+                        .font(theme::font(theme::type_scale::CAPTION))
                         .color(ink::faint()),
                 );
-                ui.add_space(6.0);
+                ui.add_space(theme::space::SM);
             }
             for (index, parameter) in font.custom_parameters.iter_mut().enumerate() {
                 ui.horizontal(|ui| {
@@ -2277,13 +2251,13 @@ fn parameters_tab(ui: &mut Ui, font: &mut Font) {
                         remove = Some(index);
                     }
                 });
-                ui.add_space(4.0);
+                ui.add_space(theme::space::XS);
             }
         });
     if let Some(index) = remove {
         font.custom_parameters.remove(index);
     }
-    ui.add_space(6.0);
+    ui.add_space(theme::space::SM);
     let add = widgets::button(ui, t("Add parameter"), widgets::ButtonKind::Secondary);
     crate::ui::hits::record(ui, "fontinfo.parameter.add", add.rect);
     if add.clicked() {
@@ -2299,7 +2273,7 @@ fn notes_tab(ui: &mut Ui, font: &mut Font) {
         egui::TextEdit::multiline(&mut font.note)
             .desired_rows(12)
             .desired_width(f32::INFINITY)
-            .font(theme::font(11.5))
+            .font(theme::font(theme::type_scale::LABEL))
             .hint_text(t("Notes are stored in the document and never exported.")),
     );
     crate::ui::hits::record(ui, "fontinfo.notes", response.rect);
@@ -2308,15 +2282,10 @@ fn notes_tab(ui: &mut Ui, font: &mut Font) {
 fn window_frame() -> egui::Frame {
     egui::Frame::new()
         .fill(surface::panel_raised())
-        .stroke(Stroke::new(1.0_f32, surface::border()))
+        .stroke(Stroke::NONE)
         .corner_radius(Radius::LG)
-        .inner_margin(Margin::same(18))
-        .shadow(egui::epaint::Shadow {
-            offset: [0, 18],
-            blur: 40,
-            spread: 0,
-            color: ink::shadow(40),
-        })
+        .inner_margin(Margin::same(theme::space::XXL as i8))
+        .shadow(theme::shadow::dialog())
 }
 
 fn dim_background(ctx: &egui::Context) {
@@ -2324,5 +2293,5 @@ fn dim_background(ctx: &egui::Context) {
         egui::Order::Middle,
         Id::new("modal-dim"),
     ))
-    .rect_filled(ctx.screen_rect(), CornerRadius::ZERO, ink::veil(30));
+    .rect_filled(ctx.screen_rect(), Radius::NONE, ink::veil(30));
 }

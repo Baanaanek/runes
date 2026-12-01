@@ -1,7 +1,7 @@
 //! Shared UI building blocks: buttons, fields, chips and section headers.
 
 use eframe::egui::{
-    self, Align2, Color32, FontId, Id, Margin, Pos2, Rect, Response, Sense, Stroke, TextEdit, Ui,
+    self, Align2, Color32, Id, Margin, Pos2, Rect, Response, Sense, Stroke, TextEdit, Ui,
     Vec2,
 };
 
@@ -113,33 +113,21 @@ pub fn section_label(ui: &mut Ui, text: &str) {
     ui.add_space(space::XS);
 }
 
-/// Dialog section heading with a vertical accent rule.
+/// Dialog section heading in the same quiet case as inspector sections.
 pub fn heading(ui: &mut Ui, text: &str) {
-    ui.horizontal(|ui| {
-        ui.spacing_mut().item_spacing.x = 8.0;
-        let (rect, _) = ui.allocate_exact_size(Vec2::new(3.0, 14.0), Sense::hover());
-        ui.painter().rect_filled(rect, Radius::FULL, ink::accent());
-        ui.label(
-            egui::RichText::new(text)
-                .font(crate::theme::font_bold(12.0))
-                .color(ink::text_strong()),
-        );
-    });
-}
-
-/// Vivid accent bar marking the active row in a list, sidebar or inspector.
-pub fn selection_mark(painter: &egui::Painter, rect: Rect) {
-    let bar = Rect::from_min_size(
-        Pos2::new(rect.left() + 1.0, rect.center().y - 8.0),
-        Vec2::new(3.0, 16.0),
+    ui.add_space(space::XS);
+    ui.label(
+        egui::RichText::new(text)
+            .font(crate::theme::font_bold(type_scale::LABEL))
+            .color(ink::section()),
     );
-    painter.rect_filled(bar, Radius::FULL, ink::accent_dark());
+    ui.add_space(space::XS);
 }
 
 pub fn field_label(ui: &mut Ui, text: &str) {
     ui.label(
         egui::RichText::new(text)
-            .font(crate::theme::font(11.0))
+            .font(crate::theme::font(type_scale::LABEL))
             .color(ink::muted()),
     );
 }
@@ -170,7 +158,7 @@ pub fn text_input(ui: &mut Ui, value: &mut String, hint: &str, width: f32) -> Re
                 .frame(false)
                 .background_color(Color32::TRANSPARENT)
                 .hint_text(egui::RichText::new(hint).color(ink::faint()))
-                .font(crate::theme::font(12.5))
+                .font(crate::theme::font(type_scale::SMALL))
                 .margin(Vec2::ZERO),
         )
     });
@@ -199,7 +187,7 @@ pub fn text_input_with_id(
                     .frame(false)
                     .background_color(Color32::TRANSPARENT)
                     .hint_text(egui::RichText::new(hint).color(ink::faint()))
-                    .font(crate::theme::font(12.5))
+                    .font(crate::theme::font(type_scale::SMALL))
                     .margin(Vec2::ZERO),
             )
         })
@@ -226,7 +214,7 @@ pub fn search_input(ui: &mut Ui, value: &mut String, hint: &str, width: f32) -> 
                 .background_color(Color32::TRANSPARENT)
                 .id_salt(Id::new((hint, "search")))
                 .hint_text(egui::RichText::new(hint).color(ink::faint()))
-                .font(crate::theme::font(12.0))
+                .font(crate::theme::font(type_scale::SMALL))
                 .margin(Vec2::ZERO),
         );
         crate::ui::hits::record(ui, hint, edit.rect);
@@ -274,7 +262,7 @@ pub fn number_input(ui: &mut Ui, value: &mut f64, suffix: &str, width: f32) -> R
         .fill(surface::field())
         .stroke(Stroke::NONE)
         .corner_radius(Radius::MD)
-        .inner_margin(Margin::symmetric(7, 4));
+        .inner_margin(Margin::symmetric(space::MD as i8, space::XS as i8));
     let mut buffer = if (value.fract()).abs() < 0.005 {
         format!("{}", value.round() as i64)
     } else {
@@ -282,20 +270,20 @@ pub fn number_input(ui: &mut Ui, value: &mut f64, suffix: &str, width: f32) -> R
     };
     let inner = frame.show(ui, |ui| {
         ui.horizontal(|ui| {
-            ui.spacing_mut().item_spacing.x = 3.0;
+            ui.spacing_mut().item_spacing.x = space::XS;
             let response = ui.add_sized(
                 Vec2::new(width - 26.0, 17.0),
                 TextEdit::singleline(&mut buffer)
                     .frame(false)
                     .background_color(Color32::TRANSPARENT)
-                    .font(crate::theme::font(12.5))
+                    .font(crate::theme::font(type_scale::SMALL))
                     .char_limit(14)
                     .margin(Vec2::ZERO),
             );
             if !suffix.is_empty() {
                 ui.label(
                     egui::RichText::new(suffix)
-                        .font(crate::theme::font(10.5))
+                        .font(crate::theme::font(type_scale::CAPTION))
                         .color(ink::faint()),
                 );
             }
@@ -315,7 +303,7 @@ pub fn number_input(ui: &mut Ui, value: &mut f64, suffix: &str, width: f32) -> R
 
 /// A flat toggle row used in the start window and preferences.
 pub fn checkbox(ui: &mut Ui, value: &mut bool, label: &str) -> Response {
-    let font = crate::theme::font(12.0);
+    let font = crate::theme::font(type_scale::SMALL);
     let galley = ui
         .painter()
         .layout_no_wrap(label.to_string(), font, ink::muted());
@@ -345,7 +333,7 @@ pub fn checkbox(ui: &mut Ui, value: &mut bool, label: &str) -> Response {
         Pos2::new(box_rect.right() + 8.0, rect.center().y),
         Align2::LEFT_CENTER,
         label,
-        crate::theme::font(12.0),
+        crate::theme::font(type_scale::SMALL),
         ink::muted(),
     );
     if response.clicked() {
@@ -392,7 +380,7 @@ pub fn segmented_icons(ui: &mut Ui, icons_list: &[(Icon, &str)], selected: &mut 
 }
 
 pub fn chip(ui: &mut Ui, label: &str, selected: bool) -> Response {
-    let font = crate::theme::font(11.0);
+    let font = crate::theme::font(type_scale::LABEL);
     let galley = ui
         .painter()
         .layout_no_wrap(label.to_string(), font.clone(), ink::text());
@@ -443,33 +431,33 @@ pub fn rune_color(color: crate::model::RuneColor) -> Color32 {
     use crate::model::RuneColor::*;
     match color {
         None => surface::border(),
-        Red => Color32::from_rgb(210, 90, 78),
-        Orange => Color32::from_rgb(226, 146, 62),
-        Yellow => Color32::from_rgb(224, 190, 76),
-        Green => Color32::from_rgb(96, 163, 111),
-        Blue => Color32::from_rgb(88, 138, 196),
-        Purple => Color32::from_rgb(142, 116, 190),
-        Pink => Color32::from_rgb(205, 118, 156),
-        Gray => Color32::from_rgb(150, 146, 138),
+        Red => ink::rune_red(),
+        Orange => ink::rune_orange(),
+        Yellow => ink::rune_yellow(),
+        Green => ink::rune_green(),
+        Blue => ink::rune_blue(),
+        Purple => ink::rune_purple(),
+        Pink => ink::rune_pink(),
+        Gray => ink::rune_gray(),
     }
 }
 
 pub fn badge(ui: &mut Ui, text: &str, color: Color32) {
     let galley = ui
         .painter()
-        .layout_no_wrap(text.to_string(), crate::theme::font(10.0), color);
+        .layout_no_wrap(text.to_string(), crate::theme::font(type_scale::CAPTION), color);
     let size = galley.size() + Vec2::new(12.0, 5.0);
     let (rect, _) = ui.allocate_exact_size(size, Sense::hover());
     ui.painter().rect_filled(
         rect,
         Radius::FULL,
-        Color32::from_rgba_unmultiplied(color.r(), color.g(), color.b(), 26),
+        ink::alpha(color, 26),
     );
     ui.painter().text(
         rect.center(),
         Align2::CENTER_CENTER,
         text,
-        crate::theme::font(10.0),
+        crate::theme::font(type_scale::CAPTION),
         color,
     );
 }
@@ -486,7 +474,7 @@ pub fn soft_shadow(painter: &egui::Painter, rect: Rect, corner: egui::CornerRadi
 
 pub fn tooltip_text(text: &str) -> egui::RichText {
     egui::RichText::new(text)
-        .font(FontId::proportional(11.5))
+        .font(crate::theme::font(type_scale::LABEL))
         .color(ink::text())
 }
 
@@ -497,7 +485,7 @@ pub fn zoom_control(ui: &mut Ui, zoom: f32) -> i32 {
         Vec2::new(96.0, 26.0),
         egui::Layout::left_to_right(egui::Align::Center),
         |ui| {
-            ui.spacing_mut().item_spacing.x = 2.0;
+            ui.spacing_mut().item_spacing.x = space::XXS;
             if icons::icon_button(ui, Icon::Minus, 24.0, false, crate::i18n::t("Zoom out"))
                 .clicked()
             {
@@ -513,7 +501,7 @@ pub fn zoom_control(ui: &mut Ui, zoom: f32) -> i32 {
                 label_rect.center(),
                 Align2::CENTER_CENTER,
                 text,
-                crate::theme::font(10.0),
+                crate::theme::font(type_scale::CAPTION),
                 ink::muted(),
             );
             if icons::icon_button(ui, Icon::Plus, 24.0, false, crate::i18n::t("Zoom in")).clicked()

@@ -1,7 +1,7 @@
 //! Edit View: drawing and node editing on a metrics canvas.
 
 use eframe::egui::{
-    self, Align, Align2, Color32, CornerRadius, CursorIcon, Layout, Margin, Pos2, Rect, Sense,
+    self, Align, Align2, Color32, CursorIcon, Layout, Margin, Pos2, Rect, Sense,
     Stroke, Ui, Vec2,
 };
 
@@ -112,31 +112,31 @@ impl ViewTab {
 
 pub fn show(app: &mut RunesApp, ui: &mut Ui) {
     egui::TopBottomPanel::top("ev_toolbar")
-        .exact_height(46.0)
+        .exact_height(theme::Theme::default().edit_toolbar)
         .frame(
             egui::Frame::new()
-                .fill(surface::wash())
-                .inner_margin(Margin::symmetric(12, 6)),
+                .fill(surface::paper())
+                .inner_margin(Margin::symmetric(theme::space::XL as i8, theme::space::MD as i8)),
         )
         .show_inside(ui, |ui| toolbar(app, ui));
 
     egui::TopBottomPanel::top("ev_tabs")
-        .exact_height(34.0)
+        .exact_height(theme::Theme::default().editor_tabs)
         .frame(
             egui::Frame::new()
                 .fill(surface::paper())
-                .inner_margin(Margin::symmetric(10, 0)),
+                .inner_margin(Margin::symmetric(theme::space::LG as i8, theme::space::XXS as i8)),
         )
         .show_inside(ui, |ui| tab_strip(app, ui));
 
     if app.show_inspector {
         egui::SidePanel::right("ev_inspector")
-            .exact_width(288.0)
+            .exact_width(theme::Theme::default().edit_sidebar)
             .resizable(false)
             .frame(
                 egui::Frame::new()
                     .fill(surface::panel())
-                    .inner_margin(Margin::symmetric(14, 12)),
+                    .inner_margin(Margin::symmetric(theme::space::XL as i8, theme::space::LG as i8)),
             )
             .show_inside(ui, |ui| {
                 crate::ui::inspector::edit_panel(app, ui);
@@ -150,12 +150,24 @@ pub fn show(app: &mut RunesApp, ui: &mut Ui) {
 
 fn toolbar(app: &mut RunesApp, ui: &mut Ui) {
     ui.horizontal_centered(|ui| {
-        if widgets::icon_button(ui, Icon::ChevronLeft, 28.0, t("Back to Font View")).clicked() {
+        if widgets::icon_button(ui, Icon::ChevronLeft, 30.0, t("Back to Font View")).clicked() {
             app.actions.push(Action::ShowFontView);
         }
-        ui.add_space(4.0);
-        ui.separator();
-        ui.add_space(4.0);
+        ui.add_space(theme::space::MD);
+        ui.vertical(|ui| {
+            ui.spacing_mut().item_spacing.y = theme::space::HAIR;
+            ui.label(
+                egui::RichText::new(t("Edit Rune"))
+                    .font(theme::font_bold(theme::type_scale::TITLE))
+                    .color(ink::text_strong()),
+            );
+            ui.label(
+                egui::RichText::new(app.active_rune_name())
+                    .font(theme::font(theme::type_scale::CAPTION))
+                    .color(ink::faint()),
+            );
+        });
+        ui.add_space(theme::space::LG);
 
         let tools: [Tool; 12] = [
             Tool::Select,
@@ -171,45 +183,52 @@ fn toolbar(app: &mut RunesApp, ui: &mut Ui) {
             Tool::Zoom,
             Tool::Hand,
         ];
-        for tool in tools {
-            let active = app.editor.tool == tool;
-            let shortcut = match tool {
-                Tool::Select => "V",
-                Tool::Pen => "P",
-                Tool::Pencil => "B",
-                Tool::Rectangle => "R",
-                Tool::Ellipse => "O",
-                Tool::Rotate => "T",
-                Tool::Scale => "S",
-                Tool::Anchor => "A",
-                Tool::Guides => "G",
-                Tool::Measure => "M",
-                Tool::Zoom => "Z",
-                Tool::Hand => "H",
-            };
-            let response = icons::icon_button(
-                ui,
-                tool.icon(),
-                30.0,
-                active,
-                &format!("{} ({})", tool.label(), shortcut),
-            );
-            if response.clicked() {
-                app.editor.tool = tool;
-                if let Some(tab) = app.editor.current_mut() {
-                    if tool != Tool::Anchor {
-                        tab.anchor = None;
+        egui::Frame::new()
+            .fill(surface::field())
+            .corner_radius(Radius::FULL)
+            .inner_margin(Margin::same(theme::space::XXS as i8))
+            .show(ui, |ui| {
+                ui.horizontal_centered(|ui| {
+                    ui.spacing_mut().item_spacing.x = theme::space::XXS;
+                    for tool in tools {
+                        let active = app.editor.tool == tool;
+                        let shortcut = match tool {
+                            Tool::Select => "V",
+                            Tool::Pen => "P",
+                            Tool::Pencil => "B",
+                            Tool::Rectangle => "R",
+                            Tool::Ellipse => "O",
+                            Tool::Rotate => "T",
+                            Tool::Scale => "S",
+                            Tool::Anchor => "A",
+                            Tool::Guides => "G",
+                            Tool::Measure => "M",
+                            Tool::Zoom => "Z",
+                            Tool::Hand => "H",
+                        };
+                        let response = icons::icon_button(
+                            ui,
+                            tool.icon(),
+                            30.0,
+                            active,
+                            &format!("{} ({})", tool.label(), shortcut),
+                        );
+                        if response.clicked() {
+                            app.editor.tool = tool;
+                            if let Some(tab) = app.editor.current_mut() {
+                                if tool != Tool::Anchor {
+                                    tab.anchor = None;
+                                }
+                                if tool != Tool::Guides {
+                                    tab.guide = None;
+                                }
+                            }
+                        }
                     }
-                    if tool != Tool::Guides {
-                        tab.guide = None;
-                    }
-                }
-            }
-        }
+                });
+            });
 
-        ui.add_space(6.0);
-        ui.separator();
-        ui.add_space(4.0);
+        ui.add_space(theme::space::MD);
         if widgets::icon_button(ui, Icon::Undo, 28.0, t("Undo (Ctrl+Z)")).clicked() {
             app.actions.push(Action::Undo);
         }
@@ -218,17 +237,29 @@ fn toolbar(app: &mut RunesApp, ui: &mut Ui) {
         }
 
         ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
+            if widgets::toggle_icon_button(
+                ui,
+                Icon::PanelRight,
+                30.0,
+                app.show_inspector,
+                t("Toggle Inspector"),
+            )
+            .clicked()
+            {
+                app.show_inspector = !app.show_inspector;
+            }
+            ui.add_space(theme::space::SM);
             if widgets::button(ui, t("Fit"), widgets::ButtonKind::Ghost).clicked() {
                 app.actions.push(Action::ZoomFit);
             }
-            ui.add_space(4.0);
+            ui.add_space(theme::space::XS);
             let zoom = app.editor.current().map(|t| t.zoom).unwrap_or(0.0);
             match widgets::zoom_control(ui, zoom) {
                 1 => app.actions.push(Action::ZoomIn),
                 -1 => app.actions.push(Action::ZoomOut),
                 _ => {}
             }
-            ui.add_space(8.0);
+            ui.add_space(theme::space::MD);
             if widgets::toggle_icon_button(
                 ui,
                 Icon::Ruler,
@@ -273,35 +304,21 @@ fn tab_strip(app: &mut RunesApp, ui: &mut Ui) {
     let mut select: Option<usize> = None;
 
     ui.horizontal_centered(|ui| {
-        ui.spacing_mut().item_spacing.x = 2.0;
+        ui.spacing_mut().item_spacing.x = theme::space::XXS;
         for (index, (name, unicode)) in tabs.iter().enumerate() {
             let is_active = index == active;
-            let font = theme::font(11.0);
+            let font = theme::font(theme::type_scale::LABEL);
             let label = format!("{}  {}", name, unicode);
             let galley = ui
                 .painter()
                 .layout_no_wrap(label.clone(), font.clone(), ink::text());
             let width = galley.size().x + 46.0;
-            let (rect, response) = ui.allocate_exact_size(Vec2::new(width, 26.0), Sense::click());
+            let (rect, response) = ui.allocate_exact_size(Vec2::new(width, 30.0), Sense::click());
             if is_active {
                 ui.painter()
-                    .rect_filled(rect, Radius::SM, surface::panel_raised());
-                ui.painter().rect_stroke(
-                    rect,
-                    Radius::SM,
-                    Stroke::new(1.0_f32, surface::border_soft()),
-                    egui::StrokeKind::Inside,
-                );
-                ui.painter().rect_filled(
-                    Rect::from_min_size(
-                        Pos2::new(rect.left() + 7.0, rect.bottom() - 3.5),
-                        Vec2::new(rect.width() - 14.0, 2.0),
-                    ),
-                    Radius::FULL,
-                    ink::accent(),
-                );
+                    .rect_filled(rect, Radius::MD, ink::accent_dark());
             } else if response.hovered() {
-                ui.painter().rect_filled(rect, Radius::SM, surface::hover());
+                ui.painter().rect_filled(rect, Radius::MD, surface::hover());
             }
             ui.painter().text(
                 Pos2::new(rect.left() + 11.0, rect.center().y),
@@ -309,7 +326,7 @@ fn tab_strip(app: &mut RunesApp, ui: &mut Ui) {
                 &label,
                 font.clone(),
                 if is_active {
-                    ink::text_strong()
+                    ink::on_accent()
                 } else {
                     ink::muted()
                 },
@@ -327,8 +344,12 @@ fn tab_strip(app: &mut RunesApp, ui: &mut Ui) {
                 ui.painter(),
                 close_rect.shrink(4.5),
                 Icon::Close,
-                if close_response.hovered() {
-                    ink::text()
+                if close_response.hovered() || is_active {
+                    if is_active {
+                        ink::on_accent()
+                    } else {
+                        ink::text()
+                    }
                 } else {
                     ink::faint()
                 },
@@ -368,7 +389,7 @@ fn canvas(app: &mut RunesApp, ui: &mut Ui) {
             rect.center(),
             Align2::CENTER_CENTER,
             t("No rune open"),
-            theme::font(12.0),
+            theme::font(theme::type_scale::SMALL),
             ink::faint(),
         );
         return;
@@ -427,7 +448,7 @@ fn canvas(app: &mut RunesApp, ui: &mut Ui) {
         }
     }
 
-    painter.rect_filled(rect, CornerRadius::ZERO, surface::canvas());
+    painter.rect_filled(rect, Radius::NONE, surface::canvas());
     let artboard = Rect::from_min_max(
         view.to_screen(P::new(-width * 0.25 - 60.0, m.ascender + 120.0)),
         view.to_screen(P::new(width * 1.25 + 60.0, m.descender - 120.0)),
@@ -443,6 +464,7 @@ fn canvas(app: &mut RunesApp, ui: &mut Ui) {
     );
 
     let clip = painter.with_clip_rect(artboard.intersect(rect));
+    let metric_labels = painter.with_clip_rect(rect);
 
     // Reference images sit behind grids, guides and outlines.
     if let Some(image) = layer.as_ref().and_then(|layer| layer.background.clone()) {
@@ -540,12 +562,7 @@ fn canvas(app: &mut RunesApp, ui: &mut Ui) {
     // Mask shapes stay editable: show them as a dashed accent guide.
     for mask in stack.iter().filter(|l| l.mask) {
         let contours = render::layer_contours(&font, mask, master);
-        let guide = Color32::from_rgba_unmultiplied(
-            ink::accent_ink().r(),
-            ink::accent_ink().g(),
-            ink::accent_ink().b(),
-            26,
-        );
+        let guide = ink::alpha(ink::accent_ink(), 26);
         render::draw_outlines_masked(&clip, &view, &contours, &[], guide, None);
         for contour in &contours {
             if !contour.closed {
@@ -570,7 +587,7 @@ fn canvas(app: &mut RunesApp, ui: &mut Ui) {
     }
 
     if app.editor.show_metrics {
-        draw_metrics(&clip, &view, m, width, metric_locks);
+        draw_metrics(&clip, &metric_labels, &view, m, width, metric_locks);
     }
     if app.editor.show_nodes {
         if let Some(layer) = &layer {
@@ -585,7 +602,7 @@ fn canvas(app: &mut RunesApp, ui: &mut Ui) {
             let color = if active {
                 ink::accent_ink()
             } else if guide.global {
-                Color32::from_rgb(198, 92, 70)
+                ink::guide()
             } else {
                 ink::muted()
             };
@@ -620,7 +637,7 @@ fn canvas(app: &mut RunesApp, ui: &mut Ui) {
                 } else {
                     format!("{} {value:.1}", if horizontal { "y" } else { "x" })
                 };
-                let galley = clip.layout_no_wrap(value, theme::font(9.0), ink::text());
+                let galley = clip.layout_no_wrap(value, theme::font(theme::type_scale::MICRO), ink::text());
                 let chip = Rect::from_min_size(
                     if horizontal {
                         Pos2::new(artboard.left() + 8.0, a.y - galley.size().y - 5.0)
@@ -645,12 +662,7 @@ fn canvas(app: &mut RunesApp, ui: &mut Ui) {
     // Manual hints stay visible while their layer is edited: two quiet accent
     // lines mark the stem edges that export snaps to the pixel grid.
     if let Some(layer) = &layer {
-        let color = Color32::from_rgba_unmultiplied(
-            ink::accent_ink().r(),
-            ink::accent_ink().g(),
-            ink::accent_ink().b(),
-            130,
-        );
+        let color = ink::alpha(ink::accent_ink(), 130);
         for hint in &layer.hints {
             let targets = if hint.width > 0.0 {
                 vec![hint.position, hint.position + hint.width]
@@ -679,17 +691,12 @@ fn canvas(app: &mut RunesApp, ui: &mut Ui) {
             let marquee = Rect::from_two_pos(view.to_screen(*start), view.to_screen(current));
             painter.rect_filled(
                 marquee,
-                CornerRadius::ZERO,
-                Color32::from_rgba_unmultiplied(
-                    ink::accent_ink().r(),
-                    ink::accent_ink().g(),
-                    ink::accent_ink().b(),
-                    16,
-                ),
+                Radius::NONE,
+                ink::alpha(ink::accent_ink(), 16),
             );
             painter.rect_stroke(
                 marquee,
-                CornerRadius::ZERO,
+                Radius::NONE,
                 Stroke::new(1.0_f32, ink::accent_ink().linear_multiply(0.7)),
                 egui::StrokeKind::Inside,
             );
@@ -728,13 +735,13 @@ fn canvas(app: &mut RunesApp, ui: &mut Ui) {
     painter.rect_filled(
         label_rect,
         Radius::FULL,
-        Color32::from_rgba_unmultiplied(255, 255, 255, 225),
+        surface::overlay(225),
     );
     painter.text(
         Pos2::new(label_rect.left() + 11.0, label_rect.center().y),
         Align2::LEFT_CENTER,
         &name,
-        theme::font(10.0),
+        theme::font(theme::type_scale::CAPTION),
         ink::muted(),
     );
 
@@ -747,7 +754,7 @@ fn canvas(app: &mut RunesApp, ui: &mut Ui) {
             rect.center_bottom() - Vec2::new(0.0, 36.0),
             Align2::CENTER_CENTER,
             t("Use the pen (P), pencil (B) or shape tools to draw"),
-            theme::font(10.5),
+            theme::font(theme::type_scale::CAPTION),
             ink::faint(),
         );
     }
@@ -775,7 +782,7 @@ fn canvas(app: &mut RunesApp, ui: &mut Ui) {
                 rect.right_bottom() - Vec2::new(14.0, 8.0),
                 Align2::RIGHT_BOTTOM,
                 format!("{}, {}", font_pos.x.round(), font_pos.y.round()),
-                theme::font(9.5),
+                theme::font(theme::type_scale::MICRO),
                 ink::faint(),
             );
         }
@@ -860,12 +867,7 @@ fn zoom_at(app: &mut RunesApp, rect: Rect, pointer: Pos2, factor: f32) {
 
 fn draw_grid(painter: &egui::Painter, view: &ViewTransform, m: &Master, width: f64) {
     let spacing = 50.0;
-    let color = Color32::from_rgba_unmultiplied(
-        ink::text().r(),
-        ink::text().g(),
-        ink::text().b(),
-        20,
-    );
+    let color = ink::alpha(ink::text(), 20);
     let top = view.to_screen(P::new(0.0, m.ascender)).y;
     let bottom = view.to_screen(P::new(0.0, m.descender)).y;
     let mut x = 0.0;
@@ -892,6 +894,7 @@ fn draw_grid(painter: &egui::Painter, view: &ViewTransform, m: &Master, width: f
 
 fn draw_metrics(
     painter: &egui::Painter,
+    labels: &egui::Painter,
     view: &ViewTransform,
     m: &Master,
     width: f64,
@@ -916,12 +919,7 @@ fn draw_metrics(
         }
     }
     let metric = ink::accent_ink();
-    let faint = Color32::from_rgba_unmultiplied(
-        ink::accent_ink().r(),
-        ink::accent_ink().g(),
-        ink::accent_ink().b(),
-        120,
-    );
+    let faint = ink::alpha(ink::accent_ink(), 120);
 
     painter.line_segment(
         [Pos2::new(left, baseline), Pos2::new(right, baseline)],
@@ -936,18 +934,18 @@ fn draw_metrics(
             Stroke::new(1.0_f32, faint),
             4.0,
         );
-        painter.rect_filled(rect, Radius::SM, surface::panel_raised());
-        painter.rect_stroke(
+        labels.rect_filled(rect, Radius::SM, surface::panel_raised());
+        labels.rect_stroke(
             rect,
             Radius::SM,
             Stroke::new(1.0_f32, surface::border_soft()),
             egui::StrokeKind::Inside,
         );
-        painter.text(
+        labels.text(
             Pos2::new(rect.left() + 7.0, rect.center().y),
             Align2::LEFT_CENTER,
             format!("{} {}", metric.label(), vertical_value(metric.value(m))),
-            theme::font(8.5),
+            theme::font(theme::type_scale::TINY),
             ink::muted(),
         );
     }
@@ -963,7 +961,7 @@ fn draw_metrics(
             Pos2::new(x, view.to_screen(P::new(0.0, m.descender - 92.0)).y),
             Align2::CENTER_CENTER,
             label,
-            theme::font(8.5),
+            theme::font(theme::type_scale::TINY),
             faint,
         );
     }
@@ -1007,7 +1005,7 @@ fn dashed_line(painter: &egui::Painter, a: Pos2, b: Pos2, stroke: Stroke, dash: 
 }
 
 fn chip_label(painter: &egui::Painter, center: Pos2, text: &str) {
-    let galley = painter.layout_no_wrap(text.to_string(), theme::font(9.5), ink::on_accent());
+    let galley = painter.layout_no_wrap(text.to_string(), theme::font(theme::type_scale::MICRO), ink::on_accent());
     let rect = Rect::from_center_size(center, galley.size() + Vec2::new(14.0, 6.0));
     painter.rect_filled(rect, Radius::FULL, ink::text());
     painter.galley(
@@ -1082,7 +1080,7 @@ fn draw_nodes(
                     Rect::from_center_size(center, Vec2::splat(if selected { 8.5 } else { 7.0 }));
                 painter.rect_filled(
                     r,
-                    CornerRadius::same(1),
+                    Radius::NONE,
                     if selected {
                         ink::accent_dark()
                     } else {
@@ -1091,7 +1089,7 @@ fn draw_nodes(
                 );
                 painter.rect_stroke(
                     r,
-                    CornerRadius::same(1),
+                    Radius::NONE,
                     Stroke::new(
                         1.5_f32,
                         if selected {

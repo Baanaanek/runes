@@ -50,6 +50,18 @@ pub struct Colors {
     pub node_smooth: Color32,
     pub node_corner: Color32,
     pub node_selected: Color32,
+    /// Error copy and destructive warnings.
+    pub danger: Color32,
+    /// Global measurement guides on the edit canvas.
+    pub guide: Color32,
+    pub rune_red: Color32,
+    pub rune_orange: Color32,
+    pub rune_yellow: Color32,
+    pub rune_green: Color32,
+    pub rune_blue: Color32,
+    pub rune_purple: Color32,
+    pub rune_pink: Color32,
+    pub rune_gray: Color32,
 }
 
 impl Colors {
@@ -87,6 +99,16 @@ impl Colors {
             node_smooth: color(0x0E_7A32),
             node_corner: color(0x01_0101),
             node_selected: color(0x1A_B84E),
+            danger: color(0xB2_4A3A),
+            guide: color(0xC6_5C46),
+            rune_red: color(0xD2_5A4E),
+            rune_orange: color(0xE2_923E),
+            rune_yellow: color(0xE0_BE4C),
+            rune_green: color(0x60_A36F),
+            rune_blue: color(0x58_8A_C4),
+            rune_purple: color(0x8E_74_BE),
+            rune_pink: color(0xCD_76_9C),
+            rune_gray: color(0x96_92_8A),
         }
     }
 }
@@ -190,6 +212,51 @@ pub mod ink {
         colors().icon_muted_active
     }
 
+    pub fn danger() -> Color32 {
+        colors().danger
+    }
+
+    pub fn guide() -> Color32 {
+        colors().guide
+    }
+
+    /// Applies an alpha channel to a palette colour without redefining it.
+    pub fn alpha(color: Color32, alpha: u8) -> Color32 {
+        Color32::from_rgba_unmultiplied(color.r(), color.g(), color.b(), alpha)
+    }
+
+    pub fn rune_red() -> Color32 {
+        colors().rune_red
+    }
+
+    pub fn rune_orange() -> Color32 {
+        colors().rune_orange
+    }
+
+    pub fn rune_yellow() -> Color32 {
+        colors().rune_yellow
+    }
+
+    pub fn rune_green() -> Color32 {
+        colors().rune_green
+    }
+
+    pub fn rune_blue() -> Color32 {
+        colors().rune_blue
+    }
+
+    pub fn rune_purple() -> Color32 {
+        colors().rune_purple
+    }
+
+    pub fn rune_pink() -> Color32 {
+        colors().rune_pink
+    }
+
+    pub fn rune_gray() -> Color32 {
+        colors().rune_gray
+    }
+
     /// Premultiplied shadow in the palette's dark tone.
     pub fn shadow(alpha: u8) -> Color32 {
         let c = colors();
@@ -262,12 +329,18 @@ pub mod surface {
     pub fn shadow() -> Color32 {
         ink::shadow(24)
     }
+
+    /// A soft white paper overlay for floating canvas chips.
+    pub fn overlay(alpha: u8) -> Color32 {
+        Color32::from_rgba_unmultiplied(255, 255, 255, alpha)
+    }
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct Radius;
 
 impl Radius {
+    pub const NONE: CornerRadius = CornerRadius::ZERO;
     pub const SM: CornerRadius = CornerRadius::same(8);
     pub const MD: CornerRadius = CornerRadius::same(10);
     pub const LG: CornerRadius = CornerRadius::same(18);
@@ -278,6 +351,7 @@ impl Radius {
 /// Central spacing scale. Views should use these names instead of ad-hoc
 /// pixel values so the redesign stays consistent across panels.
 pub mod space {
+    pub const HAIR: f32 = 1.0;
     pub const XXS: f32 = 2.0;
     pub const XS: f32 = 4.0;
     pub const SM: f32 = 6.0;
@@ -291,14 +365,19 @@ pub mod space {
 /// Typography ramp shared by every screen. Sizes follow the 13 px UI base
 /// from the v2 design system; rune previews use the document font instead.
 pub mod type_scale {
+    pub const TINY: f32 = 8.5;
     pub const MICRO: f32 = 9.5;
     pub const CAPTION: f32 = 10.5;
     pub const LABEL: f32 = 11.5;
+    pub const SMALL: f32 = 12.0;
     pub const BODY: f32 = 13.0;
     pub const BUTTON: f32 = 13.0;
     pub const TITLE: f32 = 13.5;
+    pub const LARGE: f32 = 14.0;
     pub const HEADING: f32 = 15.0;
+    pub const DIALOG_TITLE: f32 = 16.0;
     pub const DISPLAY: f32 = 17.0;
+    pub const HERO: f32 = 26.0;
 }
 
 #[derive(Clone, Copy, Debug)]
@@ -313,6 +392,14 @@ pub struct Theme {
     pub fontview_footer: f32,
     pub grid_cell: f32,
     pub grid_gap: f32,
+    pub edit_sidebar: f32,
+    pub kerning_pairs: f32,
+    pub kerning_controls: f32,
+    pub edit_toolbar: f32,
+    pub editor_tabs: f32,
+    pub kerning_toolbar: f32,
+    pub dialog_width: f32,
+    pub menu_width: f32,
 }
 
 impl Default for Theme {
@@ -328,6 +415,14 @@ impl Default for Theme {
             fontview_footer: 32.0,
             grid_cell: 88.0,
             grid_gap: 8.0,
+            edit_sidebar: 288.0,
+            kerning_pairs: 248.0,
+            kerning_controls: 304.0,
+            edit_toolbar: 46.0,
+            editor_tabs: 34.0,
+            kerning_toolbar: 52.0,
+            dialog_width: 820.0,
+            menu_width: 264.0,
         }
     }
 }
@@ -366,6 +461,15 @@ pub mod shadow {
             blur: 10,
             spread: 0,
             color: ink::shadow(18),
+        }
+    }
+
+    pub fn dialog() -> Shadow {
+        Shadow {
+            offset: [0, 18],
+            blur: 40,
+            spread: 0,
+            color: ink::shadow(40),
         }
     }
 
@@ -538,8 +642,12 @@ pub fn paint_logo(painter: &egui::Painter, rect: egui::Rect, accent: Color32, ma
     painter.line_segment([pt(0.22, 0.44), pt(0.82, 0.90)], stroke);
 }
 
-fn theme_row_height() -> f32 {
+pub fn theme_row_height() -> f32 {
     Theme::default().row_height
+}
+
+pub fn menu_width() -> f32 {
+    Theme::default().menu_width
 }
 
 /// Rasterises the app icon (64×64 RGBA) for the window/taskbar.

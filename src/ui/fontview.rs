@@ -95,6 +95,8 @@ fn toolbar(app: &mut RunesApp, ui: &mut Ui) {
     let title = font.family_name.clone();
     let subtitle = master.name.clone();
     let count = font.runes.len();
+    let active_master = doc.active_master;
+    let master_names: Vec<String> = font.masters.iter().map(|m| m.name.clone()).collect();
 
     ui.horizontal_centered(|ui| {
         if widgets::toggle_icon_button(
@@ -110,7 +112,7 @@ fn toolbar(app: &mut RunesApp, ui: &mut Ui) {
         }
         ui.add_space(theme::space::XS);
         ui.vertical(|ui| {
-            ui.spacing_mut().item_spacing.y = 1.0;
+            ui.spacing_mut().item_spacing.y = theme::space::XXS;
             ui.label(
                 egui::RichText::new(title)
                     .font(theme::font_bold(theme::type_scale::TITLE))
@@ -123,6 +125,29 @@ fn toolbar(app: &mut RunesApp, ui: &mut Ui) {
             );
         });
         ui.add_space(theme::space::LG);
+        let mut chosen_master = active_master;
+        ui.scope(|ui| {
+            ui.spacing_mut().button_padding = Vec2::new(theme::space::LG, theme::space::SM);
+            egui::ComboBox::from_id_salt("fv-master-switch")
+                .selected_text(
+                    master_names
+                        .get(active_master)
+                        .cloned()
+                        .unwrap_or_default(),
+                )
+                .width(112.0)
+                .show_ui(ui, |ui| {
+                    for (index, name) in master_names.iter().enumerate() {
+                        ui.selectable_value(&mut chosen_master, index, name);
+                    }
+                });
+        });
+        if chosen_master != active_master {
+            if let Some(doc) = app.doc.as_mut() {
+                doc.active_master = chosen_master;
+            }
+        }
+        ui.add_space(theme::space::SM);
         widgets::segmented_icons(
             ui,
             &[(Icon::Grid, t("Grid view")), (Icon::List, t("List view"))],
@@ -173,7 +198,7 @@ fn sidebar(app: &mut RunesApp, ui: &mut Ui) {
     ScrollArea::vertical()
         .auto_shrink([false, false])
         .show(ui, |ui| {
-            ui.spacing_mut().item_spacing.y = 1.0;
+            ui.spacing_mut().item_spacing.y = theme::space::XXS;
             let total = font.runes.len();
             if side_row(
                 ui,
@@ -334,7 +359,7 @@ fn side_row(ui: &mut Ui, label: &str, icon: Option<Icon>, count: usize, active: 
         capsule,
         Radius::FULL,
         if active {
-            Color32::from_rgba_unmultiplied(255, 255, 255, 30)
+            surface::overlay(30)
         } else {
             surface::field()
         },
@@ -418,7 +443,7 @@ fn grid(app: &mut RunesApp, ui: &mut Ui) {
 
     if visible.is_empty() {
         ui.vertical_centered(|ui| {
-            ui.add_space(60.0);
+            ui.add_space(theme::space::XXXL);
             ui.label(
                 egui::RichText::new(t("No runes match this filter"))
                     .font(theme::font(theme::type_scale::BODY))
@@ -737,14 +762,10 @@ fn list(app: &mut RunesApp, ui: &mut Ui) {
                     theme::font_medium(theme::type_scale::LABEL),
                     if is_selected { muted } else { ink::text() },
                 );
-                let ch = rune
-                    .display_char()
-                    .map(|c| c.to_string())
-                    .unwrap_or_default();
                 painter.text(
                     Pos2::new(rect.left() + rect.width() * 0.46, rect.center().y),
                     Align2::LEFT_CENTER,
-                    format!("{}  {}", rune.unicode_string(), ch),
+                    rune.unicode_string(),
                     theme::font(theme::type_scale::CAPTION),
                     muted,
                 );

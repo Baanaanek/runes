@@ -2572,108 +2572,149 @@ impl RunesApp {
 
     pub fn show_menu(&mut self, ui: &mut egui::Ui) {
         let mut actions = Vec::new();
+        {
+            let style = ui.style_mut();
+            style.visuals.window_fill = surface::panel_raised();
+            style.visuals.window_stroke = Stroke::NONE;
+            style.visuals.menu_corner_radius = Radius::MD;
+            style.visuals.popup_shadow = theme::shadow::popup();
+            style.visuals.widgets.inactive.weak_bg_fill = egui::Color32::TRANSPARENT;
+            style.visuals.widgets.inactive.bg_stroke = Stroke::NONE;
+            style.visuals.widgets.hovered.weak_bg_fill = surface::field();
+            style.visuals.widgets.hovered.corner_radius = Radius::SM;
+            style.spacing.button_padding = Vec2::new(theme::space::MD, theme::space::SM);
+            style.spacing.menu_margin = egui::Margin::same(theme::space::SM as i8);
+            style.spacing.interact_size.y = theme::theme_row_height();
+        }
         egui::MenuBar::new().ui(ui, |ui| {
             ui.menu_button(t("Runes"), |ui| {
-                if ui.button(t("About Runes")).clicked() {
+                menu_begin(ui);
+                if menu_icon_item(ui, Icon::Info, t("About Runes"), true).clicked() {
                     actions.push(Action::About);
                     ui.close();
                 }
-                if ui.button(t("Preferences…")).clicked() {
+                if menu_icon_item(ui, Icon::Settings, t("Preferences…"), true).clicked() {
                     actions.push(Action::Preferences);
                     ui.close();
                 }
                 ui.separator();
-                if ui.button(t("Quit Runes")).clicked() {
+                if menu_icon_item(ui, Icon::Close, t("Quit Runes"), true).clicked() {
                     actions.push(Action::Quit);
                     ui.close();
                 }
             });
             let file_menu = ui.menu_button(t("File"), |ui| {
-                if ui.button(t("New")).clicked() {
+                menu_begin(ui);
+                if menu_icon_item(ui, Icon::Plus, t("New"), true).clicked() {
                     actions.push(Action::NewAscii);
                     ui.close();
                 }
-                if ui.button(t("New from Rune Sets…")).clicked() {
+                if menu_icon_item(ui, Icon::Layers, t("New from Rune Sets…"), true).clicked() {
                     actions.push(Action::NewFromSets);
                     ui.close();
                 }
                 ui.separator();
-                if ui.button(t("Open…\tCtrl+O")).clicked() {
+                if menu_icon_item(ui, Icon::Folder, t("Open…\tCtrl+O"), true).clicked() {
                     actions.push(Action::OpenDialog);
                     ui.close();
                 }
-                let import_menu = ui.menu_button(t("Import"), |ui| {
-                    if ui.button(t("OpenType Font…")).clicked() {
+                let (import_response, _) = egui::containers::menu::SubMenuButton::from_button(
+                    egui::Button::new("")
+                        .min_size(Vec2::new(ui.available_width(), theme::theme_row_height())),
+                )
+                .ui(ui, |ui| {
+                    menu_begin(ui);
+                    if menu_icon_item(ui, Icon::Document, t("OpenType Font…"), true).clicked() {
                         actions.push(Action::ImportOpenType);
                         ui.close();
                     }
-                    if ui.button(t("UFO Package…")).clicked() {
+                    if menu_icon_item(ui, Icon::Document, t("UFO Package…"), true).clicked() {
                         actions.push(Action::ImportUfo);
                         ui.close();
                     }
                 });
+                let row = import_response.rect;
+                let color = if import_response.hovered() {
+                    ink::text_strong()
+                } else {
+                    ink::text()
+                };
+                crate::icons::paint(
+                    ui.painter(),
+                    Rect::from_center_size(
+                        Pos2::new(row.left() + theme::space::XL, row.center().y),
+                        Vec2::splat(theme::space::XL),
+                    ),
+                    Icon::Folder,
+                    color,
+                    1.5,
+                );
+                ui.painter().text(
+                    Pos2::new(row.left() + theme::space::XXXL, row.center().y),
+                    Align2::LEFT_CENTER,
+                    t("Import"),
+                    theme::font_medium(theme::type_scale::BODY),
+                    color,
+                );
+                crate::icons::paint(
+                    ui.painter(),
+                    Rect::from_center_size(
+                        Pos2::new(row.right() - theme::space::MD - theme::space::XS, row.center().y),
+                        Vec2::splat(theme::space::XL),
+                    ),
+                    Icon::ChevronRight,
+                    ink::faint(),
+                    1.5,
+                );
                 if self.screenshot_file_menu {
                     // Documentation capture: open the submenu through the same
                     // menu state a hover or click would set.
                     let submenu = egui::containers::menu::SubMenu::id_from_widget_id(
-                        import_menu.response.id,
+                        import_response.id,
                     );
                     egui::containers::menu::MenuState::from_ui(ui, |state, _| {
                         state.open_item = Some(submenu);
                     });
                 }
-                if ui
-                    .add_enabled(self.doc.is_some(), egui::Button::new(t("Save\tCtrl+S")))
+                if menu_icon_item(ui, Icon::Document, t("Save\tCtrl+S"), self.doc.is_some())
                     .clicked()
                 {
                     actions.push(Action::Save);
                     ui.close();
                 }
-                if ui
-                    .add_enabled(self.doc.is_some(), egui::Button::new(t("Save As…")))
+                if menu_icon_item(ui, Icon::Document, t("Save As…"), self.doc.is_some())
                     .clicked()
                 {
                     actions.push(Action::SaveAs);
                     ui.close();
                 }
                 ui.separator();
-                if ui
-                    .add_enabled(self.doc.is_some(), egui::Button::new(t("Export as SVG…")))
+                if menu_icon_item(ui, Icon::Export, t("Export as SVG…"), self.doc.is_some())
                     .clicked()
                 {
                     actions.push(Action::ExportSvg);
                     ui.close();
                 }
-                if ui
-                    .add_enabled(
-                        self.doc.is_some(),
-                        egui::Button::new(t("Export as OpenType…")),
-                    )
+                if menu_icon_item(ui, Icon::Export, t("Export as OpenType…"), self.doc.is_some())
                     .clicked()
                 {
                     actions.push(Action::ExportFont);
                     ui.close();
                 }
-                if ui
-                    .add_enabled(self.doc.is_some(), egui::Button::new(t("Export UFO…")))
+                if menu_icon_item(ui, Icon::Export, t("Export UFO…"), self.doc.is_some())
                     .clicked()
                 {
                     actions.push(Action::ExportUfo);
                     ui.close();
                 }
-                if ui
-                    .add_enabled(
-                        self.doc.is_some(),
-                        egui::Button::new(t("Font Info…\tCtrl+I")),
-                    )
+                if menu_icon_item(ui, Icon::Info, t("Font Info…\tCtrl+I"), self.doc.is_some())
                     .clicked()
                 {
                     actions.push(Action::FontInfo);
                     ui.close();
                 }
                 ui.separator();
-                if ui
-                    .add_enabled(self.doc.is_some(), egui::Button::new(t("Close")))
+                if menu_icon_item(ui, Icon::Close, t("Close"), self.doc.is_some())
                     .clicked()
                 {
                     actions.push(Action::CloseDocument);
@@ -2687,107 +2728,104 @@ impl RunesApp {
                 );
             }
             ui.menu_button(t("Edit"), |ui| {
+                menu_begin(ui);
                 let can_undo = self.doc.as_ref().map(|d| d.can_undo()).unwrap_or(false);
-                if ui
-                    .add_enabled(can_undo, egui::Button::new(t("Undo\tCtrl+Z")))
+                if menu_icon_item(ui, Icon::Undo, t("Undo\tCtrl+Z"), can_undo)
                     .clicked()
                 {
                     actions.push(Action::Undo);
                     ui.close();
                 }
                 let can_redo = self.doc.as_ref().map(|d| d.can_redo()).unwrap_or(false);
-                if ui
-                    .add_enabled(can_redo, egui::Button::new(t("Redo\tCtrl+Shift+Z")))
+                if menu_icon_item(ui, Icon::Redo, t("Redo\tCtrl+Shift+Z"), can_redo)
                     .clicked()
                 {
                     actions.push(Action::Redo);
                     ui.close();
                 }
                 ui.separator();
-                if ui.button(t("Cut\tCtrl+X")).clicked() {
+                if menu_icon_item(ui, Icon::Cut, t("Cut\tCtrl+X"), true).clicked() {
                     actions.push(Action::Copy);
                     ui.close();
                 }
-                if ui.button(t("Copy\tCtrl+C")).clicked() {
+                if menu_icon_item(ui, Icon::Copy, t("Copy\tCtrl+C"), true).clicked() {
                     actions.push(Action::Copy);
                     ui.close();
                 }
-                if ui.button(t("Paste\tCtrl+V")).clicked() {
+                if menu_icon_item(ui, Icon::Paste, t("Paste\tCtrl+V"), true).clicked() {
                     actions.push(Action::Paste);
                     ui.close();
                 }
-                if ui.button(t("Duplicate")).clicked() {
+                if menu_icon_item(ui, Icon::Plus, t("Duplicate"), true).clicked() {
                     actions.push(Action::Duplicate);
                     ui.close();
                 }
                 ui.separator();
-                if ui.button(t("Select All\tCtrl+A")).clicked() {
+                if menu_icon_item(ui, Icon::Check, t("Select All\tCtrl+A"), true).clicked() {
                     actions.push(Action::SelectAll);
                     ui.close();
                 }
-                if ui.button(t("Deselect All")).clicked() {
+                if menu_icon_item(ui, Icon::Close, t("Deselect All"), true).clicked() {
                     actions.push(Action::Deselect);
                     ui.close();
                 }
-                if ui.button(t("Delete\tDel")).clicked() {
+                if menu_icon_item(ui, Icon::Trash, t("Delete\tDel"), true).clicked() {
                     actions.push(Action::Delete);
                     ui.close();
                 }
             });
             ui.menu_button(t("View"), |ui| {
-                if ui.button(t("Font View\tCtrl+1")).clicked() {
+                menu_begin(ui);
+                if menu_icon_item(ui, Icon::Grid, t("Font View\tCtrl+1"), true).clicked() {
                     actions.push(Action::ShowFontView);
                     ui.close();
                 }
-                if ui.button(t("Edit View")).clicked() {
+                if menu_icon_item(ui, Icon::Pencil, t("Edit View"), true).clicked() {
                     actions.push(Action::ShowEditView);
                     ui.close();
                 }
-                if ui.button(t("Kerning\tCtrl+K")).clicked() {
+                if menu_icon_item(ui, Icon::Kerning, t("Kerning\tCtrl+K"), true).clicked() {
                     actions.push(Action::ShowKerning);
                     ui.close();
                 }
                 ui.separator();
-                if ui.button(t("Zoom In\tCtrl++")).clicked() {
+                if menu_icon_item(ui, Icon::Zoom, t("Zoom In\tCtrl++"), true).clicked() {
                     actions.push(Action::ZoomIn);
                     ui.close();
                 }
-                if ui.button(t("Zoom Out\tCtrl+-")).clicked() {
+                if menu_icon_item(ui, Icon::Zoom, t("Zoom Out\tCtrl+-"), true).clicked() {
                     actions.push(Action::ZoomOut);
                     ui.close();
                 }
-                if ui.button(t("Zoom to Fit\tCtrl+0")).clicked() {
+                if menu_icon_item(ui, Icon::Scale, t("Zoom to Fit\tCtrl+0"), true).clicked() {
                     actions.push(Action::ZoomFit);
                     ui.close();
                 }
                 ui.separator();
-                if ui.button(t("Show Metrics")).clicked() {
+                if menu_icon_item(ui, Icon::Ruler, t("Show Metrics"), true).clicked() {
                     actions.push(Action::ToggleMetrics);
                     ui.close();
                 }
-                if ui.button(t("Show Grid")).clicked() {
+                if menu_icon_item(ui, Icon::Grid, t("Show Grid"), true).clicked() {
                     actions.push(Action::ToggleGrid);
                     ui.close();
                 }
-                if ui.button(t("Show Nodes")).clicked() {
+                if menu_icon_item(ui, Icon::Node, t("Show Nodes"), true).clicked() {
                     actions.push(Action::ToggleNodes);
                     ui.close();
                 }
             });
             let rune_menu = ui.menu_button(t("Rune"), |ui| {
-                if ui.button(t("Add Rune")).clicked() {
+                menu_begin(ui);
+                if menu_icon_item(ui, Icon::Plus, t("Add Rune"), true).clicked() {
                     actions.push(Action::AddRune);
                     ui.close();
                 }
-                if ui.button(t("Duplicate Rune")).clicked() {
+                if menu_icon_item(ui, Icon::Plus, t("Duplicate Rune"), true).clicked() {
                     actions.push(Action::Duplicate);
                     ui.close();
                 }
-                let create_component = ui
-                    .add_enabled(
-                        self.mode == Mode::Edit && self.selected_path_count() > 0,
-                        egui::Button::new(t("Create Component from Selection")),
-                    )
+                let create_component = menu_icon_item(ui, Icon::Layers, t("Create Component from Selection"), self.mode == Mode::Edit && self.selected_path_count() > 0)
                     .on_hover_text(t(
                         "Move the selected paths into a new base rune and link it as a component",
                     ));
@@ -2796,55 +2834,54 @@ impl RunesApp {
                     actions.push(Action::CreateComponent);
                     ui.close();
                 }
-                if ui.button(t("Font Info…")).clicked() {
+                if menu_icon_item(ui, Icon::Info, t("Font Info…"), true).clicked() {
                     actions.push(Action::FontInfo);
                     ui.close();
                 }
             });
             crate::ui::hits::record(ui, "menu.rune", rune_menu.response.rect);
             ui.menu_button(t("Layer"), |ui| {
-                if ui.button(t("Add Backup Layer")).clicked() {
+                menu_begin(ui);
+                if menu_icon_item(ui, Icon::Layers, t("Add Backup Layer"), true).clicked() {
                     actions.push(Action::AddBackupLayer);
                     ui.close();
                 }
-                if ui.button(t("Add Color Layer")).clicked() {
+                if menu_icon_item(ui, Icon::Circle, t("Add Color Layer"), true).clicked() {
                     actions.push(Action::AddColorLayer);
                     ui.close();
                 }
-                if ui.button(t("Remove Layer")).clicked() {
+                if menu_icon_item(ui, Icon::Trash, t("Remove Layer"), true).clicked() {
                     actions.push(Action::RemoveLayer);
                     ui.close();
                 }
             });
             let path_menu = ui.menu_button(t("Path"), |ui| {
+                menu_begin(ui);
                 let force = ui.input(|input| input.modifiers.alt);
                 let label = if force {
                     t("Force Extremes")
                 } else {
                     t("Add Extremes")
                 };
-                let add_extremes = ui
-                    .add_enabled(self.mode == Mode::Edit, egui::Button::new(label))
+                let add_extremes = menu_icon_item(ui, Icon::Node, label, self.mode == Mode::Edit)
                     .on_hover_text(t("Alt-click: also split very short segments"));
                 crate::ui::hits::record(ui, "path.add_extremes", add_extremes.rect);
                 if add_extremes.clicked() {
                     actions.push(Action::AddExtremes { force });
                     ui.close();
                 }
-                let make_first = ui.add_enabled(
+                let make_first = menu_icon_item(
+                    ui,
+                    Icon::Anchor,
+                    t("Make Node First"),
                     self.make_node_first_target().is_some(),
-                    egui::Button::new(t("Make Node First")),
                 );
                 crate::ui::hits::record(ui, "path.make_node_first", make_first.rect);
                 if make_first.clicked() {
                     actions.push(Action::MakeNodeFirst);
                     ui.close();
                 }
-                let decompose = ui
-                    .add_enabled(
-                        self.active_layer_has_components(),
-                        egui::Button::new(t("Decompose Components")),
-                    )
+                let decompose = menu_icon_item(ui, Icon::BooleanUnion, t("Decompose Components"), self.active_layer_has_components())
                     .on_hover_text(t("Expand every component of the active layer into paths"));
                 crate::ui::hits::record(ui, "path.decompose", decompose.rect);
                 if decompose.clicked() {
@@ -2852,8 +2889,7 @@ impl RunesApp {
                     ui.close();
                 }
                 let direction_ready = self.path_direction_ready();
-                let reverse = ui
-                    .add_enabled(direction_ready, egui::Button::new(t("Reverse Direction")))
+                let reverse = menu_icon_item(ui, Icon::ReverseDirection, t("Reverse Direction"), direction_ready)
                     .on_hover_text(if direction_ready {
                         t("Flip the selected contours while keeping their geometry")
                     } else {
@@ -2864,15 +2900,15 @@ impl RunesApp {
                     actions.push(Action::ReverseDirection);
                     ui.close();
                 }
-                if ui.button(t("Correct Path Direction")).clicked() {
+                if menu_icon_item(ui, Icon::ReverseDirection, t("Correct Path Direction"), true).clicked() {
                     actions.push(Action::CorrectDirection);
                     ui.close();
                 }
-                if ui.button(t("Tidy up Paths")).clicked() {
+                if menu_icon_item(ui, Icon::FitCurve, t("Tidy up Paths"), true).clicked() {
                     actions.push(Action::TidyPaths);
                     ui.close();
                 }
-                if ui.button(t("Close Open Paths")).clicked() {
+                if menu_icon_item(ui, Icon::Circle, t("Close Open Paths"), true).clicked() {
                     actions.push(Action::ClosePaths);
                     ui.close();
                 }
@@ -2905,8 +2941,13 @@ impl RunesApp {
                         "exclude",
                     ),
                 ] {
-                    let item = ui
-                        .add_enabled(boolean_ready, egui::Button::new(label))
+                    let icon = match op {
+                        BooleanOp::Union => Icon::BooleanUnion,
+                        BooleanOp::Subtract => Icon::BooleanSubtract,
+                        BooleanOp::Intersect => Icon::BooleanIntersect,
+                        BooleanOp::Exclude => Icon::BooleanExclude,
+                    };
+                    let item = menu_icon_item(ui, icon, label, boolean_ready)
                         .on_hover_text(if boolean_ready {
                             tip
                         } else {
@@ -2919,8 +2960,7 @@ impl RunesApp {
                     }
                 }
                 let remove_ready = self.remove_overlap_ready();
-                let remove = ui
-                    .add_enabled(remove_ready, egui::Button::new(t("Remove Overlap")))
+                let remove = menu_icon_item(ui, Icon::RemoveOverlap, t("Remove Overlap"), remove_ready)
                     .on_hover_text(if remove_ready {
                         t("Merge overlapping contours into clean outlines")
                     } else {
@@ -2932,8 +2972,7 @@ impl RunesApp {
                     ui.close();
                 }
                 let fit_ready = self.fit_curve_ready();
-                let fit = ui
-                    .add_enabled(fit_ready, egui::Button::new(t("Fit Curve")))
+                let fit = menu_icon_item(ui, Icon::FitCurve, t("Fit Curve"), fit_ready)
                     .on_hover_text(if fit_ready {
                         t("Fit or refit the selected segments as smooth Bézier curves")
                     } else {
@@ -2947,33 +2986,35 @@ impl RunesApp {
             });
             crate::ui::hits::record(ui, "menu.path", path_menu.response.rect);
             ui.menu_button(t("Window"), |ui| {
-                if ui.button(t("Start Window")).clicked() {
+                menu_begin(ui);
+                if menu_icon_item(ui, Icon::PanelLeft, t("Start Window"), true).clicked() {
                     self.mode = Mode::Start;
                     ui.close();
                 }
-                if ui.button(t("Toggle Sidebar")).clicked() {
+                if menu_icon_item(ui, Icon::PanelLeft, t("Toggle Sidebar"), true).clicked() {
                     self.show_sidebar = !self.show_sidebar;
                     ui.close();
                 }
-                if ui.button(t("Toggle Inspector")).clicked() {
+                if menu_icon_item(ui, Icon::PanelRight, t("Toggle Inspector"), true).clicked() {
                     self.show_inspector = !self.show_inspector;
                     ui.close();
                 }
-                if ui.button(t("Preferences…")).clicked() {
+                if menu_icon_item(ui, Icon::Settings, t("Preferences…"), true).clicked() {
                     actions.push(Action::Preferences);
                     ui.close();
                 }
-                if ui.button(t("Plugins…")).clicked() {
+                if menu_icon_item(ui, Icon::Sparkle, t("Plugins…"), true).clicked() {
                     actions.push(Action::Plugins);
                     ui.close();
                 }
             });
             ui.menu_button(t("Help"), |ui| {
-                if ui.button(t("Keyboard Shortcuts")).clicked() {
+                menu_begin(ui);
+                if menu_icon_item(ui, Icon::Info, t("Keyboard Shortcuts"), true).clicked() {
                     actions.push(Action::Shortcuts);
                     ui.close();
                 }
-                if ui.button(t("About Runes")).clicked() {
+                if menu_icon_item(ui, Icon::Info, t("About Runes"), true).clicked() {
                     actions.push(Action::About);
                     ui.close();
                 }
@@ -2997,7 +3038,7 @@ impl RunesApp {
                         .unwrap_or_default();
                     ui.label(
                         egui::RichText::new(title)
-                            .font(theme::font(11.5))
+                            .font(theme::font(theme::type_scale::LABEL))
                             .color(ink::muted()),
                     );
                 }
@@ -3023,7 +3064,7 @@ impl RunesApp {
                     .fill(ink::text())
                     .corner_radius(theme::Radius::FULL)
                     .shadow(theme::shadow::popup())
-                    .inner_margin(egui::Margin::symmetric(16, 8))
+                    .inner_margin(egui::Margin::symmetric(theme::space::XL as i8, theme::space::MD as i8))
                     .show(ui, |ui| {
                         ui.label(
                             egui::RichText::new(text)
@@ -3040,20 +3081,20 @@ impl RunesApp {
             .frame(
                 egui::Frame::new()
                     .fill(surface::paper())
-                    .inner_margin(egui::Margin::same(28)),
+                    .inner_margin(egui::Margin::same(theme::space::XXXL as i8)),
             )
             .show(ctx, |ui| {
                 ui.label(
                     egui::RichText::new(t("Icon audit"))
-                        .font(theme::font_bold(18.0))
+                        .font(theme::font_bold(theme::type_scale::DISPLAY))
                         .color(ink::text_strong()),
                 );
                 ui.label(
                     egui::RichText::new(t("24 px grid · drawn at 34 px for inspection"))
-                        .font(theme::font(10.5))
+                        .font(theme::font(theme::type_scale::CAPTION))
                         .color(ink::faint()),
                 );
-                ui.add_space(18.0);
+                ui.add_space(theme::space::XXL);
                 egui::Grid::new("icon-gallery")
                     .num_columns(7)
                     .spacing(Vec2::new(12.0, 12.0))
@@ -3085,7 +3126,7 @@ impl RunesApp {
                                 Pos2::new(rect.center().x, rect.bottom() - 15.0),
                                 Align2::CENTER_CENTER,
                                 icon.name(),
-                                theme::font(9.5),
+                                theme::font(theme::type_scale::MICRO),
                                 ink::muted(),
                             );
                         }
@@ -3161,12 +3202,15 @@ impl RunesApp {
             .frame(
                 egui::Frame::new()
                     .fill(surface::paper())
-                    .inner_margin(egui::Margin::symmetric(10, 4)),
+                    .inner_margin(egui::Margin::symmetric(theme::space::LG as i8, theme::space::XS as i8)),
             )
             .show(ctx, |ui| {
-                let strip = ui.max_rect().expand2(Vec2::new(20.0, 0.0));
+                let strip = ui.max_rect().expand2(Vec2::new(
+                    theme::space::XL + theme::space::XS,
+                    0.0,
+                ));
                 ui.painter()
-                    .rect_filled(strip, egui::CornerRadius::ZERO, surface::paper());
+                    .rect_filled(strip, Radius::NONE, surface::paper());
                 ui.painter().line_segment(
                     [
                         Pos2::new(strip.left(), strip.bottom() - 0.5),
@@ -3174,7 +3218,8 @@ impl RunesApp {
                     ],
                     theme::shadow::hairline(),
                 );
-                ui.style_mut().spacing.button_padding = Vec2::new(8.0, 5.0);
+                ui.style_mut().spacing.button_padding =
+                    Vec2::new(theme::space::SM, theme::space::XS);
                 ui.horizontal_centered(|ui| {
                     self.show_menu(ui);
                 });
@@ -3234,6 +3279,90 @@ fn with_extension(path: PathBuf, extension: &str) -> PathBuf {
         Some(existing) if existing.eq_ignore_ascii_case(extension) => path,
         _ => PathBuf::from(format!("{}.{}", path.display(), extension)),
     }
+}
+
+fn menu_begin(ui: &mut egui::Ui) {
+    ui.set_width(theme::menu_width());
+    ui.spacing_mut().item_spacing.y = theme::space::XXS;
+}
+
+fn menu_icon_item(
+    ui: &mut egui::Ui,
+    icon: Icon,
+    text: &str,
+    enabled: bool,
+) -> egui::Response {
+    menu_row(ui, Some(icon), text, enabled)
+}
+
+fn menu_row(
+    ui: &mut egui::Ui,
+    icon: Option<Icon>,
+    text: &str,
+    enabled: bool,
+) -> egui::Response {
+    let (label, shortcut) = text.split_once('\t').unwrap_or((text, ""));
+    let sense = if enabled {
+        egui::Sense::click()
+    } else {
+        egui::Sense::hover()
+    };
+    let (rect, response) = ui.allocate_exact_size(
+        Vec2::new(ui.available_width(), theme::theme_row_height()),
+        sense,
+    );
+    let hovered = enabled && response.hovered();
+    let painter = ui.painter();
+    if hovered {
+        painter.rect_filled(rect, Radius::SM, surface::field());
+    }
+    let color = if !enabled {
+        ink::faint()
+    } else if hovered {
+        ink::text_strong()
+    } else {
+        ink::text()
+    };
+    let label_x = if icon.is_some() {
+        rect.left() + theme::space::XXXL
+    } else {
+        rect.left() + theme::space::MD
+    };
+    if let Some(icon) = icon {
+        let icon_rect = Rect::from_center_size(
+            Pos2::new(rect.left() + theme::space::XL, rect.center().y),
+            Vec2::splat(theme::space::XL),
+        );
+        crate::icons::paint(painter, icon_rect, icon, color, 1.5);
+    }
+    painter.text(
+        Pos2::new(label_x, rect.center().y),
+        Align2::LEFT_CENTER,
+        label,
+        theme::font_medium(theme::type_scale::BODY),
+        color,
+    );
+    if !shortcut.is_empty() {
+        let galley = painter.layout_no_wrap(
+            shortcut.to_owned(),
+            theme::font(theme::type_scale::CAPTION),
+            ink::faint(),
+        );
+        painter.galley(
+            Pos2::new(
+                rect.right() - theme::space::MD - galley.size().x,
+                rect.center().y - galley.size().y * 0.5,
+            ),
+            galley,
+            ink::faint(),
+        );
+    }
+    response
+        .on_hover_cursor(if enabled {
+            egui::CursorIcon::PointingHand
+        } else {
+            egui::CursorIcon::Default
+        })
 }
 
 pub fn run() -> eframe::Result<()> {

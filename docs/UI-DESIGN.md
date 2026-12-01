@@ -1,6 +1,6 @@
 # Runes — UI-Designsystem v2
 
-Status: **in Umsetzung — erstes Inkrement im laufenden Programm sichtbar.**
+Status: **in Umsetzung — zweites Inkrement im laufenden Programm sichtbar.**
 Grundlage ist das separat gelieferte Dokument „Runes – UI-Designsystem (v2)“.
 Die dortigen Maße sind ungefähre Referenzwerte aus einem etwa 850 × 705 px
 großen Testfenster; sie werden auf die tatsächliche Fenstergröße und die
@@ -45,17 +45,64 @@ Visualisierung und wird nicht in die Anwendung übernommen.
 
 ![Monoline-Icon-Satz inklusive PanelLeft/PanelRight](icons-v2.png)
 
+### Zweites Inkrement (umgesetzt)
+
+- **Edit View:** Die Werkzeugleiste ist eine Kapsel auf Papier, der Titel
+  zeigt Rune und Runenname, der Inspector-Schalter sitzt in der Kopfleiste,
+  und aktive Tabs sind grün gefüllt. Canvas, Lineale, Metriken, Griffe,
+  Guides, Anker, Knoten und die Metrik-Labels lesen Farben, Radien, Abstände
+  und Typografie aus `theme.rs`. Metrik-Labels werden nicht mehr am
+  Artboard-Rand abgeschnitten.
+- **Kerning:** Papier-Kopfleiste und Statusleiste, ein 30-px-Zurückbutton,
+  grün gefüllte aktive Paare, Theme-Maße für Paarliste und Inspector sowie
+  eine Vorschaukarte ohne Akzentlinie. Paar-, Gruppen- und
+  Ausnahmezustände bleiben unverändert bedienbar.
+- **Dialoge:** Neues Dokument, Font Info, Export, Einstellungen, Plug-ins,
+  Über Runes und Tastenkürzel nutzen den rahmenlosen Papier-Hintergrund mit
+  18-px-Radius und zentralem Dialog-Schatten. Abschnittsüberschriften sind
+  ruhige Labels ohne grüne Balken; primäre Aktionen sind grün, sekundäre
+  grau. Die Runenauswahl im Dialog „Neues Dokument“ nutzt das bestätigte
+  `#ccf0a7` mit schwarzer Probe.
+- **Menüs und Popover:** Eigene Menüzeilen mit Monoline-Icon links, Text
+  und Kürzel rechts, grauem Hover-Chip, Theme-Breite und Vektor-Chevron für
+  Untermenüs. Der Unicode-Pfeil der Standard-egui-Untermenüs ist damit
+  ersetzt; die Popover behalten Papierfläche, Radius und Schatten.
+- **Font-View-Kopfleiste:** Der Master-Umschalter ist als ComboBox mit
+  `fv-master-switch` verdrahtet und setzt weiterhin `doc.active_master`.
+  Die kontextsensitive Werkzeug-Kapsel sitzt in der Edit-View-Kopfleiste.
+- **Runenliste:** Das alternative Listenlayout nutzt dieselben Tokens,
+  zeigt die Unicode-Spalte ohne doppeltes Zeichen und behält die grüne
+  Auswahl.
+
+![Edit View mit Werkzeug-Kapsel, grünem Tab und Metrik-Chips](edit-view-v2.png)
+
+![Kerning mit grünem aktivem Paar und ruhiger Vorschau](kerning-v2.png)
+
+![Neues Dokument mit #ccf0a7-Mehrfachauswahl](dialogs-new-document-v2.png)
+
+![OpenType-Export im rahmenlosen Dialog](dialogs-export-v2.png)
+
+![Einstellungen ohne Akzentbalken](dialogs-preferences-v2.png)
+
+![Datei-Menü mit Monoline-Icons und Kürzeln rechts](file-menu-v2.png)
+
+![Font Info mit grünem aktivem Tab](dialogs-font-info-v2.png)
+
+![Plug-in-Manager im neuen Dialogstil](dialogs-plugins-v2.png)
+
+![Über Runes mit Phase 6](dialogs-about-v2.png)
+
+![Tastenkürzel-Übersicht](dialogs-shortcuts-v2.png)
+
+![Runenliste mit Unicode-Spalte](list-view-v2.png)
+
 ### Verbleibend
 
-- Edit View, Kerning-/Gruppenfenster, Dialoge sowie Menüs/Popover vollständig
-  auf die Tokens umstellen; dort bestehen noch einzelne hartkodierte
-  Schriftgrößen und Abstände.
 - Leer-, Hover-, Fokus-, Drag-, Disabled- und Auswahlzustände aller
-  Komponenten systematisch prüfen und die übrigen Ansichten neu fotografieren.
-- Den Master-Umschalter und die kontextsensitive Werkzeug-Kapsel der
-  Font-View-Kopfleiste in das neue System übernehmen.
-- Restliche Unicode-/Symbolzeichen, die als Ersatz für Icons dienen, durch
-  Monoline-Icons ersetzen; beschreibende Satzzeichen bleiben Text.
+  Komponenten systematisch prüfen und dabei verbleibende Sonderfälle
+  vereinheitlichen.
+- Abschließende visuelle Abnahme der Zustandsmatrix und Aktualisierung der
+  UI-Interaktionstests, sobald die Zustände durchgearbeitet sind.
 
 ## Leitentscheidungen
 
@@ -113,9 +160,10 @@ Visualisierung und wird nicht in die Anwendung übernommen.
 ## Zustände und Prüfung
 
 Hover, Fokus, Drag, gedrückt, deaktiviert und leer werden für jede Komponente
-definiert und sichtbar geprüft. Vor dem Abschluss der Redesign-Phase werden
-alle betroffenen Ansichten neu fotografiert, gegen diese Regeln und die feste
-Palette geprüft und die UI-Interaktionstests aktualisiert.
+definiert. Die Ansichten des ersten und zweiten Inkrements sind neu
+fotografiert und gegen diese Regeln sowie die feste Palette geprüft. Die
+systematische Zustandsmatrix und die abschließende Aktualisierung der
+UI-Interaktionstests bleiben bis zum Phasenabschluss offen.
 
 ## Begriff „Rune“ und „Glyph“
 

@@ -10,10 +10,11 @@ die gebündelte UI-Schrift Inter sind plattformneutral.
 > Binärformaten auf und liest/schreibt UFO-3-Pakete sowie bestehende
 > OpenType-Schriften ein. Dazu kommen `GSUB`-Substitutionen, manuelle
 > TrueType-Hints, `COLR`/`CPAL`-Farbglyphen und der lokale Python-Plugin-Manager.
-> Das UI-Redesign ist mit Design-Tokens, gebündeltem Inter, dem Monoline-Icon-Satz
-> und den ersten Ansichten (Startfenster, App-Gerüst, Font View) begonnen.
-> Danach folgen Runes Lite (Phase 7) und das Handbuch (Phase 8). Siehe
-> [Roadmap](#roadmap).
+> Das UI-Redesign hat Design-Tokens, gebündeltes Inter, den Monoline-Icon-Satz,
+> Startfenster und Font View sowie Edit View, Kerning, Dialoge und Menüs
+> umgestellt. Offen sind vor allem die systematische Zustandsmatrix und die
+> abschließenden UI-Interaktionstests. Danach folgen Runes Lite (Phase 7) und
+> das Handbuch (Phase 8). Siehe [Roadmap](#roadmap).
 
 ![Startfenster im neuen UI-Redesign](docs/screenshot-start.png)
 
@@ -21,7 +22,7 @@ die gebündelte UI-Schrift Inter sind plattformneutral.
 
 ```bash
 cargo run            # startet Runes
-cargo test           # 190 Tests, davon 49 UI-Interaktionstests
+cargo test           # 195 Tests, davon 49 UI-Interaktionstests
 cargo build --release
 ```
 
@@ -769,21 +770,22 @@ Schritten.
    Plugin-Manager lädt lokale Python-Skripte, tauscht das Dokument als JSON aus
    und übernimmt das Ergebnis als Undo-Schritt. Unter Debian bauen ein
    Build-Skript und eine CI-Matrix ein portables Tarball mit Desktop-Datei.
-6. **Phase 6 — UI-Redesign (v2): In Umsetzung, erstes Inkrement umgesetzt.**
+6. **Phase 6 — UI-Redesign (v2): In Umsetzung, zweites Inkrement umgesetzt.**
    Eigene, zusammenhängende Phase nach dem vollständigen Funktionsumfang und
    ausdrücklich **vor** Lite und Handbuch. Grundlage ist das
    [UI-Designsystem v2](docs/UI-DESIGN.md). **Umgesetzt:** zentrale Tokens für
    Farben, Typografie, Abstände, Radien und Schatten in `theme.rs`; gebündeltes
    Inter (Regular/Medium/SemiBold) statt Systemschrift; eigene Monoline-Icons
    inklusive Sidebar-/Inspector-Schaltern; überarbeitetes App-Gerüst,
-   Startfenster, Font-View-Kopfleiste, Sidebar mit grüner Auswahl,
-   Runenraster mit grüner Einzel- und `#ccf0a7`-Mehrfachauswahl,
-   Inspector-Vorschaukarte und Statusleiste. **Verbleibt:** Edit View,
-   Kerning-/Gruppenfenster, Dialoge, Menüs/Popover, restliche Hover-/Fokus-/
-   Drag-/Disabled-Zustände sowie die vollständige Ablösung verbliebener
-   Hartkodierungen in den noch nicht überarbeiteten Ansichten. Alle Funktionen,
-   Tastenkürzel und Bedienabläufe bleiben unverändert; jede betroffene Ansicht
-   wird vor dem Phasenabschluss neu fotografiert und visuell geprüft.
+   Startfenster, Font-View-Kopfleiste mit Master-Umschalter, Sidebar mit grüner
+   Auswahl, Runenraster mit grüner Einzel- und `#ccf0a7`-Mehrfachauswahl,
+   Inspector-Vorschaukarte und Statusleiste. Dazu kommen Edit View mit
+   Werkzeug-Kapsel und grünen Tabs, Kerning mit grünen Paaren und ruhiger
+   Vorschau, alle Dialoge mit rahmenloser Papierfläche, Menüs mit Monoline-Icons
+   und Kürzeln rechts sowie die neu fotografierte Runenliste. **Verbleibt:**
+   systematische Prüfung der Hover-/Fokus-/Drag-/Disabled-/Leerzustände und die
+   abschließende Aktualisierung der UI-Interaktionstests. Alle Funktionen,
+   Tastenkürzel und Bedienabläufe bleiben unverändert.
 7. **Phase 7 — Runes Lite:** umschaltbare, einfachere Arbeitsumgebung in der
    Anwendung, kein separater Download. **„Runes“ ist der Standard und behält
    immer den vollständigen Funktionsumfang.** In den Einstellungen und im

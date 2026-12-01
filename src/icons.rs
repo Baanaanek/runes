@@ -61,6 +61,10 @@ pub enum Icon {
     Interpolate,
     Sparkle,
     Node,
+    Settings,
+    Cut,
+    Copy,
+    Paste,
 }
 
 impl Icon {
@@ -118,6 +122,10 @@ impl Icon {
         Icon::Interpolate,
         Icon::Sparkle,
         Icon::Node,
+        Icon::Settings,
+        Icon::Cut,
+        Icon::Copy,
+        Icon::Paste,
     ];
 
     /// Icon tone while its control is filled with the accent. Secondary and
@@ -185,6 +193,10 @@ impl Icon {
             Icon::Interpolate => "Interpolate",
             Icon::Sparkle => "Sparkle",
             Icon::Node => "Node",
+            Icon::Settings => "Settings",
+            Icon::Cut => "Cut",
+            Icon::Copy => "Copy",
+            Icon::Paste => "Paste",
         }
     }
 }
@@ -726,6 +738,52 @@ pub fn paint(painter: &Painter, rect: Rect, icon: Icon, color: Color32, weight: 
             );
             painter.circle_filled(to(p(20.0, 6.0)), 2.6 * scale, color);
         }
+        Icon::Settings => {
+            circle(p(12.0, 12.0), 3.2, false);
+            for step in 0..8 {
+                let angle = step as f32 * std::f32::consts::TAU / 8.0;
+                let inner = 6.0;
+                let outer = 8.6;
+                line(
+                    p(12.0 + inner * angle.cos(), 12.0 + inner * angle.sin()),
+                    p(12.0 + outer * angle.cos(), 12.0 + outer * angle.sin()),
+                );
+            }
+        }
+        Icon::Cut => {
+            circle(p(7.0, 17.0), 2.4, false);
+            circle(p(17.0, 17.0), 2.4, false);
+            line(p(8.6, 15.1), p(18.4, 4.2));
+            line(p(15.4, 15.1), p(5.6, 4.2));
+        }
+        Icon::Copy => {
+            let radius = egui::CornerRadius::same((2.0 * scale) as u8);
+            painter.rect_stroke(
+                Rect::from_min_max(to(p(8.0, 3.0)), to(p(21.0, 16.0))),
+                radius,
+                stroke,
+                egui::StrokeKind::Inside,
+            );
+            painter.rect_stroke(
+                Rect::from_min_max(to(p(3.0, 8.0)), to(p(16.0, 21.0))),
+                radius,
+                stroke,
+                egui::StrokeKind::Inside,
+            );
+        }
+        Icon::Paste => {
+            painter.rect_stroke(
+                Rect::from_min_max(to(p(5.0, 5.0)), to(p(19.0, 21.0))),
+                egui::CornerRadius::same((2.0 * scale) as u8),
+                stroke,
+                egui::StrokeKind::Inside,
+            );
+            line(p(9.0, 5.0), p(9.0, 3.2));
+            line(p(15.0, 5.0), p(15.0, 3.2));
+            line(p(9.0, 3.2), p(15.0, 3.2));
+            line(p(9.0, 11.0), p(15.0, 11.0));
+            line(p(9.0, 15.0), p(15.0, 15.0));
+        }
     }
 }
 
@@ -739,6 +797,19 @@ mod tests {
         assert!(Icon::ALL.contains(&Icon::PanelRight));
         assert_eq!(Icon::PanelLeft.name(), "PanelLeft");
         assert_eq!(Icon::PanelRight.name(), "PanelRight");
+    }
+
+    #[test]
+    fn icon_set_is_complete_unique_and_text_free() {
+        assert_eq!(Icon::ALL.len(), 56);
+        let mut names = std::collections::HashSet::new();
+        for icon in Icon::ALL {
+            assert!(names.insert(icon.name()), "duplicate icon {}", icon.name());
+            assert!(
+                icon.name().chars().all(|c| c.is_ascii_alphanumeric()),
+                "icon names stay ASCII"
+            );
+        }
     }
 
     #[test]

@@ -1,7 +1,7 @@
 //! The start window: recent documents, new document and quick links.
 
 use eframe::egui::{
-    self, Align, Align2, CornerRadius, Layout, Pos2, Rect, Sense, Stroke, Ui, Vec2,
+    self, Align, Align2, Layout, Pos2, Rect, Sense, Stroke, Ui, Vec2,
 };
 
 use crate::app::{Action, RunesApp};
@@ -20,7 +20,7 @@ const SIDE_WIDTH: f32 = 300.0;
 pub fn show(app: &mut RunesApp, ui: &mut Ui) {
     let rect = ui.max_rect();
     ui.painter()
-        .rect_filled(rect, CornerRadius::ZERO, surface::canvas());
+        .rect_filled(rect, Radius::NONE, surface::canvas());
 
     let side_width = SIDE_WIDTH.min(rect.width() * 0.32);
     let content = Rect::from_min_max(
@@ -30,7 +30,7 @@ pub fn show(app: &mut RunesApp, ui: &mut Ui) {
     let side = Rect::from_min_max(Pos2::new(rect.right() - side_width, rect.top()), rect.max);
 
     ui.painter()
-        .rect_filled(side, CornerRadius::ZERO, surface::paper());
+        .rect_filled(side, Radius::NONE, surface::paper());
     ui.painter().line_segment(
         [
             Pos2::new(side.left(), side.top()),
@@ -48,7 +48,7 @@ pub fn show(app: &mut RunesApp, ui: &mut Ui) {
                         .font(theme::font_bold(theme::type_scale::DISPLAY))
                         .color(ink::text_strong()),
                 );
-                ui.add_space(4.0);
+                ui.add_space(theme::space::XS);
                 let count = app.prefs.recent.len();
                 ui.label(
                     egui::RichText::new(tr!(
@@ -56,7 +56,7 @@ pub fn show(app: &mut RunesApp, ui: &mut Ui) {
                         count,
                         t(tn(count, "document", "documents"))
                     ))
-                    .font(theme::font(11.0))
+                    .font(theme::font(theme::type_scale::LABEL))
                     .color(ink::faint()),
                 );
                 ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
@@ -65,7 +65,7 @@ pub fn show(app: &mut RunesApp, ui: &mut Ui) {
                     }
                 });
             });
-            ui.add_space(10.0);
+            ui.add_space(theme::space::LG);
 
             egui::ScrollArea::vertical()
                 .auto_shrink([false, false])
@@ -98,21 +98,21 @@ pub fn show(app: &mut RunesApp, ui: &mut Ui) {
                         });
 
                     if recent.is_empty() {
-                        ui.add_space(24.0);
+                        ui.add_space(theme::space::XXL);
                         ui.vertical_centered(|ui| {
                             ui.label(
                                 egui::RichText::new(t("Nothing here yet — start with a new document."))
-                                    .font(theme::font(11.5))
+                                    .font(theme::font(theme::type_scale::LABEL))
                                     .color(ink::faint()),
                             );
                         });
                     }
-                    ui.add_space(24.0);
+                    ui.add_space(theme::space::XXL);
                     ui.label(
                         egui::RichText::new(
                             t("Runes saves projects as .runes files. Use Font Info to configure masters, metrics and feature code."),
                         )
-                        .font(theme::font(10.5))
+                        .font(theme::font(theme::type_scale::CAPTION))
                         .color(ink::faint()),
                     );
                 });
@@ -131,14 +131,14 @@ pub fn show(app: &mut RunesApp, ui: &mut Ui) {
                     Vec2::splat(logo_size),
                 );
                 theme::paint_logo(ui.painter(), logo, ink::accent_dark(), ink::on_accent());
-                ui.add_space(14.0);
+                ui.add_space(theme::space::XL);
                 ui.vertical_centered(|ui| {
                     ui.label(
                         egui::RichText::new(t("Welcome to Runes"))
                             .font(theme::font_bold(theme::type_scale::DISPLAY))
                             .color(ink::text_strong()),
                     );
-                    ui.add_space(2.0);
+                    ui.add_space(theme::space::XXS);
                     ui.label(
                         egui::RichText::new(tr!("Version {}", env!("CARGO_PKG_VERSION")))
                             .font(theme::font(theme::type_scale::CAPTION))
@@ -146,12 +146,12 @@ pub fn show(app: &mut RunesApp, ui: &mut Ui) {
                     );
                 });
 
-                ui.add_space(14.0);
+                ui.add_space(theme::space::XL);
                 ui.vertical_centered(|ui| {
                     let (rule, _) = ui.allocate_exact_size(Vec2::new(44.0, 3.0), Sense::hover());
                     ui.painter().rect_filled(rule, Radius::FULL, ink::accent());
                 });
-                ui.add_space(22.0);
+                ui.add_space(theme::space::XXL);
                 link_row(app, ui, t("Getting Started"), Action::NewFromSets);
                 link_row(app, ui, t("Keyboard Shortcuts"), Action::Shortcuts);
                 link_row(app, ui, t("Font Settings"), Action::FontInfo);
@@ -163,10 +163,10 @@ pub fn show(app: &mut RunesApp, ui: &mut Ui) {
                         app.prefs.show_start_window = show;
                         app.prefs.save();
                     }
-                    ui.add_space(6.0);
+                    ui.add_space(theme::space::SM);
                     ui.label(
                         egui::RichText::new(t("A font editor for people who draw letters."))
-                            .font(theme::font(10.0))
+                            .font(theme::font(theme::type_scale::CAPTION))
                             .color(ink::faint()),
                     );
                 });
@@ -188,7 +188,7 @@ fn link_row(app: &mut RunesApp, ui: &mut Ui, label: &str, action: Action) {
         Pos2::new(rect.left(), rect.center().y),
         Align2::LEFT_CENTER,
         label,
-        theme::font(12.0),
+        theme::font(theme::type_scale::SMALL),
         color,
     );
     if response.hovered() {
@@ -266,14 +266,14 @@ fn new_document_tile(app: &mut RunesApp, ui: &mut Ui, size: Vec2) {
         Pos2::new(rect.center().x, rect.top() + 104.0),
         Align2::CENTER_CENTER,
         t("New Document"),
-        theme::font_bold(12.0),
+        theme::font_bold(theme::type_scale::SMALL),
         ink::text(),
     );
     ui.painter().text(
         Pos2::new(rect.center().x, rect.top() + 124.0),
         Align2::CENTER_CENTER,
         t("Basic Latin, ready to draw"),
-        theme::font(10.0),
+        theme::font(theme::type_scale::CAPTION),
         ink::faint(),
     );
     if response.clicked() {
@@ -337,7 +337,7 @@ fn recent_tile(app: &mut RunesApp, ui: &mut Ui, entry: &crate::store::RecentDoc,
             preview.center(),
             Align2::CENTER_CENTER,
             t("Missing file"),
-            theme::font(10.5),
+            theme::font(theme::type_scale::CAPTION),
             ink::faint(),
         );
     }
@@ -347,7 +347,7 @@ fn recent_tile(app: &mut RunesApp, ui: &mut Ui, entry: &crate::store::RecentDoc,
         Pos2::new(rect.left() + 14.0, name_y),
         Align2::LEFT_CENTER,
         truncate(&entry.name, 26),
-        theme::font_bold(11.0),
+        theme::font_bold(theme::type_scale::LABEL),
         ink::text(),
     );
     let file_name = entry
@@ -359,14 +359,14 @@ fn recent_tile(app: &mut RunesApp, ui: &mut Ui, entry: &crate::store::RecentDoc,
         Pos2::new(rect.left() + 14.0, name_y + 15.0),
         Align2::LEFT_CENTER,
         truncate(&file_name, 32),
-        theme::font(9.5),
+        theme::font(theme::type_scale::MICRO),
         ink::faint(),
     );
     ui.painter().text(
         Pos2::new(rect.right() - 14.0, rect.top() + 152.0),
         Align2::RIGHT_CENTER,
         relative_time(entry.opened_at),
-        theme::font(9.5),
+        theme::font(theme::type_scale::MICRO),
         ink::faint(),
     );
 

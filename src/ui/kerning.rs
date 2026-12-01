@@ -13,50 +13,48 @@ use crate::theme::{self, ink, surface, Radius};
 use crate::tr;
 use crate::ui::widgets;
 
-const PAIRS: f32 = 248.0;
-const CONTROLS: f32 = 304.0;
-
 pub fn show(app: &mut RunesApp, ui: &mut Ui) {
+    let metrics = theme::Theme::default();
     app.ensure_kerning_selection();
     let Some(doc) = &app.doc else { return };
     let title = doc.font.family_name.clone();
     let master = doc.font.master_at(doc.active_master).name.clone();
 
     egui::TopBottomPanel::top("kern_toolbar")
-        .exact_height(52.0)
+        .exact_height(metrics.kerning_toolbar)
         .frame(
             egui::Frame::new()
-                .fill(surface::wash())
-                .inner_margin(Margin::symmetric(14, 8)),
+                .fill(surface::paper())
+                .inner_margin(Margin::symmetric(theme::space::XL as i8, theme::space::MD as i8)),
         )
         .show_inside(ui, |ui| toolbar(app, ui, &title, &master));
 
     egui::TopBottomPanel::bottom("kern_status")
-        .exact_height(26.0)
+        .exact_height(metrics.statusbar_height)
         .frame(
             egui::Frame::new()
-                .fill(surface::wash())
-                .inner_margin(Margin::symmetric(14, 4)),
+                .fill(surface::paper())
+                .inner_margin(Margin::symmetric(theme::space::XL as i8, theme::space::XS as i8)),
         )
         .show_inside(ui, |ui| status_bar(app, ui));
 
     egui::SidePanel::left("kern_pairs")
-        .exact_width(PAIRS)
+        .exact_width(metrics.kerning_pairs)
         .resizable(false)
         .frame(
             egui::Frame::new()
                 .fill(surface::panel())
-                .inner_margin(Margin::symmetric(12, 12)),
+                .inner_margin(Margin::symmetric(theme::space::LG as i8, theme::space::LG as i8)),
         )
         .show_inside(ui, |ui| pairs_panel(app, ui));
 
     egui::SidePanel::right("kern_controls")
-        .exact_width(CONTROLS)
+        .exact_width(metrics.kerning_controls)
         .resizable(false)
         .frame(
             egui::Frame::new()
                 .fill(surface::panel())
-                .inner_margin(Margin::symmetric(14, 12)),
+                .inner_margin(Margin::symmetric(theme::space::XL as i8, theme::space::LG as i8)),
         )
         .show_inside(ui, |ui| controls(app, ui));
 
@@ -64,7 +62,7 @@ pub fn show(app: &mut RunesApp, ui: &mut Ui) {
         .frame(
             egui::Frame::new()
                 .fill(surface::paper())
-                .inner_margin(Margin::symmetric(16, 14)),
+                .inner_margin(Margin::symmetric(theme::space::XL as i8, theme::space::XL as i8)),
         )
         .show_inside(ui, |ui| {
             let font = app
@@ -79,25 +77,23 @@ pub fn show(app: &mut RunesApp, ui: &mut Ui) {
 
 fn toolbar(app: &mut RunesApp, ui: &mut Ui, title: &str, master: &str) {
     ui.horizontal_centered(|ui| {
-        if widgets::icon_button(ui, Icon::ChevronLeft, 28.0, t("Back to Font View")).clicked() {
+        if widgets::icon_button(ui, Icon::ChevronLeft, 30.0, t("Back to Font View")).clicked() {
             app.actions.push(Action::ShowFontView);
         }
-        ui.add_space(4.0);
-        ui.separator();
-        ui.add_space(4.0);
+        ui.add_space(theme::space::MD);
         let (rect, _) = ui.allocate_exact_size(Vec2::new(24.0, 24.0), Sense::hover());
         icons::paint(ui.painter(), rect, Icon::Kerning, ink::accent_ink(), 1.5);
-        ui.add_space(2.0);
+        ui.add_space(theme::space::XXS);
         ui.vertical(|ui| {
-            ui.spacing_mut().item_spacing.y = 1.0;
+            ui.spacing_mut().item_spacing.y = theme::space::XXS;
             ui.label(
                 egui::RichText::new(t("Kerning"))
-                    .font(theme::font_bold(13.0))
+                    .font(theme::font_bold(theme::type_scale::TITLE))
                     .color(ink::text_strong()),
             );
             ui.label(
                 egui::RichText::new(format!("{title} · {master}"))
-                    .font(theme::font(10.5))
+                    .font(theme::font(theme::type_scale::CAPTION))
                     .color(ink::faint()),
             );
         });
@@ -136,7 +132,7 @@ fn status_bar(app: &RunesApp, ui: &mut Ui) {
                 format!("{groups} {group_label}"),
                 format!("{exceptions} {exception_label}")
             ))
-            .font(theme::font(10.0))
+            .font(theme::font(theme::type_scale::CAPTION))
             .color(ink::faint()),
         );
         ui.with_layout(Layout::right_to_left(egui::Align::Center), |ui| {
@@ -144,7 +140,7 @@ fn status_bar(app: &RunesApp, ui: &mut Ui) {
                 egui::RichText::new(t(
                     "Select a pair in the list or set a value for the current glyphs.",
                 ))
-                .font(theme::font(9.5))
+                .font(theme::font(theme::type_scale::MICRO))
                 .color(ink::faint()),
             );
         });
@@ -155,14 +151,14 @@ fn pairs_panel(app: &mut RunesApp, ui: &mut Ui) {
     let Some(font) = app.doc.as_ref().map(|doc| doc.font.clone()) else {
         return;
     };
-    ui.add_space(2.0);
+    ui.add_space(theme::space::XXS);
     widgets::search_input(
         ui,
         &mut app.kerning.filter,
         t("Search pairs"),
-        PAIRS - 24.0,
+        ui.available_width(),
     );
-    ui.add_space(10.0);
+    ui.add_space(theme::space::LG);
     let selected = app.kerning.selected;
     let mut remove_selected = false;
     ui.horizontal(|ui| {
@@ -175,7 +171,7 @@ fn pairs_panel(app: &mut RunesApp, ui: &mut Ui) {
             }
             ui.label(
                 egui::RichText::new(format!("{}", font.kerning.len()))
-                    .font(theme::font(9.5))
+                    .font(theme::font(theme::type_scale::MICRO))
                     .color(ink::faint()),
             );
         });
@@ -193,7 +189,7 @@ fn pairs_panel(app: &mut RunesApp, ui: &mut Ui) {
     ScrollArea::vertical()
         .auto_shrink([false, false])
         .show(ui, |ui| {
-            ui.spacing_mut().item_spacing.y = 1.0;
+            ui.spacing_mut().item_spacing.y = theme::space::XXS;
             let visible: Vec<(usize, KerningPair)> = font
                 .kerning
                 .iter()
@@ -204,14 +200,14 @@ fn pairs_panel(app: &mut RunesApp, ui: &mut Ui) {
                 .map(|(index, pair)| (index, pair.clone()))
                 .collect();
             if visible.is_empty() {
-                ui.add_space(4.0);
+                ui.add_space(theme::space::XS);
                 ui.label(
                     egui::RichText::new(if font.kerning.is_empty() {
                         t("No kerning entries yet. Choose two glyphs and set a value.")
                     } else {
                         t("No matches")
                     })
-                    .font(theme::font(10.0))
+                    .font(theme::font(theme::type_scale::CAPTION))
                     .color(ink::faint()),
                 );
                 return;
@@ -223,8 +219,7 @@ fn pairs_panel(app: &mut RunesApp, ui: &mut Ui) {
                 crate::ui::hits::record(ui, format!("kerning.entry.{index}"), rect);
                 if active {
                     ui.painter()
-                        .rect_filled(rect, Radius::SM, surface::selected());
-                    widgets::selection_mark(ui.painter(), rect);
+                        .rect_filled(rect, Radius::MD, ink::accent_dark());
                 } else if response.hovered() {
                     ui.painter().rect_filled(rect, Radius::SM, surface::hover());
                 }
@@ -233,9 +228,9 @@ fn pairs_panel(app: &mut RunesApp, ui: &mut Ui) {
                     Pos2::new(rect.left() + 6.0, rect.center().y),
                     Align2::LEFT_CENTER,
                     &label,
-                    theme::font(10.5),
+                    theme::font(theme::type_scale::CAPTION),
                     if active {
-                        ink::text_strong()
+                        ink::on_accent()
                     } else if pair.is_group() {
                         ink::muted()
                     } else {
@@ -246,8 +241,8 @@ fn pairs_panel(app: &mut RunesApp, ui: &mut Ui) {
                     Pos2::new(rect.right() - 6.0, rect.center().y),
                     Align2::RIGHT_CENTER,
                     value_label(pair.value),
-                    theme::font(9.5),
-                    if active { ink::muted() } else { ink::faint() },
+                    theme::font(theme::type_scale::MICRO),
+                    if active { ink::on_accent() } else { ink::faint() },
                 );
                 if response.clicked() {
                     clicked = Some((index, pair));
@@ -275,7 +270,7 @@ fn controls(app: &mut RunesApp, ui: &mut Ui) {
     if font.runes.is_empty() {
         ui.label(
             egui::RichText::new(t("Add runes to kern them."))
-                .font(theme::font(10.5))
+                .font(theme::font(theme::type_scale::CAPTION))
                 .color(ink::faint()),
         );
         return;
@@ -322,16 +317,16 @@ fn controls(app: &mut RunesApp, ui: &mut Ui) {
                 return;
             };
             let pair_name = format!("{}  {}", left.name, right.name);
-            ui.add_space(2.0);
+            ui.add_space(theme::space::XXS);
             ui.label(
                 egui::RichText::new(pair_name)
-                    .font(theme::font_bold(12.0))
+                    .font(theme::font_bold(theme::type_scale::SMALL))
                     .color(ink::text_strong()),
             );
 
-            ui.add_space(12.0);
+            ui.add_space(theme::space::LG);
             widgets::hairline(ui);
-            ui.add_space(4.0);
+            ui.add_space(theme::space::XS);
             widgets::section_label(ui, t("Kerning value"));
 
             let mut group_mode = app.kerning.group_mode;
@@ -355,7 +350,7 @@ fn controls(app: &mut RunesApp, ui: &mut Ui) {
                     app.kerning.group_mode = true;
                 }
             });
-            ui.add_space(6.0);
+            ui.add_space(theme::space::SM);
 
             let left_group = left.left_group.trim().to_string();
             let right_group = right.right_group.trim().to_string();
@@ -377,7 +372,7 @@ fn controls(app: &mut RunesApp, ui: &mut Ui) {
             if group_mode && !groups_ready {
                 ui.label(
                     egui::RichText::new(t("Set groups on both glyphs to edit a group pair."))
-                        .font(theme::font(10.0))
+                        .font(theme::font(theme::type_scale::CAPTION))
                         .color(ink::accent_ink()),
                 );
             }
@@ -412,7 +407,7 @@ fn controls(app: &mut RunesApp, ui: &mut Ui) {
                 }
             }
 
-            ui.add_space(4.0);
+            ui.add_space(theme::space::XS);
             if group_mode {
                 if groups_ready {
                     let applies = font.kerning_entry_for(&left.name, &right.name);
@@ -432,7 +427,7 @@ fn controls(app: &mut RunesApp, ui: &mut Ui) {
                     } else if applies.is_some_and(|pair| pair.is_group()) {
                         ui.label(
                             egui::RichText::new(t("Group pair is active."))
-                                .font(theme::font(9.5))
+                                .font(theme::font(theme::type_scale::MICRO))
                                 .color(ink::faint()),
                         );
                     }
@@ -450,19 +445,19 @@ fn controls(app: &mut RunesApp, ui: &mut Ui) {
                     );
                     ui.label(
                         egui::RichText::new(t("Exception overrides the group pair"))
-                            .font(theme::font(9.5))
+                            .font(theme::font(theme::type_scale::MICRO))
                             .color(ink::faint()),
                     );
                 }
             } else if entry.is_none() {
                 ui.label(
                     egui::RichText::new(t("No entry"))
-                        .font(theme::font(9.5))
+                        .font(theme::font(theme::type_scale::MICRO))
                         .color(ink::faint()),
                 );
             }
 
-            ui.add_space(8.0);
+            ui.add_space(theme::space::MD);
             let delete_index = entry.as_ref().and_then(|entry| {
                 font.kerning.iter().position(|pair| {
                     pair.left == entry.left
@@ -485,9 +480,9 @@ fn controls(app: &mut RunesApp, ui: &mut Ui) {
                 app.kerning.selected = None;
             }
 
-            ui.add_space(12.0);
+            ui.add_space(theme::space::LG);
             widgets::hairline(ui);
-            ui.add_space(4.0);
+            ui.add_space(theme::space::XS);
             widgets::section_label(ui, t("Groups"));
 
             if app.kerning.group_key != Some((left.id, right.id)) {
@@ -497,10 +492,10 @@ fn controls(app: &mut RunesApp, ui: &mut Ui) {
             }
             commit_group_field(app, ui, &left, true, &right);
             commit_group_field(app, ui, &right, false, &left);
-            ui.add_space(3.0);
+            ui.add_space(theme::space::XS);
             ui.label(
                 egui::RichText::new(t("Groups belong to the glyph and apply in every pair."))
-                    .font(theme::font(9.5))
+                    .font(theme::font(theme::type_scale::MICRO))
                     .color(ink::faint()),
             );
         });
@@ -582,7 +577,7 @@ fn preview(app: &mut RunesApp, ui: &mut Ui, font: &Font, master: usize) {
     let (Some(left), Some(right)) = (left, right) else {
         ui.label(
             egui::RichText::new(t("Choose two glyphs to preview their kerning."))
-                .font(theme::font(11.0))
+                .font(theme::font(theme::type_scale::LABEL))
                 .color(ink::faint()),
         );
         return;
@@ -595,21 +590,7 @@ fn preview(app: &mut RunesApp, ui: &mut Ui, font: &Font, master: usize) {
         Sense::hover(),
     );
     let painter = ui.painter();
-    painter.rect_filled(rect, Radius::MD, surface::panel_raised());
-    painter.rect_stroke(
-        rect,
-        Radius::MD,
-        Stroke::new(1.0_f32, surface::border_soft()),
-        egui::StrokeKind::Inside,
-    );
-    painter.rect_filled(
-        Rect::from_min_size(
-            Pos2::new(rect.left() + 14.0, rect.top() + 0.5),
-            Vec2::new(rect.width() - 28.0, 2.5),
-        ),
-        Radius::FULL,
-        ink::accent(),
-    );
+    painter.rect_filled(rect, Radius::LG, surface::panel_raised());
 
     let inner = rect.shrink2(Vec2::new(28.0, 34.0));
     let fit = render::em_transform(font, master, inner, 12.0);
@@ -675,7 +656,7 @@ fn preview(app: &mut RunesApp, ui: &mut Ui, font: &Font, master: usize) {
         badge_rect.center(),
         Align2::CENTER_CENTER,
         badge,
-        theme::font(9.5),
+        theme::font(theme::type_scale::MICRO),
         ink::muted(),
     );
 
@@ -690,7 +671,7 @@ fn preview(app: &mut RunesApp, ui: &mut Ui, font: &Font, master: usize) {
             total,
             t("units")
         ),
-        theme::font(9.0),
+        theme::font(theme::type_scale::MICRO),
         ink::faint(),
     );
 }
@@ -713,7 +694,7 @@ fn rune_picker(
         |ui| {
             ui.label(
                 egui::RichText::new(label)
-                    .font(theme::font(9.0))
+                    .font(theme::font(theme::type_scale::MICRO))
                     .color(ink::faint()),
             );
             egui::ComboBox::from_id_salt(id)
