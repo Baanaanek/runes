@@ -8,7 +8,7 @@ use crate::app::{Action, RunesApp, Tool};
 use crate::boolean::BooleanOp;
 use crate::i18n::{t, tn};
 use crate::icons::{self, Icon};
-use crate::model::{LayerKind, RuneColor};
+use crate::model::{Guide, GuideAxis, LayerKind, RuneColor};
 use crate::render;
 use crate::theme::{self, ink, surface, Radius};
 use crate::tr;
@@ -732,6 +732,7 @@ pub fn edit_panel(app: &mut RunesApp, ui: &mut Ui) {
                     tab.layer_id = layer.id;
                     tab.selection.clear();
                     tab.anchor = None;
+                    tab.guide = None;
                 }
             }
         }
@@ -817,6 +818,17 @@ pub fn edit_panel(app: &mut RunesApp, ui: &mut Ui) {
 
         ui.add_space(10.0);
         background_section(
+            app,
+            ui,
+            tab.rune_id,
+            tab.layer_id,
+            layer.as_ref(),
+            &font,
+            master,
+        );
+
+        ui.add_space(10.0);
+        guides_section(
             app,
             ui,
             tab.rune_id,
@@ -1031,6 +1043,169 @@ fn background_section(
             }
         }
     });
+}
+
+/// Measurement guides for the active layer: create, select, edit and delete.
+fn guides_section(
+    app: &mut RunesApp,
+    ui: &mut Ui,
+    rune_id: u64,
+    layer_id: u64,
+    layer: Option<&crate::model::Layer>,
+    font: &crate::model::Font,
+    master: usize,
+) {
+    let Some(layer) = layer else { return };
+    let selected = app.editor.current().and_then(|tab| tab.guide);
+    // An undo can remove the selected guide while the tab keeps its index.
+    if selected.is_some_and(|index| index >= layer.guides.len()) {
+        if let Some(tab) = app.editor.current_mut() {
+            tab.guide = None;
+        }
+    }
+    let selected = app.editor.current().and_then(|tab| tab.guide);
+    let mut remove = false;
+    ui.horizontal(|ui| {
+        widgets::section_label(ui, t("Guides"));
+        ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
+            if selected.is_some()
+                && widgets::icon_button(ui, Icon::Trash, 22.0, t("Delete guide")).clicked()
+            {
+                remove = true;
+            }
+        });
+    });
+    if remove {
+        if let Some(index) = selected {
+            if let Some(doc) = app.doc.as_mut() {
+                doc.remove_guide(rune_id, layer_id, index);
+            }
+            if let Some(tab) = app.editor.current_mut() {
+                tab.guide = None;
+            }
+        }
+        return;
+    }
+
+    ui.horizontal(|ui| {
+        let hint = t("Click: horizontal guide · Shift-click: vertical guide");
+        if widgets::button(ui, t("Horizontal"), widgets::ButtonKind::Secondary)
+            .on_hover_text(hint)
+            .clicked()
+        {
+            add_guide_at(
+                app,
+                rune_id,
+                layer_id,
+                Guide::horizontal(font.master_at(master).ascender),
+            );
+        }
+        if widgets::button(ui, t("Vertical"), widgets::ButtonKind::Secondary)
+            .on_hover_text(hint)
+            .clicked()
+        {
+            add_guide_at(
+                app,
+                rune_id,
+                layer_id,
+                Guide::vertical(layer.width * 0.5),
+            );
+        }
+    });
+
+    let guides = layer.guides.clone();
+    if guides.is_empty() {
+        ui.label(
+            egui::RichText::new(t(
+                "No guides. Pick the guides tool (G) and click the canvas; Shift-click makes a vertical guide.",
+            ))
+            .font(theme::font(10.0))
+            .color(ink::faint()),
+        );
+        return;
+    }
+
+    let mut selected = selected;
+    for (index, guide) in guides.iter().enumerate() {
+        let horizontal = guide.axis == GuideAxis::Horizontal;
+        let value = if horizontal {
+            guide.pos.y
+        } else {
+            guide.pos.x
+        };
+        let value = if (value - value.round()).abs() < 0.05 {
+            format!("{} {}", if horizontal { "y" } else { "x" }, value.round())
+        } else {
+            format!("{} {value:.1}", if horizontal { "y" } else { "x" })
+        };
+        let active = selected == Some(index);
+        let (rect, response) =
+            ui.allocate_exact_size(Vec2::new(ui.available_width(), 24.0), Sense::click());
+        crate::ui::hits::record(ui, format!("guide.{index}"), rect);
+        if active {
+            ui.painter()
+                .rect_filled(rect, Radius::SM, surface::selected());
+            widgets::selection_mark(ui.painter(), rect);
+        } else if response.hovered() {
+            ui.painter().rect_filled(rect, Radius::SM, surface::hover());
+        }
+        ui.painter().text(
+            Pos2::new(rect.left() + 6.0, rect.center().y),
+            Align2::LEFT_CENTER,
+            t(if horizontal { "Horizontal" } else { "Vertical" }),
+            theme::font(10.5),
+            if active {
+                ink::text_strong()
+            } else {
+                ink::muted()
+            },
+        );
+        ui.painter().text(
+            Pos2::new(rect.right() - 6.0, rect.center().y),
+            Align2::RIGHT_CENTER,
+            value,
+            theme::font(9.0),
+            if active { ink::muted() } else { ink::faint() },
+        );
+        if response.clicked() {
+            selected = Some(index);
+            app.editor.tool = Tool::Guides;
+            if let Some(tab) = app.editor.current_mut() {
+                tab.guide = Some(index);
+            }
+        }
+    }
+
+    if let Some(index) = selected {
+        if let Some(guide) = guides.get(index) {
+            ui.add_space(4.0);
+            let horizontal = guide.axis == GuideAxis::Horizontal;
+            let mut value = if horizontal {
+                guide.pos.y
+            } else {
+                guide.pos.x
+            };
+            ui.horizontal(|ui| {
+                widgets::field_label(ui, t("Position"));
+                if widgets::number_input(ui, &mut value, "", 80.0).changed() {
+                    if let Some(doc) = app.doc.as_mut() {
+                        doc.set_guide_position(rune_id, layer_id, index, value);
+                    }
+                }
+            });
+        }
+    }
+}
+
+fn add_guide_at(app: &mut RunesApp, rune_id: u64, layer_id: u64, guide: Guide) {
+    if let Some(doc) = app.doc.as_mut() {
+        if let Some(index) = doc.add_guide(rune_id, layer_id, guide) {
+            app.editor.tool = Tool::Guides;
+            if let Some(tab) = app.editor.current_mut() {
+                tab.guide = Some(index);
+            }
+        }
+    }
 }
 
 fn preview_card(ui: &mut Ui, font: &crate::model::Font, rune: &crate::model::Rune, master: usize) {

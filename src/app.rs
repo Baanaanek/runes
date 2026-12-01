@@ -38,6 +38,7 @@ pub enum Tool {
     Rotate,
     Scale,
     Anchor,
+    Guides,
 }
 
 impl Tool {
@@ -54,6 +55,7 @@ impl Tool {
             Tool::Rotate => t("Rotate"),
             Tool::Scale => t("Scale"),
             Tool::Anchor => t("Anchor"),
+            Tool::Guides => t("Guides"),
         }
     }
 
@@ -70,6 +72,7 @@ impl Tool {
             Tool::Rotate => Icon::Rotate,
             Tool::Scale => Icon::Scale,
             Tool::Anchor => Icon::Anchor,
+            Tool::Guides => Icon::Guides,
         }
     }
 }
@@ -109,6 +112,8 @@ pub struct Tab {
     pub selection: Vec<(usize, usize)>,
     /// Index of the selected anchor in the active layer, if any.
     pub anchor: Option<usize>,
+    /// Index of the selected measurement guide in the active layer, if any.
+    pub guide: Option<usize>,
     pub initialized: bool,
 }
 
@@ -166,6 +171,7 @@ impl EditorState {
             center: crate::model::P::ZERO,
             selection: Vec::new(),
             anchor: None,
+            guide: None,
             initialized: false,
         });
         self.active = self.tabs.len() - 1;
@@ -412,6 +418,36 @@ impl RunesApp {
                     // The image controls sit at the end of the inspector.
                     self.screenshot_scroll_inspector = Some(260.0);
                 }
+            }
+            self.mode = Mode::Edit;
+        }
+        if view == "guides" {
+            if let Some(id) = self
+                .doc
+                .as_ref()
+                .and_then(|d| d.font.runes.iter().find(|r| r.name == "A").map(|r| r.id))
+            {
+                let doc_ref = self.doc.as_ref().unwrap();
+                self.editor.open_rune(doc_ref, id);
+                let layer_id = self
+                    .doc
+                    .as_ref()
+                    .and_then(|d| d.active_layer_id(id))
+                    .unwrap_or(0);
+                if let Some(doc) = self.doc.as_mut() {
+                    if let Some(layer) = doc.layer_mut(id, layer_id) {
+                        layer.guides.push(crate::model::Guide::horizontal(660.0));
+                        layer.guides.push(crate::model::Guide::vertical(430.0));
+                    }
+                }
+                if let Some(tab) = self.editor.current_mut() {
+                    tab.zoom = 0.0;
+                    tab.initialized = false;
+                    tab.guide = Some(0);
+                }
+                self.editor.tool = Tool::Guides;
+                // The guide controls follow the background controls.
+                self.screenshot_scroll_inspector = Some(560.0);
             }
             self.mode = Mode::Edit;
         }
@@ -994,6 +1030,7 @@ impl RunesApp {
                     (Key::Z, Zoom),
                     (Key::H, Hand),
                     (Key::A, Anchor),
+                    (Key::G, Guides),
                 ];
                 for (key, tool) in keys {
                     if input.consume_key(egui::Modifiers::NONE, key) {
@@ -1162,6 +1199,22 @@ impl RunesApp {
             Action::Delete => {
                 if self.mode == Mode::Edit {
                     if let Some(tab) = self.editor.current().cloned() {
+                        if self.editor.tool == Tool::Guides {
+                            if let Some(index) = tab.guide {
+                                let removed = self
+                                    .doc
+                                    .as_mut()
+                                    .map(|doc| doc.remove_guide(tab.rune_id, tab.layer_id, index))
+                                    .unwrap_or(false);
+                                if removed {
+                                    if let Some(tab) = self.editor.current_mut() {
+                                        tab.guide = None;
+                                    }
+                                    self.notify(t("Guide deleted"));
+                                    return;
+                                }
+                            }
+                        }
                         if let Some(index) = tab.anchor {
                             let removed = self
                                 .doc

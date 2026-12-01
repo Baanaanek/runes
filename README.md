@@ -16,7 +16,7 @@ Dateiauswahl; Grafik, Layout und Geometrie sind plattformneutral.
 
 ```bash
 cargo run            # startet Runes
-cargo test           # 125 Tests, davon 31 UI-Interaktionstests
+cargo test           # 127 Tests, davon 32 UI-Interaktionstests
 cargo build --release
 ```
 
@@ -172,6 +172,15 @@ Komponenten, Ankern, einer Sicherungsebene und Kerning liegt unter
   Inspector warnt.
 
   ![Ein Referenzscan hinter der A-Kontur, mit Deckkraft, Skalierung und Position im Inspector](docs/background-image.png)
+- Messhilfslinien: Das Hilfslinien-Werkzeug (G) legt per Klick eine waagerechte
+  und per Umschalt-Klick eine senkrechte Linie an; bestehende Linien lassen
+  sich ziehen. Der Inspector listet sie mit Koordinate, erlaubt das Eintragen
+  einer exakten Position, das Löschen und das Anlegen über den Inspector.
+  Anlegen,
+  Ziehen und Löschen sind Undo-Schritte, die ausgewählte Linie zeigt ihren Wert
+  direkt auf der Zeichenfläche, und alle Linien passen sich der Palette an.
+
+  ![Messhilfslinien auf der A-Kontur, ausgewählt mit Wert-Chip und Inspector-Liste](docs/guides.png)
 
 **Darstellung**
 - Vier Farbpaletten in Einstellungen → Darstellung → Farbpalette: **Limette**,
@@ -306,6 +315,10 @@ Abgedeckt sind:
   Hinweis-Kontrast (Hinweise ≥ 4,5:1 auf Papier, Panel und Karte), den Abstand
   zwischen Sekundärtext und Hinweisen, die Lesbarkeit von Text auf
   Auswahlflächen und dass Auswahlflächen den Farbton der Palette tragen.
+- Messhilfslinien: Das Werkzeug legt per Klick eine waagerechte und per
+  Umschalt-Klick eine senkrechte Linie an, Ziehen verschiebt sie mit genau
+  einem Undo-Schritt, der Inspector wählt und löscht sie, und nach Speichern
+  und Wiederöffnen stehen Achse und Position unverändert im Dokument.
 - Hintergrundbilder: Ein erzeugtes PNG wird über den Inspector geladen,
   landet im Texturcache, lässt sich ausblenden, übersteht Speichern und
   erneutes Öffnen mit Pfad und Platzierung, und Entfernen wird mit genau
@@ -353,7 +366,7 @@ Schritten.
    Zeichnen, Ebenen, Undo, SVG.
 2. **Phase 2 — Professionelles Zeichnen:** Komponenten anlegen und auflösen,
    Anker-Editor, Masken, Boolesche Operationen, Remove Overlap, Fit Curve,
-   Pfadrichtungs-Assistent, Messhilfslinien. **Fertig:
+   Pfadrichtungs-Assistent. **Fertig:
    Extrempunkte inklusive Force Extremes (Path → Add Extremes, Alt-Klick)**,
    **Make Node First für geschlossene Konturen**, **Decompose Components**,
    **Create Component from Selection**, der **Anker-Editor**, **Masken** und
@@ -377,7 +390,11 @@ Schritten.
    JPEG, BMP, WebP) hinter die Konturen einer Ebene; Laden, Ersetzen und
    Entfernen sind Undo-Schritte, Deckkraft, Skalierung, Position und Einpassen
    wirken live, und das Dokument speichert Pfad und Platzierung.
-   **Als Nächstes offen: Messhilfslinien.**
+   **Messhilfslinien** werden pro Ebene gespeichert, per Werkzeug (G) mit
+   Klick/Umschalt-Klick angelegt, auf der Zeichenfläche gezogen und im
+   Inspector mit exakter Position verwaltet; Anlegen, Ziehen und Löschen sind
+   Undo-Schritte. **Phase 2 ist damit vollständig. Als Nächstes offen:
+   Phase 3 – Kerning-Fenster.**
 3. **Phase 3 — Metriken & Kerning:** Kerning-Fenster mit Gruppen und Ausnahmen,
    Metrik-Schlüssel, automatische Ausrichtung, vertikale Metriken.
 4. **Phase 4 — Fonts:** Font Info (Exports, Features, Custom Parameters),

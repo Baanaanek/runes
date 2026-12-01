@@ -48,6 +48,7 @@ pub enum Icon {
     FitCurve,
     ReverseDirection,
     Mask,
+    Guides,
     Dot,
     Align,
     ArrowRight,
@@ -100,6 +101,7 @@ impl Icon {
         Icon::FitCurve,
         Icon::ReverseDirection,
         Icon::Mask,
+        Icon::Guides,
         Icon::Dot,
         Icon::Align,
         Icon::ArrowRight,
@@ -151,6 +153,7 @@ impl Icon {
             Icon::FitCurve => "FitCurve",
             Icon::ReverseDirection => "ReverseDirection",
             Icon::Mask => "Mask",
+            Icon::Guides => "Guides",
             Icon::Dot => "Dot",
             Icon::Align => "Align",
             Icon::ArrowRight => "ArrowRight",
@@ -338,6 +341,13 @@ pub fn paint(painter: &Painter, rect: Rect, icon: Icon, color: Color32, weight: 
                 let depth = if i % 2 == 0 { 4.0 } else { 2.4 };
                 line(p(*x, 8.6), p(*x, 8.6 + depth));
             }
+        }
+        Icon::Guides => {
+            for (a, b) in [(3.2, 8.0), (9.6, 14.4), (16.0, 20.8)] {
+                line(p(a, 8.0), p(b, 8.0));
+                line(p(8.0, a), p(8.0, b));
+            }
+            circle(p(8.0, 8.0), 1.2, true);
         }
         Icon::Undo => {
             poly(&[p(8.0, 7.0), p(4.0, 11.0), p(8.0, 15.0)]);

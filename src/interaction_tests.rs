@@ -172,6 +172,7 @@ impl Ui {
             center: tab.center,
             selection: tab.selection.clone(),
             anchor: tab.anchor,
+            guide: tab.guide,
         };
         (canvas, build_view(canvas, &view_tab))
     }
@@ -779,6 +780,7 @@ fn middle_drag_pans_the_canvas_and_pen_uses_document_coordinates() {
                 center: center_before,
                 selection: vec![],
                 anchor: None,
+                guide: None,
             },
         )
         .to_font(target)
@@ -1954,4 +1956,84 @@ fn background_image_loads_toggles_removes_and_persists() {
 
     let _ = std::fs::remove_file(&image_path);
     let _ = std::fs::remove_file(&document_path);
+}
+
+#[test]
+fn measurement_guides_create_drag_delete_and_persist() {
+    let mut ui = Ui::new();
+    ui.open_demo();
+    ui.open_edit("A");
+    ui.click(&format!("{} (G)", crate::i18n::t("Guides")));
+    assert_eq!(ui.app.editor.tool, Tool::Guides);
+
+    let (_, view) = ui.canvas_view();
+    ui.click_at(view.to_screen(P::new(280.0, 260.0)), Modifiers::default());
+    ui.frame();
+    assert_eq!(ui.layer().guides.len(), 1);
+    let guide = ui.layer().guides[0].clone();
+    assert_eq!(guide.axis, crate::model::GuideAxis::Horizontal);
+    assert!((guide.pos.y - 260.0).abs() <= 1.0, "created at the click");
+    assert_eq!(ui.app.editor.current().unwrap().guide, Some(0));
+
+    // Dragging the line moves it without creating another guide or history step.
+    let from = view.to_screen(P::new(120.0, guide.pos.y));
+    let to = view.to_screen(P::new(120.0, guide.pos.y + 90.0));
+    ui.drag(from, to, Modifiers::default());
+    let dragged = ui.layer().guides[0].pos.y;
+    assert!(
+        (dragged - (guide.pos.y + 90.0)).abs() <= 2.0,
+        "dragged to {dragged}"
+    );
+    assert_eq!(
+        ui.layer().guides.len(),
+        1,
+        "dragging an existing guide creates no duplicate"
+    );
+    ui.key(Key::Z, command());
+    assert_eq!(ui.layer().guides[0].pos.y, guide.pos.y);
+    assert_eq!(
+        ui.layer().guides.len(),
+        1,
+        "one undo keeps the newly created guide"
+    );
+
+    // Shift-click creates a vertical guide at the click position.
+    ui.click_at(view.to_screen(P::new(320.0, 220.0)), shifted());
+    ui.frame();
+    assert_eq!(ui.layer().guides.len(), 2);
+    let vertical = ui.layer().guides[1].clone();
+    assert_eq!(vertical.axis, crate::model::GuideAxis::Vertical);
+    assert!((vertical.pos.x - 320.0).abs() <= 1.0);
+
+    // The inspector row selects a guide; Delete removes it as one step.
+    ui.app.screenshot_scroll_inspector = Some(560.0);
+    ui.frame();
+    ui.click("guide.0");
+    assert_eq!(ui.app.editor.current().unwrap().guide, Some(0));
+    ui.key(Key::Delete, Modifiers::default());
+    assert_eq!(ui.layer().guides.len(), 1);
+    ui.key(Key::Z, command());
+    assert_eq!(ui.layer().guides.len(), 2, "undo restores the guide");
+
+    // Both guides survive saving and reopening.
+    let path = sample_path("guides.runes");
+    ui.app
+        .doc
+        .as_mut()
+        .unwrap()
+        .save_as(&path)
+        .expect("save guides");
+    let reopened = Document::open(&path).expect("reopen guides");
+    let tab = ui.app.editor.current().unwrap().clone();
+    let layer = reopened.layer(tab.rune_id, tab.layer_id).expect("layer");
+    assert_eq!(layer.guides.len(), 2);
+    assert_eq!(layer.guides[0].axis, crate::model::GuideAxis::Horizontal);
+    assert_eq!(layer.guides[1].axis, crate::model::GuideAxis::Vertical);
+
+    // Delete with another tool must leave guides untouched.
+    ui.click(&format!("{} (V)", crate::i18n::t("Select")));
+    ui.key(Key::Delete, Modifiers::default());
+    assert_eq!(ui.layer().guides.len(), 2);
+
+    let _ = std::fs::remove_file(&path);
 }

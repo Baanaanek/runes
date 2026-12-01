@@ -8,7 +8,7 @@ use eframe::egui::{
 use crate::app::{Action, RunesApp, Tool};
 use crate::i18n::t;
 use crate::icons::{self, Icon};
-use crate::model::{Font, Layer, Master, RPath, Shape, P};
+use crate::model::{Font, Guide, GuideAxis, Layer, Master, RPath, Shape, P};
 use crate::render::{self, ViewTransform};
 use crate::theme::{self, ink, surface, Radius};
 use crate::ui::widgets;
@@ -67,6 +67,10 @@ pub enum Drag {
         index: usize,
         snapshot: bool,
     },
+    Guide {
+        index: usize,
+        snapshot: bool,
+    },
 }
 
 #[derive(Clone, Copy, PartialEq, Eq)]
@@ -83,6 +87,7 @@ pub struct ViewTab {
     pub center: P,
     pub selection: Vec<(usize, usize)>,
     pub anchor: Option<usize>,
+    pub guide: Option<usize>,
 }
 
 impl ViewTab {
@@ -94,6 +99,7 @@ impl ViewTab {
             center: tab.center,
             selection: tab.selection.clone(),
             anchor: tab.anchor,
+            guide: tab.guide,
         }
     }
 }
@@ -145,7 +151,7 @@ fn toolbar(app: &mut RunesApp, ui: &mut Ui) {
         ui.separator();
         ui.add_space(4.0);
 
-        let tools: [Tool; 11] = [
+        let tools: [Tool; 12] = [
             Tool::Select,
             Tool::Pen,
             Tool::Pencil,
@@ -154,6 +160,7 @@ fn toolbar(app: &mut RunesApp, ui: &mut Ui) {
             Tool::Rotate,
             Tool::Scale,
             Tool::Anchor,
+            Tool::Guides,
             Tool::Measure,
             Tool::Zoom,
             Tool::Hand,
@@ -169,6 +176,7 @@ fn toolbar(app: &mut RunesApp, ui: &mut Ui) {
                 Tool::Rotate => "T",
                 Tool::Scale => "S",
                 Tool::Anchor => "A",
+                Tool::Guides => "G",
                 Tool::Measure => "M",
                 Tool::Zoom => "Z",
                 Tool::Hand => "H",
@@ -182,9 +190,12 @@ fn toolbar(app: &mut RunesApp, ui: &mut Ui) {
             );
             if response.clicked() {
                 app.editor.tool = tool;
-                if tool != Tool::Anchor {
-                    if let Some(tab) = app.editor.current_mut() {
+                if let Some(tab) = app.editor.current_mut() {
+                    if tool != Tool::Anchor {
                         tab.anchor = None;
+                    }
+                    if tool != Tool::Guides {
+                        tab.guide = None;
                     }
                 }
             }
@@ -535,13 +546,17 @@ fn canvas(app: &mut RunesApp, ui: &mut Ui) {
     }
 
     if let Some(layer) = &layer {
-        for guide in &layer.guides {
-            let color = if guide.global {
+        for (index, guide) in layer.guides.iter().enumerate() {
+            let active = tab.guide == Some(index);
+            let horizontal = guide.axis == GuideAxis::Horizontal;
+            let color = if active {
+                ink::accent_ink()
+            } else if guide.global {
                 Color32::from_rgb(198, 92, 70)
             } else {
-                Color32::from_rgb(88, 128, 180)
+                ink::muted()
             };
-            let (a, b) = if guide.axis == crate::model::GuideAxis::Horizontal {
+            let (a, b) = if horizontal {
                 (
                     view.to_screen(P::new(-2000.0, guide.pos.y)),
                     view.to_screen(P::new(width + 2000.0, guide.pos.y)),
@@ -552,7 +567,45 @@ fn canvas(app: &mut RunesApp, ui: &mut Ui) {
                     view.to_screen(P::new(guide.pos.x, 2000.0)),
                 )
             };
-            clip.line_segment([a, b], Stroke::new(1.0_f32, color.linear_multiply(0.7)));
+            let stroke = if active {
+                Stroke::new(1.6_f32, color)
+            } else {
+                Stroke::new(1.0_f32, color.linear_multiply(0.7))
+            };
+            clip.line_segment([a, b], stroke);
+
+            // Only the selected guide carries its coordinate, so the canvas
+            // stays quiet while several guides are in use.
+            if active {
+                let value = if horizontal {
+                    guide.pos.y
+                } else {
+                    guide.pos.x
+                };
+                let value = if (value - value.round()).abs() < 0.05 {
+                    format!("{} {}", if horizontal { "y" } else { "x" }, value.round())
+                } else {
+                    format!("{} {value:.1}", if horizontal { "y" } else { "x" })
+                };
+                let galley = clip.layout_no_wrap(value, theme::font(9.0), ink::text());
+                let chip = Rect::from_min_size(
+                    if horizontal {
+                        Pos2::new(artboard.left() + 8.0, a.y - galley.size().y - 5.0)
+                    } else {
+                        Pos2::new(a.x + 8.0, artboard.top() + 8.0)
+                    },
+                    galley.size() + Vec2::new(10.0, 4.0),
+                );
+                let chip = chip.intersect(artboard.shrink(2.0));
+                clip.rect_filled(chip, Radius::SM, surface::panel_raised());
+                clip.rect_stroke(
+                    chip,
+                    Radius::SM,
+                    Stroke::new(1.0_f32, surface::border_soft()),
+                    egui::StrokeKind::Inside,
+                );
+                clip.galley(chip.min + Vec2::new(5.0, 2.0), galley, ink::text());
+            }
         }
     }
 
@@ -643,7 +696,8 @@ fn canvas(app: &mut RunesApp, ui: &mut Ui) {
             | Tool::Rectangle
             | Tool::Ellipse
             | Tool::Measure
-            | Tool::Anchor => CursorIcon::Crosshair,
+            | Tool::Anchor
+            | Tool::Guides => CursorIcon::Crosshair,
             Tool::Zoom => CursorIcon::ZoomIn,
             Tool::Hand => CursorIcon::Grab,
             Tool::Rotate => CursorIcon::Alias,
@@ -1001,6 +1055,26 @@ fn draw_nodes(
     }
 }
 
+fn hit_guide(layer: &Layer, view: &ViewTransform, pos: P) -> Option<usize> {
+    let tolerance = 5.0 / view.scale.max(0.01) as f64;
+    layer
+        .guides
+        .iter()
+        .enumerate()
+        .filter(|(_, guide)| !guide.locked)
+        .map(|(index, guide)| {
+            let distance = if guide.axis == GuideAxis::Horizontal {
+                (pos.y - guide.pos.y).abs()
+            } else {
+                (pos.x - guide.pos.x).abs()
+            };
+            (index, distance)
+        })
+        .filter(|(_, distance)| *distance <= tolerance)
+        .min_by(|a, b| a.1.partial_cmp(&b.1).unwrap_or(std::cmp::Ordering::Equal))
+        .map(|(index, _)| index)
+}
+
 fn hit_anchor(layer: &Layer, view: &ViewTransform, pos: P) -> Option<usize> {
     let tolerance = 9.0 / view.scale.max(0.01) as f64;
     layer
@@ -1268,6 +1342,39 @@ fn handle_input(
                                 tab.selection.clear();
                             }
                             app.editor.drag = Some(Drag::Anchor {
+                                index,
+                                snapshot: true,
+                            });
+                        }
+                    }
+                }
+                Tool::Guides => {
+                    let existing = layer
+                        .as_ref()
+                        .and_then(|layer| hit_guide(layer, view, font_pos));
+                    if let Some(index) = existing {
+                        if let Some(tab) = app.editor.current_mut() {
+                            tab.guide = Some(index);
+                        }
+                        app.editor.drag = Some(Drag::Guide {
+                            index,
+                            snapshot: false,
+                        });
+                    } else {
+                        let guide = if modifiers.shift {
+                            Guide::vertical(font_pos.x.round())
+                        } else {
+                            Guide::horizontal(font_pos.y.round())
+                        };
+                        let created = app
+                            .doc
+                            .as_mut()
+                            .and_then(|doc| doc.add_guide(tab.rune_id, tab.layer_id, guide));
+                        if let Some(index) = created {
+                            if let Some(tab) = app.editor.current_mut() {
+                                tab.guide = Some(index);
+                            }
+                            app.editor.drag = Some(Drag::Guide {
                                 index,
                                 snapshot: true,
                             });
@@ -1645,6 +1752,39 @@ fn handle_input(
                         }
                         if let Some(doc) = app.doc.as_mut() {
                             doc.move_anchor(tab.rune_id, tab.layer_id, *index, pos);
+                        }
+                    }
+                }
+                if released {
+                    drag = None;
+                }
+            }
+            Drag::Guide { index, snapshot } => {
+                let axis = layer
+                    .as_ref()
+                    .and_then(|layer| layer.guides.get(*index))
+                    .map(|guide| guide.axis);
+                if let Some(axis) = axis {
+                    if ui.input(|i| i.pointer.any_down()) {
+                        let pos = if axis == GuideAxis::Horizontal {
+                            P::new(0.0, font_pos.y.round())
+                        } else {
+                            P::new(font_pos.x.round(), 0.0)
+                        };
+                        let current = layer
+                            .as_ref()
+                            .and_then(|layer| layer.guides.get(*index))
+                            .map(|guide| guide.pos);
+                        if current != Some(pos) {
+                            if !*snapshot {
+                                if let Some(doc) = app.doc.as_mut() {
+                                    doc.snapshot();
+                                }
+                                *snapshot = true;
+                            }
+                            if let Some(doc) = app.doc.as_mut() {
+                                doc.move_guide(tab.rune_id, tab.layer_id, *index, pos);
+                            }
                         }
                     }
                 }

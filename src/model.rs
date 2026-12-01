@@ -692,6 +692,17 @@ impl Guide {
             locked: false,
         }
     }
+
+    pub fn vertical(x: f64) -> Self {
+        Self {
+            pos: P::new(x, 0.0),
+            angle: 90.0,
+            axis: GuideAxis::Vertical,
+            name: String::new(),
+            global: false,
+            locked: false,
+        }
+    }
 }
 
 // ---------------------------------------------------------------------------

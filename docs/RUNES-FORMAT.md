@@ -244,8 +244,16 @@ verschachtelt sein; Runes löst sie rekursiv bis Tiefe 6 auf.
   "name": "", "global": false, "locked": false }
 ```
 
-`axis` ist `horizontal`, `vertical` oder `angled`. Globale Hilfslinien gelten
-für den ganzen Master, lokale nur für die Ebene.
+`axis` ist `horizontal`, `vertical` oder `angled`. Bei waagerechten Linien
+bestimmt `pos.y` die gemessene Höhe (`pos.x` wird ignoriert), bei senkrechten
+`pos.x` die Position (`pos.y` wird ignoriert). `locked` verhindert das Ziehen
+auf der Zeichenfläche, nicht das Eintragen einer Zahl im Inspector. `global`
+ist als masterweite Linie vorgesehen und wird warm eingefärbt; der Editor legt
+in dieser Version ebene-lokale Linien an und zeigt jede Linie auf der Ebene,
+in der sie gespeichert ist. `angled` wird gespeichert, aber noch nicht
+schräg gezeichnet – die Bedienung erzeugt ausschließlich waagerechte und
+senkrechte Linien. Hilfslinien gehören bereits zum Format, daher bleibt es bei
+`formatVersion: 1`.
 
 ## Kerning
 

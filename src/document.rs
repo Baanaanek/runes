@@ -4,7 +4,7 @@ use std::path::{Path, PathBuf};
 
 use crate::boolean::BooleanOp;
 use crate::model::{
-    Anchor, Component, DocumentFile, Font, Layer, LayerKind, RPath, Rune, Shape, P,
+    Anchor, Component, DocumentFile, Font, Guide, GuideAxis, Layer, LayerKind, RPath, Rune, Shape, P,
 };
 
 const UNDO_LIMIT: usize = 80;
@@ -737,6 +737,92 @@ impl Document {
             return false;
         };
         anchor.name = name.to_string();
+        self.dirty = true;
+        true
+    }
+
+    /// Adds a measurement guide to a layer and returns its index.
+    pub fn add_guide(&mut self, rune_id: u64, layer_id: u64, guide: Guide) -> Option<usize> {
+        self.snapshot();
+        let index = {
+            let layer = self.layer_mut(rune_id, layer_id)?;
+            layer.guides.push(guide);
+            layer.guides.len() - 1
+        };
+        self.dirty = true;
+        Some(index)
+    }
+
+    /// Moves a guide along its axis without creating a history step; the drag
+    /// takes one snapshot when it starts. Locked guides stay where they are.
+    pub fn move_guide(&mut self, rune_id: u64, layer_id: u64, index: usize, pos: P) -> bool {
+        let Some(layer) = self.layer_mut(rune_id, layer_id) else {
+            return false;
+        };
+        let Some(guide) = layer.guides.get_mut(index) else {
+            return false;
+        };
+        if guide.locked || guide.pos == pos {
+            return false;
+        }
+        guide.pos = pos;
+        self.dirty = true;
+        true
+    }
+
+    /// Sets the coordinate a guide measures on, as one undo step.
+    pub fn set_guide_position(
+        &mut self,
+        rune_id: u64,
+        layer_id: u64,
+        index: usize,
+        value: f64,
+    ) -> bool {
+        let Some(guide) = self
+            .layer(rune_id, layer_id)
+            .and_then(|layer| layer.guides.get(index))
+        else {
+            return false;
+        };
+        if guide.locked {
+            return false;
+        }
+        let axis = guide.axis;
+        let current = if axis == GuideAxis::Horizontal {
+            guide.pos.y
+        } else {
+            guide.pos.x
+        };
+        if (current - value).abs() < 1e-9 {
+            return false;
+        }
+        self.snapshot();
+        if let Some(guide) = self
+            .layer_mut(rune_id, layer_id)
+            .and_then(|layer| layer.guides.get_mut(index))
+        {
+            if axis == GuideAxis::Horizontal {
+                guide.pos.y = value;
+            } else {
+                guide.pos.x = value;
+            }
+        }
+        self.dirty = true;
+        true
+    }
+
+    pub fn remove_guide(&mut self, rune_id: u64, layer_id: u64, index: usize) -> bool {
+        let present = self
+            .layer(rune_id, layer_id)
+            .map(|layer| index < layer.guides.len())
+            .unwrap_or(false);
+        if !present {
+            return false;
+        }
+        self.snapshot();
+        if let Some(layer) = self.layer_mut(rune_id, layer_id) {
+            layer.guides.remove(index);
+        }
         self.dirty = true;
         true
     }
@@ -1725,6 +1811,54 @@ mod tests {
         assert!(doc.remove_overlap(rune_id, layer_id, &[], before).is_none());
         assert_eq!(doc.font, font_before, "nothing changed");
         assert!(!doc.dirty, "nothing to merge means no history step");
+    }
+
+    #[test]
+    fn guides_add_move_lock_remove_and_persist() {
+        let mut doc = Document::new(build_demo_font());
+        let rune_id = doc.font.runes[0].id;
+        let layer_id = doc.active_layer_id(rune_id).unwrap();
+        doc.dirty = false;
+
+        let index = doc
+            .add_guide(rune_id, layer_id, Guide::horizontal(500.0))
+            .expect("guide added");
+        assert_eq!(index, 0);
+        assert!(doc.dirty);
+        assert_eq!(doc.undo.len(), 1, "adding a guide is one undo step");
+
+        assert!(doc.move_guide(rune_id, layer_id, index, P::new(0.0, 620.0)));
+        assert_eq!(doc.layer(rune_id, layer_id).unwrap().guides[0].pos.y, 620.0);
+        assert_eq!(doc.undo.len(), 1, "dragging stays inside one step");
+
+        doc.layer_mut(rune_id, layer_id).unwrap().guides[0].locked = true;
+        assert!(!doc.move_guide(rune_id, layer_id, index, P::new(0.0, 700.0)));
+        assert!(!doc.set_guide_position(rune_id, layer_id, index, 700.0));
+        doc.layer_mut(rune_id, layer_id).unwrap().guides[0].locked = false;
+
+        assert!(doc.set_guide_position(rune_id, layer_id, index, 540.0));
+        assert_eq!(doc.undo.len(), 2);
+        assert!(!doc.set_guide_position(rune_id, layer_id, index, 540.0));
+        assert_eq!(doc.undo.len(), 2, "an unchanged value adds no history");
+
+        assert!(doc.undo());
+        assert_eq!(doc.layer(rune_id, layer_id).unwrap().guides[0].pos.y, 620.0);
+        assert!(doc.redo());
+        assert_eq!(doc.layer(rune_id, layer_id).unwrap().guides[0].pos.y, 540.0);
+
+        assert!(doc.remove_guide(rune_id, layer_id, index));
+        assert!(doc.layer(rune_id, layer_id).unwrap().guides.is_empty());
+        assert!(doc.undo());
+        assert_eq!(doc.layer(rune_id, layer_id).unwrap().guides.len(), 1);
+
+        // Guides are part of the layer JSON and survive a save/load roundtrip.
+        let json = serde_json::to_string(&doc.font).expect("serialize font");
+        let font: Font = serde_json::from_str(&json).expect("deserialize font");
+        let rune = font.runes.iter().find(|r| r.id == rune_id).unwrap();
+        let layer = rune.master_layer(0).unwrap();
+        assert_eq!(layer.guides.len(), 1);
+        assert_eq!(layer.guides[0].axis, GuideAxis::Horizontal);
+        assert_eq!(layer.guides[0].pos.y, 540.0);
     }
 }
 
