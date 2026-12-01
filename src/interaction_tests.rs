@@ -2361,6 +2361,132 @@ fn master_management_adds_a_master_with_layers_and_persists() {
 }
 
 #[test]
+fn interpolation_creates_a_master_with_preview_and_persists_through_undo_redo() {
+    let mut ui = Ui::new();
+    ui.open_demo();
+
+    // Create the second master through the real Font Info controls.
+    ui.key(Key::I, command());
+    ui.click("fontinfo.tab.masters");
+    ui.click("fontinfo.master.duplicate");
+    ui.frame();
+    ui.click(crate::i18n::t("Done"));
+    assert_eq!(ui.app.doc.as_ref().unwrap().font.masters.len(), 2);
+
+    // Give the copy a different shape and metrics so interpolation is visible.
+    let (source_x, source_width, source_ascender) = {
+        let doc = ui.app.doc.as_ref().unwrap();
+        let layer = doc
+            .font
+            .rune_by_name("A")
+            .unwrap()
+            .master_layer(0)
+            .unwrap();
+        let x = match &layer.shapes[0] {
+            crate::model::Shape::Path { path } => path.nodes[0].pos.x,
+            crate::model::Shape::Component { .. } => panic!("demo A starts with a path"),
+        };
+        (x, layer.width, doc.font.masters[0].ascender)
+    };
+    {
+        let doc = ui.app.doc.as_mut().unwrap();
+        doc.font.masters[1].weight = 700.0;
+        doc.font.masters[1].ascender = 800.0;
+        let layer = doc
+            .font
+            .runes
+            .iter_mut()
+            .find(|rune| rune.name == "A")
+            .and_then(|rune| rune.master_layer_mut(1))
+            .expect("duplicated A layer");
+        layer.width = source_width + 40.0;
+        if let Some(crate::model::Shape::Path { path }) = layer.shapes.first_mut() {
+            for node in &mut path.nodes {
+                node.pos.x += 100.0;
+            }
+        }
+        doc.dirty = true;
+    }
+
+    ui.key(Key::I, command());
+    ui.click("fontinfo.tab.interpolation");
+    ui.frame();
+    if matches!(&ui.app.modal, Modal::FontInfo(state) if state.tab != 2) {
+        // The window settles its height after the first hover frame.
+        ui.click("fontinfo.tab.interpolation");
+        ui.frame();
+    }
+    if let Modal::FontInfo(state) = &ui.app.modal {
+        assert_eq!(state.tab, 2, "interpolation tab must be selected");
+    } else {
+        panic!("font info closed unexpectedly");
+    }
+    ui.click("fontinfo.interpolate.name");
+    for _ in 0..20 {
+        ui.key(Key::Backspace, Modifiers::default());
+    }
+    ui.type_text("Semi Bold");
+    ui.click("fontinfo.interpolate.create");
+    ui.frame();
+    assert_eq!(
+        ui.app.doc.as_ref().unwrap().font.masters.len(),
+        2,
+        "the interpolated master stays in the dialog draft until Done"
+    );
+    ui.click(crate::i18n::t("Done"));
+
+    {
+        let doc = ui.app.doc.as_ref().unwrap();
+        assert_eq!(doc.font.masters.len(), 3);
+        assert_eq!(doc.font.masters[2].name, "Semi Bold");
+        assert_eq!(doc.font.masters[2].weight, 550.0);
+        assert_eq!(
+            doc.font.masters[2].ascender,
+            (source_ascender + 800.0) * 0.5
+        );
+        let layer = doc
+            .font
+            .rune_by_name("A")
+            .unwrap()
+            .master_layer(2)
+            .expect("interpolated A layer");
+        assert_eq!(layer.width, source_width + 20.0);
+        match &layer.shapes[0] {
+            crate::model::Shape::Path { path } => {
+                assert_eq!(path.nodes[0].pos.x, source_x + 50.0)
+            }
+            crate::model::Shape::Component { .. } => panic!("expected path"),
+        }
+        assert!(doc.dirty);
+    }
+
+    ui.key(Key::Z, command());
+    assert_eq!(ui.app.doc.as_ref().unwrap().font.masters.len(), 2);
+    ui.key(Key::Z, command_shift());
+    assert_eq!(ui.app.doc.as_ref().unwrap().font.masters.len(), 3);
+
+    let path = sample_path("interpolation.runes");
+    ui.app
+        .doc
+        .as_mut()
+        .unwrap()
+        .save_as(&path)
+        .expect("save interpolation");
+    let reopened = Document::open(&path).expect("reopen interpolation");
+    assert_eq!(reopened.font.masters.len(), 3);
+    let layer = reopened
+        .font
+        .rune_by_name("A")
+        .unwrap()
+        .master_layer(2)
+        .expect("reopened interpolated A layer");
+    assert_eq!(layer.width, source_width + 20.0);
+    assert_eq!(layer.name, "Semi Bold");
+
+    let _ = std::fs::remove_file(&path);
+}
+
+#[test]
 fn vertical_metrics_drag_undo_redo_and_persist() {
     let mut ui = Ui::new();
     ui.open_demo();

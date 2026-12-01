@@ -102,7 +102,15 @@ Metriken und vorhandene Ebenen. Beim Entfernen werden nur die Ebenen dieses
 Masters gelöscht und alle höheren Indizes heruntergezählt; der letzte Master
 kann nicht entfernt werden. `master_order` folgt der sichtbaren Reihenfolge.
 Die Master-Verwaltung nutzt die bestehende Struktur und ändert die
-Formatversion deshalb nicht. Interpolation folgt in Phase 4.
+Formatversion deshalb nicht. Auch die Interpolation erzeugt einen normalen
+statischen Master mit Masterebenen für alle Runen und benötigt deshalb keine
+neue Formatversion. Sie mischt zwei kompatible Master linear: Metriken, Breite,
+LSB, Anker und Pfadknoten werden interpoliert. Kompatibel sind Ebenen mit
+gleich vielen Formen, Pfade mit gleicher Knotenanzahl und demselben
+offen/geschlossen-Zustand, Komponenten mit derselben Basis sowie Anker mit
+gleicher Anzahl und gleichen Namen. Ist eine Rune nicht kompatibel, wird kein
+Master angelegt. Hilfslinien werden vom ersten Quellmaster übernommen;
+Hintergrundbilder und Masken werden nicht in den neuen Master kopiert.
 
 ### Rune
 

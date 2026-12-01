@@ -546,7 +546,7 @@ impl RunesApp {
         if view == "font-info" || view == "font-info-features" {
             if let Some(doc) = self.doc.as_ref() {
                 let mut state = ui::dialogs::FontInfoState::new(&doc.font);
-                state.tab = if view == "font-info-features" { 3 } else { 2 };
+                state.tab = if view == "font-info-features" { 4 } else { 3 };
                 if view == "font-info-features" {
                     state.draft.features.push(crate::model::FontFeature {
                         tag: "liga".to_string(),
@@ -572,6 +572,46 @@ impl RunesApp {
             if let Some((mut state, index)) = state {
                 state.tab = 1;
                 state.master = index;
+                self.modal = Modal::FontInfo(state);
+            }
+            self.mode = Mode::Font;
+        }
+        if view == "interpolation" {
+            let mut state = None;
+            if let Some(doc) = self.doc.as_mut() {
+                if let Some(index) = doc.font.duplicate_master(0) {
+                    doc.font.masters[index].name = "Bold".to_string();
+                    doc.font.masters[index].weight = 700.0;
+                    doc.font.masters[index].ascender = 800.0;
+                    doc.font.sync_master_layer_names(index);
+                    if let Some(layer) = doc
+                        .font
+                        .runes
+                        .iter_mut()
+                        .find(|rune| rune.name == "A")
+                        .and_then(|rune| rune.master_layer_mut(index))
+                    {
+                        layer.width += 80.0;
+                        for shape in &mut layer.shapes {
+                            if let crate::model::Shape::Path { path } = shape {
+                                for node in &mut path.nodes {
+                                    node.pos.x += 90.0;
+                                    node.pos.y += 12.0;
+                                }
+                            }
+                        }
+                    }
+                    doc.active_master = 0;
+                    doc.dirty = false;
+                    state = Some(ui::dialogs::FontInfoState::new(&doc.font));
+                }
+            }
+            if let Some(mut state) = state {
+                state.tab = 2;
+                state.interpolation.a = state.draft.masters[0].id;
+                state.interpolation.b = state.draft.masters[1].id;
+                state.interpolation.t = 50.0;
+                state.interpolation.name = "Semi Bold".to_string();
                 self.modal = Modal::FontInfo(state);
             }
             self.mode = Mode::Font;

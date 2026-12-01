@@ -1580,6 +1580,99 @@ impl Font {
         }
     }
 
+    /// Builds an intermediate master from two compatible source masters.
+    ///
+    /// The result is a normal static master, so it uses the existing master
+    /// and layer format and needs no new format version. Every rune must have
+    /// compatible master layers; a mismatch aborts before anything is changed.
+    pub fn interpolate_master(
+        &mut self,
+        a: usize,
+        b: usize,
+        t: f64,
+        name: &str,
+    ) -> Result<usize, String> {
+        if self.masters.len() < 2
+            || a >= self.masters.len()
+            || b >= self.masters.len()
+            || a == b
+        {
+            return Err(crate::i18n::t("Choose two different masters.").to_string());
+        }
+        let t = t.clamp(0.0, 1.0);
+        let base = name.trim();
+        let base = if base.is_empty() {
+            format!(
+                "{} {}%",
+                crate::i18n::t("Interpolated"),
+                (t * 100.0).round() as i32
+            )
+        } else {
+            base.to_string()
+        };
+        let master_name = self.unique_master_name(&base);
+        let a_master = self.masters[a].clone();
+        let b_master = self.masters[b].clone();
+        let new_index = self.masters.len();
+
+        // Build every layer before touching the font, so an incompatible rune
+        // leaves the document completely unchanged.
+        let mut prepared = Vec::with_capacity(self.runes.len());
+        for rune in &self.runes {
+            let mut layer = self.interpolate_layer_for_rune(a, b, rune, t)?;
+            layer.master = new_index;
+            layer.name = master_name.clone();
+            prepared.push((rune.id, layer));
+        }
+
+        let id = self.take_id();
+        let mut next_id = self.next_id;
+        for (_, layer) in &mut prepared {
+            layer.id = next_id;
+            next_id += 1;
+        }
+        self.masters.push(Master {
+            id,
+            name: master_name,
+            weight: mix(a_master.weight, b_master.weight, t),
+            width: mix(a_master.width, b_master.width, t),
+            ascender: mix(a_master.ascender, b_master.ascender, t),
+            cap_height: mix(a_master.cap_height, b_master.cap_height, t),
+            x_height: mix(a_master.x_height, b_master.x_height, t),
+            descender: mix(a_master.descender, b_master.descender, t),
+            italic_angle: mix(a_master.italic_angle, b_master.italic_angle, t),
+        });
+        self.master_order.push(id);
+        self.next_id = next_id;
+        for (rune_id, layer) in prepared {
+            if let Some(rune) = self.runes.iter_mut().find(|rune| rune.id == rune_id) {
+                rune.layers.push(layer);
+            }
+        }
+        Ok(new_index)
+    }
+
+    /// Interpolates one rune for a live preview. No document state changes.
+    pub fn interpolate_layer_for_rune(
+        &self,
+        a: usize,
+        b: usize,
+        rune: &Rune,
+        t: f64,
+    ) -> Result<Layer, String> {
+        if a == b || a >= self.masters.len() || b >= self.masters.len() {
+            return Err(crate::i18n::t("Choose two different masters.").to_string());
+        }
+        let a_layer = rune
+            .master_layer(a)
+            .ok_or_else(|| interpolation_error(rune, "missing master layer"))?;
+        let b_layer = rune
+            .master_layer(b)
+            .ok_or_else(|| interpolation_error(rune, "missing master layer"))?;
+        interpolate_layers(a_layer, b_layer, t.clamp(0.0, 1.0))
+            .map_err(|reason| interpolation_error(rune, reason))
+    }
+
     pub fn rune_index_by_id(&self, id: u64) -> Option<usize> {
         self.runes.iter().position(|r| r.id == id)
     }
@@ -1875,6 +1968,117 @@ impl Font {
             self.runes[i].layers.retain(|l| l.master < master_count);
         }
     }
+}
+
+// ---------------------------------------------------------------------------
+// Master interpolation
+// ---------------------------------------------------------------------------
+
+fn mix(a: f64, b: f64, t: f64) -> f64 {
+    a + (b - a) * t
+}
+
+fn mix_point(a: P, b: P, t: f64) -> P {
+    P::new(mix(a.x, b.x, t), mix(a.y, b.y, t))
+}
+
+fn interpolation_error(rune: &Rune, reason: &'static str) -> String {
+    format!("{}: {}", rune.name, crate::i18n::t(reason))
+}
+
+fn interpolate_layers(a: &Layer, b: &Layer, t: f64) -> Result<Layer, &'static str> {
+    if a.shapes.len() != b.shapes.len() {
+        return Err("shapes are not interpolation-compatible");
+    }
+    let mut shapes = Vec::with_capacity(a.shapes.len());
+    for (a_shape, b_shape) in a.shapes.iter().zip(&b.shapes) {
+        match (a_shape, b_shape) {
+            (Shape::Path { path: a_path }, Shape::Path { path: b_path }) => {
+                shapes.push(Shape::Path {
+                    path: interpolate_path(a_path, b_path, t)?,
+                });
+            }
+            (
+                Shape::Component {
+                    component: a_component,
+                },
+                Shape::Component {
+                    component: b_component,
+                },
+            ) if a_component.base == b_component.base => {
+                shapes.push(Shape::Component {
+                    component: Component {
+                        base: a_component.base.clone(),
+                        transform: Affine {
+                            a: mix(a_component.transform.a, b_component.transform.a, t),
+                            b: mix(a_component.transform.b, b_component.transform.b, t),
+                            c: mix(a_component.transform.c, b_component.transform.c, t),
+                            d: mix(a_component.transform.d, b_component.transform.d, t),
+                            tx: mix(a_component.transform.tx, b_component.transform.tx, t),
+                            ty: mix(a_component.transform.ty, b_component.transform.ty, t),
+                        },
+                    },
+                });
+            }
+            (Shape::Component { .. }, Shape::Component { .. }) => {
+                return Err("component bases differ");
+            }
+            _ => return Err("shapes are not interpolation-compatible"),
+        }
+    }
+    if a.anchors.len() != b.anchors.len() {
+        return Err("anchor counts differ");
+    }
+    let mut anchors = Vec::with_capacity(a.anchors.len());
+    for (a_anchor, b_anchor) in a.anchors.iter().zip(&b.anchors) {
+        if a_anchor.name != b_anchor.name {
+            return Err("anchor names differ");
+        }
+        anchors.push(Anchor {
+            name: a_anchor.name.clone(),
+            pos: mix_point(a_anchor.pos, b_anchor.pos, t),
+        });
+    }
+
+    let mut layer = a.clone();
+    layer.id = 0;
+    layer.name.clear();
+    layer.associated_master = None;
+    layer.condition = a.condition.clone();
+    layer.width = mix(a.width, b.width, t);
+    layer.lsb = mix(a.lsb, b.lsb, t);
+    layer.shapes = shapes;
+    layer.anchors = anchors;
+    // Guides are construction aids; the intermediate master inherits the first
+    // source's guides instead of trying to pair arbitrary guide lists.
+    layer.guides = a.guides.clone();
+    layer.background = None;
+    layer.mask = false;
+    Ok(layer)
+}
+
+fn interpolate_path(a: &RPath, b: &RPath, t: f64) -> Result<RPath, &'static str> {
+    if a.nodes.len() != b.nodes.len() {
+        return Err("path node counts differ");
+    }
+    if a.closed != b.closed {
+        return Err("path open/closed state differs");
+    }
+    let nodes = a
+        .nodes
+        .iter()
+        .zip(&b.nodes)
+        .map(|(a_node, b_node)| Node {
+            pos: mix_point(a_node.pos, b_node.pos, t),
+            hin: mix_point(a_node.hin, b_node.hin, t),
+            hout: mix_point(a_node.hout, b_node.hout, t),
+            smooth: a_node.smooth && b_node.smooth,
+        })
+        .collect();
+    Ok(RPath {
+        nodes,
+        closed: a.closed,
+    })
 }
 
 // ---------------------------------------------------------------------------
@@ -2515,6 +2719,123 @@ mod tests {
 
         let mut single = Font::new("Single");
         assert!(!single.remove_master(0), "the last master stays");
+    }
+
+    #[test]
+    fn interpolation_blends_geometry_metrics_anchors_and_roundtrips() {
+        let mut font = crate::demo::build_demo_font();
+        let regular_width = font
+            .rune_by_name("A")
+            .unwrap()
+            .master_layer(0)
+            .unwrap()
+            .width;
+        let regular_ascender = font.masters[0].ascender;
+        let regular_x = match &font.rune_by_name("A").unwrap().master_layer(0).unwrap().shapes[0]
+        {
+            Shape::Path { path } => path.nodes[0].pos.x,
+            Shape::Component { .. } => panic!("demo A starts with a path"),
+        };
+
+        let duplicate = font.duplicate_master(0).expect("duplicate regular");
+        font.masters[duplicate].name = "Bold".to_string();
+        font.masters[duplicate].weight = 700.0;
+        font.masters[duplicate].ascender = 800.0;
+        font.sync_master_layer_names(duplicate);
+        {
+            let source = font
+                .runes
+                .iter_mut()
+                .find(|rune| rune.name == "A")
+                .and_then(|rune| rune.master_layer_mut(0))
+                .unwrap();
+            source.anchors.push(Anchor {
+                name: "top".to_string(),
+                pos: P::new(120.0, 600.0),
+            });
+            let target = font
+                .runes
+                .iter_mut()
+                .find(|rune| rune.name == "A")
+                .and_then(|rune| rune.master_layer_mut(duplicate))
+                .unwrap();
+            target.width = regular_width + 60.0;
+            if let Some(Shape::Path { path }) = target.shapes.first_mut() {
+                for node in &mut path.nodes {
+                    node.pos.x += 100.0;
+                }
+            }
+            target.anchors.push(Anchor {
+                name: "top".to_string(),
+                pos: P::new(220.0, 700.0),
+            });
+        }
+
+        let intermediate = font
+            .interpolate_master(0, duplicate, 0.5, "Semi Bold")
+            .expect("interpolate masters");
+        assert_eq!(font.masters.len(), 3);
+        assert_eq!(font.masters[intermediate].name, "Semi Bold");
+        assert_eq!(font.masters[intermediate].weight, 550.0);
+        assert_eq!(
+            font.masters[intermediate].ascender,
+            (regular_ascender + 800.0) * 0.5
+        );
+        let layer = font
+            .rune_by_name("A")
+            .unwrap()
+            .master_layer(intermediate)
+            .unwrap();
+        assert_eq!(layer.master, intermediate);
+        assert_eq!(layer.name, "Semi Bold");
+        assert_eq!(layer.width, regular_width + 30.0);
+        match &layer.shapes[0] {
+            Shape::Path { path } => assert_eq!(path.nodes[0].pos.x, regular_x + 50.0),
+            Shape::Component { .. } => panic!("interpolated A should keep its path"),
+        }
+        assert_eq!(layer.anchors[0].pos, P::new(170.0, 650.0));
+
+        let json = DocumentFile::wrap(font.clone()).to_json().unwrap();
+        let loaded = DocumentFile::from_json(&json).unwrap();
+        assert_eq!(loaded.masters.len(), 3);
+        assert_eq!(loaded.masters[intermediate].name, "Semi Bold");
+        let loaded_layer = loaded
+            .rune_by_name("A")
+            .unwrap()
+            .master_layer(intermediate)
+            .unwrap();
+        assert_eq!(loaded_layer.width, regular_width + 30.0);
+        assert_eq!(loaded_layer.anchors[0].pos, P::new(170.0, 650.0));
+    }
+
+    #[test]
+    fn interpolation_rejects_incompatible_layers_without_changing_the_font() {
+        let mut font = crate::demo::build_demo_font();
+        let duplicate = font.duplicate_master(0).expect("duplicate regular");
+        if let Some(Shape::Path { path }) = font
+            .runes
+            .iter_mut()
+            .find(|rune| rune.name == "A")
+            .and_then(|rune| rune.master_layer_mut(duplicate))
+            .and_then(|layer| layer.shapes.first_mut())
+        {
+            path.nodes.push(Node::corner(640.0, 0.0));
+        }
+        let masters_before = font.masters.len();
+        let next_id_before = font.next_id;
+        let layers_before = font.rune_by_name("A").unwrap().layers.len();
+
+        let error = font
+            .interpolate_master(0, duplicate, 0.5, "Broken")
+            .expect_err("incompatible node counts must fail");
+        assert!(error.contains('A'), "error names the rune: {error}");
+        assert_eq!(font.masters.len(), masters_before);
+        assert_eq!(font.next_id, next_id_before);
+        assert_eq!(
+            font.rune_by_name("A").unwrap().layers.len(),
+            layers_before
+        );
+        assert!(font.interpolate_master(0, 0, 0.5, "Nope").is_err());
     }
 
     #[test]

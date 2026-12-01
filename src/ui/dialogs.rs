@@ -40,6 +40,33 @@ pub struct FontInfoState {
     pub master: usize,
     /// Edits happen on a private copy and become one undo step on Done.
     pub draft: Font,
+    pub interpolation: InterpolationState,
+}
+
+#[derive(Clone, Debug)]
+pub struct InterpolationState {
+    /// Source masters are stored by id so reordering the master list does not
+    /// silently change the sources.
+    pub a: u64,
+    pub b: u64,
+    /// Position from 0 to 100 percent.
+    pub t: f64,
+    pub name: String,
+    pub error: Option<String>,
+}
+
+impl InterpolationState {
+    fn new(font: &Font) -> Self {
+        let a = font.masters.first().map(|master| master.id).unwrap_or(0);
+        let b = font.masters.get(1).map(|master| master.id).unwrap_or(a);
+        Self {
+            a,
+            b,
+            t: 50.0,
+            name: t("Interpolated").to_string(),
+            error: None,
+        }
+    }
 }
 
 impl FontInfoState {
@@ -48,6 +75,7 @@ impl FontInfoState {
             tab: 0,
             master: 0.min(font.masters.len().saturating_sub(1)),
             draft: font.clone(),
+            interpolation: InterpolationState::new(font),
         }
     }
 }
@@ -643,6 +671,7 @@ fn font_info_body(ui: &mut Ui, state: &mut FontInfoState) -> FontInfoResult {
     let tabs = [
         ("font", t("Font")),
         ("masters", t("Masters")),
+        ("interpolation", t("Interpolation")),
         ("exports", t("Exports")),
         ("features", t("Features")),
         ("parameters", t("Parameters")),
@@ -662,9 +691,10 @@ fn font_info_body(ui: &mut Ui, state: &mut FontInfoState) -> FontInfoResult {
     match state.tab {
         0 => general_tab(ui, &mut state.draft),
         1 => masters_tab(ui, &mut state.draft, &mut state.master),
-        2 => exports_tab(ui, &mut state.draft),
-        3 => features_tab(ui, &mut state.draft),
-        4 => parameters_tab(ui, &mut state.draft),
+        2 => interpolation_tab(ui, state),
+        3 => exports_tab(ui, &mut state.draft),
+        4 => features_tab(ui, &mut state.draft),
+        5 => parameters_tab(ui, &mut state.draft),
         _ => notes_tab(ui, &mut state.draft),
     }
 
@@ -934,6 +964,253 @@ fn masters_tab(ui: &mut Ui, font: &mut Font, selected_master: &mut usize) {
             master.italic_angle = italic;
         }
     }
+}
+
+fn interpolation_tab(ui: &mut Ui, state: &mut FontInfoState) {
+    let font = &mut state.draft;
+    let interpolation = &mut state.interpolation;
+    let selected_master = &mut state.master;
+    let tab = &mut state.tab;
+
+    widgets::heading(ui, t("Interpolation"));
+    ui.add_space(4.0);
+    ui.label(
+        egui::RichText::new(t("Blend two masters into a new static master."))
+            .font(theme::font(10.0))
+            .color(ink::muted()),
+    );
+    ui.add_space(10.0);
+
+    if font.masters.len() < 2 {
+        ui.label(
+            egui::RichText::new(t("Add at least two masters to interpolate."))
+                .font(theme::font(10.5))
+                .color(ink::faint()),
+        );
+        return;
+    }
+
+    // Keep the source selection valid when masters are added, removed or
+    // reordered in the other tab. IDs survive reordering; indices do not.
+    let a_index = font.master_index_by_id(interpolation.a).unwrap_or(0);
+    interpolation.a = font.masters[a_index].id;
+    let b_index = match font.master_index_by_id(interpolation.b) {
+        Some(index) if index != a_index => index,
+        _ => (0..font.masters.len())
+            .find(|index| *index != a_index)
+            .unwrap_or(a_index),
+    };
+    interpolation.b = font.masters[b_index].id;
+
+    for (label, selected) in [
+        (t("From master"), a_index),
+        (t("To master"), b_index),
+    ] {
+        ui.horizontal_wrapped(|ui| {
+            ui.add_sized(
+                Vec2::new(82.0, 20.0),
+                egui::Label::new(
+                    egui::RichText::new(label)
+                        .font(theme::font(9.5))
+                        .color(ink::faint()),
+                ),
+            );
+            for (index, master) in font.masters.iter().enumerate() {
+                let response = widgets::chip(ui, &master.name, selected == index);
+                let side = if label == t("From master") { "a" } else { "b" };
+                crate::ui::hits::record(
+                    ui,
+                    format!("fontinfo.interpolate.{side}.{index}"),
+                    response.rect,
+                );
+                if response.clicked() {
+                    if side == "a" {
+                        interpolation.a = master.id;
+                    } else {
+                        interpolation.b = master.id;
+                    }
+                    interpolation.error = None;
+                }
+            }
+        });
+        ui.add_space(2.0);
+    }
+
+    ui.add_space(6.0);
+    ui.horizontal(|ui| {
+        ui.vertical(|ui| {
+            widgets::field_label(ui, t("Position"));
+            let response = ui.add(
+                egui::Slider::new(&mut interpolation.t, 0.0..=100.0)
+                    .suffix("%")
+                    .trailing_fill(true),
+            );
+            crate::ui::hits::record(ui, "fontinfo.interpolate.position", response.rect);
+            if response.changed() {
+                interpolation.error = None;
+            }
+        });
+        ui.add_space(18.0);
+        ui.vertical(|ui| {
+            widgets::field_label(ui, t("Master name"));
+            let response = widgets::text_input_with_id(
+                ui,
+                &mut interpolation.name,
+                t("Interpolated"),
+                190.0,
+                Id::new("fontinfo-interpolate-name"),
+            );
+            crate::ui::hits::record(ui, "fontinfo.interpolate.name", response.rect);
+        });
+    });
+
+    ui.add_space(8.0);
+    widgets::section_label(ui, t("Preview"));
+    let compatible = |rune: &crate::model::Rune| {
+        rune.master_layer(a_index)
+            .is_some_and(|layer| !layer.shapes.is_empty())
+            && rune
+                .master_layer(b_index)
+                .is_some_and(|layer| !layer.shapes.is_empty())
+    };
+    // Prefer a real letter over the first drawable rune (often a period or
+    // another simple mark) so the preview reads like type.
+    let preview_rune = font
+        .runes
+        .iter()
+        .find(|rune| rune.name == "A" && compatible(rune))
+        .or_else(|| {
+            font.runes
+                .iter()
+                .find(|rune| rune.category == crate::model::Category::Letter && compatible(rune))
+        })
+        .or_else(|| font.runes.iter().find(|rune| compatible(rune)));
+    let mut preview_error = None;
+    if let Some(rune) = preview_rune {
+        ui.label(
+            egui::RichText::new(format!("{} · {}%", rune.name, interpolation.t.round() as i32))
+                .font(theme::font(10.0))
+                .color(ink::faint()),
+        );
+        match font.interpolate_layer_for_rune(a_index, b_index, rune, interpolation.t / 100.0) {
+            Ok(layer) => interpolation_preview_card(ui, font, &layer, a_index),
+            Err(error) => preview_error = Some(error),
+        }
+    } else {
+        ui.label(
+            egui::RichText::new(t("No compatible rune to preview."))
+                .font(theme::font(10.0))
+                .color(ink::faint()),
+        );
+    }
+
+    if let Some(error) = interpolation.error.as_ref().or(preview_error.as_ref()) {
+        ui.add_space(4.0);
+        ui.label(
+            egui::RichText::new(error)
+                .font(theme::font(10.0))
+                .color(ink::node_corner()),
+        );
+    }
+
+    ui.add_space(8.0);
+    let create = widgets::button(
+        ui,
+        t("Create interpolated master"),
+        widgets::ButtonKind::Primary,
+    );
+    crate::ui::hits::record(ui, "fontinfo.interpolate.create", create.rect);
+    if create.clicked() {
+        match font.interpolate_master(
+            a_index,
+            b_index,
+            interpolation.t / 100.0,
+            &interpolation.name,
+        ) {
+            Ok(index) => {
+                interpolation.error = None;
+                *selected_master = index;
+                *tab = 1;
+            }
+            Err(error) => interpolation.error = Some(error),
+        }
+    }
+}
+
+fn interpolation_preview_card(ui: &mut Ui, font: &Font, layer: &crate::model::Layer, master: usize) {
+    let (rect, _) = ui.allocate_exact_size(Vec2::new(ui.available_width(), 132.0), Sense::hover());
+    ui.painter()
+        .rect_filled(rect, Radius::MD, surface::panel_raised());
+    ui.painter().rect_stroke(
+        rect,
+        Radius::MD,
+        Stroke::new(1.0_f32, surface::border_soft()),
+        egui::StrokeKind::Inside,
+    );
+    ui.painter().rect_filled(
+        Rect::from_min_size(
+            Pos2::new(rect.left() + 14.0, rect.top() + 0.5),
+            Vec2::new(rect.width() - 28.0, 2.5),
+        ),
+        Radius::FULL,
+        ink::accent(),
+    );
+    let inner = rect.shrink(12.0);
+    let contours = crate::render::layer_contours(font, layer, master);
+    if contours.is_empty() {
+        let baseline = inner.bottom() - 24.0;
+        ui.painter().line_segment(
+            [
+                Pos2::new(inner.left(), baseline),
+                Pos2::new(inner.right(), baseline),
+            ],
+            Stroke::new(1.0_f32, surface::border_soft()),
+        );
+        ui.painter().text(
+            inner.center(),
+            Align2::CENTER_CENTER,
+            t("empty"),
+            theme::font(10.0),
+            ink::faint(),
+        );
+        return;
+    }
+
+    let mut min = crate::model::P::new(f64::MAX, f64::MAX);
+    let mut max = crate::model::P::new(f64::MIN, f64::MIN);
+    for contour in &contours {
+        for point in &contour.points {
+            min.x = min.x.min(point.x);
+            min.y = min.y.min(point.y);
+            max.x = max.x.max(point.x);
+            max.y = max.y.max(point.y);
+        }
+    }
+    min.x = min.x.min(0.0);
+    min.y = min.y.min(0.0);
+    max.x = max.x.max(layer.width);
+    max.y = max.y.max(1.0);
+    let glyph_w = (max.x - min.x).max(1.0) as f32;
+    let glyph_h = (max.y - min.y).max(1.0) as f32;
+    let scale = ((inner.width() - 28.0) / glyph_w)
+        .min((inner.height() - 28.0) / glyph_h)
+        .clamp(0.01, 4.0);
+    let origin = Pos2::new(
+        inner.center().x - (min.x + max.x) as f32 * 0.5 * scale,
+        inner.center().y + (min.y + max.y) as f32 * 0.5 * scale,
+    );
+    let view = crate::render::ViewTransform::new(origin, scale);
+    let baseline = view.to_screen(crate::model::P::new(0.0, 0.0)).y;
+    if baseline > inner.top() && baseline < inner.bottom() {
+        ui.painter().line_segment(
+            [
+                Pos2::new(inner.left(), baseline),
+                Pos2::new(inner.right(), baseline),
+            ],
+            Stroke::new(1.0_f32, surface::border_soft()),
+        );
+    }
+    crate::render::draw_outlines(ui.painter(), &view, &contours, ink::text_strong(), None);
 }
 
 fn exports_tab(ui: &mut Ui, font: &mut Font) {

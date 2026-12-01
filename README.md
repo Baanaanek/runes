@@ -11,7 +11,9 @@ Dateiauswahl; Grafik, Layout und Geometrie sind plattformneutral.
 > vertikale Metriken sind implementiert und getestet. Font Info verwaltet jetzt
 > auch Exporte, OpenType-Feature-Code und benutzerdefinierte Parameter; die
 > Master-Verwaltung legt Master an, dupliziert, entfernt und sortiert sie und
-> hält für jede Rune die passenden Masterebenen bereit. Der Funktionsumfang
+> hält für jede Rune die passenden Masterebenen bereit. Die Interpolation
+> verschmilzt zwei kompatible Master zu einem neuen statischen Master. Der
+> Funktionsumfang
 > wird schrittweise ergänzt — siehe [Roadmap](#roadmap).
 
 ![Startfenster](docs/screenshot-start.png)
@@ -20,7 +22,7 @@ Dateiauswahl; Grafik, Layout und Geometrie sind plattformneutral.
 
 ```bash
 cargo run            # startet Runes
-cargo test           # 149 Tests, davon 39 UI-Interaktionstests
+cargo test           # 152 Tests, davon 40 UI-Interaktionstests
 cargo build --release
 ```
 
@@ -221,7 +223,7 @@ Komponenten, Ankern, einer Sicherungsebene und Kerning liegt unter
 **Font Info**
 - Font Info (Strg+I) ist transaktional: Änderungen bleiben zunächst im Dialog
   und werden mit „Fertig“ als genau ein Undo-Schritt übernommen; „Abbrechen“
-  verwirft sie. Das gilt auch für die bisherigen Tabs Schrift, Master und
+  verwirft sie. Das gilt auch für die Tabs Schrift, Master, Interpolation und
   Notizen.
 - Exporte: Export-Familie (leer = Projektfamilie), Schnittname,
   Koordinatengenauigkeit und SVG-Metadaten (Designer, Copyright, Lizenz).
@@ -235,6 +237,14 @@ Komponenten, Ankern, einer Sicherungsebene und Kerning liegt unter
   Entfernen verschwinden nur die Ebenen dieses Masters. Der letzte Master
   bleibt geschützt. Namen, vertikale Metriken, Gewicht, Breite und Kursivwinkel
   werden im selben transaktionalen Schritt übernommen.
+- Interpolation: Zwei Master werden an einer Position zwischen 0 und 100 %
+  linear verschmolzen. Die Vorschau zeigt eine echte Rune aus der aktuellen
+  Mischung; „Interpolierten Master erstellen“ legt daraus einen normalen
+  statischen Master mit Masterebenen für alle Runen an. Geometrie, Breite,
+  LSB, Anker und die Metriken des Masters werden interpoliert; unvereinbare
+  Knoten-, Komponenten- oder Ankerlisten brechen den Vorgang ab, ohne das
+  Dokument zu verändern. Der neue Master wird mit „Fertig“ als ein
+  Undo-Schritt übernommen und im bestehenden Formatversion-2-Format gespeichert.
 - Parameter: frei benennbare Wertepaare mit Hinzufügen, Bearbeiten und
   Entfernen; sie werden im `.runes`-Dokument gespeichert.
 
@@ -243,6 +253,8 @@ Komponenten, Ankern, einer Sicherungsebene und Kerning liegt unter
   ![Font Info, Tab Features mit liga-Code](docs/font-info-features.png)
 
   ![Master-Verwaltung mit Regular und Bold, Ebenen und Metriken](docs/master-management.png)
+
+  ![Interpolation mit Quell-Mastern, Positionsregler und echter Rune in der Vorschau](docs/interpolation.png)
 
 **Darstellung**
 - Vier Farbpaletten in Einstellungen → Darstellung → Farbpalette: **Limette**,
@@ -414,6 +426,13 @@ Abgedeckt sind:
   beide Master samt Ebenen in der Datei. Unit-Tests decken zusätzlich
   Duplizieren mit kopierter Geometrie, Entfernen mit Index-Remapping,
   Umsortieren, den Schutz des letzten Masters und den Datei-Roundtrip ab.
+- Interpolation: Der echte Font-Info-Tab dupliziert zunächst einen Master,
+  verändert dessen Geometrie und Metriken, interpoliert ihn mit dem
+  Ausgangsmaster und übernimmt das Ergebnis mit „Fertig“. Der Test prüft
+  Masterzahl, Metriken, Breite und Knotenposition der Mischung, danach Undo,
+  Redo und Speichern/Wiederöffnen. Unit-Tests decken 50-%-Geometrie, Anker,
+  Metriken, den Roundtrip und den unveränderten Zustand bei inkompatiblen
+  Ebenen ab.
 - Messhilfslinien: Das Werkzeug legt per Klick eine waagerechte und per
   Umschalt-Klick eine senkrechte Linie an, Ziehen verschiebt sie mit genau
   einem Undo-Schritt, der Inspector wählt und löscht sie, und nach Speichern
@@ -516,8 +535,11 @@ Schritten.
    Defaults. **Fertig: Master-Verwaltung** – Master anlegen, duplizieren,
    entfernen, umsortieren und bearbeiten; jede Rune führt pro Master eine
    eigene Ebene, Index- und Ebenenverweise bleiben konsistent, der letzte
-   Master ist geschützt. **Als Nächstes offen: Interpolation und Variable
-   Fonts.**
+   Master ist geschützt. **Fertig: Interpolation** – zwei kompatible Master
+   werden an einer frei wählbaren Position zu einem neuen statischen Master
+   verschmolzen;
+   Vorschau, Undo/Redo und Speicherung nutzen die bestehende
+   Master-/Ebenenstruktur. **Als Nächstes offen: Variable Fonts.**
 5. **Phase 5 — Erweitert:** OpenType-Feature-Editor, Hinting, Farbschriften,
    Python-Skripte, Plugin-Manager, Debian-Build.
 
