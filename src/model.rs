@@ -6,7 +6,7 @@
 
 use serde::{Deserialize, Serialize};
 
-pub const FORMAT_VERSION: u32 = 3;
+pub const FORMAT_VERSION: u32 = 4;
 pub const FILE_EXTENSION: &str = "runes";
 
 // ---------------------------------------------------------------------------
@@ -2445,18 +2445,58 @@ fn interpolate_path(a: &RPath, b: &RPath, t: f64) -> Result<RPath, &'static str>
 // Document wrapper
 // ---------------------------------------------------------------------------
 
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum DocumentParseError {
+    Damaged(String),
+    WrongFormat,
+    MissingFormat,
+    MissingVersion,
+    FutureVersion(u64),
+    UnsupportedVersion(u32),
+    NoMasters,
+}
+
+impl std::fmt::Display for DocumentParseError {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        match self {
+            Self::Damaged(detail) => write!(f, "The document is damaged or incomplete: {detail}"),
+            Self::WrongFormat => write!(f, "This file is not a Runes document."),
+            Self::MissingFormat => write!(f, "The file has no Runes format marker."),
+            Self::MissingVersion => write!(f, "The file has no Runes format version."),
+            Self::FutureVersion(version) => write!(
+                f,
+                "This document was created with a newer version of Runes (file format {version})."
+            ),
+            Self::UnsupportedVersion(version) => {
+                write!(f, "The file uses an unsupported Runes format version ({version}).")
+            }
+            Self::NoMasters => write!(f, "The document does not contain a valid master."),
+        }
+    }
+}
+
 #[derive(Clone, Debug, Serialize, Deserialize)]
 pub struct DocumentFile {
     pub format: String,
     pub format_version: u32,
+    /// Master selected when the project was saved. Older files default to the
+    /// first master; the value is clamped while opening if the master list is
+    /// shorter than the stored index.
+    #[serde(default)]
+    pub active_master: usize,
     pub font: Font,
 }
 
 impl DocumentFile {
     pub fn wrap(font: Font) -> Self {
+        Self::wrap_document(font, 0)
+    }
+
+    pub fn wrap_document(font: Font, active_master: usize) -> Self {
         Self {
             format: "runes-document".to_string(),
             format_version: FORMAT_VERSION,
+            active_master,
             font,
         }
     }
@@ -2465,18 +2505,50 @@ impl DocumentFile {
         serde_json::to_string_pretty(self).map_err(|e| e.to_string())
     }
 
-    pub fn from_json(text: &str) -> Result<Font, String> {
-        let file: DocumentFile = serde_json::from_str(text).map_err(|e| e.to_string())?;
-        if file.format != "runes-document" {
-            return Err("This file is not a Runes document.".to_string());
+    /// Parses the container header before the font body. This keeps a future
+    /// version error understandable even when that version changed the shape
+    /// of the font payload.
+    pub fn parse(text: &str) -> Result<Self, DocumentParseError> {
+        let value: serde_json::Value = serde_json::from_str(text)
+            .map_err(|error| DocumentParseError::Damaged(error.to_string()))?;
+        let object = value
+            .as_object()
+            .ok_or_else(|| DocumentParseError::Damaged("top-level JSON is not an object".into()))?;
+        match object.get("format") {
+            Some(serde_json::Value::String(format)) if format == "runes-document" => {}
+            Some(_) => return Err(DocumentParseError::WrongFormat),
+            None => return Err(DocumentParseError::MissingFormat),
         }
-        if file.format_version > FORMAT_VERSION {
-            return Err(format!(
-                "This document was created with a newer version of Runes (file format {}).",
-                file.format_version
+        let version = object
+            .get("format_version")
+            .ok_or(DocumentParseError::MissingVersion)?
+            .as_u64()
+            .ok_or_else(|| {
+                DocumentParseError::Damaged("format_version is not an integer".into())
+            })?;
+        if version > FORMAT_VERSION as u64 {
+            return Err(DocumentParseError::FutureVersion(version));
+        }
+        if version == 0 {
+            return Err(DocumentParseError::UnsupportedVersion(0));
+        }
+        let file: DocumentFile = serde_json::from_value(value)
+            .map_err(|error| DocumentParseError::Damaged(error.to_string()))?;
+        if file.font.masters.is_empty() {
+            return Err(DocumentParseError::NoMasters);
+        }
+        if !file.font.units_per_em.is_finite() || file.font.units_per_em <= 0.0 {
+            return Err(DocumentParseError::Damaged(
+                "units_per_em must be a positive finite number".into(),
             ));
         }
-        Ok(file.font)
+        Ok(file)
+    }
+
+    pub fn from_json(text: &str) -> Result<Font, String> {
+        Self::parse(text)
+            .map(|file| file.font)
+            .map_err(|error| error.to_string())
     }
 }
 
@@ -2954,7 +3026,7 @@ mod tests {
         });
 
         let json = DocumentFile::wrap(font.clone()).to_json().unwrap();
-        assert!(json.contains("\"format_version\": 3"));
+        assert!(json.contains("\"format_version\": 4"));
         let loaded = DocumentFile::from_json(&json).unwrap();
         assert_eq!(loaded.export_settings, font.export_settings);
         assert_eq!(loaded.features, font.features);
@@ -3262,7 +3334,7 @@ mod tests {
     }
 
     #[test]
-    fn format_three_roundtrips_master_axis_positions_and_legacy_defaults() {
+    fn current_format_roundtrips_master_axis_positions_and_legacy_defaults() {
         let mut font = crate::demo::build_demo_font();
         let axis = font.add_custom_axis();
         font.axes.custom[axis].tag = "opsz".to_string();
@@ -3282,7 +3354,7 @@ mod tests {
         font.normalize_variable_space();
 
         let file = DocumentFile::wrap(font.clone());
-        assert_eq!(file.format_version, 3);
+        assert_eq!(file.format_version, FORMAT_VERSION);
         let json = file.to_json().unwrap();
         assert!(json.contains("\"custom_axis_values\""));
         let loaded = DocumentFile::from_json(&json).unwrap();
@@ -3322,6 +3394,89 @@ mod tests {
             .masters
             .iter()
             .all(|master| master.custom_axis_values.is_empty()));
+    }
+
+    #[test]
+    fn current_format_roundtrips_active_master_and_optional_container_fields() {
+        let mut font = crate::demo::build_demo_font();
+        let bold = font.duplicate_master(0).expect("second master");
+        font.masters[bold].name = "Bold".to_string();
+        let file = DocumentFile::wrap_document(font.clone(), bold);
+        assert_eq!(file.active_master, bold);
+        let json = file.to_json().unwrap();
+        let loaded = DocumentFile::parse(&json).unwrap();
+        assert_eq!(loaded.active_master, bold);
+        assert_eq!(loaded.font, font);
+
+        // Version 3 files predate active_master and still open on master 0.
+        let mut old: serde_json::Value = serde_json::from_str(&json).unwrap();
+        old["format_version"] = serde_json::json!(3);
+        old.as_object_mut().unwrap().remove("active_master");
+        assert_eq!(DocumentFile::parse(&old.to_string()).unwrap().active_master, 0);
+    }
+
+    #[test]
+    fn parse_errors_are_typed_and_future_versions_win_over_the_body() {
+        let json = DocumentFile::wrap(Font::new("Test")).to_json().unwrap();
+        let base: serde_json::Value = serde_json::from_str(&json).unwrap();
+
+        assert!(matches!(
+            DocumentFile::parse("{\"format\":"),
+            Err(DocumentParseError::Damaged(_))
+        ));
+
+        let mut wrong = base.clone();
+        wrong["format"] = serde_json::json!("other-document");
+        assert!(matches!(
+            DocumentFile::parse(&wrong.to_string()),
+            Err(DocumentParseError::WrongFormat)
+        ));
+
+        let mut missing = base.clone();
+        missing.as_object_mut().unwrap().remove("format");
+        assert!(matches!(
+            DocumentFile::parse(&missing.to_string()),
+            Err(DocumentParseError::MissingFormat)
+        ));
+
+        let mut no_version = base.clone();
+        no_version.as_object_mut().unwrap().remove("format_version");
+        assert!(matches!(
+            DocumentFile::parse(&no_version.to_string()),
+            Err(DocumentParseError::MissingVersion)
+        ));
+
+        // The header is checked before the font body, so a future file with an
+        // incompatible body still reports the useful version error.
+        let future = serde_json::json!({
+            "format": "runes-document",
+            "format_version": 99
+        });
+        assert!(matches!(
+            DocumentFile::parse(&future.to_string()),
+            Err(DocumentParseError::FutureVersion(99))
+        ));
+
+        let mut unsupported = base.clone();
+        unsupported["format_version"] = serde_json::json!(0);
+        assert!(matches!(
+            DocumentFile::parse(&unsupported.to_string()),
+            Err(DocumentParseError::UnsupportedVersion(0))
+        ));
+
+        let mut no_masters = base.clone();
+        no_masters["font"]["masters"] = serde_json::json!([]);
+        assert!(matches!(
+            DocumentFile::parse(&no_masters.to_string()),
+            Err(DocumentParseError::NoMasters)
+        ));
+
+        let mut bad_units = base;
+        bad_units["font"]["units_per_em"] = serde_json::json!(0);
+        assert!(matches!(
+            DocumentFile::parse(&bad_units.to_string()),
+            Err(DocumentParseError::Damaged(_))
+        ));
     }
 
     #[test]

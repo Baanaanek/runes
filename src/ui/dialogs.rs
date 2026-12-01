@@ -127,6 +127,7 @@ pub fn show(app: &mut RunesApp, ctx: &egui::Context) {
                 ui.allocate_response(rect.size(), egui::Sense::click_and_drag());
             });
         if ctx.input(|i| i.key_pressed(egui::Key::Escape)) {
+            app.pending_open = None;
             app.modal = Modal::None;
             return;
         }
@@ -838,9 +839,11 @@ pub fn show(app: &mut RunesApp, ctx: &egui::Context) {
             }
         }
         Modal::UnsavedChanges => {
+            let opening = app.pending_open.is_some();
             let mut window_open = true;
             let mut close_after = false;
             let mut save_first = false;
+            let mut discard = false;
             let mut cancel = false;
             egui::Window::new(t("Unsaved Changes"))
                 .open(&mut window_open)
@@ -851,28 +854,38 @@ pub fn show(app: &mut RunesApp, ctx: &egui::Context) {
                 .frame(window_frame())
                 .show(ctx, |ui| {
                     ui.label(
-                        egui::RichText::new(t("Save the changes to your font before closing?"))
-                            .font(theme::font(theme::type_scale::SMALL))
-                            .color(ink::text()),
+                        egui::RichText::new(if opening {
+                            t("Save the changes to your font before opening another document?")
+                        } else {
+                            t("Save the changes to your font before closing?")
+                        })
+                        .font(theme::font(theme::type_scale::SMALL))
+                        .color(ink::text()),
                     );
                     ui.add_space(theme::space::XS);
                     ui.label(
-                        egui::RichText::new(
-                            t("Your document has unsaved edits. Closing without saving discards them."),
-                        )
+                        egui::RichText::new(if opening {
+                            t("Your document has unsaved edits. Opening another document discards them.")
+                        } else {
+                            t("Your document has unsaved edits. Closing without saving discards them.")
+                        })
                         .font(theme::font(theme::type_scale::CAPTION))
                         .color(ink::faint()),
                     );
                     ui.add_space(theme::space::XL);
                     ui.horizontal(|ui| {
-                        if widgets::button(ui, t("Save and Quit"), widgets::ButtonKind::Primary)
-                            .clicked()
+                        if widgets::button(
+                            ui,
+                            if opening { t("Save and Open") } else { t("Save and Quit") },
+                            widgets::ButtonKind::Primary,
+                        )
+                        .clicked()
                         {
                             save_first = true;
                         }
                         if widgets::button(ui, t("Discard"), widgets::ButtonKind::Secondary).clicked()
                         {
-                            close_after = true;
+                            discard = true;
                         }
                         ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
                             if widgets::button(ui, t("Cancel"), widgets::ButtonKind::Ghost).clicked()
@@ -884,9 +897,23 @@ pub fn show(app: &mut RunesApp, ctx: &egui::Context) {
                 });
             if save_first {
                 app.save();
+                if matches!(app.modal, Modal::FileError(_)) {
+                    return;
+                }
                 if app.doc.as_ref().map(|d| d.dirty).unwrap_or(false) {
                     // Saving was cancelled; keep the dialog open.
                     app.modal = Modal::UnsavedChanges;
+                    return;
+                }
+                if let Some(path) = app.pending_open.take() {
+                    app.open_path(path);
+                    return;
+                }
+                close_after = true;
+            }
+            if discard {
+                if let Some(path) = app.pending_open.take() {
+                    app.open_path(path);
                     return;
                 }
                 close_after = true;
@@ -898,6 +925,83 @@ pub fn show(app: &mut RunesApp, ctx: &egui::Context) {
             }
             if window_open && !cancel {
                 app.modal = Modal::UnsavedChanges;
+            } else {
+                app.pending_open = None;
+            }
+        }
+        Modal::FileError(error) => {
+            let mut open = true;
+            let mut close = false;
+            egui::Window::new(error.title())
+                .open(&mut open)
+                .collapsible(false)
+                .resizable(false)
+                .default_width(440.0)
+                .anchor(Align2::CENTER_CENTER, Vec2::ZERO)
+                .frame(window_frame())
+                .show(ctx, |ui| {
+                    ui.horizontal(|ui| {
+                        let (rect, _) =
+                            ui.allocate_exact_size(Vec2::splat(36.0), Sense::hover());
+                        ui.painter()
+                            .circle_filled(rect.center(), 18.0, surface::field());
+                        icons::paint(
+                            ui.painter(),
+                            rect.shrink(9.0),
+                            crate::icons::Icon::Info,
+                            ink::muted(),
+                            1.5,
+                        );
+                        ui.add_space(theme::space::MD);
+                        ui.vertical(|ui| {
+                            ui.label(
+                                egui::RichText::new(error.message())
+                                    .font(theme::font(theme::type_scale::SMALL))
+                                    .color(ink::text()),
+                            );
+                            ui.add_space(theme::space::XXS);
+                            ui.add(
+                                egui::Label::new(
+                                    egui::RichText::new(error.path_label().display().to_string())
+                                        .font(theme::font(theme::type_scale::CAPTION))
+                                        .color(ink::faint()),
+                                )
+                                .wrap(),
+                            );
+                        });
+                    });
+                    if let Some(detail) = error.detail() {
+                        ui.add_space(theme::space::SM);
+                        ui.add(
+                            egui::Label::new(
+                                egui::RichText::new(detail)
+                                    .font(theme::font(theme::type_scale::MICRO))
+                                    .color(ink::faint()),
+                            )
+                            .wrap(),
+                        );
+                    }
+                    ui.add_space(theme::space::MD);
+                    ui.label(
+                        egui::RichText::new(if error.is_save_error() {
+                            t("The document remains unsaved.")
+                        } else {
+                            t("The open document was not changed.")
+                        })
+                        .font(theme::font(theme::type_scale::CAPTION))
+                        .color(ink::muted()),
+                    );
+                    ui.add_space(theme::space::XL);
+                    ui.horizontal(|ui| {
+                        ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
+                            if widgets::button(ui, t("OK"), widgets::ButtonKind::Primary).clicked() {
+                                close = true;
+                            }
+                        });
+                    });
+                });
+            if !close && open {
+                app.modal = Modal::FileError(error);
             }
         }
         Modal::About => {

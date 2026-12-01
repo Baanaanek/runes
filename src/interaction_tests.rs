@@ -697,6 +697,8 @@ fn save_and_reload_preserve_geometry_and_metrics() {
 
     ui.app.dialogs.set_open(path.clone());
     ui.key(Key::O, command());
+    assert!(matches!(ui.app.modal, Modal::UnsavedChanges));
+    ui.click("Verwerfen");
 
     let doc = ui.app.doc.as_ref().unwrap();
     assert!(!doc.dirty);
@@ -720,6 +722,55 @@ fn save_and_reload_preserve_geometry_and_metrics() {
     };
     assert!((path.nodes[2].pos.x - expected_node.x).abs() < 1e-9);
     assert!((path.nodes[2].pos.y - expected_node.y).abs() < 1e-9);
+}
+
+#[test]
+fn project_file_roundtrip_through_the_app_restores_complete_state() {
+    let mut ui = Ui::new();
+    let mut font = crate::demo::build_demo_font();
+    font.note = "complete app roundtrip".to_string();
+    font.export_settings.family_name = "App Export".to_string();
+    font.features.push(crate::model::FontFeature {
+        tag: "liga".to_string(),
+        code: "sub f i by fi;".to_string(),
+    });
+    let bold = font.duplicate_master(0).expect("second master");
+    font.masters[bold].name = "Bold".to_string();
+    let a = font.rune_by_name("A").expect("A");
+    let a_id = a.id;
+    font.runes
+        .iter_mut()
+        .find(|rune| rune.id == a_id)
+        .unwrap()
+        .tags = vec!["app-roundtrip".to_string()];
+    font.runes
+        .iter_mut()
+        .find(|rune| rune.id == a_id)
+        .unwrap()
+        .width_key = "=H+20".to_string();
+    font.kerning.clear();
+    font.kerning.push(crate::model::KerningPair::glyph("A", "V", -70.0));
+
+    let path = sample_path("app-complete.runes");
+    let mut doc = Document::new(font.clone());
+    doc.active_master = bold;
+    doc.save_as(&path).expect("app writes the project");
+    let saved: serde_json::Value =
+        serde_json::from_str(&std::fs::read_to_string(&path).unwrap()).unwrap();
+    assert_eq!(saved["format"], "runes-document");
+    assert_eq!(saved["format_version"], 4);
+    assert_eq!(saved["active_master"], bold);
+
+    ui.app.open_path(path.clone());
+    ui.frame();
+    let reopened = ui.app.doc.as_ref().expect("reopened project");
+    assert_eq!(reopened.font, font);
+    assert_eq!(reopened.active_master, bold);
+    assert_eq!(reopened.path.as_deref(), Some(path.as_path()));
+    assert!(!reopened.dirty);
+    assert_eq!(reopened.font.rune_by_name("A").unwrap().tags, vec!["app-roundtrip"]);
+    assert_eq!(reopened.font.kerning.len(), 1);
+    let _ = std::fs::remove_file(path);
 }
 
 #[test]
@@ -2476,9 +2527,13 @@ fn invalid_runes_file_keeps_the_document_and_old_files_still_migrate() {
         "a corrupt file must not replace the open document"
     );
     assert!(
-        ui.app.toast.as_ref().is_some_and(|(text, _)| !text.is_empty()),
-        "a corrupt file reports an error"
+        matches!(ui.app.modal, Modal::FileError(_)),
+        "a corrupt file opens the file-error dialog"
     );
+    ui.frame();
+    assert!(hits::get("OK").is_some(), "the error dialog offers OK");
+    ui.click("OK");
+    assert!(matches!(ui.app.modal, Modal::None));
 
     let mut old: serde_json::Value = serde_json::from_str(
         &DocumentFile::wrap(crate::demo::build_demo_font())
@@ -2505,6 +2560,131 @@ fn invalid_runes_file_keeps_the_document_and_old_files_still_migrate() {
 
     let _ = std::fs::remove_file(&corrupt);
     let _ = std::fs::remove_file(&old_path);
+}
+
+#[test]
+fn file_open_errors_keep_the_document_and_explain_each_case() {
+    let mut ui = Ui::new();
+    ui.open_demo();
+    let original_path = ui.app.doc.as_ref().unwrap().path.clone();
+    let family = ui.app.doc.as_ref().unwrap().font.family_name.clone();
+
+    let missing = sample_path("missing-open.runes");
+    let damaged = sample_path("damaged-open.runes");
+    std::fs::write(&damaged, "{\"format\":\"runes-document\",\"format_version\":4").unwrap();
+    let wrong = sample_path("wrong-open.runes");
+    std::fs::write(
+        &wrong,
+        "{\"format\":\"not-runes\",\"format_version\":4}",
+    )
+    .unwrap();
+    let future = sample_path("future-open.runes");
+    std::fs::write(
+        &future,
+        "{\"format\":\"runes-document\",\"format_version\":99}",
+    )
+    .unwrap();
+
+    for path in [&missing, &damaged, &wrong, &future] {
+        ui.app.open_path(path.clone());
+        ui.frame();
+        let error = match &ui.app.modal {
+            Modal::FileError(error) => error,
+            _ => panic!("expected an error dialog for {}", path.display()),
+        };
+        assert!(!error.message().is_empty());
+        assert_eq!(error.path_label(), path.as_path());
+        assert!(hits::get("OK").is_some());
+        assert_eq!(
+            ui.app.doc.as_ref().unwrap().font.family_name,
+            family,
+            "a failed open keeps the current project"
+        );
+        assert_eq!(
+            ui.app.doc.as_ref().unwrap().path,
+            original_path,
+            "a failed open keeps the current file path"
+        );
+        ui.click("OK");
+        assert!(matches!(ui.app.modal, Modal::None));
+    }
+
+    for path in [missing, damaged, wrong, future] {
+        let _ = std::fs::remove_file(path);
+    }
+}
+
+#[test]
+fn file_menu_save_uses_the_existing_path_and_asks_before_replacing_edits() {
+    let mut ui = Ui::new();
+    ui.open_demo();
+    let first_path = sample_path("file-menu-save.runes");
+    ui.app.dialogs.set_save(&first_path);
+    ui.click("menu.file");
+    ui.click("Speichern unter…");
+    assert!(first_path.exists());
+    assert_eq!(
+        ui.app.doc.as_ref().unwrap().path.as_deref(),
+        Some(first_path.as_path())
+    );
+
+    ui.app.doc.as_mut().unwrap().font.note = "saved without a dialog".to_string();
+    ui.app.doc.as_mut().unwrap().dirty = true;
+    ui.click("menu.file");
+    ui.click("Speichern");
+    assert!(!ui.app.doc.as_ref().unwrap().dirty);
+    let saved = Document::open(&first_path).expect("saved file reopens");
+    assert_eq!(saved.font.note, "saved without a dialog");
+
+    let replacement = sample_path("replacement.runes");
+    let mut other = Document::new(crate::demo::build_demo_font());
+    other.font.family_name = "Replacement".to_string();
+    other.save_as(&replacement).expect("write replacement");
+    ui.app.doc.as_mut().unwrap().font.note = "unsaved edit".to_string();
+    ui.app.doc.as_mut().unwrap().dirty = true;
+    ui.app.dialogs.set_open(&replacement);
+    ui.key(Key::O, command());
+    assert!(matches!(ui.app.modal, Modal::UnsavedChanges));
+    assert_eq!(
+        ui.app.pending_open.as_deref(),
+        Some(replacement.as_path()),
+        "opening waits for the unsaved-changes decision"
+    );
+    assert_eq!(
+        ui.app.doc.as_ref().unwrap().font.family_name,
+        "Runes Test",
+        "the current project is still open"
+    );
+    ui.click("Verwerfen");
+    assert_eq!(
+        ui.app.doc.as_ref().unwrap().font.family_name,
+        "Replacement"
+    );
+    assert_eq!(
+        ui.app.doc.as_ref().unwrap().path.as_deref(),
+        Some(replacement.as_path())
+    );
+    let _ = std::fs::remove_file(first_path);
+    let _ = std::fs::remove_file(replacement);
+}
+
+#[test]
+fn file_save_errors_keep_the_document_dirty_and_the_path_unchanged() {
+    let mut ui = Ui::new();
+    ui.open_demo();
+    let old_path = ui.app.doc.as_ref().unwrap().path.clone();
+    ui.app.doc.as_mut().unwrap().dirty = true;
+    let blocked = sample_path("blocked.runes");
+    std::fs::create_dir_all(&blocked).unwrap();
+    ui.app.dialogs.set_save(&blocked);
+    ui.key(Key::S, command_shift());
+    ui.frame();
+    assert!(matches!(ui.app.modal, Modal::FileError(_)));
+    assert!(ui.app.doc.as_ref().unwrap().dirty);
+    assert_eq!(ui.app.doc.as_ref().unwrap().path, old_path);
+    assert!(hits::get("OK").is_some());
+    ui.click("OK");
+    let _ = std::fs::remove_dir_all(blocked);
 }
 
 #[test]

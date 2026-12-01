@@ -725,6 +725,51 @@ const DE: &[(&str, &str)] = &[
     ("No document", "Kein Dokument"),
     ("Nothing here yet", "Noch nichts vorhanden"),
     ("This file is not a Runes document.", "Diese Datei ist kein Runes-Dokument."),
+    ("Could not open document", "Dokument konnte nicht geöffnet werden"),
+    ("Could not save document", "Dokument konnte nicht gespeichert werden"),
+    (
+        "The file could not be read. Check that it exists and that you have permission to read it.",
+        "Die Datei konnte nicht gelesen werden. Prüfe, ob sie existiert und ob du Leserechte hast.",
+    ),
+    (
+        "The file could not be written. Check the folder and its permissions.",
+        "Die Datei konnte nicht geschrieben werden. Prüfe den Ordner und seine Berechtigungen.",
+    ),
+    (
+        "The file is damaged or incomplete.",
+        "Die Datei ist beschädigt oder unvollständig.",
+    ),
+    (
+        "The file has no Runes format marker.",
+        "Der Datei fehlt die Runes-Formatkennung.",
+    ),
+    (
+        "The file has no Runes format version.",
+        "Der Datei fehlt die Runes-Formatversion.",
+    ),
+    (
+        "The file uses an unsupported Runes format version ({}).",
+        "Die Datei verwendet eine nicht unterstützte Runes-Formatversion ({}).",
+    ),
+    (
+        "The document does not contain a valid master.",
+        "Das Dokument enthält keinen gültigen Master.",
+    ),
+    (
+        "The open document was not changed.",
+        "Das geöffnete Dokument wurde nicht verändert.",
+    ),
+    ("The document remains unsaved.", "Das Dokument bleibt ungespeichert."),
+    (
+        "Save the changes to your font before opening another document?",
+        "Änderungen am Font vor dem Öffnen eines anderen Dokuments speichern?",
+    ),
+    (
+        "Your document has unsaved edits. Opening another document discards them.",
+        "Das Dokument enthält ungespeicherte Änderungen. Das Öffnen eines anderen Dokuments verwirft sie.",
+    ),
+    ("Save and Open", "Speichern und öffnen"),
+    ("OK", "OK"),
     (
         "This document was created with a newer version of Runes (file format {}).",
         "Dieses Dokument wurde mit einer neueren Version von Runes erstellt (Dateiformat {}).",

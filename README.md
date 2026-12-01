@@ -5,7 +5,7 @@ langfristig plattformübergreifendes Projekt angelegt: Windows-spezifisch sind
 nur Plattformpfade und die native Dateiauswahl; Grafik, Layout, Geometrie und
 die gebündelte UI-Schrift Inter sind plattformneutral.
 
-> **Status: Phase 5 und Phase 6 umgesetzt; als Nächstes Phase 7 — Runes Lite.**
+> **Status: Phasen 1–7 umgesetzt; als Nächstes Phase 8 — Runes Lite.**
 > Runes schreibt statische TrueType- und CFF-OpenType-Schriften, löst Masken in
 > Binärformaten auf und liest/schreibt UFO-3-Pakete sowie bestehende
 > OpenType-Schriften ein. Dazu kommen `GSUB`-Substitutionen, manuelle
@@ -14,7 +14,7 @@ die gebündelte UI-Schrift Inter sind plattformneutral.
 > Startfenster und Font View sowie Edit View, Kerning, Dialoge und Menüs
 > umgestellt. Hover-, Fokus-, Drag-, Disabled- und Leerzustände sind über die
 > zentralen Tokens vereinheitlicht und durch UI-Interaktionstests abgedeckt.
-> Als Nächstes folgen Runes Lite (Phase 7) und das Handbuch (Phase 8). Siehe
+> Als Nächstes folgen Runes Lite (Phase 8) und das Handbuch (Phase 9). Siehe
 > [Roadmap](#roadmap).
 
 ![Startfenster im neuen UI-Redesign](docs/screenshot-start.png)
@@ -23,7 +23,7 @@ die gebündelte UI-Schrift Inter sind plattformneutral.
 
 ```bash
 cargo run            # startet Runes
-cargo test           # 199 Tests, davon 51 UI-Interaktionstests
+cargo test           # 209 Tests, davon 54 UI-Interaktionstests
 cargo build --release
 ```
 
@@ -265,14 +265,14 @@ Komponenten, Ankern, einer Sicherungsebene und Kerning liegt unter
   LSB, Anker und die Metriken des Masters werden interpoliert; unvereinbare
   Knoten-, Komponenten- oder Ankerlisten brechen den Vorgang ab, ohne das
   Dokument zu verändern. Der neue Master wird mit „Fertig“ als ein
-  Undo-Schritt übernommen und im bestehenden Formatversion-3-Format gespeichert.
+  Undo-Schritt übernommen und im bestehenden Formatversion-4-Format gespeichert.
 - Variable: Die Gewichts- und Breitenachse lassen sich aktivieren; eigene
   Achsen erhalten Tag, Name, Min, Standard und Max, und jeder Master erhält
   seine Position auf diesen Achsen. Benannte Instanzen tragen Koordinaten für
   Weight, Width und alle eigenen Achsen sowie Aktiv-, Fett-, Kursiv- und
   Stil-Verknüpfungsstatus. Tag- und Bereichsfehler werden beim Übernehmen
   repariert, Koordinaten an die Achsbereiche geklemmt und Instanz-IDs eindeutig
-  gehalten. Alles liegt im Formatversion-3-Format; `fvar`/`gvar` werden daraus
+  gehalten. Alles liegt im Formatversion-4-Format; `fvar`/`gvar` werden daraus
   direkt exportiert.
 - Parameter: frei benennbare Wertepaare mit Hinzufügen, Bearbeiten und
   Entfernen; sie werden im `.runes`-Dokument gespeichert.
@@ -543,7 +543,7 @@ Abgedeckt sind:
   getippt, mit „Fertig“ als ein Schritt übernommen, per Undo/Redo
   zurückgenommen und wiederhergestellt und nach Speichern/Wiederöffnen
   unverändert geladen. Export-Metadaten werden über die Checkbox geschaltet;
-  Unit-Tests prüfen Formatversion 3, die Migration alter v1-/v2-Dateien sowie
+  Unit-Tests prüfen Formatversion 4, die Migration alter v1-/v2-/v3-Dateien sowie
   SVG-Metadaten und Koordinatengenauigkeit.
 - Master-Verwaltung: Ein neuer Master wird über den echten Font-Info-Tab
   angelegt und benannt; jede Rune erhält eine eigene Masterebene. „Fertig“
@@ -594,6 +594,17 @@ Abgedeckt sind:
   eine abgeschnittene Datei, erwartet eine Fehlermeldung ohne Verlust des
   offenen Dokuments, und lädt danach eine Version-1-Datei ohne
   `axes`/`instances`/`custom_axis_values` mit den dokumentierten Defaults.
+- Projektdatei und Fehlerfälle: Unit- und UI-Tests schreiben eine echte
+  `.runes`-Datei über die App-Logik, öffnen sie wieder und vergleichen Font,
+  aktiven Master, Pfad und Dirty-Status vollständig. Weitere Tests decken
+  abgeschnittenes JSON, falsche/fehlende Kennung, fehlende Version,
+  zukünftige Version 99, fehlende Master, ungültige `units_per_em`, fehlende
+  Dateien, unlesbare Dateien (Unix) und fehlgeschlagenes Schreiben ab. In der
+  Oberfläche bleiben Dokument und Pfad bei jedem Fehler erhalten; der
+  Fehlerdialog nennt Grund, Pfad und Detail und bietet „OK“. Beim Öffnen eines
+  anderen Projekts mit ungespeicherten Änderungen erscheint die bestehende
+  Speichern/Verwerfen/Abbrechen-Abfrage; „Speichern“ schreibt ohne erneute
+  Pfadwahl in die gehaltene Datei.
 - Masken im Binär-Export: Unit-Tests bauen eine Rune mit Maske, prüfen die
   aufgelösten Pfadgrenzen und parsen sowohl TTF als auch OTF; eine leere Maske
   entfernt den Umriss in beiden Formaten vollständig. Der UI-Test schaltet die
@@ -669,7 +680,8 @@ Eine `.runes`-Datei ist ein UTF-8-JSON-Dokument mit fester Wurzel:
 ```json
 {
   "format": "runes-document",
-  "format_version": 3,
+  "format_version": 4,
+  "active_master": 0,
   "font": { "...": "..." }
 }
 ```
@@ -733,7 +745,7 @@ Schritten.
    Master-Verwaltung, Interpolation und Variable Fonts, OpenType-Export
    (CFF/TTF), UFO-Import/-Export. **Fertig: Font Info** – transaktionaler
    Dialog mit Exporteinstellungen für SVG, OpenType-Feature-Code und
-   benutzerdefinierten Parametern; Formatversion 3 lädt v1-/v2-Dateien mit
+   benutzerdefinierten Parametern; Formatversion 4 lädt v1-/v2-/v3-Dateien mit
    Defaults. **Fertig: Master-Verwaltung** – Master anlegen, duplizieren,
    entfernen, umsortieren und bearbeiten; jede Rune führt pro Master eine
    eigene Ebene, Index- und Ebenenverweise bleiben konsistent, der letzte
@@ -790,7 +802,21 @@ Schritten.
    Interaktionstests decken Menü-Hover/Disabled und alle Leerzustände ab; ein
    Theme-Test prüft Menüradius, Popup-Schatten und Abstände zentral. Alle
    Funktionen, Tastenkürzel und Bedienabläufe bleiben unverändert.
-7. **Phase 7 — Runes Lite:** umschaltbare, einfachere Arbeitsumgebung in der
+7. **Phase 7 — Projektformat & Dateisicherheit: Umgesetzt und abgeschlossen.**
+   Das `.runes`-Format ist auf Version 4 erweitert und über einen echten
+   Datei-Roundtrip abgesichert: Magic `"runes-document"`, `format_version`,
+   `active_master` und der vollständige Font-Body. Der aktive Master, alle
+   Font-/Rune-/Ebenen-/Inspector-/Kerning-Daten und die übrigen persistierten
+   Modellfelder kommen beim Wiederöffnen identisch zurück. Header und Version
+   werden vor dem Font-Body geprüft; beschädigtes/abgeschnittenes JSON, falsche
+   oder fehlende Kennung, zukünftige Versionen, fehlende Master, fehlende
+   Dateien sowie Lese-/Schreibfehler führen zu einem gestalteten Fehlerdialog,
+   ohne das aktuell geöffnete Projekt zu ersetzen. Öffnen fragt bei
+   ungespeicherten Änderungen nach; Speichern schreibt in den gehaltenen Pfad,
+   Speichern unter wählt einen neuen. Fenstertitel und Statusleiste zeigen
+   ungespeicherte Änderungen. Die Formatbeschreibung steht in
+   [docs/RUNES-FORMAT.md](docs/RUNES-FORMAT.md).
+8. **Phase 8 — Runes Lite (bisher als Phase 7 geplant):** umschaltbare, einfachere Arbeitsumgebung in der
    Anwendung, kein separater Download. **„Runes“ ist der Standard und behält
    immer den vollständigen Funktionsumfang.** In den Einstellungen und im
    Umschalter heißen die beiden Modi ausschließlich „Runes“ und „Runes Lite“;
@@ -806,7 +832,7 @@ Schritten.
    Lite-Exklusivfunktion: Runes und Runes Lite schreiben beide WOFF2.** Die
    übrigen im Lite-Dokument mit „Entscheide du“ markierten Bereiche werden in
    dieser Phase bewertet.
-8. **Phase 8 — Gebrauchsanweisung:** Hilfe → Handbuch mit zwei getrennten,
+9. **Phase 9 — Gebrauchsanweisung:** Hilfe → Handbuch mit zwei getrennten,
    knappen Anleitungen für Runes und Runes Lite. Nur reale Bedienabläufe und
    Einschränkungen, keine erfundenen Funktionen; die Bezeichnung „Runes
    (fortgeschritten)“ wird auch dort nicht verwendet.

@@ -4,11 +4,141 @@ use std::path::{Path, PathBuf};
 
 use crate::boolean::BooleanOp;
 use crate::model::{
-    Anchor, Component, DocumentFile, Font, Guide, GuideAxis, Hint, KerningPair, Layer, LayerKind,
-    RPath, Rune, Shape, P,
+    Anchor, Component, DocumentFile, DocumentParseError, Font, Guide, GuideAxis, Hint, KerningPair,
+    Layer, LayerKind, RPath, Rune, Shape, P,
 };
 
 const UNDO_LIMIT: usize = 80;
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum FileErrorKind {
+    Read,
+    Write,
+    Damaged(String),
+    WrongFormat,
+    MissingFormat,
+    MissingVersion,
+    FutureVersion(u64),
+    UnsupportedVersion(u32),
+    NoMasters,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct FileError {
+    pub kind: FileErrorKind,
+    pub path: PathBuf,
+    pub detail: String,
+}
+
+impl FileError {
+    pub fn read(path: &Path, error: impl std::fmt::Display) -> Self {
+        Self {
+            kind: FileErrorKind::Read,
+            path: path.to_path_buf(),
+            detail: error.to_string(),
+        }
+    }
+
+    pub fn write(path: &Path, error: impl std::fmt::Display) -> Self {
+        Self {
+            kind: FileErrorKind::Write,
+            path: path.to_path_buf(),
+            detail: error.to_string(),
+        }
+    }
+
+    pub fn parse(path: &Path, error: DocumentParseError) -> Self {
+        let (kind, detail) = match error {
+            DocumentParseError::Damaged(detail) => (FileErrorKind::Damaged(detail.clone()), detail),
+            DocumentParseError::WrongFormat => (FileErrorKind::WrongFormat, String::new()),
+            DocumentParseError::MissingFormat => (FileErrorKind::MissingFormat, String::new()),
+            DocumentParseError::MissingVersion => (FileErrorKind::MissingVersion, String::new()),
+            DocumentParseError::FutureVersion(version) => {
+                (FileErrorKind::FutureVersion(version), String::new())
+            }
+            DocumentParseError::UnsupportedVersion(version) => {
+                (FileErrorKind::UnsupportedVersion(version), String::new())
+            }
+            DocumentParseError::NoMasters => (FileErrorKind::NoMasters, String::new()),
+        };
+        Self {
+            kind,
+            path: path.to_path_buf(),
+            detail,
+        }
+    }
+
+    pub fn title(&self) -> String {
+        crate::i18n::t(if matches!(self.kind, FileErrorKind::Write) {
+            "Could not save document"
+        } else {
+            "Could not open document"
+        })
+        .to_string()
+    }
+
+    pub fn message(&self) -> String {
+        match &self.kind {
+            FileErrorKind::Read => crate::i18n::t(
+                "The file could not be read. Check that it exists and that you have permission to read it.",
+            )
+            .to_string(),
+            FileErrorKind::Write => crate::i18n::t(
+                "The file could not be written. Check the folder and its permissions.",
+            )
+            .to_string(),
+            FileErrorKind::Damaged(_) => {
+                crate::i18n::t("The file is damaged or incomplete.").to_string()
+            }
+            FileErrorKind::WrongFormat => {
+                crate::i18n::t("This file is not a Runes document.").to_string()
+            }
+            FileErrorKind::MissingFormat => {
+                crate::i18n::t("The file has no Runes format marker.").to_string()
+            }
+            FileErrorKind::MissingVersion => {
+                crate::i18n::t("The file has no Runes format version.").to_string()
+            }
+            FileErrorKind::FutureVersion(version) => crate::tr!(
+                "This document was created with a newer version of Runes (file format {}).",
+                version
+            ),
+            FileErrorKind::UnsupportedVersion(version) => crate::tr!(
+                "The file uses an unsupported Runes format version ({}).",
+                version
+            ),
+            FileErrorKind::NoMasters => {
+                crate::i18n::t("The document does not contain a valid master.").to_string()
+            }
+        }
+    }
+
+    pub fn detail(&self) -> Option<&str> {
+        if self.detail.is_empty() {
+            None
+        } else {
+            Some(&self.detail)
+        }
+    }
+
+    pub fn path_label(&self) -> &Path {
+        &self.path
+    }
+
+    pub fn is_save_error(&self) -> bool {
+        matches!(self.kind, FileErrorKind::Write)
+    }
+}
+
+impl std::fmt::Display for FileError {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        write!(f, "{} ({})", self.message(), self.path.display())?;
+        if let Some(detail) = self.detail() {
+            write!(f, ": {detail}")?;
+        }
+        Ok(())
+    }
+}
 
 /// Selection to restore with an undo or redo step. The boolean operations use
 /// it so the original node selection comes back exactly.
@@ -63,7 +193,14 @@ impl Document {
     }
 
     pub fn title(&self) -> String {
-        format!("{} — Runes", self.font.family_name)
+        let name = self
+            .path
+            .as_ref()
+            .and_then(|path| path.file_name())
+            .map(|name| name.to_string_lossy().to_string())
+            .unwrap_or_else(|| self.font.family_name.clone());
+        let marker = if self.dirty { " •" } else { "" };
+        format!("{name}{marker} — Runes")
     }
 
     fn push_history(&mut self, selection: Option<SelectionSnapshot>) {
@@ -148,21 +285,26 @@ impl Document {
         Some(next.selection)
     }
 
-    pub fn save_as(&mut self, path: &Path) -> Result<(), String> {
-        let json = DocumentFile::wrap(self.font.clone()).to_json()?;
+    pub fn save_as(&mut self, path: &Path) -> Result<(), FileError> {
+        let json = DocumentFile::wrap_document(self.font.clone(), self.active_master)
+            .to_json()
+            .map_err(|error| FileError::write(path, error))?;
         if let Some(parent) = path.parent() {
-            std::fs::create_dir_all(parent).map_err(|e| e.to_string())?;
+            std::fs::create_dir_all(parent).map_err(|error| FileError::write(path, error))?;
         }
         let tmp = path.with_extension("runes.tmp");
-        std::fs::write(&tmp, json.as_bytes()).map_err(|e| e.to_string())?;
-        std::fs::rename(&tmp, path).map_err(|e| e.to_string())?;
+        std::fs::write(&tmp, json.as_bytes()).map_err(|error| FileError::write(path, error))?;
+        if let Err(error) = std::fs::rename(&tmp, path) {
+            let _ = std::fs::remove_file(&tmp);
+            return Err(FileError::write(path, error));
+        }
         self.path = Some(path.to_path_buf());
         self.saved_font = self.font.clone();
         self.dirty = false;
         Ok(())
     }
 
-    pub fn save(&mut self) -> Result<bool, String> {
+    pub fn save(&mut self) -> Result<bool, FileError> {
         match self.path.clone() {
             Some(path) => {
                 self.save_as(&path)?;
@@ -172,13 +314,14 @@ impl Document {
         }
     }
 
-    pub fn open(path: &Path) -> Result<Self, String> {
-        let text = std::fs::read_to_string(path)
-            .map_err(|e| format!("Could not read {}: {}", path.display(), e))?;
-        let mut font = DocumentFile::from_json(&text)?;
+    pub fn open(path: &Path) -> Result<Self, FileError> {
+        let text = std::fs::read_to_string(path).map_err(|error| FileError::read(path, error))?;
+        let file = DocumentFile::parse(&text).map_err(|error| FileError::parse(path, error))?;
+        let mut font = file.font;
         font.repair_layers();
         let mut doc = Self::new(font);
         doc.path = Some(path.to_path_buf());
+        doc.active_master = file.active_master.min(doc.font.masters.len().saturating_sub(1));
         Ok(doc)
     }
 
@@ -1687,6 +1830,203 @@ mod tests {
         assert_eq!(reopened.font.runes.len(), doc.font.runes.len());
         assert_eq!(reopened.font.family_name, "Runes Test");
         let _ = std::fs::remove_file(path);
+    }
+
+    #[test]
+    fn complete_document_state_roundtrips_through_a_real_file() {
+        let dir = std::env::temp_dir().join("runes-complete-roundtrip");
+        std::fs::create_dir_all(&dir).unwrap();
+        let path = dir.join("Complete.runes");
+        let mut font = build_demo_font();
+        font.family_name = "Roundtrip Sans".to_string();
+        font.units_per_em = 2048.0;
+        font.version_major = 2;
+        font.version_minor = 3;
+        font.copyright = "Copyright".to_string();
+        font.designer = "Designer".to_string();
+        font.designer_url = "https://example.test".to_string();
+        font.license = "OFL".to_string();
+        font.note = "Roundtrip note".to_string();
+        font.creation_date = "2026-01-02".to_string();
+        font.grid.spacing = 64.0;
+        font.grid.subdivision = 8;
+        font.custom_parameters.push(crate::model::CustomParameter {
+            name: "vendorID".to_string(),
+            value: "RNES".to_string(),
+        });
+        font.export_settings.family_name = "Export Sans".to_string();
+        font.export_settings.style_name = "Book".to_string();
+        font.export_settings.include_metadata = false;
+        font.export_settings.decimals = 3;
+        font.features.push(crate::model::FontFeature {
+            tag: "liga".to_string(),
+            code: "sub f i by fi;".to_string(),
+        });
+        let axis = font.add_custom_axis();
+        font.axes.custom[axis].tag = "opsz".to_string();
+        font.axes.custom[axis].name = "Optical size".to_string();
+        font.axes.custom[axis].min = 8.0;
+        font.axes.custom[axis].default = 12.0;
+        font.axes.custom[axis].max = 144.0;
+        font.masters[0].custom_axis_values[axis] = 12.0;
+        let bold = font.duplicate_master(0).expect("second master");
+        font.masters[bold].name = "Bold".to_string();
+        font.masters[bold].weight = 700.0;
+        font.masters[bold].ascender = 900.0;
+        font.masters[bold].custom_axis_values[axis] = 72.0;
+        let instance = font.add_instance();
+        font.instances[instance].name = "Display".to_string();
+        font.instances[instance].weight = 700.0;
+        font.instances[instance].axes[axis] = 72.0;
+        font.normalize_variable_space();
+
+        let a_id = font.rune_by_name("A").expect("A").id;
+        let color_id = font.take_id();
+        let a = font.runes.iter_mut().find(|rune| rune.id == a_id).unwrap();
+        a.unicode = Some(65);
+        a.category = crate::model::Category::Letter;
+        a.script = "Latin".to_string();
+        a.sub_category = "Uppercase".to_string();
+        a.export = false;
+        a.color = crate::model::RuneColor::Blue;
+        a.tags = vec!["display".to_string(), "caps".to_string()];
+        a.note = "A note".to_string();
+        a.production_name = "A.prod".to_string();
+        a.left_group = "Left".to_string();
+        a.right_group = "Right".to_string();
+        a.width_key = "=H+20".to_string();
+        a.lsb_key = "=H".to_string();
+        a.locked = true;
+        let layer = a.master_layer_mut(0).expect("A master layer");
+        layer.name = "Display master".to_string();
+        layer.width = 777.0;
+        layer.lsb = 33.0;
+        layer.visible = false;
+        layer.locked = true;
+        layer.mask = true;
+        layer.hints.push(Hint::new(HintAxis::Horizontal, 700.0, 80.0));
+        layer.guides.push(crate::model::Guide::vertical(10.0));
+        layer.anchors.push(Anchor {
+            name: "top".to_string(),
+            pos: P::new(250.0, 700.0),
+        });
+        let mut background = crate::model::BackgroundImage::new("reference.png");
+        background.x = 12.0;
+        background.y = 34.0;
+        background.scale = 2.0;
+        background.opacity = 0.5;
+        background.visible = false;
+        layer.background = Some(background);
+
+        let mut color_layer = Layer::new_master(color_id, "Fill", 0, 500.0);
+        color_layer.kind = LayerKind::Color;
+        color_layer.color = Some("#e04b4b".to_string());
+        a.layers.push(color_layer);
+
+        font.kerning.clear();
+        font.kerning.push(KerningPair::glyph("A", "V", -80.0));
+        font.kerning.push(KerningPair::group_pair("Left", "Right", -40.0));
+
+        let mut doc = Document::new(font.clone());
+        doc.active_master = bold;
+        doc.save_as(&path).expect("complete document saves");
+        assert!(!doc.dirty);
+        assert_eq!(doc.path.as_deref(), Some(path.as_path()));
+        assert!(doc.title().starts_with("Complete.runes"));
+        assert!(!doc.title().contains('•'));
+
+        let reopened = Document::open(&path).expect("complete document reopens");
+        assert_eq!(reopened.font, font);
+        assert_eq!(reopened.active_master, bold);
+        assert_eq!(reopened.path.as_deref(), Some(path.as_path()));
+        assert!(!reopened.dirty);
+        let a = reopened.font.rune_by_name("A").unwrap();
+        assert_eq!(a.tags, vec!["display", "caps"]);
+        assert_eq!(a.width_key, "=H+20");
+        assert_eq!(a.master_layer(0).unwrap().hints.len(), 1);
+        assert_eq!(a.master_layer(0).unwrap().guides.len(), 1);
+        assert_eq!(a.master_layer(0).unwrap().anchors[0].name, "top");
+        assert!(a.master_layer(0).unwrap().background.is_some());
+        assert!(a.layers.iter().any(|layer| layer.kind == LayerKind::Color));
+        assert_eq!(reopened.font.kerning.len(), 2);
+        let _ = std::fs::remove_dir_all(dir);
+    }
+
+    #[test]
+    fn project_title_marks_unsaved_changes_and_uses_the_file_name() {
+        let mut doc = Document::new(build_demo_font());
+        assert_eq!(doc.title(), "Runes Test — Runes");
+        doc.dirty = true;
+        assert_eq!(doc.title(), "Runes Test • — Runes");
+        doc.path = Some(PathBuf::from("C:/work/My Font.runes"));
+        assert_eq!(doc.title(), "My Font.runes • — Runes");
+    }
+
+    #[test]
+    fn file_errors_cover_missing_damaged_wrong_and_future_files() {
+        let dir = std::env::temp_dir().join("runes-file-errors");
+        std::fs::create_dir_all(&dir).unwrap();
+        let missing = dir.join("missing.runes");
+        assert!(matches!(
+            Document::open(&missing).err().expect("missing file error").kind,
+            FileErrorKind::Read
+        ));
+
+        let damaged = dir.join("damaged.runes");
+        std::fs::write(&damaged, "{\"format\":\"runes-document").unwrap();
+        assert!(matches!(
+            Document::open(&damaged).err().expect("damaged file error").kind,
+            FileErrorKind::Damaged(_)
+        ));
+
+        let wrong = dir.join("wrong.runes");
+        std::fs::write(&wrong, "{\"format\":\"other\",\"format_version\":4}").unwrap();
+        assert!(matches!(
+            Document::open(&wrong).err().expect("wrong format error").kind,
+            FileErrorKind::WrongFormat
+        ));
+
+        let future = dir.join("future.runes");
+        std::fs::write(&future, "{\"format\":\"runes-document\",\"format_version\":99}").unwrap();
+        let future_error = Document::open(&future).err().expect("future version error");
+        assert!(matches!(
+            future_error.kind,
+            FileErrorKind::FutureVersion(99)
+        ));
+        assert!(future_error.message().contains("99"));
+        let _ = std::fs::remove_dir_all(dir);
+    }
+
+    #[test]
+    fn failed_save_keeps_the_previous_path_and_dirty_state() {
+        let dir = std::env::temp_dir().join("runes-save-failure");
+        std::fs::create_dir_all(&dir).unwrap();
+        let destination = dir.join("not-a-file");
+        std::fs::create_dir_all(&destination).unwrap();
+        let mut doc = Document::new(build_demo_font());
+        doc.dirty = true;
+        let error = doc.save_as(&destination).err().expect("write error");
+        assert!(matches!(error.kind, FileErrorKind::Write));
+        assert!(doc.path.is_none());
+        assert!(doc.dirty);
+        assert!(!destination.with_extension("runes.tmp").exists());
+        let _ = std::fs::remove_dir_all(dir);
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn unreadable_file_is_reported_without_panicking() {
+        use std::os::unix::fs::PermissionsExt;
+        let dir = std::env::temp_dir().join("runes-unreadable");
+        std::fs::create_dir_all(&dir).unwrap();
+        let path = dir.join("private.runes");
+        let mut doc = Document::new(build_demo_font());
+        doc.save_as(&path).unwrap();
+        std::fs::set_permissions(&path, std::fs::Permissions::from_mode(0o000)).unwrap();
+        let error = Document::open(&path).err().expect("unreadable file error");
+        std::fs::set_permissions(&path, std::fs::Permissions::from_mode(0o600)).unwrap();
+        assert!(matches!(error.kind, FileErrorKind::Read));
+        let _ = std::fs::remove_dir_all(dir);
     }
 
     impl Document {

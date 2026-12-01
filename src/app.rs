@@ -8,7 +8,7 @@ use eframe::CreationContext;
 
 use crate::boolean::BooleanOp;
 use crate::demo;
-use crate::document::{Document, SelectionSnapshot};
+use crate::document::{Document, FileError, SelectionSnapshot};
 use crate::glyphsets;
 use crate::i18n::{t, tn};
 use crate::icons::Icon;
@@ -238,6 +238,7 @@ pub enum Modal {
     Shortcuts,
     About,
     UnsavedChanges,
+    FileError(FileError),
 }
 
 #[derive(Clone, Debug)]
@@ -318,6 +319,8 @@ pub struct RunesApp {
     pub actions: Vec<Action>,
     pub show_sidebar: bool,
     pub show_inspector: bool,
+    /// File chosen while a dirty document still needs a save/discard decision.
+    pub pending_open: Option<PathBuf>,
     /// Documentation captures scroll the inspector so the selected contours are visible.
     pub screenshot_scroll_inspector: Option<f32>,
     screenshot_path: Option<PathBuf>,
@@ -378,6 +381,7 @@ impl RunesApp {
             actions: Vec::new(),
             show_sidebar: true,
             show_inspector: true,
+            pending_open: None,
             screenshot_scroll_inspector: None,
             screenshot_path,
             screenshot_frames: 0,
@@ -398,6 +402,17 @@ impl RunesApp {
         }
         if view == "icons" {
             self.icon_gallery = true;
+            return;
+        }
+        if view == "file-error" {
+            self.doc = Some(Document::new(demo::build_demo_font()));
+            self.mode = Mode::Font;
+            self.modal = Modal::FileError(FileError::parse(
+                &PathBuf::from("C:/Projects/Specimen.runes"),
+                crate::model::DocumentParseError::Damaged(
+                    "unexpected end of JSON input".to_string(),
+                ),
+            ));
             return;
         }
         let font = demo::build_demo_font();
@@ -1221,11 +1236,27 @@ impl RunesApp {
                 self.mode = Mode::Font;
                 self.editor = EditorState::default();
                 self.font_view = FontViewState::new();
+                self.pending_open = None;
                 self.modal = Modal::None;
                 self.notify(tr!("{} opened", name));
             }
-            Err(error) => self.notify(error),
+            Err(error) => self.show_file_error(error),
         }
+    }
+
+    /// Opens a file without silently discarding edits in the current project.
+    pub fn request_open(&mut self, path: PathBuf) {
+        if self.doc.as_ref().is_some_and(|doc| doc.dirty) {
+            self.pending_open = Some(path);
+            self.modal = Modal::UnsavedChanges;
+        } else {
+            self.open_path(path);
+        }
+    }
+
+    pub fn show_file_error(&mut self, error: FileError) {
+        self.pending_open = None;
+        self.modal = Modal::FileError(error);
     }
 
     pub fn save(&mut self) {
@@ -1242,7 +1273,7 @@ impl RunesApp {
                 self.notify(t("Saved"));
             }
             Ok(false) => self.save_as(),
-            Err(error) => self.notify(error),
+            Err(error) => self.show_file_error(error),
         }
     }
 
@@ -1267,7 +1298,7 @@ impl RunesApp {
                     self.prefs.touch(&path, &name);
                     self.notify(t("Saved"));
                 }
-                Err(error) => self.notify(error),
+                Err(error) => self.show_file_error(error),
             }
         }
     }
@@ -1676,10 +1707,10 @@ impl RunesApp {
             }
             Action::OpenDialog => {
                 if let Some(path) = self.dialogs.pick_open() {
-                    self.open_path(path);
+                    self.request_open(path);
                 }
             }
-            Action::OpenPath(path) => self.open_path(path),
+            Action::OpenPath(path) => self.request_open(path),
             Action::Save => self.save(),
             Action::SaveAs => self.save_as(),
             Action::CloseDocument => {
@@ -3189,6 +3220,12 @@ impl RunesApp {
     /// both go through this path.
     pub fn ui(&mut self, ctx: &egui::Context) {
         ui::hits::begin_frame();
+        let window_title = self
+            .doc
+            .as_ref()
+            .map(|doc| doc.title())
+            .unwrap_or_else(|| t("Runes").to_string());
+        ctx.send_viewport_cmd(egui::ViewportCommand::Title(window_title));
         if self.icon_gallery {
             self.show_icon_gallery(ctx);
             self.handle_screenshot(ctx);

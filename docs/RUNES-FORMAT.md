@@ -1,6 +1,6 @@
 # Das `.runes`-Dateiformat
 
-Version 3 · Stand Phase 5
+Version 4 · Stand Phase 7
 
 Eine `.runes`-Datei speichert ein vollständiges Font-Projekt: Metadaten,
 Master, Runen (Glyphen), Ebenen, Konturen, Komponenten, Anker und Kerning. Sie
@@ -12,7 +12,8 @@ diffbar und von Werkzeugen außerhalb von Runes gelesen werden können.
 ```json
 {
   "format": "runes-document",
-  "format_version": 3,
+  "format_version": 4,
+  "active_master": 0,
   "font": { }
 }
 ```
@@ -23,11 +24,23 @@ diffbar und von Werkzeugen außerhalb von Runes gelesen werden können.
 - **Version:** `format_version` ist eine Ganzzahl und wird erhöht, sobald sich
   die Semantik ändert. Runes öffnet Dateien mit gleicher oder älterer Version
   und verweigert neuere Versionen mit einer verständlichen Meldung.
+- **Aktiver Master:** `active_master` ist der nullbasierte Index des zuletzt
+  gewählten Masters. Seit Version 4 wird er mitgespeichert; fehlt das Feld in
+  einer älteren Datei, gilt Master 0. Beim Laden wird ein zu großer Index auf
+  den letzten vorhandenen Master begrenzt.
 - **Schreiben:** atomar über eine temporäre Datei und `rename`, damit ein
-  Absturz beim Speichern keine halbe Datei hinterlässt.
+  Absturz beim Speichern keine halbe Datei hinterlässt. Schlägt Schreiben oder
+  Umbenennen fehl, bleibt der bisherige Dokumentpfad und der Dirty-Status
+  erhalten; die temporäre Datei wird entfernt.
 - **Unbekannte Felder** werden beim Lesen ignoriert (vorwärtskompatibel),
   gehen beim erneuten Schreiben aber verloren. Erweiterungen gehören daher in
   `font.custom_parameters` oder in eine neue Formatversion.
+- **Fehlerbehandlung:** Header und Version werden vor dem Font-Body gelesen.
+  Dadurch meldet eine Datei mit zukünftiger Version auch dann den
+  Versionskonflikt, wenn sich die Font-Struktur in dieser Version geändert hat.
+  Beschädigtes JSON, fehlende Kennung, fehlende Version, fehlende Master und
+  ungültige `units_per_em` werden abgewiesen, ohne das geöffnete Dokument zu
+  ersetzen.
 
 ## Koordinatensystem
 
@@ -72,11 +85,11 @@ und werden beim Export mit einer Meldung abgelehnt.
 über Font Info bearbeitet.
 
 Formatversion 2 ergänzt diese optionalen Felder. Formatversion 3 ergänzt
-Master-Positionen auf eigenen Achsen. Ältere Dateien mit `format_version: 1`
-werden unverändert geladen; fehlende Exporteinstellungen und Features erhalten
-neutrale Defaults (Projektfamilie, „Regular“, Metadaten an, zwei
-Nachkommastellen, keine Features). Beim nächsten Speichern schreibt Runes
-Version 3.
+Master-Positionen auf eigenen Achsen, Formatversion 4 den aktiven Master.
+Ältere Dateien mit `format_version: 1` werden unverändert geladen; fehlende
+Exporteinstellungen und Features erhalten neutrale Defaults (Projektfamilie,
+„Regular“, Metadaten an, zwei Nachkommastellen, keine Features). Beim nächsten
+Speichern schreibt Runes Version 4.
 
 ### Achsen und Instanzen
 
@@ -119,7 +132,7 @@ Die Felder existieren seit Formatversion 2. Ältere Dateien ohne `axes` oder
 Instanzliste. Formatversion 3 speichert zusätzlich pro Master die Position auf
 jeder eigenen Achse; fehlt `custom_axis_values` in einer v2-Datei, gilt für
 alle Achsen deren Standardwert. Beim nächsten Speichern schreibt Runes
-Version 3. Der variable OpenType-Export liest diese Werte direkt.
+Version 4. Der variable OpenType-Export liest diese Werte direkt.
 
 Der statische TrueType-Export verändert dieses Dateiformat nicht. Er liest den
 gewählten Master, die Runen mit `export: true`, die Ebenen dieses Masters und
@@ -418,7 +431,7 @@ Formatversion ist 2.
 Paare werden pro Schreibrichtung in Font-Units gespeichert. `leftIsGroup` und
 `rightIsGroup` sind optional und standardmäßig `false`; sie markieren, dass
 der jeweilige Name eine Kerning-Gruppe statt eines Glyphen meint. Ältere
-Dateien ohne diese Felder laden unverändert; die aktuelle Formatversion ist 2.
+Dateien ohne diese Felder laden unverändert; die aktuelle Formatversion ist 4.
 
 Die Gruppen eines Glyphen stehen in `leftGroup` und `rightGroup` der Rune.
 Beim Auflösen gilt: ein Glyph-Paar (`false`/`false`) ist eine Ausnahme und
@@ -428,16 +441,22 @@ entfernt den Eintrag dann aus der Liste.
 
 ## Validierung beim Laden
 
-1. `format` prüfen, `format_version` gegen die unterstützte Version abgleichen.
-2. Fehlende Masterebenen ergänzen, Ebenen entfernter Master verwerfen
+1. UTF-8-JSON lesen; beschädigtes oder abgeschnittenes JSON abweisen.
+2. `format` prüfen, `format_version` gegen die unterstützte Version abgleichen.
+   Eine zukünftige Version wird vor dem Font-Body abgewiesen.
+3. Mindestens einen Master und ein positives, endliches `units_per_em`
+   verlangen; `active_master` auf den gültigen Bereich begrenzen.
+4. Fehlende Masterebenen ergänzen, Ebenen entfernter Master verwerfen
    (`Font::repair_layers`).
-3. Unbekannte Kategorien auf `other` abbilden (Serde-Default).
-4. Fehlerhafte Dateien werden nicht überschrieben; die Meldung nennt den Grund.
+5. Unbekannte Kategorien auf `other` abbilden (Serde-Default).
+6. Fehlerhafte Dateien werden nicht überschrieben; die Oberfläche nennt Grund,
+   Pfad und – falls vorhanden – die technische Detailmeldung. Das aktuell
+   geöffnete Dokument bleibt dabei unverändert.
 
 ## Beispiele
 
 Ein vollständiges Beispielprojekt liegt unter
 [`examples/specimen.runes`](examples/specimen.runes). Es enthält Konturen mit
 Löchern, Komponenten, Anker, eine Sicherungsebene, Kerning und Metadaten im
-hier beschriebenen v1-Format. Neue Dokumente legt die Anwendung über „New
+hier beschriebenen Format. Neue Dokumente legt die Anwendung über „New
 Document“ an und speichert sie als UTF-8-JSON nach demselben Schema.

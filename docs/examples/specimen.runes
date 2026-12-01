@@ -1,6 +1,7 @@
 {
   "format": "runes-document",
-  "format_version": 3,
+  "format_version": 4,
+  "active_master": 0,
   "font": {
     "family_name": "Runes Specimen",
     "units_per_em": 1000.0,

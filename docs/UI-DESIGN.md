@@ -1,6 +1,6 @@
 # Runes — UI-Designsystem v2
 
-Status: **Phase 6 abgeschlossen — Zustandsmatrix und UI-Interaktionstests umgesetzt.**
+Status: **Phase 7 abgeschlossen — Projektformat, Dateisicherheit und Fehlerdialog umgesetzt.**
 Grundlage ist das separat gelieferte Dokument „Runes – UI-Designsystem (v2)“.
 Die dortigen Maße sind ungefähre Referenzwerte aus einem etwa 850 × 705 px
 großen Testfenster; sie werden auf die tatsächliche Fenstergröße und die
@@ -86,6 +86,8 @@ Visualisierung und wird nicht in die Anwendung übernommen.
 
 ![Datei-Menü mit Monoline-Icons und Kürzeln rechts](file-menu-v2.png)
 
+![Dateifehler im gestalteten Dialog mit Pfad, Detail und OK](file-error-v2.png)
+
 ![Font Info mit grünem aktivem Tab](dialogs-font-info-v2.png)
 
 ![Plug-in-Manager im neuen Dialogstil](dialogs-plugins-v2.png)
@@ -119,9 +121,35 @@ Visualisierung und wird nicht in die Anwendung übernommen.
   `shadow::popup()`. Der Theme-Test prüft diese Werte zentral.
 - **Tests:** Zwei neue UI-Interaktionstests decken Hover/Disabled in Menüs und
   alle Leerzustände ab; ein Design-Test prüft die gemeinsamen
-  Hover-/Fokus-/Pressed-Pfade. Insgesamt laufen 199 Tests, davon 51
-  UI-Interaktionstests. Phase 6 ist damit abgeschlossen; als Nächstes folgt
-  Runes Lite (Phase 7).
+  Hover-/Fokus-/Pressed-Pfade. Insgesamt laufen 209 Tests, davon 54
+  UI-Interaktionstests.
+
+### Projektdatei und Fehlerdialog (Phase 7, umgesetzt)
+
+- **Format:** `.runes` ist ein UTF-8-JSON-Container mit `format`,
+  `format_version: 4`, `active_master` und dem vollständigen Font-Body. Der
+  aktive Master wird seit Version 4 mitgespeichert; ältere Dateien defaulten
+  auf Master 0. Details stehen in [RUNES-FORMAT.md](RUNES-FORMAT.md).
+- **Dateifehler:** Ein eigener Dialog nutzt dieselbe `window_frame()`-Fläche,
+  `Radius::LG`, den zentralen Dialog-Schatten, `space`-Abstände und die
+  Monoline-`Info`-Ikone. Der Pfad und die technische Detailmeldung stehen
+  sekundär unter der verständlichen Erklärung; „OK“ ist die einzige primäre
+  Aktion. Es gibt keine neue Warnfarbe – die Hierarchie entsteht über
+  `ink::text`, `ink::muted` und `ink::faint`.
+- **Ungespeicherte Änderungen:** Der bestehende Abbrechen-Dialog wird auch
+  beim Öffnen eines anderen Projekts verwendet; Titel, Erklärung und
+  Primäraktion nennen dann „Speichern und öffnen“. Verwerfen öffnet erst nach
+  der Entscheidung, Abbrechen lässt das aktuelle Projekt unangetastet.
+- **Sichtbarkeit:** Der Fenstertitel trägt bei Änderungen den dezenten Punkt
+  `•`; die Statusleiste nennt zusätzlich „Ungespeicherte Änderungen“
+  beziehungsweise „Alle Änderungen gespeichert“.
+- **Tests:** Der praktische App-Roundtrip schreibt und liest eine echte Datei
+  inklusive aktivem Master, Metadaten, Features, Achsen, Runen-Tags,
+  Metrik-Schlüsseln, Hinweisen, Guides, Ankern, Hintergrund, Farbebene und
+  Kerning. Fehlerfall-Tests decken beschädigte, abgeschnittene, falsch
+  gekennzeichnete, zukünftige sowie fehlende Dateien und Schreibfehler ab.
+  Phase 6 und Phase 7 sind abgeschlossen; als Nächstes folgt Runes Lite
+  (Phase 8).
 
 ## Leitentscheidungen
 
@@ -181,8 +209,9 @@ Visualisierung und wird nicht in die Anwendung übernommen.
 Hover, Fokus, Drag, gedrückt, deaktiviert und leer sind für die umgestellten
 Ansichten definiert und über die zentralen Tokens verdrahtet. Die Ansichten
 des ersten und zweiten Inkrements sind neu fotografiert und gegen diese Regeln
-sowie die feste Palette geprüft. Die Zustandsmatrix ist umgesetzt, die
-UI-Interaktionstests sind aktualisiert; Phase 6 ist abgeschlossen.
+sowie die feste Palette geprüft. Die Zustandsmatrix, der Projektdatei-Fehler-
+dialog und die UI-Interaktionstests sind umgesetzt; Phase 6 und Phase 7 sind
+abgeschlossen.
 
 ## Begriff „Rune“ und „Glyph“
 
