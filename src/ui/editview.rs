@@ -398,6 +398,7 @@ fn canvas(app: &mut RunesApp, ui: &mut Ui) {
     let view = build_view(rect, &tab);
     let m = font.master_at(master);
     let width = layer.as_ref().map(|l| l.width).unwrap_or(500.0);
+    let metric_locks = metric_key_locks(&font, tab.rune_id);
     if app.editor.show_metrics {
         for (name, x) in [("metric.left", 0.0), ("metric.right", width)] {
             crate::ui::hits::record_raw(
@@ -537,7 +538,7 @@ fn canvas(app: &mut RunesApp, ui: &mut Ui) {
     }
 
     if app.editor.show_metrics {
-        draw_metrics(&clip, &view, m, width);
+        draw_metrics(&clip, &view, m, width, metric_locks);
     }
     if app.editor.show_nodes {
         if let Some(layer) = &layer {
@@ -796,7 +797,12 @@ fn zoom_at(app: &mut RunesApp, rect: Rect, pointer: Pos2, factor: f32) {
 
 fn draw_grid(painter: &egui::Painter, view: &ViewTransform, m: &Master, width: f64) {
     let spacing = 50.0;
-    let color = Color32::from_rgba_unmultiplied(60, 70, 80, 24);
+    let color = Color32::from_rgba_unmultiplied(
+        ink::text().r(),
+        ink::text().g(),
+        ink::text().b(),
+        20,
+    );
     let top = view.to_screen(P::new(0.0, m.ascender)).y;
     let bottom = view.to_screen(P::new(0.0, m.descender)).y;
     let mut x = 0.0;
@@ -821,13 +827,30 @@ fn draw_grid(painter: &egui::Painter, view: &ViewTransform, m: &Master, width: f
     }
 }
 
-fn draw_metrics(painter: &egui::Painter, view: &ViewTransform, m: &Master, width: f64) {
+fn draw_metrics(
+    painter: &egui::Painter,
+    view: &ViewTransform,
+    m: &Master,
+    width: f64,
+    locks: [bool; 2],
+) {
     let left = view.to_screen(P::new(0.0, 0.0)).x;
     let right = view.to_screen(P::new(width, 0.0)).x;
     let baseline = view.to_screen(P::new(0.0, 0.0)).y;
-    for x in [left, right] {
-        let handle = Rect::from_center_size(Pos2::new(x, baseline), Vec2::new(5.0, 16.0));
-        painter.rect_filled(handle, Radius::FULL, ink::accent_ink());
+    for (x, locked) in [(left, locks[0]), (right, locks[1])] {
+        if locked {
+            // A keyed edge cannot be dragged; the tiny key marks its dependency.
+            icons::paint(
+                painter,
+                Rect::from_center_size(Pos2::new(x, baseline), Vec2::splat(14.0)),
+                Icon::MetricKey,
+                ink::faint(),
+                1.3,
+            );
+        } else {
+            let handle = Rect::from_center_size(Pos2::new(x, baseline), Vec2::new(5.0, 16.0));
+            painter.rect_filled(handle, Radius::FULL, ink::accent_ink());
+        }
     }
     let metric = ink::accent_ink();
     let faint = Color32::from_rgba_unmultiplied(
@@ -1089,16 +1112,34 @@ fn node_tolerance(view: &ViewTransform) -> f32 {
     8.0 / view.scale.max(0.01)
 }
 
-fn hit_metric(layer: &Layer, view: &ViewTransform, pos: P) -> Option<MetricEdge> {
+fn metric_key_locks(font: &Font, rune_id: u64) -> [bool; 2] {
+    font.runes
+        .iter()
+        .find(|rune| rune.id == rune_id)
+        .map(|rune| {
+            [
+                !rune.width_key.trim().is_empty(),
+                !rune.lsb_key.trim().is_empty(),
+            ]
+        })
+        .unwrap_or([false, false])
+}
+
+fn hit_metric(
+    layer: &Layer,
+    view: &ViewTransform,
+    pos: P,
+    locks: [bool; 2],
+) -> Option<MetricEdge> {
     if (pos.y).abs() * view.scale as f64 > 10.0 {
         return None;
     }
     let tolerance = 9.0 / view.scale.max(0.01) as f64;
     if pos.x.abs() <= tolerance {
-        return Some(MetricEdge::Left);
+        return (!locks[1]).then_some(MetricEdge::Left);
     }
     if (pos.x - layer.width).abs() <= tolerance {
-        return Some(MetricEdge::Right);
+        return (!locks[0]).then_some(MetricEdge::Right);
     }
     None
 }
@@ -1226,9 +1267,10 @@ fn handle_input(
 
     if pressed {
         let metric_edge = if app.editor.tool == Tool::Select {
+            let locks = metric_key_locks(&font, tab.rune_id);
             layer
                 .as_ref()
-                .and_then(|layer| hit_metric(layer, view, font_pos))
+                .and_then(|layer| hit_metric(layer, view, font_pos, locks))
         } else {
             None
         };
@@ -1686,6 +1728,7 @@ fn handle_input(
                                 MetricEdge::Left => layer.lsb = start_lsb + delta,
                             }
                         }
+                        doc.align_metric_keys();
                         doc.touch();
                     }
                 }

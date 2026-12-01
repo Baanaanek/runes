@@ -493,7 +493,7 @@ impl RunesApp {
             }
             self.mode = Mode::Edit;
         }
-        if view == "metrics" {
+        if view == "metrics" || view == "auto-alignment" {
             let mut open_id = None;
             if let Some(doc) = self.doc.as_mut() {
                 let a_id = doc.font.rune_by_name("A").map(|rune| rune.id);
@@ -503,6 +503,9 @@ impl RunesApp {
                         for layer in &mut h.layers {
                             if layer.kind == crate::model::LayerKind::Master {
                                 layer.lsb = 40.0;
+                                if view == "auto-alignment" {
+                                    layer.width = 640.0;
+                                }
                             }
                         }
                     }
@@ -927,6 +930,7 @@ impl RunesApp {
             return;
         }
         self.prefs.palette = palette;
+        self.prefs.palette_selected = true;
         theme::set_palette(palette);
         theme::apply_style(ctx);
         ctx.request_repaint();

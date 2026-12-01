@@ -675,11 +675,38 @@ impl Document {
         self.dirty = true;
     }
 
-    pub fn set_width(&mut self, rune_id: u64, layer_id: u64, width: f64) {
-        if let Some(layer) = self.layer_mut(rune_id, layer_id) {
-            layer.width = width;
+    /// Re-applies metric keys without opening a history entry. Automatic
+    /// alignment uses this inside an edit that already owns its undo step.
+    pub fn align_metric_keys(&mut self) -> crate::model::MetricKeyReport {
+        let report = self.font.apply_metric_keys();
+        if report.changed > 0 {
             self.dirty = true;
         }
+        report
+    }
+
+    pub fn set_width(&mut self, rune_id: u64, layer_id: u64, width: f64) {
+        let Some(lsb) = self.layer(rune_id, layer_id).map(|layer| layer.lsb) else {
+            return;
+        };
+        self.set_metrics(rune_id, layer_id, width, lsb);
+    }
+
+    /// Updates the metrics of one layer and keeps keyed followers aligned.
+    /// Numeric inspector fields are live edits, so this adds no history step;
+    /// canvas drags snapshot before calling it.
+    pub fn set_metrics(&mut self, rune_id: u64, layer_id: u64, width: f64, lsb: f64) {
+        let Some(layer) = self.layer_mut(rune_id, layer_id) else {
+            return;
+        };
+        let width = width.max(0.0);
+        if (layer.width - width).abs() < 1e-9 && (layer.lsb - lsb).abs() < 1e-9 {
+            return;
+        }
+        layer.width = width;
+        layer.lsb = lsb;
+        self.align_metric_keys();
+        self.dirty = true;
     }
 
     /// Adds a straight-line rectangle as a new path.
@@ -2029,6 +2056,24 @@ mod tests {
         assert_eq!(a.master_layer(0).unwrap().lsb, 40.0);
 
         assert!(!doc.set_metric_keys(a_id, "=I", "=H"), "unchanged keys are a no-op");
+    }
+
+    #[test]
+    fn editing_a_source_metric_keeps_keyed_runes_aligned() {
+        let mut doc = Document::new(build_demo_font());
+        let a_id = doc.rune_by_name_id("A");
+        let h_id = doc.rune_by_name_id("H");
+        let h_layer = doc.active_layer_id(h_id).unwrap();
+        assert!(doc.set_metric_keys(a_id, "=H", "=H"));
+        assert_eq!(doc.rune(a_id).unwrap().master_layer(0).unwrap().width, 580.0);
+
+        doc.set_metrics(h_id, h_layer, 700.0, 60.0);
+        let a = doc.rune(a_id).unwrap().master_layer(0).unwrap();
+        assert_eq!(a.width, 700.0, "width follows the edited source");
+        assert_eq!(a.lsb, 60.0, "lsb follows the edited source");
+
+        doc.set_width(h_id, h_layer, 640.0);
+        assert_eq!(doc.rune(a_id).unwrap().master_layer(0).unwrap().width, 640.0);
     }
 
     #[test]

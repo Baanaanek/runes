@@ -8,7 +8,12 @@ use std::sync::OnceLock;
 use eframe::egui::{self, Color32, CornerRadius, FontFamily, FontId, Stroke, TextStyle};
 use serde::{Deserialize, Serialize};
 
-const LIGHT: Color32 = Color32::from_rgb(0xE0, 0xEC, 0xE8);
+/// Neutral paper base shared by every palette, so a cyan, magenta or orange
+/// interface no longer inherits a green cast.
+const PAPER: Color32 = Color32::from_rgb(0xF2, 0xF1, 0xEE);
+/// Shared graphite ink for text and outlines. Palette dark tones stay reserved
+/// for accent mixes, so no palette turns the whole interface navy or green.
+const INK: Color32 = Color32::from_rgb(0x20, 0x23, 0x21);
 const WHITE: Color32 = Color32::from_rgb(255, 255, 255);
 const BLACK: Color32 = Color32::from_rgb(0, 0, 0);
 
@@ -18,9 +23,9 @@ const BLACK: Color32 = Color32::from_rgb(0, 0, 0);
 #[serde(rename_all = "kebab-case")]
 #[repr(u8)]
 pub enum Palette {
+    #[default]
     Lime = 0,
     Magenta = 1,
-    #[default]
     Cyan = 2,
     Orange = 3,
 }
@@ -98,28 +103,31 @@ impl Colors {
     fn new(accent: u32, dark: u32) -> Self {
         let accent = color(accent);
         let dark = color(dark);
+        // Keep paper neutral for every palette; only chrome and controls carry
+        // the accent, so no palette leaves a green cast on the workspace.
+        let paper = PAPER;
         Self {
             accent,
             accent_ink: mix(accent, dark, 0.62),
             accent_dark: mix(accent, dark, 0.55),
             accent_deep: mix(accent, dark, 0.72),
-            accent_soft: mix(LIGHT, accent, 0.30),
-            accent_wash: mix(mix(LIGHT, WHITE, 0.54), accent, 0.10),
-            on_accent: mix(WHITE, LIGHT, 0.12),
-            text: dark,
-            text_strong: mix(dark, BLACK, 0.14),
-            muted: mix(dark, LIGHT, 0.17),
-            faint: mix(dark, LIGHT, 0.30),
-            paper: LIGHT,
-            panel: mix(LIGHT, WHITE, 0.54),
-            panel_raised: mix(LIGHT, WHITE, 0.84),
-            canvas: mix(LIGHT, WHITE, 0.28),
-            border: mix(LIGHT, dark, 0.17),
-            border_soft: mix(LIGHT, dark, 0.09),
-            hover: mix(LIGHT, accent, 0.09),
-            selected: mix(LIGHT, accent, 0.38),
+            accent_soft: mix(paper, accent, 0.30),
+            accent_wash: mix(mix(paper, WHITE, 0.54), accent, 0.10),
+            on_accent: mix(WHITE, paper, 0.12),
+            text: INK,
+            text_strong: mix(INK, BLACK, 0.14),
+            muted: mix(INK, paper, 0.15),
+            faint: mix(INK, paper, 0.27),
+            paper,
+            panel: mix(paper, WHITE, 0.54),
+            panel_raised: mix(paper, WHITE, 0.84),
+            canvas: mix(paper, WHITE, 0.35),
+            border: mix(paper, INK, 0.17),
+            border_soft: mix(paper, INK, 0.09),
+            hover: mix(paper, accent, 0.09),
+            selected: mix(paper, accent, 0.38),
             node_smooth: mix(accent, dark, 0.62),
-            node_corner: mix(dark, accent, 0.22),
+            node_corner: mix(INK, accent, 0.22),
             node_selected: mix(accent, dark, 0.55),
         }
     }
@@ -145,7 +153,7 @@ fn mix(from: Color32, to: Color32, t: f32) -> Color32 {
 // The editor draws on one thread; a thread-local palette also keeps parallel
 // interaction tests from changing each other's appearance.
 thread_local! {
-    static CURRENT: Cell<u8> = const { Cell::new(Palette::Cyan as u8) };
+    static CURRENT: Cell<u8> = const { Cell::new(Palette::Lime as u8) };
 }
 static PALETTE_COLORS: OnceLock<[Colors; 4]> = OnceLock::new();
 
@@ -164,8 +172,8 @@ pub fn palette() -> Palette {
     match CURRENT.with(|current| current.get()) {
         0 => Palette::Lime,
         1 => Palette::Magenta,
-        3 => Palette::Orange,
-        _ => Palette::Cyan,
+        2 => Palette::Cyan,
+        _ => Palette::Lime,
     }
 }
 
@@ -650,6 +658,16 @@ mod tests {
                     palette.key()
                 );
             }
+            // Text is shared graphite across palettes; only accents may carry
+            // the palette. This keeps cyan from looking navy and lime from
+            // tinting every label green.
+            for other in Palette::ALL {
+                assert_eq!(
+                    palette.colors().text,
+                    other.colors().text,
+                    "body ink must stay neutral"
+                );
+            }
             // Keep a visible hierarchy: secondary text is clearly darker than
             // the hints, so raising hint contrast does not flatten the UI.
             assert!(
@@ -674,14 +692,21 @@ mod tests {
     }
 
     #[test]
-    fn palettes_are_distinct_and_default_is_cyan() {
-        assert_eq!(Palette::default(), Palette::Cyan);
+    fn palettes_are_distinct_and_default_is_lime() {
+        assert_eq!(Palette::default(), Palette::Lime);
+        assert_eq!(palette(), Palette::Lime);
         let accents: Vec<Color32> = Palette::ALL.iter().map(|p| p.colors().accent).collect();
         for (index, accent) in accents.iter().enumerate() {
             assert!(!accents[..index].contains(accent), "accents must differ");
         }
         let cyan = Palette::Cyan.colors();
         assert_eq!(cyan.accent, Color32::from_rgb(0x0E, 0xB6, 0xE5));
-        assert_eq!(cyan.paper, LIGHT);
+        assert!(cyan.paper.r() >= cyan.paper.g());
+        assert!(
+            cyan.paper.r().max(cyan.paper.g()).max(cyan.paper.b())
+                - cyan.paper.r().min(cyan.paper.g()).min(cyan.paper.b())
+                <= 8,
+            "cyan paper must stay neutral, not mint"
+        );
     }
 }

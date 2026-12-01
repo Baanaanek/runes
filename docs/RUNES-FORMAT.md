@@ -1,6 +1,6 @@
 # Das `.runes`-Dateiformat
 
-Version 1 · Stand Phase 1
+Version 1 · Stand Phase 3
 
 Eine `.runes`-Datei speichert ein vollständiges Font-Projekt: Metadaten,
 Master, Runen (Glyphen), Ebenen, Konturen, Komponenten, Anker und Kerning. Sie
@@ -110,9 +110,10 @@ Master. Interpolation folgt in Phase 4.
   laden mit leeren Schlüsseln. Die Syntax ist `=Name`, `=Name+20` oder
   `=Name-20`: Der Wert der Zielrune im selben Master wird übernommen und der
   Offset addiert. Ketten werden rekursiv aufgelöst, Zyklen und unbekannte Ziele
-  verändern keinen Wert. Schlüssel werden beim Setzen im Editor und über die
-  Anwenden-Aktion ausgewertet; das Öffnen einer Datei zeigt die gespeicherten
-  Metriken unverändert. Die Formatversion bleibt deshalb 1.
+  verändern keinen Wert. Schlüssel werden beim Setzen, bei jeder Änderung einer
+  Quellmetrik im Editor und über die Anwenden-Aktion ausgewertet; das Öffnen
+  einer Datei zeigt die gespeicherten Metriken unverändert. Die Formatversion
+  bleibt deshalb 1.
 
 ### Layer
 

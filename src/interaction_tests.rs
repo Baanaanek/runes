@@ -1852,7 +1852,7 @@ fn appearance_palette_switches_live_and_returns_to_default() {
     // The auto-sized preferences window settles over a few frames.
     ui.frame();
     ui.frame();
-    assert_eq!(ui.app.prefs.palette, crate::theme::Palette::Cyan);
+    assert_eq!(ui.app.prefs.palette, crate::theme::Palette::Lime);
 
     ui.click("prefs.palette.magenta");
     assert_eq!(ui.app.prefs.palette, crate::theme::Palette::Magenta);
@@ -2193,6 +2193,51 @@ fn measurement_guides_create_drag_delete_and_persist() {
     assert_eq!(ui.layer().guides.len(), 2);
 
     let _ = std::fs::remove_file(&path);
+}
+
+#[test]
+fn automatic_alignment_tracks_a_dragged_source_and_locks_keyed_handles() {
+    let mut ui = Ui::new();
+    ui.open_demo();
+    ui.open_edit("A");
+
+    ui.click("metric.width_key");
+    ui.type_text("=H");
+    ui.key(Key::Tab, Modifiers::default());
+    assert_eq!(ui.app.doc.as_ref().unwrap().font.rune_by_name("A").unwrap().master_layer(0).unwrap().width, 580.0);
+
+    // Drag the source edge: the keyed A follows in the same undo step.
+    ui.open_edit("H");
+    let (_, view) = ui.canvas_view();
+    let source_width = ui.layer().width;
+    let right = view.to_screen(P::new(source_width, 0.0));
+    ui.drag(
+        right,
+        Pos2::new(right.x + 40.0, right.y),
+        Modifiers::default(),
+    );
+    let followed = ui.app.doc.as_ref().unwrap().font.rune_by_name("A").unwrap().master_layer(0).unwrap().width;
+    assert!((followed - (source_width + 40.0 / view.scale as f64)).abs() < 1.5);
+    assert_eq!(
+        ui.app.doc.as_ref().unwrap().font.rune_by_name("H").unwrap().master_layer(0).unwrap().width,
+        followed
+    );
+
+    ui.key(Key::Z, command());
+    assert!((ui.app.doc.as_ref().unwrap().font.rune_by_name("A").unwrap().master_layer(0).unwrap().width - source_width).abs() < 1e-9);
+    ui.key(Key::Z, command_shift());
+    assert_eq!(ui.app.doc.as_ref().unwrap().font.rune_by_name("A").unwrap().master_layer(0).unwrap().width, followed);
+
+    // A keyed metric edge is locked: dragging it must not change width.
+    ui.open_edit("A");
+    let (_, view) = ui.canvas_view();
+    let locked = view.to_screen(P::new(followed, 0.0));
+    ui.drag(
+        locked,
+        Pos2::new(locked.x + 60.0, locked.y),
+        Modifiers::default(),
+    );
+    assert_eq!(ui.app.doc.as_ref().unwrap().font.rune_by_name("A").unwrap().master_layer(0).unwrap().width, followed);
 }
 
 #[test]

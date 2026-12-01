@@ -23,9 +23,14 @@ pub struct Preferences {
     /// Interface language. German is the default.
     #[serde(default)]
     pub language: crate::i18n::Lang,
-    /// Interface color palette. Cyan is the default.
+    /// Interface color palette. Lime is the default.
     #[serde(default)]
     pub palette: crate::theme::Palette,
+    /// Whether the user actively picked a palette. Older preference files have
+    /// no marker, so their saved palette is treated as the old default and
+    /// migrated to Lime once.
+    #[serde(default)]
+    pub palette_selected: bool,
     /// Whether preferences may touch the disk. Tests disable this.
     #[serde(skip)]
     pub persist: bool,
@@ -46,7 +51,8 @@ impl Default for Preferences {
             show_start_window: true,
             node_size: 1.0,
             language: crate::i18n::Lang::De,
-            palette: crate::theme::Palette::Cyan,
+            palette: crate::theme::Palette::Lime,
+            palette_selected: false,
             persist: true,
         }
     }
@@ -82,7 +88,14 @@ impl Preferences {
         };
         let mut prefs: Self = serde_json::from_str(&text).unwrap_or_default();
         prefs.recent.retain(|entry| !is_legacy_sample(entry));
+        prefs.migrate_palette();
         prefs
+    }
+
+    fn migrate_palette(&mut self) {
+        if !self.palette_selected {
+            self.palette = crate::theme::Palette::default();
+        }
     }
 
     pub fn save(&self) {
@@ -203,17 +216,30 @@ mod tests {
         assert_eq!(prefs.language, crate::i18n::Lang::De);
         prefs.language = crate::i18n::Lang::En;
         prefs.palette = crate::theme::Palette::Orange;
+        prefs.palette_selected = true;
         let json = serde_json::to_string(&prefs).unwrap();
         let back: Preferences = serde_json::from_str(&json).unwrap();
         assert_eq!(back.language, crate::i18n::Lang::En);
         assert_eq!(back.palette, crate::theme::Palette::Orange);
+        assert!(back.palette_selected);
 
         // Older preference files have no language or palette field and use the
-        // German, Cyan defaults.
+        // German, Lime defaults.
         let old = r#"{"recent":[],"show_start_window":true,"node_size":1.0}"#;
         let parsed: Preferences = serde_json::from_str(old).unwrap();
         assert_eq!(parsed.language, crate::i18n::Lang::De);
-        assert_eq!(parsed.palette, crate::theme::Palette::Cyan);
+        assert_eq!(parsed.palette, crate::theme::Palette::Lime);
+
+        // A palette saved by the old default is migrated to Lime, while an
+        // explicit choice is preserved.
+        let mut old_default: Preferences =
+            serde_json::from_str(r#"{"palette":"cyan"}"#).unwrap();
+        old_default.migrate_palette();
+        assert_eq!(old_default.palette, crate::theme::Palette::Lime);
+        let mut chosen: Preferences =
+            serde_json::from_str(r#"{"palette":"orange","palette_selected":true}"#).unwrap();
+        chosen.migrate_palette();
+        assert_eq!(chosen.palette, crate::theme::Palette::Orange);
     }
 
     #[test]

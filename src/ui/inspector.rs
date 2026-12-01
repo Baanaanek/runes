@@ -66,6 +66,8 @@ pub fn font_panel(app: &mut RunesApp, ui: &mut Ui) {
                 .unwrap_or_default();
             let mut width = rune.master_layer(master).map(|l| l.width).unwrap_or(0.0);
             let mut lsb = rune.master_layer(master).map(|l| l.lsb).unwrap_or(0.0);
+            let width_keyed = !rune.width_key.trim().is_empty();
+            let lsb_keyed = !rune.lsb_key.trim().is_empty();
             let mut left_group = rune.left_group.clone();
             let mut right_group = rune.right_group.clone();
             let mut mutation = false;
@@ -83,13 +85,29 @@ pub fn font_panel(app: &mut RunesApp, ui: &mut Ui) {
             ui.add_space(4.0);
             ui.horizontal(|ui| {
                 widgets::field_label(ui, t("Width"));
-                if widgets::number_input(ui, &mut width, "", 62.0).changed() {
+                let width_response = ui
+                    .add_enabled_ui(!width_keyed, |ui| {
+                        widgets::number_input(ui, &mut width, "", 62.0)
+                    })
+                    .inner;
+                if width_response.changed() {
                     mutation = true;
+                }
+                if width_keyed {
+                    width_response.on_hover_text(t("Set by a metric key"));
                 }
                 ui.add_space(8.0);
                 widgets::field_label(ui, t("LSB"));
-                if widgets::number_input(ui, &mut lsb, "", 48.0).changed() {
+                let lsb_response = ui
+                    .add_enabled_ui(!lsb_keyed, |ui| {
+                        widgets::number_input(ui, &mut lsb, "", 48.0)
+                    })
+                    .inner;
+                if lsb_response.changed() {
                     mutation = true;
+                }
+                if lsb_keyed {
+                    lsb_response.on_hover_text(t("Set by a metric key"));
                 }
             });
 
@@ -161,6 +179,7 @@ pub fn font_panel(app: &mut RunesApp, ui: &mut Ui) {
                             }
                         }
                     }
+                    doc.align_metric_keys();
                     doc.touch();
                 }
             }
@@ -255,25 +274,39 @@ pub fn edit_panel(app: &mut RunesApp, ui: &mut Ui) {
         widgets::section_label(ui, t("Metrics"));
         let mut width = layer.as_ref().map(|l| l.width).unwrap_or(500.0);
         let mut lsb = layer.as_ref().map(|l| l.lsb).unwrap_or(0.0);
+        let width_keyed = !rune.width_key.trim().is_empty();
+        let lsb_keyed = !rune.lsb_key.trim().is_empty();
         let mut changed_width = false;
         ui.horizontal(|ui| {
             widgets::field_label(ui, t("Width"));
-            if widgets::number_input(ui, &mut width, "", 66.0).changed() {
+            let width_response = ui
+                .add_enabled_ui(!width_keyed, |ui| {
+                    widgets::number_input(ui, &mut width, "", 66.0)
+                })
+                .inner;
+            if width_response.changed() {
                 changed_width = true;
+            }
+            if width_keyed {
+                width_response.on_hover_text(t("Set by a metric key"));
             }
             ui.add_space(6.0);
             widgets::field_label(ui, t("LSB"));
-            if widgets::number_input(ui, &mut lsb, "", 48.0).changed() {
+            let lsb_response = ui
+                .add_enabled_ui(!lsb_keyed, |ui| {
+                    widgets::number_input(ui, &mut lsb, "", 48.0)
+                })
+                .inner;
+            if lsb_response.changed() {
                 changed_width = true;
+            }
+            if lsb_keyed {
+                lsb_response.on_hover_text(t("Set by a metric key"));
             }
         });
         if changed_width {
             if let Some(doc) = app.doc.as_mut() {
-                if let Some(layer) = doc.layer_mut(tab.rune_id, tab.layer_id) {
-                    layer.width = width.max(0.0);
-                    layer.lsb = lsb;
-                    doc.touch();
-                }
+                doc.set_metrics(tab.rune_id, tab.layer_id, width, lsb);
             }
         }
 
@@ -1057,6 +1090,7 @@ fn metric_keys_section(
     let mut apply = false;
     ui.horizontal(|ui| {
         widgets::section_label(ui, t("Metric keys"));
+        widgets::badge(ui, t("Automatic"), ink::muted());
         ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
             if widgets::icon_button(ui, Icon::MetricKey, 22.0, t("Apply metric keys"))
                 .clicked()

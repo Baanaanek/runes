@@ -390,7 +390,7 @@ pub fn show(app: &mut RunesApp, ctx: &egui::Context) {
                                 .color(ink::text_strong()),
                         );
                         ui.label(
-                            egui::RichText::new(tr!("Version {} · Phase 1", env!("CARGO_PKG_VERSION")))
+                            egui::RichText::new(tr!("Version {} · Phase 3", env!("CARGO_PKG_VERSION")))
                                 .font(theme::font(10.5))
                                 .color(ink::faint()),
                         );

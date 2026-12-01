@@ -5,10 +5,11 @@ langfristig plattformübergreifendes Projekt angelegt: Die einzige
 Windows-spezifische Stelle ist das Laden der UI-Schrift und die native
 Dateiauswahl; Grafik, Layout und Geometrie sind plattformneutral.
 
-> **Status: Phase 1.** Der Kern (Dokumentformat, Font View, Edit View,
-> Zeichenwerkzeuge, Ebenen, Undo, SVG-Export) ist implementiert und getestet.
-> Der Funktionsumfang der Projektplanung wird schrittweise ergänzt — siehe
-> [Roadmap](#roadmap).
+> **Status: Phase 2 abgeschlossen, Phase 3 in Arbeit.** Dokumentformat, Font
+> View, Edit View, Zeichenwerkzeuge, Ebenen, Undo, SVG-Export und die
+> professionellen Pfadwerkzeuge sind implementiert und getestet; aus Phase 3
+> sind Kerning, Metrik-Schlüssel und automatische Ausrichtung fertig. Der
+> Funktionsumfang wird schrittweise ergänzt — siehe [Roadmap](#roadmap).
 
 ![Startfenster](docs/screenshot-start.png)
 
@@ -16,7 +17,7 @@ Dateiauswahl; Grafik, Layout und Geometrie sind plattformneutral.
 
 ```bash
 cargo run            # startet Runes
-cargo test           # 138 Tests, davon 34 UI-Interaktionstests
+cargo test           # 140 Tests, davon 35 UI-Interaktionstests
 cargo build --release
 ```
 
@@ -44,7 +45,7 @@ Dokumente entstehen über „New Document“, bestehende `.runes`-Dateien über
 Komponenten, Ankern, einer Sicherungsebene und Kerning liegt unter
 [`docs/examples/specimen.runes`](docs/examples/specimen.runes).
 
-## Funktionen (Phase 1)
+## Funktionen
 
 **Dokumente**
 - `.runes`-Dateiprojekt (JSON, versioniert, atomar gespeichert) mit Font-,
@@ -198,11 +199,21 @@ Komponenten, Ankern, einer Sicherungsebene und Kerning liegt unter
   Angleichen und Undo/Redo fassen jeweils genau einen Schritt zusammen.
 
   ![Metrik-Schlüssel für die A: Breite und LSB folgen der H](docs/metric-keys.png)
+- Automatische Metrik-Ausrichtung: Ändert sich eine Quellmetrik – im Inspector
+  oder durch Ziehen der Metrik-Kante –, folgen alle über Schlüssel gebundenen
+  Runen sofort. Beim Ziehen liegen Quell- und Folgewert im selben Undo-Schritt.
+  Gebundene Breiten und LSB-Felder sind gesperrt und tragen ein Schlüsselsymbol
+  statt eines Ziehpunkts; zum direkten Bearbeiten wird der Schlüssel entfernt.
+
+  ![Gebundene Metriken mit Automatik-Kennzeichnung und gesperrten Feldern](docs/auto-alignment.png)
 
 **Darstellung**
 - Vier Farbpaletten in Einstellungen → Darstellung → Farbpalette: **Limette**,
-  **Magenta**, **Cyan** (Standard) und **Orange**. Jede Palette übernimmt die
-  gelieferte Akzent-, Dunkel- und Hellfarbe für Flächen, Text und Bedienelemente.
+  **Magenta**, **Cyan** und **Orange**; **Limette ist der Standard**. Jede
+  Palette setzt ihren Akzent für Chrome, Auswahl und Bedienelemente ein; Text
+  und Konturen bleiben palettenunabhängig graphitfarben, und die Papierflächen
+  bleiben neutral. So erbt weder Cyan einen Mintstich noch Limette grüne
+  Beschriftungen oder einen grünlichen Arbeitsbereich.
   Die kräftige Akzentfarbe prägt sichtbar die Oberfläche: Marken an
   Abschnittsüberschriften, aktive Werkzeuge und Ansichten, Reiter, Auswahl-
   flächen, Kartenkanten und die Linie unter der Menüleiste. Wo Text auf Farbe
@@ -327,8 +338,9 @@ Abgedeckt sind:
   und No-op ohne Historie.
 - Farbpaletten: die Einstellungen zeigen alle vier Paletten als klickbare
   Vorschau; ein Klick stellt das egui-Theme sofort um, die Präferenz wird
-  gespeichert und alte Einstellungsdateien ohne `palette`-Feld fallen auf Cyan
-  zurück. Unit-Tests prüfen für jede Palette Text-, Akzent-, Button- und
+  gespeichert. Alte Einstellungsdateien ohne ausdrückliche Palettenwahl werden
+  einmalig auf Limette migriert; eine bewusst gewählte Palette bleibt erhalten.
+  Unit-Tests prüfen für jede Palette Text-, Akzent-, Button- und
   Hinweis-Kontrast (Hinweise ≥ 4,5:1 auf Papier, Panel und Karte), den Abstand
   zwischen Sekundärtext und Hinweisen, die Lesbarkeit von Text auf
   Auswahlflächen und dass Auswahlflächen den Farbton der Palette tragen.
@@ -343,6 +355,10 @@ Abgedeckt sind:
   sich einzeln rückgängig machen und wiederherstellen. Der Anwenden-Button
   übernimmt eine geänderte Quelle als einen Undo-Schritt, und nach Speichern
   und Wiederöffnen stehen Schlüssel und aufgelöste Metriken im Dokument.
+- Automatische Metrik-Ausrichtung: Das Ziehen der Quellkante ändert die Quelle
+  und alle gebundenen Runen in einem Schritt; Undo und Redo stellen beide Werte
+  gemeinsam wieder her. Eine gebundene Metrik-Kante lässt sich nicht ziehen,
+  und ein direkter Inspector-Wert bleibt unverändert.
 - Messhilfslinien: Das Werkzeug legt per Klick eine waagerechte und per
   Umschalt-Klick eine senkrechte Linie an, Ziehen verschiebt sie mit genau
   einem Undo-Schritt, der Inspector wählt und löscht sie, und nach Speichern
@@ -430,8 +446,10 @@ Schritten.
    Metrik-Schlüssel** – Breite und LSB folgen optional einer anderen Rune
    (`=H`, `=H+20`, `=H-20`), Ketten werden rekursiv aufgelöst, Fehler und
    Zyklen bleiben ohne Wertänderung sichtbar, und Setzen wie erneutes
-   Angleichen sind je ein Undo-Schritt. **Als Nächstes offen: automatische
-   Ausrichtung.**
+   Angleichen sind je ein Undo-Schritt. **Fertig: Automatische Ausrichtung** –
+   Änderungen an Quellmetriken aktualisieren alle gebundenen Runen sofort,
+   Canvas-Züge bleiben ein Undo-Schritt, und gebundene Metrik-Kanten sind
+   gesperrt. **Als Nächstes offen: vertikale Metriken.**
 4. **Phase 4 — Fonts:** Font Info (Exports, Features, Custom Parameters),
    Master-Verwaltung, Interpolation und Variable Fonts, OpenType-Export
    (CFF/TTF), UFO-Import/-Export.
