@@ -14,7 +14,8 @@ Dateiauswahl; Grafik, Layout und Geometrie sind plattformneutral.
 > hält für jede Rune die passenden Masterebenen bereit. Die Interpolation
 > verschmilzt zwei kompatible Master zu einem neuen statischen Master. Die
 > Variable-Ansicht definiert Achsen und benannte Instanzen mit Koordinaten;
-> der variable OpenType-Export bleibt ein späterer Schritt. Der Funktionsumfang
+> der statische TrueType-Export schreibt eine installierbare `.ttf` für einen
+> Master; der variable OpenType-Export bleibt ein späterer Schritt. Der Funktionsumfang
 > wird schrittweise ergänzt — siehe [Roadmap](#roadmap).
 
 ![Startfenster](docs/screenshot-start.png)
@@ -23,7 +24,7 @@ Dateiauswahl; Grafik, Layout und Geometrie sind plattformneutral.
 
 ```bash
 cargo run            # startet Runes
-cargo test           # 154 Tests, davon 41 UI-Interaktionstests
+cargo test           # 159 Tests, davon 42 UI-Interaktionstests
 cargo build --release
 ```
 
@@ -266,6 +267,8 @@ Komponenten, Ankern, einer Sicherungsebene und Kerning liegt unter
 
   ![Variable-Ansicht mit Gewichts-/Breitenachse, eigener Achse und benannter Instanz](docs/variable-fonts.png)
 
+  ![OpenType-Export mit Master-Auswahl, Glyphenanzahl und TTF-Aktion](docs/opentype-export.png)
+
 **Darstellung**
 - Vier Farbpaletten in Einstellungen → Darstellung → Farbpalette: **Limette**,
   **Magenta**, **Cyan** und **Orange**; **Limette ist der Standard**. Jede
@@ -286,6 +289,15 @@ Komponenten, Ankern, einer Sicherungsebene und Kerning liegt unter
 
 **Export**
 - Glyphen als SVG mit echter Kurvengeometrie (`fill-rule="evenodd"`).
+- Statische TrueType-Schrift (`.ttf`) für den in Font Info gewählten Master:
+  Umrisse als `glyf`-Konturen (Kubiken werden mit zwei Quadratiken pro Segment
+  angenähert), aufgelöste Komponenten sowie `cmap`, `hmtx`, `hhea`, `head`,
+  `maxp`, `OS/2`, `name` und `post`. Familie und Schnittname kommen aus den
+  Exporteinstellungen; Designer, Copyright und Lizenz werden nur bei aktiver
+  Metadatenoption aufgenommen. Der Export ist schreibgeschützt und erzeugt
+  keinen Undo-Schritt. Variationstabellen und Feature-Code sind noch nicht
+  Bestandteil dieses Schritts; maskierte Runen werden mit einer klaren Meldung
+  abgelehnt, statt einen falschen Umriss zu schreiben.
 
 **Bedienung**
 - Menüleiste, kontextsensitive Aktionen, Tastenkürzel (Windows: Ctrl statt Cmd),
@@ -314,6 +326,7 @@ src/glyphsets.rs  Eingebaute Rune-Sets und Unicode-Namen
 src/render.rs     Flattening, Konturzähler, Non-Zero-Scanline-Füllung
 src/boolean.rs    Boolesche Pfadoperationen (i_overlay, Non-Zero)
 src/export.rs     SVG-Export
+src/opentype.rs   statischer TrueType-Export (glyf, cmap, Namen, Metriken)
 src/theme.rs      Farben, Typografie, Icons-Grundlage, App-Icon
 src/icons.rs      Vektor-Icons (24×24-Designraster)
 src/ui/           Startfenster, Font View, Edit View, Inspector, Dialoge
@@ -449,6 +462,13 @@ Abgedeckt sind:
   Speichern/Wiederöffnen prüfen Achse, Instanzname und Koordinate. Unit-Tests
   decken Tag- und Bereichsnormalisierung, Koordinaten-Clamping, ID-Vergabe,
   den Datei-Roundtrip sowie v1-Dateien ohne `axes`/`instances` ab.
+- Statischer TrueType-Export: Der echte OpenType-Dialog wählt den Master,
+  exportiert die `.ttf` über den geskripteten Speicherdialog und prüft den
+  TrueType-Header sowie `head`, `glyf`, `loca`, `cmap` und `name`. Die
+  GUI-Sitzung schaltet davor die Export-Metadaten über Font Info, führt Undo
+  und Redo aus und speichert das Dokument, bevor sie es wieder öffnet. Unit-
+  Tests validieren Tabellen, Prüfsumme, Glyph- und Komponentenzerlegung,
+  Quadratik-Konvertierung und die Metadaten-Namenseinträge.
 - Messhilfslinien: Das Werkzeug legt per Klick eine waagerechte und per
   Umschalt-Klick eine senkrechte Linie an, Ziehen verschiebt sie mit genau
   einem Undo-Schritt, der Inspector wählt und löscht sie, und nach Speichern
@@ -558,7 +578,10 @@ Schritten.
    Master-/Ebenenstruktur. **Fertig: Variablen-Designraum** – Weight- und
    Width-Achse sowie eigene Achsen und benannte Instanzen sind editierbar,
    werden validiert, normalisiert und im bestehenden Format gespeichert.
-   **Als Nächstes offen: variabler OpenType-Export.**
+   **Fertig: statischer TrueType-Export** – der aktive Master wird als
+   installierbare `.ttf` mit `glyf`-Umrissen, `cmap`, Metriken und Namen
+   geschrieben; Komponenten werden aufgelöst und Export-Metadaten respektiert.
+   **Als Nächstes offen: variabler OpenType-Export** (`fvar`/`gvar`).
 5. **Phase 5 — Erweitert:** OpenType-Feature-Editor, Hinting, Farbschriften,
    Python-Skripte, Plugin-Manager, Debian-Build.
 

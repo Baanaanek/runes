@@ -232,6 +232,7 @@ pub enum Modal {
     None,
     NewDocument(ui::dialogs::NewDocumentState),
     FontInfo(ui::dialogs::FontInfoState),
+    ExportFont(ui::dialogs::ExportFontState),
     Preferences,
     Shortcuts,
     About,
@@ -249,6 +250,7 @@ pub enum Action {
     CloseDocument,
     Quit,
     ExportSvg,
+    ExportFont,
     LoadBackgroundImage,
     RemoveBackgroundImage,
     Undo,
@@ -422,6 +424,10 @@ impl RunesApp {
         if view == "fontinfo" {
             let font = self.doc.as_ref().unwrap().font.clone();
             self.modal = Modal::FontInfo(ui::dialogs::FontInfoState::new(&font));
+        }
+        if view == "export" {
+            let master = self.doc.as_ref().map(|doc| doc.active_master).unwrap_or(0);
+            self.modal = Modal::ExportFont(ui::dialogs::ExportFontState::new(master));
         }
         if view == "list" {
             self.font_view.grid_mode = 1;
@@ -1154,6 +1160,57 @@ impl RunesApp {
         ));
     }
 
+    /// Writes a static TrueType font for one master. Export is read-only, so it
+    /// deliberately does not create an undo step.
+    pub fn export_ttf(&mut self, master: usize) -> bool {
+        let Some(doc) = &self.doc else {
+            return false;
+        };
+        let font = doc.font.clone();
+        let start_dir = doc
+            .path
+            .as_ref()
+            .and_then(|path| path.parent())
+            .map(PathBuf::from);
+        let family = font.export_settings.family(&font);
+        let style = font.export_settings.style();
+        let default_name = format!(
+            "{}-{}.ttf",
+            sanitize_file_name(family),
+            sanitize_file_name(style)
+        );
+        let Some(path) = self.dialogs.save_file_with_filter(
+            &default_name,
+            start_dir.as_deref(),
+            "TrueType Font",
+            &["ttf"],
+        ) else {
+            return false;
+        };
+        let path = with_extension(path, "ttf");
+        let bytes = match crate::opentype::build_ttf(&font, master) {
+            Ok(bytes) => bytes,
+            Err(error) => {
+                self.notify(error);
+                return false;
+            }
+        };
+        if let Err(error) = std::fs::write(&path, bytes) {
+            self.notify(tr!(
+                "Could not write {}: {}",
+                path.display().to_string(),
+                error.to_string()
+            ));
+            return false;
+        }
+        let name = path
+            .file_name()
+            .map(|name| name.to_string_lossy().to_string())
+            .unwrap_or_else(|| path.display().to_string());
+        self.notify(tr!("Exported {} as TrueType", name));
+        true
+    }
+
     pub fn selected_or_current_rune_ids(&self) -> Vec<u64> {
         if self.mode == Mode::Edit {
             self.editor
@@ -1341,6 +1398,13 @@ impl RunesApp {
                 }
             }
             Action::ExportSvg => self.export_svg(),
+            Action::ExportFont => {
+                if let Some(doc) = &self.doc {
+                    self.modal = Modal::ExportFont(ui::dialogs::ExportFontState::new(
+                        doc.active_master,
+                    ));
+                }
+            }
             Action::LoadBackgroundImage => {
                 let Some(tab) = self.editor.current().cloned() else {
                     return;
@@ -2241,6 +2305,16 @@ impl RunesApp {
                     .clicked()
                 {
                     actions.push(Action::ExportSvg);
+                    ui.close();
+                }
+                if ui
+                    .add_enabled(
+                        self.doc.is_some(),
+                        egui::Button::new(t("Export as OpenType…")),
+                    )
+                    .clicked()
+                {
+                    actions.push(Action::ExportFont);
                     ui.close();
                 }
                 if ui

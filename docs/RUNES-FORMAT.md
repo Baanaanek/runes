@@ -115,6 +115,15 @@ oder `instances` laden mit der Standardachse (`weight`, `width`) und einer
 leeren Instanzliste; die Formatversion bleibt deshalb unverändert. Der variable
 OpenType-Export (`fvar`/`gvar`) ist noch nicht Teil dieses Schritts.
 
+Der statische TrueType-Export verändert dieses Dateiformat nicht. Er liest den
+gewählten Master, die Runen mit `export: true`, die Ebenen dieses Masters und
+die vorhandenen `export_settings`; Familie, Schnittname und Metadaten werden in
+die Namens- und `OS/2`-Tabellen der `.ttf` übernommen. Es gibt daher keine neue
+Formatversion und keine Migration für den Export. Variable Tabellen (`fvar`,
+`gvar`) sowie Feature-Code werden in einem späteren Schritt ergänzt. Runen mit
+aktiver Maskenebene werden vom statischen Export abgelehnt, bis die
+Maskenflächen in echte Umrisse überführt sind.
+
 ### Master
 
 ```json

@@ -8,7 +8,7 @@ use std::path::PathBuf;
 
 use eframe::egui::{self, Event, Key, Modifiers, PointerButton, Pos2, RawInput, Rect, Vec2};
 
-use crate::app::{Modal, Mode, RunesApp, Tool};
+use crate::app::{Action, Modal, Mode, RunesApp, Tool};
 use crate::document::Document;
 use crate::model::DocumentFile;
 use crate::model::P;
@@ -2131,6 +2131,54 @@ fn kerning_window_edits_groups_exceptions_and_persists() {
         "Round"
     );
     let _ = std::fs::remove_file(&path);
+}
+
+#[test]
+fn open_type_export_dialog_writes_a_static_ttf_and_document_roundtrips() {
+    let mut ui = Ui::new();
+    ui.open_demo();
+    ui.key(Key::I, command());
+    assert!(matches!(ui.app.modal, Modal::FontInfo(_)));
+    ui.click("fontinfo.tab.exports");
+    ui.click("fontinfo.export.metadata");
+    ui.click(crate::i18n::t("Done"));
+    assert!(!ui.app.doc.as_ref().unwrap().font.export_settings.include_metadata);
+
+    ui.key(Key::Z, command());
+    assert!(ui.app.doc.as_ref().unwrap().font.export_settings.include_metadata);
+    ui.key(Key::Z, command_shift());
+    assert!(!ui.app.doc.as_ref().unwrap().font.export_settings.include_metadata);
+
+    let document_path = sample_path("open-type-export.runes");
+    ui.app.dialogs.set_save(&document_path);
+    ui.key(Key::S, command_shift());
+    assert!(document_path.exists(), "Save As writes the document");
+    ui.app.open_path(document_path.clone());
+    ui.frame();
+    assert!(!ui.app.doc.as_ref().unwrap().dirty);
+    assert!(!ui.app.doc.as_ref().unwrap().font.export_settings.include_metadata);
+
+    ui.app.actions.push(Action::ExportFont);
+    ui.frame();
+    assert!(matches!(ui.app.modal, Modal::ExportFont(_)));
+    ui.frame();
+    let ttf_path = sample_path("Runes-Test.ttf");
+    ui.app.dialogs.set_save(&ttf_path);
+    ui.click("export.ttf");
+    assert!(matches!(ui.app.modal, Modal::None));
+    let bytes = std::fs::read(&ttf_path).expect("exported TTF");
+    assert_eq!(&bytes[..4], &[0, 1, 0, 0], "TrueType scaler type");
+    for tag in [b"head", b"glyf", b"loca", b"cmap", b"name"] {
+        assert!(
+            bytes.windows(4).any(|window| window == tag),
+            "missing {} table",
+            String::from_utf8_lossy(tag)
+        );
+    }
+    assert!(!ui.app.doc.as_ref().unwrap().dirty, "export is read-only");
+
+    let _ = std::fs::remove_file(&ttf_path);
+    let _ = std::fs::remove_file(&document_path);
 }
 
 #[test]

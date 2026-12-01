@@ -43,6 +43,16 @@ pub struct FontInfoState {
     pub interpolation: InterpolationState,
 }
 
+pub struct ExportFontState {
+    pub master: usize,
+}
+
+impl ExportFontState {
+    pub fn new(master: usize) -> Self {
+        Self { master }
+    }
+}
+
 #[derive(Clone, Debug)]
 pub struct InterpolationState {
     /// Source masters are stored by id so reordering the master list does not
@@ -176,6 +186,149 @@ pub fn show(app: &mut RunesApp, ctx: &egui::Context) {
                 return;
             }
             app.modal = Modal::FontInfo(state);
+        }
+        Modal::ExportFont(mut state) => {
+            let mut open = true;
+            let mut export = false;
+            let mut cancel = false;
+            egui::Window::new(t("Export OpenType"))
+                .id(Id::new("export-font"))
+                .open(&mut open)
+                .collapsible(false)
+                .resizable(false)
+                .default_width(480.0)
+                .anchor(Align2::CENTER_CENTER, Vec2::ZERO)
+                .frame(window_frame())
+                .show(ctx, |ui| {
+                    let Some(doc) = app.doc.as_ref() else {
+                        ui.label(t("No document"));
+                        return;
+                    };
+                    let font = &doc.font;
+                    state.master = state.master.min(font.masters.len().saturating_sub(1));
+                    ui.horizontal(|ui| {
+                        ui.spacing_mut().item_spacing.x = 11.0;
+                        let (rect, _) = ui.allocate_exact_size(Vec2::splat(36.0), Sense::hover());
+                        ui.painter().rect_filled(rect, Radius::MD, ink::accent_soft());
+                        icons::paint(ui.painter(), rect, Icon::Export, ink::accent_deep(), 1.7);
+                        ui.vertical(|ui| {
+                            ui.label(
+                                egui::RichText::new(t("Static TrueType"))
+                                    .font(theme::font(14.0))
+                                    .color(ink::text_strong()),
+                            );
+                            ui.label(
+                                egui::RichText::new(t(
+                                    "Outlines, metrics and names for one master.",
+                                ))
+                                .font(theme::font(10.5))
+                                .color(ink::muted()),
+                            );
+                        });
+                    });
+                    ui.add_space(14.0);
+                    widgets::section_label(ui, t("Master"));
+                    let selected = format!(
+                        "{} · {:.0}",
+                        font.master_at(state.master).name,
+                        font.master_at(state.master).weight
+                    );
+                    let combo = egui::ComboBox::from_id_salt("export-master")
+                        .selected_text(selected)
+                        .width(ui.available_width())
+                        .show_ui(ui, |ui| {
+                            for (index, master) in font.masters.iter().enumerate() {
+                                if ui
+                                    .selectable_label(
+                                        state.master == index,
+                                        format!("{} · {:.0}", master.name, master.weight),
+                                    )
+                                    .clicked()
+                                {
+                                    state.master = index;
+                                }
+                            }
+                        });
+                    crate::ui::hits::record(ui, "export.master", combo.response.rect);
+                    ui.add_space(12.0);
+                    egui::Frame::new()
+                        .fill(surface::panel())
+                        .stroke(Stroke::new(1.0_f32, surface::border_soft()))
+                        .corner_radius(Radius::MD)
+                        .inner_margin(Margin::same(12))
+                        .show(ui, |ui| {
+                            ui.horizontal(|ui| {
+                                let glyphs = font
+                                    .runes
+                                    .iter()
+                                    .filter(|rune| rune.export && rune.master_layer(state.master).is_some())
+                                    .count()
+                                    + 1;
+                                ui.vertical(|ui| {
+                                    ui.label(
+                                        egui::RichText::new(tr!("{} glyphs", glyphs))
+                                            .font(theme::font(12.0))
+                                            .color(ink::text()),
+                                    );
+                                    ui.label(
+                                        egui::RichText::new(tr!(
+                                            "{} units per em",
+                                            font.units_per_em.round() as i64
+                                        ))
+                                        .font(theme::font(10.0))
+                                        .color(ink::faint()),
+                                    );
+                                });
+                                ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
+                                    ui.label(
+                                        egui::RichText::new(format!(
+                                            "{} / {}",
+                                            font.export_settings.family(font),
+                                            font.export_settings.style()
+                                        ))
+                                        .font(theme::font_mono(10.0))
+                                        .color(ink::muted()),
+                                    );
+                                });
+                            });
+                        });
+                    ui.add_space(8.0);
+                    ui.label(
+                        egui::RichText::new(t(
+                            "Variable axes and feature code follow in a later step.",
+                        ))
+                        .font(theme::font(9.5))
+                        .color(ink::faint()),
+                    );
+                    ui.add_space(14.0);
+                    widgets::hairline(ui);
+                    ui.add_space(6.0);
+                    ui.horizontal(|ui| {
+                        ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
+                            let button = widgets::button(
+                                ui,
+                                t("Export TTF…"),
+                                widgets::ButtonKind::Primary,
+                            );
+                            crate::ui::hits::record(ui, "export.ttf", button.rect);
+                            if button.clicked() {
+                                export = true;
+                            }
+                            if widgets::button(ui, t("Cancel"), widgets::ButtonKind::Secondary)
+                                .clicked()
+                            {
+                                cancel = true;
+                            }
+                        });
+                    });
+                });
+            if !open || cancel {
+                return;
+            }
+            if export && app.export_ttf(state.master) {
+                return;
+            }
+            app.modal = Modal::ExportFont(state);
         }
         Modal::Preferences => {
             let mut open = true;
