@@ -5,7 +5,7 @@ langfristig plattformübergreifendes Projekt angelegt: Windows-spezifisch sind
 nur Plattformpfade und die native Dateiauswahl; Grafik, Layout, Geometrie und
 die gebündelte UI-Schrift Inter sind plattformneutral.
 
-> **Status: Phasen 1–13 umgesetzt; die Roadmap ist abgeschlossen.**
+> **Status: Phasen 1–13 abgeschlossen; Phase 14 begonnen.**
 > Runes schreibt statische TrueType- und CFF-OpenType-Schriften, löst Masken in
 > Binärformaten auf und liest/schreibt UFO-3-Pakete sowie bestehende
 > OpenType-Schriften ein. Dazu kommen `GSUB`-Substitutionen, manuelle
@@ -28,6 +28,11 @@ die gebündelte UI-Schrift Inter sind plattformneutral.
 > Monoline-Zeichen mit einer Strichstärke, eigenen Symbolen für Menüs,
 > Inspector-Abschnitte, Ebenenarten, Dialoge und Statusleiste sowie
 > Regressionstests für Vollständigkeit und Zuordnung.
+> Phase 14 hat das Handbuch zu einem gegliederten Nachschlagewerk ausgebaut,
+> die Werkzeugleiste um Alternativwerkzeuge per Rechtsklick ergänzt und die
+> gemeldeten Icon-, Auswahl-, Lösch- und Zeichenfehler behoben. Die noch
+> fehlenden Produktionsfunktionen und Schriftsysteme stehen als offene Punkte
+> in [docs/PHASE-14-PLAN.md](docs/PHASE-14-PLAN.md).
 > Siehe [Roadmap](#roadmap) und
 > [docs/PHASE-13-ICONS.md](docs/PHASE-13-ICONS.md).
 
@@ -104,9 +109,9 @@ Komponenten, Ankern, einer Sicherungsebene und Kerning liegt unter
   Python, eigenen Feature-Code, benutzerdefinierte Font-Parameter, manuelles
   und TrueType-Hinting, Farbschriften, Smart Components und Pinsel, den
   Ebenen-Bereich, die Masterverwaltung, Kerning-Modi sowie UFO-/Feature-/
-  Hinting-Import und TTF-/UFO-Export aus (EOT ist nicht implementiert).
-  OTF-, WOFF- und WOFF2-Export sowie alle gemeinsamen Zeichenfunktionen
-  bleiben verfügbar; Runen-Tags bleiben reine Farbmarkierungen.
+  Hinting-Import und TTF-/UFO-Export aus.
+  OTF-Export, SVG-Export und alle gemeinsamen Zeichenfunktionen bleiben
+  verfügbar; Runen-Tags bleiben reine Farbmarkierungen.
 - Der Wechsel löscht keine Daten: Master, Ebenen, Features, Hinweise und
   Farbebenen bleiben im Projekt und erscheinen nach dem Zurückwechseln wieder.
   Die Auswahl „Runes“ oder „Runes Lite“ ist eine Benutzerpräferenz und wird
@@ -115,14 +120,19 @@ Komponenten, Ankern, einer Sicherungsebene und Kerning liegt unter
   ![Runes Lite mit ausgeblendeter Masterverwaltung, Ebenenleiste und reduziertem Export](docs/lite-v2.png)
 
 **Hilfe**
-- **Hilfe → Handbuch** öffnet eine knappe Gebrauchsanweisung mit zwei getrennten
-  Anleitungen für **Runes** und **Runes Lite**. Beim Öffnen ist die Anleitung
-  der aktuellen Arbeitsumgebung ausgewählt; die Chips wechseln jederzeit
-  zwischen beiden.
-- Die Anleitungen beschreiben nur vorhandene Bedienabläufe: Anlegen und Öffnen,
-  Zeichnen, Metriken und Kerning, Font Info, Export sowie die Grenzen und der
-  Rückweg von Lite nach Runes. Tastenkürzel stehen direkt beim jeweiligen
-  Schritt.
+- **Hilfe → Handbuch** öffnet ein ausführliches, kapitelweise gegliedertes
+  Handbuch mit zwei getrennten Anleitungen für **Runes** und **Runes Lite**.
+  Beim Öffnen ist die Anleitung der aktuellen Arbeitsumgebung ausgewählt; die
+  Chips wechseln jederzeit zwischen beiden.
+- Die Anleitungen beschreiben nur vorhandene Bedienabläufe, erklären aber
+  Zusammenhänge: Projektaufbau, Startfenster, Font- und Edit-Ansicht, Filter
+  und Schriftsysteme, Undo, Zeichenwerkzeuge, Pfadoperationen, Ebenen, Master,
+  Interpolation, Variablen, Metriken, Kerning, Font Info, Hinting, Farbe,
+  Plug-ins und alle Exportwege. Ein eigenes Kapitel „Erste Schritte“ führt neue
+  Nutzer vom leeren Startfenster bis zum ersten Export; „Nachschlagen“ enthält
+  Tastenkürzel, Fehlerbehebung und bekannte Grenzen. Die Lite-Anleitung nennt
+  zusätzlich alles, was Lite ausblendet, und den Rückweg über die
+  Einstellungen.
 
   ![Handbuch mit getrennten Anleitungen für Runes und Runes Lite](docs/handbook-v2.png)
 
@@ -873,12 +883,11 @@ Schritten.
    Components und Pinsel, den Ebenen-Bereich, die Masterverwaltung,
    Kerning-Modi sowie UFO-/Feature-/Hinting-Import und TTF-/UFO-Export aus;
    Runen-Tags bleiben als reine Farbmarkierungen. Alle gemeinsamen Funktionen –
-   darunter Pixel-Werkzeug, Eck- und Kappen-Komponenten, automatische
-   Ausrichtung sowie OTF-, WOFF- und **WOFF2-Export** – verhalten sich
-   unverändert. OTF-Export nutzt in Lite eine reduzierte Kopie mit einem Master,
-   ausschließlich Master-Ebenen und ohne Features, eigene Parameter, Hints oder
-   Gruppen-Kerning. **WOFF2 ist keine Lite-Exklusivfunktion: Runes und Runes
-   Lite schreiben beide WOFF2.** Der Moduswechsel setzt den aktiven Master auf
+  darunter die Zeichen- und Pfadwerkzeuge, Anker, Masken, Hilfslinien,
+  Hintergrundbilder, Metriken, Metrik-Schlüssel und der OTF-Export – bleiben
+  unverändert. OTF-Export nutzt in Lite eine reduzierte Kopie mit einem Master,
+  ausschließlich Master-Ebenen und ohne Features, eigene Parameter, Hints oder
+  Gruppen-Kerning. Der Moduswechsel setzt den aktiven Master auf
    0 und stellt geöffnete Editor-Tabs auf die Master-Ebene zurück; alle
    übrigen Daten bleiben im Dokument erhalten. Die Auswahl ist eine
    Benutzerpräferenz und wird nicht in `.runes` gespeichert. Getestet sind
@@ -961,7 +970,32 @@ Schritten.
     [docs/RELEASE-AUDIT-0.8.0.md](docs/RELEASE-AUDIT-0.8.0.md). Das
     `.runes`-Format bleibt bei Version 4.
 
-**Kein weiterer offener Roadmap-Punkt: Alle Phasen 1–13 sind abgeschlossen.**
+14. **Phase 14 — Handbuch, Zeichenabdeckung und Produktionslücken: In Arbeit.**
+    Das Handbuch ist von sieben Schritten auf ein gegliedertes Nachschlagewerk
+    mit 51 Schritten in acht Kapiteln gewachsen (Runes); Lite deckt 13 Schritte
+    in sechs Kapiteln ab. Es erklärt jetzt auch das Auffinden der Schriftsystem-Filter,
+    die Arbeitsumgebung in den Einstellungen und die Fehlerbehebung. Der
+    Lite-Schalter wurde aus der Kopfleiste entfernt und lebt nur noch in den
+    Einstellungen; der Kopfbereich zeigt stattdessen den Dokumenttitel.
+    Werkzeuge bieten per Rechtsklick verwandte Alternativen. Behoben wurden
+    das unklare Symbol-Icon (jetzt Asterisk), der fehlende Akzent über der
+    Marken-Ringmarke, der zu kurze Neuner-Schweif, der zu dunkle
+    Auswahl-Highlighter (#0ba04a statt #0d7530), der zu enge Abstand der
+    Buttons im Ungespeichert-Dialog, die fehlende Live-Vorschau des Bleistifts,
+    das Löschen einzelner Anker per Entf/Backspace und Strg+X sowie der zu
+    kleine Metrik-Anwenden-Knopf (jetzt beschriftete Aktion). Kategorien zeigen
+    größere, kräftigere Icons und fette Zeilentitel.
+    **Offen in Phase 14:** weitere Schriftsystem-Sets (Latin Extended-B,
+    Latin Extended Additional/Vietnamesisch, Latin Extended-C/D/E, IPA,
+    Greek Extended, Cyrillic Supplement, kombinierende diakritische Zeichen),
+    Unterkategorien und automatische Kategorie-/Skript-Erkennung, sowie die in
+    [docs/PHASE-14-PLAN.md](docs/PHASE-14-PLAN.md) gesammelten
+    Produktionsfunktionen aus dem Glyphs-Handbuch (Smart/Cap/Corner
+    Components, Bracket-/Brace-Ebenen, Ausrichtungszonen, Filter,
+    Feature-Generierung, Kompatibilitätsansicht, WOFF/WOFF2 und mehr).
+    Das `.runes`-Format bleibt bei Version 4.
+
+**Phasen 1–13 sind abgeschlossen; Phase 14 ist der aktuelle offene Punkt.**
 
 ## Lizenz
 

@@ -171,7 +171,7 @@ Visualisierung und wird nicht in die Anwendung übernommen.
   Der Exportdialog erzwingt statisches CFF-OTF; OTF-Export verwendet eine
   reduzierte Dokumentkopie mit einem Master und ohne Features, eigene
   Parameter, Hints oder Gruppen-Kerning. Runen-Tags bleiben reine
-  Farbmarkierungen, OTF/WOFF/WOFF2 und alle gemeinsamen Zeichenfunktionen
+  Farbmarkierungen, OTF-Export und alle gemeinsamen Zeichenfunktionen
   bleiben verfügbar.
 - **Daten:** Der Wechsel löscht nichts. Master, Ebenen, Features, Hinweise,
   Farbschichten und Kerning bleiben im Dokument; beim Wechsel nach Lite wird
