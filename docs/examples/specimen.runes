@@ -1,6 +1,6 @@
 {
   "format": "runes-document",
-  "format_version": 2,
+  "format_version": 3,
   "font": {
     "family_name": "Runes Specimen",
     "units_per_em": 1000.0,
@@ -42,7 +42,8 @@
         "cap_height": 700.0,
         "x_height": 520.0,
         "descender": -220.0,
-        "italic_angle": 0.0
+        "italic_angle": 0.0,
+        "custom_axis_values": []
       }
     ],
     "instances": [],

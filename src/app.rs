@@ -427,7 +427,35 @@ impl RunesApp {
         }
         if view == "export" {
             let master = self.doc.as_ref().map(|doc| doc.active_master).unwrap_or(0);
-            self.modal = Modal::ExportFont(ui::dialogs::ExportFontState::new(master));
+            let font = self
+                .doc
+                .as_ref()
+                .map(|doc| doc.font.clone())
+                .unwrap_or_else(|| crate::demo::build_demo_font());
+            self.modal = Modal::ExportFont(ui::dialogs::ExportFontState::new(&font, master));
+        }
+        if view == "export-variable" {
+            let font = &mut self.doc.as_mut().unwrap().font;
+            let axis = font.add_custom_axis();
+            font.axes.custom[axis].tag = "opsz".to_string();
+            font.axes.custom[axis].name = "Optical size".to_string();
+            font.axes.custom[axis].min = 8.0;
+            font.axes.custom[axis].default = 12.0;
+            font.axes.custom[axis].max = 144.0;
+            let bold = font.duplicate_master(0).expect("second screenshot master");
+            font.masters[bold].name = "Bold".to_string();
+            font.masters[bold].weight = 700.0;
+            font.masters[bold].width = 125.0;
+            font.masters[bold].custom_axis_values[axis] = 72.0;
+            font.masters[0].custom_axis_values[axis] = 12.0;
+            let instance = font.add_instance();
+            font.instances[instance].name = "Display Bold".to_string();
+            font.instances[instance].weight = 700.0;
+            font.instances[instance].width = 125.0;
+            font.instances[instance].axes[axis] = 72.0;
+            font.normalize_variable_space();
+            let font = font.clone();
+            self.modal = Modal::ExportFont(ui::dialogs::ExportFontState::new(&font, 0));
         }
         if view == "list" {
             self.font_view.grid_mode = 1;
@@ -1211,6 +1239,53 @@ impl RunesApp {
         true
     }
 
+    /// Writes the variable TrueType design space (fvar + gvar) from the
+    /// document's current axes, instances and masters. Export never mutates the
+    /// document and therefore creates no undo step.
+    pub fn export_variable_ttf(&mut self) -> bool {
+        let Some(doc) = &self.doc else {
+            return false;
+        };
+        let font = doc.font.clone();
+        let start_dir = doc
+            .path
+            .as_ref()
+            .and_then(|path| path.parent())
+            .map(PathBuf::from);
+        let family = font.export_settings.family(&font);
+        let default_name = format!("{}-VF.ttf", sanitize_file_name(family));
+        let Some(path) = self.dialogs.save_file_with_filter(
+            &default_name,
+            start_dir.as_deref(),
+            "Variable TrueType Font",
+            &["ttf"],
+        ) else {
+            return false;
+        };
+        let path = with_extension(path, "ttf");
+        let bytes = match crate::opentype::build_variable_ttf(&font) {
+            Ok(bytes) => bytes,
+            Err(error) => {
+                self.notify(error);
+                return false;
+            }
+        };
+        if let Err(error) = std::fs::write(&path, bytes) {
+            self.notify(tr!(
+                "Could not write {}: {}",
+                path.display().to_string(),
+                error.to_string()
+            ));
+            return false;
+        }
+        let name = path
+            .file_name()
+            .map(|name| name.to_string_lossy().to_string())
+            .unwrap_or_else(|| path.display().to_string());
+        self.notify(tr!("Exported {} as variable TrueType", name));
+        true
+    }
+
     pub fn selected_or_current_rune_ids(&self) -> Vec<u64> {
         if self.mode == Mode::Edit {
             self.editor
@@ -1401,6 +1476,7 @@ impl RunesApp {
             Action::ExportFont => {
                 if let Some(doc) = &self.doc {
                     self.modal = Modal::ExportFont(ui::dialogs::ExportFontState::new(
+                        &doc.font,
                         doc.active_master,
                     ));
                 }

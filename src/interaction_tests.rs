@@ -250,6 +250,74 @@ fn sample_path(name: &str) -> PathBuf {
     temp_dir().join(name)
 }
 
+fn font_table<'a>(bytes: &'a [u8], tag: &[u8; 4]) -> &'a [u8] {
+    let count = u16::from_be_bytes([bytes[4], bytes[5]]) as usize;
+    for index in 0..count {
+        let at = 12 + index * 16;
+        if &bytes[at..at + 4] == tag {
+            let offset = u32::from_be_bytes(bytes[at + 8..at + 12].try_into().unwrap()) as usize;
+            let length = u32::from_be_bytes(bytes[at + 12..at + 16].try_into().unwrap()) as usize;
+            return &bytes[offset..offset + length];
+        }
+    }
+    panic!("missing table {:?}", std::str::from_utf8(tag));
+}
+
+fn font_u16(data: &[u8], at: usize) -> u16 {
+    u16::from_be_bytes([data[at], data[at + 1]])
+}
+
+fn font_u32(data: &[u8], at: usize) -> u32 {
+    u32::from_be_bytes([data[at], data[at + 1], data[at + 2], data[at + 3]])
+}
+
+fn font_cmap_glyph(cmap: &[u8], wanted: u16) -> Option<u16> {
+    let count = font_u16(cmap, 2) as usize;
+    let mut subtable = None;
+    for index in 0..count {
+        let at = 4 + index * 8;
+        if font_u16(cmap, at) == 3 && font_u16(cmap, at + 2) == 1 {
+            subtable = Some(font_u32(cmap, at + 4) as usize);
+        }
+    }
+    let at = subtable?;
+    let segments = font_u16(cmap, at + 6) as usize / 2;
+    let end_at = at + 14;
+    let start_at = end_at + segments * 2 + 2;
+    let delta_at = start_at + segments * 2;
+    let range_at = delta_at + segments * 2;
+    for index in 0..segments {
+        let start = font_u16(cmap, start_at + index * 2);
+        let end = font_u16(cmap, end_at + index * 2);
+        if (start..=end).contains(&wanted) {
+            if font_u16(cmap, range_at + index * 2) == 0 {
+                return Some(wanted.wrapping_add(font_u16(cmap, delta_at + index * 2)));
+            }
+        }
+    }
+    None
+}
+
+fn gvar_point_deltas(data: &[u8], cursor: &mut usize, count: usize) -> usize {
+    let mut seen = 0;
+    while seen < count {
+        let control = data[*cursor] as usize;
+        *cursor += 1;
+        if control & 0x80 != 0 {
+            seen += (control & 0x7f) + 1;
+        } else if control & 0x40 != 0 {
+            let run = (control & 0x3f) + 1;
+            *cursor += run * 2;
+            seen += run;
+        } else {
+            let run = (control & 0x3f) + 1;
+            *cursor += run;
+            seen += run;
+        }
+    }
+    seen
+}
+
 fn command() -> Modifiers {
     Modifiers::COMMAND
 }
@@ -2176,6 +2244,161 @@ fn open_type_export_dialog_writes_a_static_ttf_and_document_roundtrips() {
         );
     }
     assert!(!ui.app.doc.as_ref().unwrap().dirty, "export is read-only");
+
+    let _ = std::fs::remove_file(&ttf_path);
+    let _ = std::fs::remove_file(&document_path);
+}
+
+#[test]
+fn variable_export_dialog_writes_fvar_gvar_and_document_roundtrips() {
+    let mut ui = Ui::new();
+    ui.open_demo();
+
+    // Create a second master and a custom axis through the real Font Info UI.
+    ui.key(Key::I, command());
+    ui.click("fontinfo.tab.masters");
+    ui.click("fontinfo.master.duplicate");
+    ui.frame();
+    ui.click(crate::i18n::t("Done"));
+    assert_eq!(ui.app.doc.as_ref().unwrap().font.masters.len(), 2);
+
+    ui.key(Key::I, command());
+    ui.click("fontinfo.tab.variable");
+    ui.frame();
+    if matches!(&ui.app.modal, Modal::FontInfo(state) if state.tab != 3) {
+        ui.click("fontinfo.tab.variable");
+        ui.frame();
+    }
+    ui.click("fontinfo.variable.axis.add");
+    ui.frame();
+    ui.click("fontinfo.variable.instance.add");
+    ui.frame();
+    ui.click("fontinfo.variable.instance.name.0");
+    for _ in 0..20 {
+        ui.key(Key::Backspace, Modifiers::default());
+    }
+    ui.type_text("Bold");
+    ui.click(crate::i18n::t("Done"));
+    {
+        let doc = ui.app.doc.as_ref().unwrap();
+        assert_eq!(doc.font.axes.custom.len(), 1);
+        assert_eq!(doc.font.instances.len(), 1);
+        assert_eq!(doc.font.instances[0].name, "Bold");
+    }
+
+    // The variable edits are one undo step; redo restores them.
+    ui.key(Key::Z, command());
+    assert!(ui.app.doc.as_ref().unwrap().font.axes.custom.is_empty());
+    assert!(ui.app.doc.as_ref().unwrap().font.instances.is_empty());
+    ui.key(Key::Z, command_shift());
+    assert_eq!(ui.app.doc.as_ref().unwrap().font.axes.custom.len(), 1);
+    assert_eq!(ui.app.doc.as_ref().unwrap().font.instances.len(), 1);
+
+    // Give the second master a real design-space position and a different outline.
+    {
+        let doc = ui.app.doc.as_mut().unwrap();
+        doc.font.masters[1].name = "Bold".to_string();
+        doc.font.masters[1].weight = 700.0;
+        doc.font.masters[1].width = 125.0;
+        doc.font.masters[1].custom_axis_values[0] = 1.0;
+        doc.font.instances[0].weight = 700.0;
+        doc.font.instances[0].width = 125.0;
+        doc.font.instances[0].axes[0] = 1.0;
+        let rune = doc
+            .font
+            .runes
+            .iter_mut()
+            .find(|rune| rune.name == "A")
+            .expect("demo A");
+        let layer = rune.master_layer_mut(1).expect("bold A layer");
+        layer.width += 40.0;
+        if let Some(crate::model::Shape::Path { path }) = layer.shapes.first_mut() {
+            for node in &mut path.nodes {
+                node.pos.x += 110.0;
+            }
+        }
+        doc.dirty = true;
+    }
+
+    let document_path = sample_path("variable-export.runes");
+    ui.app
+        .doc
+        .as_mut()
+        .unwrap()
+        .save_as(&document_path)
+        .expect("save variable document");
+    assert!(!ui.app.doc.as_ref().unwrap().dirty);
+
+    ui.app.actions.push(Action::ExportFont);
+    ui.frame();
+    ui.frame();
+    assert!(matches!(
+        &ui.app.modal,
+        Modal::ExportFont(state) if state.mode == crate::ui::dialogs::ExportMode::Variable
+    ));
+    let ttf_path = sample_path("Runes-Variable.ttf");
+    ui.app.dialogs.set_save(&ttf_path);
+    ui.click("export.ttf");
+    assert!(matches!(ui.app.modal, Modal::None));
+    let bytes = std::fs::read(&ttf_path).expect("variable TTF");
+    assert_eq!(&bytes[..4], &[0, 1, 0, 0]);
+    for tag in [b"fvar", b"gvar", b"glyf", b"loca", b"head"] {
+        assert!(
+            bytes.windows(4).any(|window| window == tag),
+            "missing {} table",
+            String::from_utf8_lossy(tag)
+        );
+    }
+    let fvar = font_table(&bytes, b"fvar");
+    assert_eq!(font_u16(fvar, 8), 3, "wght, wdth and CSTM");
+    assert_eq!(font_u16(fvar, 12), 1, "named instance");
+    assert_eq!(&fvar[16..20], b"wght");
+    assert_eq!(&fvar[36..40], b"wdth");
+    assert_eq!(&fvar[56..60], b"CSTM");
+    let instance_at = 16 + 3 * 20;
+    assert_eq!(font_u32(fvar, instance_at + 4), 700 * 65_536);
+    assert_eq!(font_u32(fvar, instance_at + 8), 125 * 65_536);
+    assert_eq!(font_u32(fvar, instance_at + 12), 65_536);
+
+    let gvar = font_table(&bytes, b"gvar");
+    assert_eq!(font_u16(gvar, 4), 3);
+    assert_eq!(font_u16(gvar, 12), font_u16(font_table(&bytes, b"maxp"), 4));
+    let cmap = font_table(&bytes, b"cmap");
+    let glyf = font_table(&bytes, b"glyf");
+    let loca = font_table(&bytes, b"loca");
+    let gid = font_cmap_glyph(cmap, b'A' as u16).expect("A mapping") as usize;
+    let glyph_start = font_u32(loca, gid * 4) as usize;
+    let contours = i16::from_be_bytes([glyf[glyph_start], glyf[glyph_start + 1]]) as usize;
+    let points = if contours == 0 {
+        0
+    } else {
+        font_u16(glyf, glyph_start + 10 + (contours - 1) * 2) as usize + 1
+    };
+    let data_start = font_u32(gvar, 16) as usize;
+    let glyph_start = data_start + font_u32(gvar, 20 + gid * 4) as usize;
+    let glyph_end = data_start + font_u32(gvar, 20 + (gid + 1) * 4) as usize;
+    let glyph_data = &gvar[glyph_start..glyph_end];
+    assert!(!glyph_data.is_empty(), "A has gvar data");
+    let tuples = font_u16(glyph_data, 0) as usize & 0x0fff;
+    let mut cursor = font_u16(glyph_data, 2) as usize;
+    assert_eq!(glyph_data[cursor], 0, "shared point set is all points");
+    cursor += 1;
+    for index in 0..tuples {
+        let header = 4 + index * (4 + 2 * 3);
+        let size = font_u16(glyph_data, header) as usize;
+        assert_eq!(font_u16(glyph_data, header + 2) & 0x8000, 0x8000);
+        let end = cursor + size;
+        assert_eq!(gvar_point_deltas(&glyph_data[..end], &mut cursor, points + 4), points + 4);
+        assert_eq!(gvar_point_deltas(&glyph_data[..end], &mut cursor, points + 4), points + 4);
+        assert_eq!(cursor, end);
+    }
+    assert!(!ui.app.doc.as_ref().unwrap().dirty, "export is read-only");
+
+    let reopened = Document::open(&document_path).expect("reopen variable document");
+    assert_eq!(reopened.font.axes.custom[0].tag, "CSTM");
+    assert_eq!(reopened.font.masters[1].custom_axis_values, vec![1.0]);
+    assert_eq!(reopened.font.instances[0].axes, vec![1.0]);
+    assert_eq!(reopened.font.instances[0].weight, 700.0);
 
     let _ = std::fs::remove_file(&ttf_path);
     let _ = std::fs::remove_file(&document_path);

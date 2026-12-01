@@ -1,6 +1,6 @@
 # Das `.runes`-Dateiformat
 
-Version 2 · Stand Phase 4
+Version 3 · Stand Phase 4
 
 Eine `.runes`-Datei speichert ein vollständiges Font-Projekt: Metadaten,
 Master, Runen (Glyphen), Ebenen, Konturen, Komponenten, Anker und Kerning. Sie
@@ -12,7 +12,7 @@ diffbar und von Werkzeugen außerhalb von Runes gelesen werden können.
 ```json
 {
   "format": "runes-document",
-  "format_version": 2,
+  "format_version": 3,
   "font": { }
 }
 ```
@@ -68,11 +68,12 @@ Tag-Prüfung akzeptiert 1–4 ASCII-Buchstaben oder Ziffern.
 `custom_parameters` ist eine freie Name/Wert-Liste. Alle drei Bereiche werden
 über Font Info bearbeitet.
 
-Formatversion 2 ergänzt diese optionalen Felder. Ältere Dateien mit
-`format_version: 1` werden unverändert geladen; fehlende Exporteinstellungen und
-Features erhalten neutrale Defaults (Projektfamilie, „Regular“, Metadaten an,
-zwei Nachkommastellen, keine Features). Beim nächsten Speichern schreibt Runes
-Version 2.
+Formatversion 2 ergänzt diese optionalen Felder. Formatversion 3 ergänzt
+Master-Positionen auf eigenen Achsen. Ältere Dateien mit `format_version: 1`
+werden unverändert geladen; fehlende Exporteinstellungen und Features erhalten
+neutrale Defaults (Projektfamilie, „Regular“, Metadaten an, zwei
+Nachkommastellen, keine Features). Beim nächsten Speichern schreibt Runes
+Version 3.
 
 ### Achsen und Instanzen
 
@@ -110,19 +111,24 @@ Aufnahme in spätere Exporte, `is_bold`/`is_italic` und `link_style` beschreiben
 den Schnitt. Beim Anwenden der Font-Info werden Tags und Bereiche normalisiert,
 Koordinaten in ihre Achsbereiche geklemmt und Instanz-IDs eindeutig gehalten.
 
-Die Felder existieren bereits in Formatversion 2. Ältere Dateien ohne `axes`
-oder `instances` laden mit der Standardachse (`weight`, `width`) und einer
-leeren Instanzliste; die Formatversion bleibt deshalb unverändert. Der variable
-OpenType-Export (`fvar`/`gvar`) ist noch nicht Teil dieses Schritts.
+Die Felder existieren seit Formatversion 2. Ältere Dateien ohne `axes` oder
+`instances` laden mit der Standardachse (`weight`, `width`) und einer leeren
+Instanzliste. Formatversion 3 speichert zusätzlich pro Master die Position auf
+jeder eigenen Achse; fehlt `custom_axis_values` in einer v2-Datei, gilt für
+alle Achsen deren Standardwert. Beim nächsten Speichern schreibt Runes
+Version 3. Der variable OpenType-Export liest diese Werte direkt.
 
 Der statische TrueType-Export verändert dieses Dateiformat nicht. Er liest den
 gewählten Master, die Runen mit `export: true`, die Ebenen dieses Masters und
 die vorhandenen `export_settings`; Familie, Schnittname und Metadaten werden in
-die Namens- und `OS/2`-Tabellen der `.ttf` übernommen. Es gibt daher keine neue
-Formatversion und keine Migration für den Export. Variable Tabellen (`fvar`,
-`gvar`) sowie Feature-Code werden in einem späteren Schritt ergänzt. Runen mit
-aktiver Maskenebene werden vom statischen Export abgelehnt, bis die
-Maskenflächen in echte Umrisse überführt sind.
+die Namens- und `OS/2`-Tabellen der `.ttf` übernommen. Der variable Export
+erzeugt `fvar` aus allen aktiven Achsen und Instanzen sowie `gvar` aus den
+Masterpositionen. Der Default-Master liefert die `glyf`-Basis; jeder weitere
+Master wird zu einem Peak-Tupel mit Delphis für dieselben Punkte, inklusive
+vier Phantom-Punkten. Ungültige oder doppelte Achsen-Tags, Positionen außerhalb
+des Bereichs, fehlende Masterebenen und inkompatible Konturzahlen werden
+abgelehnt. Feature-Code, Maskenauflösung, Farbschriften und UFO sind noch nicht
+Teil des Exports.
 
 ### Master
 
@@ -136,13 +142,18 @@ Maskenflächen in echte Umrisse überführt sind.
   "capHeight": 700,
   "xHeight": 520,
   "descender": -220,
-  "italicAngle": 0
+  "italicAngle": 0,
+  "custom_axis_values": [72]
 }
 ```
 
 Ascender, Cap Height, x-Höhe und Descender werden pro Master gespeichert. Sie
 sind im Edit View als vertikale Metriken editierbar und gelten für alle Runen
 des Masters; ihre Werte werden unverändert in der Datei abgelegt.
+`custom_axis_values` enthält genau einen Wert pro eigener Achse in der
+Reihenfolge von `axes.custom`. Fehlt das Feld in einer v2-Datei, verwendet der
+Editor für jede Achse deren `default`. Beim Export und beim Anwenden der
+Font-Info werden die Werte auf den Achsbereich begrenzt.
 
 Mehrere Master werden über Font Info verwaltet: anlegen, duplizieren,
 entfernen, umsortieren und benennen. Jede Rune besitzt pro Master genau eine

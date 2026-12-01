@@ -6,7 +6,7 @@
 
 use serde::{Deserialize, Serialize};
 
-pub const FORMAT_VERSION: u32 = 2;
+pub const FORMAT_VERSION: u32 = 3;
 pub const FILE_EXTENSION: &str = "runes";
 
 // ---------------------------------------------------------------------------
@@ -1117,6 +1117,10 @@ pub struct Master {
     pub x_height: f64,
     pub descender: f64,
     pub italic_angle: f64,
+    /// Coordinates for `Font::axes.custom`, in the same order. Older documents
+    /// default to each axis's default coordinate.
+    #[serde(default)]
+    pub custom_axis_values: Vec<f64>,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -1184,6 +1188,7 @@ impl Master {
             x_height: 500.0,
             descender: -250.0,
             italic_angle: 0.0,
+            custom_axis_values: Vec::new(),
         }
     }
 }
@@ -1518,6 +1523,14 @@ impl Font {
     }
 
     fn insert_master(&mut self, master: Master, source: Option<usize>) -> usize {
+        let mut master = master;
+        while master.custom_axis_values.len() < self.axes.custom.len() {
+            let axis = master.custom_axis_values.len();
+            master
+                .custom_axis_values
+                .push(self.axes.custom[axis].default);
+        }
+        master.custom_axis_values.truncate(self.axes.custom.len());
         let index = self.masters.len();
         let master_name = master.name.clone();
         self.master_order.push(master.id);
@@ -1675,6 +1688,23 @@ impl Font {
         }
 
         let id = self.take_id();
+        let custom_axis_values = (0..self.axes.custom.len())
+            .map(|axis| {
+                mix(
+                    a_master
+                        .custom_axis_values
+                        .get(axis)
+                        .copied()
+                        .unwrap_or(self.axes.custom[axis].default),
+                    b_master
+                        .custom_axis_values
+                        .get(axis)
+                        .copied()
+                        .unwrap_or(self.axes.custom[axis].default),
+                    t,
+                )
+            })
+            .collect();
         let mut next_id = self.next_id;
         for (_, layer) in &mut prepared {
             layer.id = next_id;
@@ -1690,6 +1720,7 @@ impl Font {
             x_height: mix(a_master.x_height, b_master.x_height, t),
             descender: mix(a_master.descender, b_master.descender, t),
             italic_angle: mix(a_master.italic_angle, b_master.italic_angle, t),
+            custom_axis_values,
         });
         self.master_order.push(id);
         self.next_id = next_id;
@@ -1803,6 +1834,10 @@ impl Font {
             max: 1.0,
         };
         self.axes.custom.push(axis);
+        let default = self.axes.custom.last().map(|axis| axis.default).unwrap_or(0.0);
+        for master in &mut self.masters {
+            master.custom_axis_values.push(default);
+        }
         for instance in &mut self.instances {
             instance.axes.push(0.0);
         }
@@ -1814,6 +1849,11 @@ impl Font {
             return false;
         }
         self.axes.custom.remove(index);
+        for master in &mut self.masters {
+            if index < master.custom_axis_values.len() {
+                master.custom_axis_values.remove(index);
+            }
+        }
         for instance in &mut self.instances {
             if index < instance.axes.len() {
                 instance.axes.remove(index);
@@ -1831,6 +1871,26 @@ impl Font {
             axis.normalize();
             axis.tag = unique_axis_tag(&axis.tag, &used_tags);
             used_tags.push(axis.tag.clone());
+        }
+
+        for master in &mut self.masters {
+            while master.custom_axis_values.len() < self.axes.custom.len() {
+                let axis_index = master.custom_axis_values.len();
+                master
+                    .custom_axis_values
+                    .push(self.axes.custom[axis_index].default);
+            }
+            master.custom_axis_values.truncate(self.axes.custom.len());
+            for (coordinate, axis) in master
+                .custom_axis_values
+                .iter_mut()
+                .zip(&self.axes.custom)
+            {
+                if !coordinate.is_finite() {
+                    *coordinate = axis.default;
+                }
+                *coordinate = coordinate.clamp(axis.min, axis.max);
+            }
         }
 
         let mut next_id = self.next_id;
@@ -1866,6 +1926,10 @@ impl Font {
             next_id = next_id.max(max_id + 1);
         }
         self.next_id = self.next_id.max(next_id);
+    }
+
+    pub fn has_variable_axes(&self) -> bool {
+        self.axes.weight || self.axes.width || !self.axes.custom.is_empty()
     }
 
     pub fn rune_index_by_id(&self, id: u64) -> Option<usize> {
@@ -2819,7 +2883,7 @@ mod tests {
         });
 
         let json = DocumentFile::wrap(font.clone()).to_json().unwrap();
-        assert!(json.contains("\"format_version\": 2"));
+        assert!(json.contains("\"format_version\": 3"));
         let loaded = DocumentFile::from_json(&json).unwrap();
         assert_eq!(loaded.export_settings, font.export_settings);
         assert_eq!(loaded.features, font.features);
@@ -2834,6 +2898,17 @@ mod tests {
         assert_eq!(migrated.export_settings, ExportSettings::default());
         assert!(migrated.features.is_empty());
         assert_eq!(migrated.custom_parameters.len(), 1);
+
+        let mut version_two: serde_json::Value = serde_json::from_str(&json).unwrap();
+        version_two["format_version"] = serde_json::json!(2);
+        for master in version_two["font"]["masters"].as_array_mut().unwrap() {
+            master.as_object_mut().unwrap().remove("custom_axis_values");
+        }
+        let migrated = DocumentFile::from_json(&version_two.to_string()).unwrap();
+        assert!(migrated
+            .masters
+            .iter()
+            .all(|master| master.custom_axis_values.is_empty()));
 
         assert!(FontFeature {
             tag: "liga".to_string(),

@@ -115,7 +115,10 @@ const DE: &[(&str, &str)] = &[
     ("Export TTF…", "TTF exportieren…"),
     ("Static TrueType", "Statische TrueType-Schrift"),
     ("Outlines, metrics and names for one master.", "Umrisse, Metriken und Namen für einen Master."),
-    ("Variable axes and feature code follow in a later step.", "Variable Achsen und Feature-Code folgen in einem späteren Schritt."),
+    (
+        "Variable axes and feature code can now be exported as fvar and gvar.",
+        "Variable Achsen und Feature-Code können jetzt als fvar und gvar exportiert werden.",
+    ),
     ("{} glyphs", "{} Glyphen"),
     ("{} units per em", "{} Einheiten pro Em"),
     ("Exported {} as TrueType", "{} als TrueType exportiert"),
@@ -600,8 +603,8 @@ const DE: &[(&str, &str)] = &[
     ("Variable", "Variable"),
     ("Variable font", "Variable Font"),
     (
-        "Define the design space and named instances. Variable OpenType export follows in a later step.",
-        "Definiert den Designraum und benannte Instanzen. Der variable OpenType-Export folgt in einem späteren Schritt.",
+        "Define the design space and named instances, then export fvar and gvar from File → Export as OpenType.",
+        "Definiert den Designraum und benannte Instanzen und exportiert fvar und gvar über Datei → Als OpenType exportieren.",
     ),
     ("Weight and width follow the master metrics.", "Gewicht und Breite folgen den Master-Metriken."),
     ("Weight axis", "Gewichtsachse"),

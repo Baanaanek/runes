@@ -15,7 +15,8 @@ Dateiauswahl; Grafik, Layout und Geometrie sind plattformneutral.
 > verschmilzt zwei kompatible Master zu einem neuen statischen Master. Die
 > Variable-Ansicht definiert Achsen und benannte Instanzen mit Koordinaten;
 > der statische TrueType-Export schreibt eine installierbare `.ttf` für einen
-> Master; der variable OpenType-Export bleibt ein späterer Schritt. Der Funktionsumfang
+> Master; der variable OpenType-Export schreibt `fvar`/`gvar` direkt aus dem
+> Designraum. Der Funktionsumfang
 > wird schrittweise ergänzt — siehe [Roadmap](#roadmap).
 
 ![Startfenster](docs/screenshot-start.png)
@@ -24,7 +25,7 @@ Dateiauswahl; Grafik, Layout und Geometrie sind plattformneutral.
 
 ```bash
 cargo run            # startet Runes
-cargo test           # 159 Tests, davon 42 UI-Interaktionstests
+cargo test           # 164 Tests, davon 43 UI-Interaktionstests
 cargo build --release
 ```
 
@@ -246,14 +247,15 @@ Komponenten, Ankern, einer Sicherungsebene und Kerning liegt unter
   LSB, Anker und die Metriken des Masters werden interpoliert; unvereinbare
   Knoten-, Komponenten- oder Ankerlisten brechen den Vorgang ab, ohne das
   Dokument zu verändern. Der neue Master wird mit „Fertig“ als ein
-  Undo-Schritt übernommen und im bestehenden Formatversion-2-Format gespeichert.
+  Undo-Schritt übernommen und im bestehenden Formatversion-3-Format gespeichert.
 - Variable: Die Gewichts- und Breitenachse lassen sich aktivieren; eigene
-  Achsen erhalten Tag, Name, Min, Standard und Max. Benannte Instanzen tragen
-  Koordinaten für Weight, Width und alle eigenen Achsen sowie Aktiv-, Fett-,
-  Kursiv- und Stil-Verknüpfungsstatus. Tag- und Bereichsfehler werden beim
-  Übernehmen repariert, Koordinaten an die Achsbereiche geklemmt und
-  Instanz-IDs eindeutig gehalten. Alles liegt im bestehenden Formatversion-2-
-  Format; der eigentliche variable OpenType-Export ist noch offen.
+  Achsen erhalten Tag, Name, Min, Standard und Max, und jeder Master erhält
+  seine Position auf diesen Achsen. Benannte Instanzen tragen Koordinaten für
+  Weight, Width und alle eigenen Achsen sowie Aktiv-, Fett-, Kursiv- und
+  Stil-Verknüpfungsstatus. Tag- und Bereichsfehler werden beim Übernehmen
+  repariert, Koordinaten an die Achsbereiche geklemmt und Instanz-IDs eindeutig
+  gehalten. Alles liegt im Formatversion-3-Format; `fvar`/`gvar` werden daraus
+  direkt exportiert.
 - Parameter: frei benennbare Wertepaare mit Hinzufügen, Bearbeiten und
   Entfernen; sie werden im `.runes`-Dokument gespeichert.
 
@@ -267,7 +269,7 @@ Komponenten, Ankern, einer Sicherungsebene und Kerning liegt unter
 
   ![Variable-Ansicht mit Gewichts-/Breitenachse, eigener Achse und benannter Instanz](docs/variable-fonts.png)
 
-  ![OpenType-Export mit Master-Auswahl, Glyphenanzahl und TTF-Aktion](docs/opentype-export.png)
+  ![OpenType-Export mit Designraum-Auswahl, Achsen, Instanzen und TTF-Aktion](docs/opentype-export.png)
 
 **Darstellung**
 - Vier Farbpaletten in Einstellungen → Darstellung → Farbpalette: **Limette**,
@@ -298,6 +300,17 @@ Komponenten, Ankern, einer Sicherungsebene und Kerning liegt unter
   keinen Undo-Schritt. Variationstabellen und Feature-Code sind noch nicht
   Bestandteil dieses Schritts; maskierte Runen werden mit einer klaren Meldung
   abgelehnt, statt einen falschen Umriss zu schreiben.
+- Variable TrueType-Schrift (`.ttf`) aus dem Designraum: `fvar` mit allen
+  aktiven Achsen (Tag, Min/Default/Max, Namen) und allen benannten Instanzen
+  (Koordinaten und Namen), dazu `gvar` mit je einem Peak-Tupel und Delphis pro
+  nicht-default Master für alle `glyf`-Punkte inklusive der vier Phantom-Punkte
+  für Breitenvariation. Der Default-Master liefert `glyf`, `head`, `hmtx` und
+  `OS/2`; der Dialog bietet im Designraum-Modus direkt „Export variable TTF…“
+  an. Achsen-Tags müssen eindeutig und 1–4 ASCII-Buchstaben/Ziffern sein;
+  fehlerhafte Positionen, inkompatible Knoten zwischen Mastern oder fehlende
+  Masterebenen brechen den Export mit einer klaren Meldung ab. Der statische
+  Export bleibt über „Single master“ weiterhin erreichbar. Noch offen sind
+  Feature-Code, Maskenauflösung, Farbschriften und UFO.
 
 **Bedienung**
 - Menüleiste, kontextsensitive Aktionen, Tastenkürzel (Windows: Ctrl statt Cmd),
@@ -440,7 +453,7 @@ Abgedeckt sind:
   getippt, mit „Fertig“ als ein Schritt übernommen, per Undo/Redo
   zurückgenommen und wiederhergestellt und nach Speichern/Wiederöffnen
   unverändert geladen. Export-Metadaten werden über die Checkbox geschaltet;
-  Unit-Tests prüfen Formatversion 2, die Migration alter v1-Dateien sowie
+  Unit-Tests prüfen Formatversion 3, die Migration alter v1-/v2-Dateien sowie
   SVG-Metadaten und Koordinatengenauigkeit.
 - Master-Verwaltung: Ein neuer Master wird über den echten Font-Info-Tab
   angelegt und benannt; jede Rune erhält eine eigene Masterebene. „Fertig“
@@ -469,6 +482,15 @@ Abgedeckt sind:
   und Redo aus und speichert das Dokument, bevor sie es wieder öffnet. Unit-
   Tests validieren Tabellen, Prüfsumme, Glyph- und Komponentenzerlegung,
   Quadratik-Konvertierung und die Metadaten-Namenseinträge.
+- Variabler TrueType-Export: Der echte OpenType-Dialog öffnet im Designraum
+  standardmäßig den Variablen-Modus, exportiert die `.ttf` und prüft `fvar`
+  (drei Achsen inkl. eigener Achse, Instanzkoordinaten) sowie die
+  `gvar`-Tupel und Punktzahlen gegen `glyf`. Der GUI-Test legt Master, Achse
+  und Instanz über Font Info an, bestätigt Undo/Redo und Speichern/
+  Wiederöffnen und kontrolliert, dass der Export das Dokument nicht verändert.
+  Unit-Tests decken `fvar`/`gvar`-Kodierung, Achsenvalidierung und die
+  Phantom-Delta-Berechnung ab; fontTools/varLib parst und interpoliert die
+  erzeugte Schrift unabhängig.
 - Messhilfslinien: Das Werkzeug legt per Klick eine waagerechte und per
   Umschalt-Klick eine senkrechte Linie an, Ziehen verschiebt sie mit genau
   einem Undo-Schritt, der Inspector wählt und löscht sie, und nach Speichern
@@ -503,7 +525,7 @@ Eine `.runes`-Datei ist ein UTF-8-JSON-Dokument mit fester Wurzel:
 ```json
 {
   "format": "runes-document",
-  "format_version": 2,
+  "format_version": 3,
   "font": { "...": "..." }
 }
 ```
@@ -567,7 +589,7 @@ Schritten.
    Master-Verwaltung, Interpolation und Variable Fonts, OpenType-Export
    (CFF/TTF), UFO-Import/-Export. **Fertig: Font Info** – transaktionaler
    Dialog mit Exporteinstellungen für SVG, OpenType-Feature-Code und
-   benutzerdefinierten Parametern; Formatversion 2 lädt v1-Dateien mit
+   benutzerdefinierten Parametern; Formatversion 3 lädt v1-/v2-Dateien mit
    Defaults. **Fertig: Master-Verwaltung** – Master anlegen, duplizieren,
    entfernen, umsortieren und bearbeiten; jede Rune führt pro Master eine
    eigene Ebene, Index- und Ebenenverweise bleiben konsistent, der letzte
@@ -581,7 +603,10 @@ Schritten.
    **Fertig: statischer TrueType-Export** – der aktive Master wird als
    installierbare `.ttf` mit `glyf`-Umrissen, `cmap`, Metriken und Namen
    geschrieben; Komponenten werden aufgelöst und Export-Metadaten respektiert.
-   **Als Nächstes offen: variabler OpenType-Export** (`fvar`/`gvar`).
+   **Fertig: variabler TrueType-Export** – `fvar` mit Achsen und Instanzen,
+   `gvar` mit Delphis je Designraum-Master; der statische Export bleibt
+   getrennt nutzbar. Als Nächstes offen bleiben Feature-Code, Maskenauflösung
+   und UFO-Import/-Export.
 5. **Phase 5 — Erweitert:** OpenType-Feature-Editor, Hinting, Farbschriften,
    Python-Skripte, Plugin-Manager, Debian-Build.
 

@@ -1,11 +1,11 @@
-//! Static TrueType export of one master.
+//! TrueType export for one master or for the whole variable design space.
 //!
-//! This is the first, deliberately bounded OpenType export step: outlines are
-//! written as quadratic `glyf` contours with `cmap`, metrics and naming tables.
-//! Components are decomposed so the result is a self-contained font. Variation
-//! tables and OpenType layout are not written yet.
+//! Static export writes quadratic `glyf` contours with `cmap`, metrics and
+//! naming tables. Variable export keeps the default master as the `glyf` base
+//! and adds `fvar` and `gvar` so instances interpolate in a real font engine.
+//! Components are decomposed so the result is self-contained.
 
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, HashSet};
 
 use crate::model::{Affine, Font, Layer, RPath, Shape, P};
 
@@ -30,6 +30,36 @@ struct Glyph {
     bbox: (i16, i16, i16, i16),
 }
 
+#[derive(Clone, Debug)]
+struct VariableAxis {
+    tag: [u8; 4],
+    min: f64,
+    default: f64,
+    max: f64,
+    name_id: u16,
+}
+
+#[derive(Clone, Debug)]
+struct VariableInstance {
+    coords: Vec<f64>,
+    name_id: u16,
+}
+
+#[derive(Clone, Debug)]
+struct VariationMaster {
+    index: usize,
+    peak: Vec<i16>,
+}
+
+#[derive(Clone, Debug)]
+struct VariablePlan {
+    axes: Vec<VariableAxis>,
+    default_master: usize,
+    masters: Vec<VariationMaster>,
+    instances: Vec<VariableInstance>,
+    extra_names: Vec<(u16, String)>,
+}
+
 impl Glyph {
     fn empty(name: impl Into<String>, unicode: Option<u32>, advance: u16) -> Self {
         Self {
@@ -49,6 +79,22 @@ impl Glyph {
 
 /// Builds a static TrueType font for `master_index`.
 pub fn build_ttf(font: &Font, master_index: usize) -> Result<Vec<u8>, String> {
+    build_ttf_impl(font, master_index, None)
+}
+
+/// Builds a variable TrueType font from the current design space. The default
+/// master supplies `glyf`, `hmtx` and `head`; every other master contributes a
+/// `gvar` tuple with deltas for the same outline points.
+pub fn build_variable_ttf(font: &Font) -> Result<Vec<u8>, String> {
+    let plan = variable_plan(font)?;
+    build_ttf_impl(font, plan.default_master, Some(&plan))
+}
+
+fn build_ttf_impl(
+    font: &Font,
+    master_index: usize,
+    variable: Option<&VariablePlan>,
+) -> Result<Vec<u8>, String> {
     if font.masters.is_empty() {
         return Err("The font has no master.".to_string());
     }
@@ -141,7 +187,8 @@ pub fn build_ttf(font: &Font, master_index: usize) -> Result<Vec<u8>, String> {
     let maxp = maxp_table(glyph_count, max_points, max_contours);
     let hmtx = hmtx_table(&glyphs);
     let cmap = cmap_table(&cmap_map)?;
-    let name = name_table(font, &family, &style, &version)?;
+    let extra_names = variable.map(|plan| plan.extra_names.as_slice()).unwrap_or(&[]);
+    let name = name_table_with_extras(font, &family, &style, &version, extra_names)?;
     let os2 = os2_table(
         font,
         master_index,
@@ -169,6 +216,13 @@ pub fn build_ttf(font: &Font, master_index: usize) -> Result<Vec<u8>, String> {
         (*b"name", name),
         (*b"post", post),
     ];
+    if let Some(plan) = variable {
+        tables.push((*b"fvar", fvar_table(plan)?));
+        tables.push((
+            *b"gvar",
+            gvar_table(font, &glyphs, plan, units_per_em)?,
+        ));
+    }
     tables.sort_by_key(|(tag, _)| *tag);
     assemble_font(tables)
 }
@@ -587,7 +641,537 @@ fn format12_subtable(map: &BTreeMap<u32, u16>) -> Vec<u8> {
     out
 }
 
-fn name_table(font: &Font, family: &str, style: &str, version: &str) -> Result<Vec<u8>, String> {
+fn variable_plan(font: &Font) -> Result<VariablePlan, String> {
+    if !font.has_variable_axes() {
+        return Err("This font has no variable axes.".to_string());
+    }
+    if font.masters.len() < 2 {
+        return Err("Variable export needs at least two masters.".to_string());
+    }
+    for (index, axis) in font.axes.custom.iter().enumerate() {
+        if !axis.is_valid_tag() {
+            return Err(format!(
+                "Invalid axis tag \"{}\": use one to four ASCII letters or digits.",
+                axis.tag.trim()
+            ));
+        }
+        if !axis.is_valid() {
+            return Err(format!(
+                "Custom axis {} has an invalid tag, name or range. Use one to four letters or digits without duplicates.",
+                index + 1
+            ));
+        }
+    }
+
+    let default_master = default_master_index(font)?;
+    let default = font.master_at(default_master);
+    let mut used_tags = HashSet::new();
+    let mut used_names = Vec::new();
+    let mut next_name_id = 256u16;
+    let mut axes = Vec::new();
+
+    if font.axes.weight {
+        let mut min = f64::INFINITY;
+        let mut max = f64::NEG_INFINITY;
+        for master in &font.masters {
+            if !master.weight.is_finite() {
+                return Err(format!("Master {} has an invalid weight.", master.name));
+            }
+            min = min.min(master.weight);
+            max = max.max(master.weight);
+        }
+        let tag = *b"wght";
+        used_tags.insert(tag);
+        let name_id = allocate_name_id(&mut next_name_id)?;
+        used_names.push((name_id, "Weight".to_string()));
+        axes.push(VariableAxis {
+            tag,
+            min,
+            default: default.weight,
+            max,
+            name_id,
+        });
+    }
+    if font.axes.width {
+        let mut min = f64::INFINITY;
+        let mut max = f64::NEG_INFINITY;
+        for master in &font.masters {
+            if !master.width.is_finite() {
+                return Err(format!("Master {} has an invalid width.", master.name));
+            }
+            min = min.min(master.width);
+            max = max.max(master.width);
+        }
+        let tag = *b"wdth";
+        if !used_tags.insert(tag) {
+            return Err("The width axis collides with another axis tag.".to_string());
+        }
+        let name_id = allocate_name_id(&mut next_name_id)?;
+        used_names.push((name_id, "Width".to_string()));
+        axes.push(VariableAxis {
+            tag,
+            min,
+            default: default.width,
+            max,
+            name_id,
+        });
+    }
+    for axis in &font.axes.custom {
+        let tag = axis_tag_bytes(&axis.tag)?;
+        if !used_tags.insert(tag) {
+            return Err(format!(
+                "Axis tag {} is used more than once.",
+                String::from_utf8_lossy(&tag).trim()
+            ));
+        }
+        let name = if axis.name.trim().is_empty() {
+            String::from_utf8_lossy(&tag).trim().to_string()
+        } else {
+            axis.name.trim().to_string()
+        };
+        let name_id = allocate_name_id(&mut next_name_id)?;
+        used_names.push((name_id, name.clone()));
+        axes.push(VariableAxis {
+            tag,
+            min: axis.min,
+            default: axis.default,
+            max: axis.max,
+            name_id,
+        });
+    }
+
+    let mut instances = Vec::new();
+    for instance in &font.instances {
+        let mut coords = Vec::with_capacity(axes.len());
+        let mut axis_index = 0usize;
+        if font.axes.weight {
+            coords.push(instance.weight);
+            check_axis_value(&axes[axis_index], instance.weight, &instance.name)?;
+            axis_index += 1;
+        }
+        if font.axes.width {
+            coords.push(instance.width);
+            check_axis_value(&axes[axis_index], instance.width, &instance.name)?;
+            axis_index += 1;
+        }
+        for (custom_index, axis) in font.axes.custom.iter().enumerate() {
+            let value = instance
+                .axes
+                .get(custom_index)
+                .copied()
+                .unwrap_or(axis.default);
+            check_axis_value(&axes[axis_index], value, &instance.name)?;
+            coords.push(value);
+            axis_index += 1;
+        }
+        let name = if instance.name.trim().is_empty() {
+            format!("Instance {}", instances.len() + 1)
+        } else {
+            instance.name.trim().to_string()
+        };
+        let name_id = allocate_name_id(&mut next_name_id)?;
+        used_names.push((name_id, name.clone()));
+        instances.push(VariableInstance {
+            coords,
+            name_id,
+        });
+    }
+
+    let mut masters = Vec::new();
+    let mut used_peaks: HashSet<Vec<i16>> = HashSet::new();
+    for (index, master) in font.masters.iter().enumerate() {
+        let mut coords = Vec::with_capacity(axes.len());
+        let mut axis_index = 0usize;
+        if font.axes.weight {
+            coords.push(master.weight);
+            check_axis_value(&axes[axis_index], master.weight, &master.name)?;
+            axis_index += 1;
+        }
+        if font.axes.width {
+            coords.push(master.width);
+            check_axis_value(&axes[axis_index], master.width, &master.name)?;
+            axis_index += 1;
+        }
+        for (custom_index, axis) in font.axes.custom.iter().enumerate() {
+            let value = master
+                .custom_axis_values
+                .get(custom_index)
+                .copied()
+                .unwrap_or(axis.default);
+            check_axis_value(&axes[axis_index], value, &master.name)?;
+            coords.push(value);
+            axis_index += 1;
+        }
+        let peak: Vec<i16> = axes
+            .iter()
+            .zip(&coords)
+            .map(|(axis, value)| normalize_peak(*value, axis))
+            .collect();
+        if index == default_master {
+            continue;
+        }
+        if peak.iter().all(|value| *value == 0) {
+            return Err(format!(
+                "Master {} sits at the default coordinates. Move it on at least one axis before variable export.",
+                master.name
+            ));
+        }
+        if !used_peaks.insert(peak.clone()) {
+            return Err(format!(
+                "Master {} has the same design-space position as another master. Move it on at least one axis.",
+                master.name
+            ));
+        }
+        masters.push(VariationMaster {
+            index,
+            peak,
+        });
+    }
+    if masters.is_empty() {
+        return Err("The design space has no variation masters.".to_string());
+    }
+
+    Ok(VariablePlan {
+        axes,
+        default_master,
+        masters,
+        instances,
+        extra_names: used_names,
+    })
+}
+
+fn default_master_index(font: &Font) -> Result<usize, String> {
+    let mut candidates: Vec<usize> = (0..font.masters.len())
+        .filter(|index| {
+            let master = font.master_at(*index);
+            font.axes.custom.iter().enumerate().all(|(axis, spec)| {
+                let value = master
+                    .custom_axis_values
+                    .get(axis)
+                    .copied()
+                    .unwrap_or(spec.default);
+                (value - spec.default).abs() <= 0.001
+            })
+        })
+        .collect();
+    if candidates.is_empty() {
+        return Err(
+            "No master sits at the default custom axis coordinates. Set one master to each axis default before variable export."
+                .to_string(),
+        );
+    }
+    candidates.sort_by(|a, b| {
+        let a = font.master_at(*a);
+        let b = font.master_at(*b);
+        let score = |master: &crate::model::Master| {
+            (master.weight - 400.0).abs() + (master.width - 100.0).abs() * 2.0
+        };
+        score(a).total_cmp(&score(b))
+    });
+    Ok(candidates[0])
+}
+
+fn allocate_name_id(next: &mut u16) -> Result<u16, String> {
+    let id = *next;
+    *next = next
+        .checked_add(1)
+        .ok_or_else(|| "The variable font needs too many name records.".to_string())?;
+    Ok(id)
+}
+
+fn axis_tag_bytes(tag: &str) -> Result<[u8; 4], String> {
+    let tag = tag.trim();
+    if tag.is_empty() || tag.len() > 4 || !tag.chars().all(|ch| ch.is_ascii_alphanumeric()) {
+        return Err(format!(
+            "Invalid axis tag \"{}\": use one to four ASCII letters or digits.",
+            tag
+        ));
+    }
+    let mut bytes = [b' '; 4];
+    bytes[..tag.len()].copy_from_slice(tag.as_bytes());
+    Ok(bytes)
+}
+
+fn check_axis_value(axis: &VariableAxis, value: f64, label: &str) -> Result<(), String> {
+    if !value.is_finite() || value < axis.min - 0.001 || value > axis.max + 0.001 {
+        return Err(format!(
+            "{} uses {:.3} outside the {} axis range {:.3}–{:.3}.",
+            label,
+            value,
+            String::from_utf8_lossy(&axis.tag).trim(),
+            axis.min,
+            axis.max
+        ));
+    }
+    Ok(())
+}
+
+fn normalize_peak(value: f64, axis: &VariableAxis) -> i16 {
+    let normalized = if value < axis.default {
+        if axis.default > axis.min {
+            (value - axis.default) / (axis.default - axis.min)
+        } else {
+            0.0
+        }
+    } else if value > axis.default {
+        if axis.max > axis.default {
+            (value - axis.default) / (axis.max - axis.default)
+        } else {
+            0.0
+        }
+    } else {
+        0.0
+    };
+    (normalized.clamp(-1.0, 1.0) * 16_384.0).round() as i16
+}
+
+fn fvar_table(plan: &VariablePlan) -> Result<Vec<u8>, String> {
+    let axis_count = u16::try_from(plan.axes.len())
+        .map_err(|_| "The font has too many variation axes.".to_string())?;
+    let instance_count = u16::try_from(plan.instances.len())
+        .map_err(|_| "The font has too many named instances.".to_string())?;
+    let instance_size = 4u16
+        .checked_add(
+            axis_count
+                .checked_mul(4)
+                .ok_or_else(|| "The fvar instance record is too large.".to_string())?,
+        )
+        .ok_or_else(|| "The fvar instance record is too large.".to_string())?;
+    let mut out = Vec::new();
+    push_u16(&mut out, 1);
+    push_u16(&mut out, 0);
+    push_u16(&mut out, 16);
+    push_u16(&mut out, 2);
+    push_u16(&mut out, axis_count);
+    push_u16(&mut out, 20);
+    push_u16(&mut out, instance_count);
+    push_u16(&mut out, instance_size);
+    for axis in &plan.axes {
+        out.extend_from_slice(&axis.tag);
+        push_i32(&mut out, fixed(axis.min));
+        push_i32(&mut out, fixed(axis.default));
+        push_i32(&mut out, fixed(axis.max));
+        push_u16(&mut out, 0);
+        push_u16(&mut out, axis.name_id);
+    }
+    for instance in &plan.instances {
+        push_u16(&mut out, instance.name_id);
+        push_u16(&mut out, 0);
+        for coordinate in &instance.coords {
+            push_i32(&mut out, fixed(*coordinate));
+        }
+    }
+    Ok(out)
+}
+
+fn fixed(value: f64) -> i32 {
+    (value * 65_536.0)
+        .round()
+        .clamp(i32::MIN as f64, i32::MAX as f64) as i32
+}
+
+fn gvar_table(
+    font: &Font,
+    default_glyphs: &[Glyph],
+    plan: &VariablePlan,
+    units_per_em: u16,
+) -> Result<Vec<u8>, String> {
+    let mut master_glyphs = Vec::with_capacity(plan.masters.len());
+    for master in &plan.masters {
+        let glyphs = collect_glyphs(font, master.index, units_per_em)?;
+        if glyphs.len() != default_glyphs.len() {
+            return Err(format!(
+                "Master {} does not contain the same exported runes as the default master.",
+                font.master_at(master.index).name
+            ));
+        }
+        master_glyphs.push(glyphs);
+    }
+
+    let mut glyph_data = Vec::with_capacity(default_glyphs.len());
+    for (glyph_index, base) in default_glyphs.iter().enumerate() {
+        let mut tuples: Vec<(Vec<i16>, Vec<(i16, i16)>)> = Vec::new();
+        for (master_index, master) in plan.masters.iter().enumerate() {
+            let other = &master_glyphs[master_index][glyph_index];
+            ensure_compatible_outlines(base, other, &font.master_at(master.index).name)?;
+            let deltas = glyph_deltas(base, other, &base.name)?;
+            if deltas.iter().any(|(x, y)| *x != 0 || *y != 0) {
+                tuples.push((master.peak.clone(), deltas));
+            }
+        }
+        glyph_data.push(glyph_variation_data(&tuples)?);
+    }
+
+    let glyph_count = u16::try_from(default_glyphs.len())
+        .map_err(|_| "The font has too many glyphs for gvar.".to_string())?;
+    let offset_array_length = (default_glyphs.len() + 1)
+        .checked_mul(4)
+        .ok_or_else(|| "The gvar offset array is too large.".to_string())?;
+    let data_start = 20usize
+        .checked_add(offset_array_length)
+        .ok_or_else(|| "The gvar table is too large.".to_string())?;
+    let data_start = u32::try_from(data_start)
+        .map_err(|_| "The gvar table is too large.".to_string())?;
+    let mut data = Vec::new();
+    let mut offsets = Vec::with_capacity(default_glyphs.len() + 1);
+    offsets.push(0u32);
+    for glyph in &glyph_data {
+        data.extend_from_slice(glyph);
+        let offset = u32::try_from(data.len())
+            .map_err(|_| "The gvar data is too large.".to_string())?;
+        offsets.push(offset);
+    }
+    let mut out = Vec::new();
+    push_u16(&mut out, 1);
+    push_u16(&mut out, 0);
+    push_u16(
+        &mut out,
+        u16::try_from(plan.axes.len())
+            .map_err(|_| "The font has too many variation axes.".to_string())?,
+    );
+    push_u16(&mut out, 0);
+    push_u32(&mut out, 0);
+    push_u16(&mut out, glyph_count);
+    push_u16(&mut out, 1);
+    push_u32(&mut out, data_start);
+    for offset in offsets {
+        push_u32(&mut out, offset);
+    }
+    out.extend_from_slice(&data);
+    Ok(out)
+}
+
+fn ensure_compatible_outlines(base: &Glyph, other: &Glyph, master: &str) -> Result<(), String> {
+    if base.contours.len() != other.contours.len() {
+        return Err(format!(
+            "Master {} has an incompatible contour count for glyph {}.",
+            master, base.name
+        ));
+    }
+    for (base_contour, other_contour) in base.contours.iter().zip(&other.contours) {
+        if base_contour.len() != other_contour.len()
+            || base_contour
+                .iter()
+                .zip(other_contour)
+                .any(|(a, b)| a.on_curve != b.on_curve)
+        {
+            return Err(format!(
+                "Master {} has an incompatible outline for glyph {}. Keep the same nodes and on-curve flags across masters.",
+                master, base.name
+            ));
+        }
+    }
+    Ok(())
+}
+
+fn glyph_deltas(base: &Glyph, other: &Glyph, name: &str) -> Result<Vec<(i16, i16)>, String> {
+    let mut deltas = Vec::with_capacity(base.point_count() + 4);
+    for (base_contour, other_contour) in base.contours.iter().zip(&other.contours) {
+        for (a, b) in base_contour.iter().zip(other_contour) {
+            deltas.push((delta_i16(b.x, a.x, name)?, delta_i16(b.y, a.y, name)?));
+        }
+    }
+    deltas.push((
+        delta_i32(i32::from(other.lsb), i32::from(base.lsb), name)?,
+        0,
+    ));
+    deltas.push((
+        delta_i32(
+            i32::from(other.lsb) + i32::from(other.advance),
+            i32::from(base.lsb) + i32::from(base.advance),
+            name,
+        )?,
+        0,
+    ));
+    deltas.push((0, 0));
+    deltas.push((0, 0));
+    Ok(deltas)
+}
+
+fn delta_i16(value: i16, base: i16, name: &str) -> Result<i16, String> {
+    delta_i32(i32::from(value), i32::from(base), name)
+}
+
+fn delta_i32(value: i32, base: i32, name: &str) -> Result<i16, String> {
+    i16::try_from(value - base).map_err(|_| {
+        format!("Glyph {name} has a variation delta outside the TrueType range.")
+    })
+}
+
+fn glyph_variation_data(
+    tuples: &[(Vec<i16>, Vec<(i16, i16)>)],
+) -> Result<Vec<u8>, String> {
+    if tuples.is_empty() {
+        return Ok(Vec::new());
+    }
+    if tuples.len() > 0x0FFF {
+        return Err("Too many variation tuples for one glyph.".to_string());
+    }
+    let mut headers = Vec::new();
+    // A single zero byte means the shared point set contains every point,
+    // including the four phantom points. Each tuple then only stores deltas.
+    let mut payload = vec![0u8];
+    for (peak, deltas) in tuples {
+        let mut serialized = Vec::new();
+        let xs: Vec<i16> = deltas.iter().map(|(x, _)| *x).collect();
+        let ys: Vec<i16> = deltas.iter().map(|(_, y)| *y).collect();
+        serialized.extend_from_slice(&packed_deltas(&xs));
+        serialized.extend_from_slice(&packed_deltas(&ys));
+        let size = u16::try_from(serialized.len())
+            .map_err(|_| "A variation tuple is too large.".to_string())?;
+        push_u16(&mut headers, size);
+        push_u16(&mut headers, 0x8000);
+        for value in peak {
+            push_i16(&mut headers, *value);
+        }
+        payload.extend_from_slice(&serialized);
+    }
+    let data_offset = 4usize
+        .checked_add(headers.len())
+        .ok_or_else(|| "A variation tuple is too large.".to_string())?;
+    let data_offset = u16::try_from(data_offset)
+        .map_err(|_| "A variation tuple is too large.".to_string())?;
+    let mut out = Vec::with_capacity(4 + headers.len() + payload.len());
+    push_u16(&mut out, tuples.len() as u16 | 0x8000);
+    push_u16(&mut out, data_offset);
+    out.extend_from_slice(&headers);
+    out.extend_from_slice(&payload);
+    Ok(out)
+}
+
+fn packed_deltas(values: &[i16]) -> Vec<u8> {
+    let mut out = Vec::new();
+    let mut index = 0usize;
+    while index < values.len() {
+        if values[index] == 0 {
+            let mut count = 1usize;
+            while count < 128 && index + count < values.len() && values[index + count] == 0 {
+                count += 1;
+            }
+            out.push(0x80 | (count - 1) as u8);
+            index += count;
+            continue;
+        }
+        let mut count = 1usize;
+        while count < 64 && index + count < values.len() && values[index + count] != 0 {
+            count += 1;
+        }
+        out.push(0x40 | (count - 1) as u8);
+        for value in &values[index..index + count] {
+            push_i16(&mut out, *value);
+        }
+        index += count;
+    }
+    out
+}
+
+fn name_table_with_extras(
+    font: &Font,
+    family: &str,
+    style: &str,
+    version: &str,
+    extra: &[(u16, String)],
+) -> Result<Vec<u8>, String> {
     let mut entries: Vec<(u16, String)> = Vec::new();
     if font.export_settings.include_metadata {
         if !font.copyright.trim().is_empty() {
@@ -615,6 +1199,9 @@ fn name_table(font: &Font, family: &str, style: &str, version: &str) -> Result<V
     entries.push((6, postscript_name(family, style)));
     if font.export_settings.include_metadata && !font.designer_url.trim().is_empty() {
         entries.push((11, font.designer_url.trim().to_string()));
+    }
+    for (id, value) in extra {
+        entries.push((*id, value.clone()));
     }
 
     let mut records = Vec::new();
@@ -878,6 +1465,64 @@ mod tests {
         u32::from_be_bytes([data[at], data[at + 1], data[at + 2], data[at + 3]])
     }
 
+    fn variable_demo_font() -> Font {
+        let mut font = build_demo_font();
+        let axis = font.add_custom_axis();
+        font.axes.custom[axis].tag = "opsz".to_string();
+        font.axes.custom[axis].name = "Optical size".to_string();
+        font.axes.custom[axis].min = 0.0;
+        font.axes.custom[axis].default = 0.0;
+        font.axes.custom[axis].max = 1.0;
+        let bold = font.duplicate_master(0).expect("second master");
+        font.masters[bold].name = "Bold".to_string();
+        font.masters[bold].weight = 700.0;
+        font.masters[bold].width = 125.0;
+        font.masters[bold].custom_axis_values[axis] = 1.0;
+        if let Some(rune) = font.runes.iter_mut().find(|rune| rune.name == "A") {
+            if let Some(layer) = rune.layers.iter_mut().find(|layer| layer.master == bold) {
+                if let Some(Shape::Path { path }) = layer.shapes.first_mut() {
+                    if let Some(node) = path.nodes.first_mut() {
+                        node.pos.x += 120.0;
+                    }
+                }
+            }
+        }
+        font.normalize_variable_space();
+        let instance = font.add_instance();
+        font.instances[instance].name = "Bold".to_string();
+        font.instances[instance].weight = 700.0;
+        font.instances[instance].width = 125.0;
+        font.instances[instance].axes[axis] = 1.0;
+        font
+    }
+
+    fn decode_packed_deltas(data: &[u8], cursor: &mut usize, count: usize) -> Vec<i16> {
+        let mut values = Vec::with_capacity(count);
+        while values.len() < count {
+            let control = *data.get(*cursor).expect("delta control") as usize;
+            *cursor += 1;
+            if control & 0x80 != 0 {
+                let count = (control & 0x7f) + 1;
+                values.extend(std::iter::repeat(0).take(count));
+            } else if control & 0x40 != 0 {
+                let run = (control & 0x3f) + 1;
+                for _ in 0..run {
+                    let at = *cursor;
+                    values.push(i16::from_be_bytes([data[at], data[at + 1]]));
+                    *cursor += 2;
+                }
+            } else {
+                let run = (control & 0x3f) + 1;
+                for _ in 0..run {
+                    let value = *data.get(*cursor).expect("delta byte") as i8;
+                    *cursor += 1;
+                    values.push(i16::from(value));
+                }
+            }
+        }
+        values
+    }
+
     fn cmap_glyph(cmap: &[u8], wanted: u16) -> Option<u16> {
         let count = u16_at(cmap, 2) as usize;
         let mut subtable = None;
@@ -1004,5 +1649,131 @@ mod tests {
             }
         }
         assert!(found, "supplementary mapping");
+    }
+
+    #[test]
+    fn variable_export_writes_fvar_axes_and_instances() {
+        let font = variable_demo_font();
+        let bytes = build_variable_ttf(&font).expect("variable TTF");
+        assert_eq!(checksum(&bytes), CHECKSUM_MAGIC);
+        let fvar = table(&bytes, b"fvar");
+        assert_eq!(u16_at(fvar, 0), 1);
+        assert_eq!(u16_at(fvar, 8), 3, "wght, wdth and opsz");
+        assert_eq!(u16_at(fvar, 10), 20);
+        assert_eq!(u16_at(fvar, 12), 1, "one named instance");
+        let axis_at = 16;
+        assert_eq!(&fvar[axis_at..axis_at + 4], b"wght");
+        assert_eq!(&fvar[axis_at + 20..axis_at + 24], b"wdth");
+        assert_eq!(&fvar[axis_at + 40..axis_at + 44], b"opsz");
+        let instance_at = axis_at + 3 * 20;
+        assert_eq!(u16_at(fvar, instance_at), 259, "instance name ID");
+        assert_eq!(
+            u32_at(fvar, instance_at + 4),
+            700 * 65_536,
+            "instance weight"
+        );
+        assert_eq!(
+            u32_at(fvar, instance_at + 8),
+            125 * 65_536,
+            "instance width"
+        );
+        assert_eq!(u32_at(fvar, instance_at + 12), 65_536, "instance opsz");
+    }
+
+    #[test]
+    fn variable_export_writes_decodable_gvar_for_all_glyf_points() {
+        let font = variable_demo_font();
+        let bytes = build_variable_ttf(&font).expect("variable TTF");
+        let gvar = table(&bytes, b"gvar");
+        assert_eq!(u16_at(gvar, 4), 3, "gvar axis count");
+        assert_eq!(u16_at(gvar, 12), u16_at(table(&bytes, b"maxp"), 4));
+        assert_eq!(u16_at(gvar, 14), 1, "long glyph offsets");
+        let glyph_count = u16_at(gvar, 12) as usize;
+        let data_start = u32_at(gvar, 16) as usize;
+        let cmap = table(&bytes, b"cmap");
+        let glyf = table(&bytes, b"glyf");
+        let loca = table(&bytes, b"loca");
+        let a = cmap_glyph(cmap, b'A' as u16).expect("A mapping") as usize;
+        let glyph_start = u32_at(loca, a * 4) as usize;
+        let contours = i16::from_be_bytes([glyf[glyph_start], glyf[glyph_start + 1]]) as usize;
+        let points = if contours == 0 {
+            0
+        } else {
+            let end = glyph_start + 10 + (contours - 1) * 2;
+            u16_at(glyf, end) as usize + 1
+        };
+        assert!(points > 0);
+        let glyph_data_start = data_start + u32_at(gvar, 20 + a * 4) as usize;
+        let glyph_data_end = data_start + u32_at(gvar, 20 + (a + 1) * 4) as usize;
+        let glyph_data = &gvar[glyph_data_start..glyph_data_end];
+        assert!(!glyph_data.is_empty(), "A must vary");
+        let tuples = u16_at(glyph_data, 0) as usize & 0x0fff;
+        let tuple_data_start = u16_at(glyph_data, 2) as usize;
+        assert!(tuples > 0);
+        assert_eq!(glyph_data[tuple_data_start], 0, "shared point set is all points");
+        let mut data_cursor = tuple_data_start + 1;
+        let mut saw_delta = false;
+        for index in 0..tuples {
+            let header = 4 + index * (4 + 2 * 3);
+            let size = u16_at(glyph_data, header) as usize;
+            let tuple_index = u16_at(glyph_data, header + 2);
+            assert_eq!(tuple_index & 0x8000, 0x8000, "embedded peak tuple");
+            let tuple_end = data_cursor + size;
+            let mut cursor = data_cursor;
+            let xs = decode_packed_deltas(&glyph_data[..tuple_end], &mut cursor, points + 4);
+            let ys = decode_packed_deltas(&glyph_data[..tuple_end], &mut cursor, points + 4);
+            assert_eq!(xs.len(), points + 4);
+            assert_eq!(ys.len(), points + 4);
+            assert_eq!(cursor, tuple_end, "tuple consumes exactly its data");
+            saw_delta |= xs.iter().any(|value| *value != 0) || ys.iter().any(|value| *value != 0);
+            data_cursor = tuple_end;
+        }
+        assert!(saw_delta, "gvar contains real point deltas");
+        let _ = glyph_count;
+    }
+
+    #[test]
+    fn variable_export_rejects_invalid_or_colliding_axis_tags() {
+        let mut font = variable_demo_font();
+        font.axes.custom[0].tag = "wght".to_string();
+        let error = build_variable_ttf(&font).expect_err("collision");
+        assert!(error.contains("used more than once"), "{error}");
+
+        font.axes.custom[0].tag = "!!".to_string();
+        let error = build_variable_ttf(&font).expect_err("invalid tag");
+        assert!(error.contains("Invalid axis tag"), "{error}");
+    }
+
+    #[test]
+    fn glyph_deltas_include_phantom_advance_points() {
+        let base = Glyph {
+            name: "A".to_string(),
+            unicode: Some(65),
+            advance: 500,
+            lsb: 10,
+            contours: vec![vec![TtfPoint {
+                x: 10,
+                y: 20,
+                on_curve: true,
+            }]],
+            bbox: (10, 20, 10, 20),
+        };
+        let other = Glyph {
+            advance: 620,
+            lsb: 30,
+            contours: vec![vec![TtfPoint {
+                x: 40,
+                y: 25,
+                on_curve: true,
+            }]],
+            ..base.clone()
+        };
+        let deltas = glyph_deltas(&base, &other, "A").expect("deltas");
+        assert_eq!(deltas.len(), 5);
+        assert_eq!(deltas[0], (30, 5));
+        assert_eq!(deltas[1], (20, 0), "left phantom point");
+        assert_eq!(deltas[2].0, 140, "right phantom advances by 120");
+        assert_eq!(deltas[3], (0, 0));
+        assert_eq!(deltas[4], (0, 0));
     }
 }
