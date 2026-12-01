@@ -625,21 +625,40 @@ pub fn apply_style(ctx: &egui::Context) {
     ctx.set_style(style);
 }
 
-/// Draws the app icon: a raido rune cut from the palette's dark accent.
-pub fn paint_logo(painter: &egui::Painter, rect: egui::Rect, accent: Color32, mark: Color32) {
-    painter.rect_filled(rect, Radius::LG, accent);
-    let inner = rect.shrink(rect.width() * 0.24);
-    let (w, h) = (inner.width(), inner.height());
-    let stroke = Stroke::new((w * 0.135).max(2.0), mark);
-    let pt = |x: f32, y: f32| egui::pos2(inner.left() + w * x, inner.top() + h * y);
-    // Stem.
-    painter.line_segment([pt(0.16, 0.10), pt(0.16, 0.92)], stroke);
-    // Bowl of the rune.
-    painter.line_segment([pt(0.16, 0.12), pt(0.74, 0.12)], stroke);
-    painter.line_segment([pt(0.74, 0.12), pt(0.56, 0.46)], stroke);
-    painter.line_segment([pt(0.56, 0.46), pt(0.16, 0.46)], stroke);
-    // Leg.
-    painter.line_segment([pt(0.22, 0.44), pt(0.82, 0.90)], stroke);
+const LOGO_PNG: &[u8] = include_bytes!("../assets/brand/runes-logo.png");
+const APP_ICON_PNG: &[u8] = include_bytes!("../assets/brand/runes-icon.png");
+
+fn brand_png(bytes: &[u8]) -> image::RgbaImage {
+    image::load_from_memory_with_format(bytes, image::ImageFormat::Png)
+        .expect("bundled Runes brand asset is a valid PNG")
+        .to_rgba8()
+}
+
+fn logo_texture(ctx: &egui::Context) -> egui::TextureHandle {
+    let id = egui::Id::new("runes-brand-logo");
+    if let Some(texture) = ctx.data(|data| data.get_temp::<egui::TextureHandle>(id)) {
+        return texture;
+    }
+    let logo = brand_png(LOGO_PNG);
+    let size = [logo.width() as usize, logo.height() as usize];
+    let image = egui::ColorImage::from_rgba_unmultiplied(size, logo.as_raw());
+    let texture = ctx.load_texture("runes-logo", image, egui::TextureOptions::LINEAR);
+    ctx.data_mut(|data| data.insert_temp(id, texture.clone()));
+    texture
+}
+
+/// Draws the supplied Runes mark, preserving its aspect ratio inside `rect`.
+pub fn paint_logo(ctx: &egui::Context, painter: &egui::Painter, rect: egui::Rect) {
+    let texture = logo_texture(ctx);
+    let size = texture.size_vec2();
+    let scale = (rect.width() / size.x).min(rect.height() / size.y);
+    let mark = egui::Rect::from_center_size(rect.center(), size * scale);
+    painter.image(
+        texture.id(),
+        mark,
+        egui::Rect::from_min_max(egui::Pos2::ZERO, egui::pos2(1.0, 1.0)),
+        Color32::WHITE,
+    );
 }
 
 pub fn theme_row_height() -> f32 {
@@ -650,77 +669,15 @@ pub fn menu_width() -> f32 {
     Theme::default().menu_width
 }
 
-/// Rasterises the app icon (64×64 RGBA) for the window/taskbar.
+/// Rasterises the supplied app icon (64×64 RGBA) for the window and taskbar.
 pub fn app_icon_rgba() -> Vec<u8> {
-    const SIZE: u32 = 64;
-    let mut out = vec![0u8; (SIZE * SIZE * 4) as usize];
-    let c = colors();
-    let accent = [
-        c.accent_dark.r() as f32,
-        c.accent_dark.g() as f32,
-        c.accent_dark.b() as f32,
-    ];
-    let cream = [
-        c.on_accent.r() as f32,
-        c.on_accent.g() as f32,
-        c.on_accent.b() as f32,
-    ];
-    let radius = 14.0f32;
-    let n = SIZE as f32;
-    let segments = [
-        ([0.30f32, 0.20f32], [0.30f32, 0.82f32]),
-        ([0.30f32, 0.21f32], [0.68f32, 0.21f32]),
-        ([0.68f32, 0.21f32], [0.55f32, 0.46f32]),
-        ([0.55f32, 0.46f32], [0.30f32, 0.46f32]),
-        ([0.34f32, 0.45f32], [0.72f32, 0.81f32]),
-    ];
-    let thickness = 4.2f32;
-    for y in 0..SIZE {
-        for x in 0..SIZE {
-            let px = x as f32 + 0.5;
-            let py = y as f32 + 0.5;
-            // Signed distance to a rounded rectangle centred in the icon.
-            let half = n * 0.5 - radius;
-            let qx = (px - n * 0.5).abs() - half;
-            let qy = (py - n * 0.5).abs() - half;
-            let outside =
-                (qx.max(0.0).powi(2) + qy.max(0.0).powi(2)).sqrt() + qx.max(qy).min(0.0) - radius;
-            let mut color = accent;
-            let alpha = (0.5 - outside).clamp(0.0, 1.0);
-            for (a, b) in segments {
-                let ax = a[0] * n;
-                let ay = a[1] * n;
-                let bx = b[0] * n;
-                let by = b[1] * n;
-                let (dx, dy) = (bx - ax, by - ay);
-                let len2 = dx * dx + dy * dy;
-                let t = if len2 > 0.0 {
-                    (((px - ax) * dx + (py - ay) * dy) / len2).clamp(0.0, 1.0)
-                } else {
-                    0.0
-                };
-                let ex = ax + dx * t - px;
-                let ey = ay + dy * t - py;
-                let distance = (ex * ex + ey * ey).sqrt();
-                let stroke_alpha = (thickness - distance + 0.5).clamp(0.0, 1.0);
-                if stroke_alpha > 0.0 {
-                    color = [
-                        color[0] * (1.0 - stroke_alpha) + cream[0] * stroke_alpha,
-                        color[1] * (1.0 - stroke_alpha) + cream[1] * stroke_alpha,
-                        color[2] * (1.0 - stroke_alpha) + cream[2] * stroke_alpha,
-                    ];
-                }
-            }
-            if alpha > 0.0 {
-                let index = ((y * SIZE + x) * 4) as usize;
-                out[index] = color[0] as u8;
-                out[index + 1] = color[1] as u8;
-                out[index + 2] = color[2] as u8;
-                out[index + 3] = (alpha * 255.0) as u8;
-            }
-        }
-    }
-    out
+    image::imageops::resize(
+        &brand_png(APP_ICON_PNG),
+        64,
+        64,
+        image::imageops::FilterType::Lanczos3,
+    )
+    .into_raw()
 }
 
 #[cfg(test)]
@@ -818,5 +775,41 @@ mod tests {
         // exact tones come from the design brief rather than the text ramp.
         assert_eq!(c.section, rgb(0x82_8280));
         assert_eq!(c.icon_muted, rgb(0x9B_9B9B));
+    }
+
+    #[test]
+    fn brand_assets_are_trimmed_to_visible_pixels() {
+        for (name, bytes) in [("logo", LOGO_PNG), ("icon", APP_ICON_PNG)] {
+            let image = brand_png(bytes);
+            let (width, height) = image.dimensions();
+            let visible = |x, y| image.get_pixel(x, y)[3] > 8;
+            assert!(
+                (0..width).any(|x| visible(x, 0)),
+                "{name} has an empty top margin"
+            );
+            assert!(
+                (0..width).any(|x| visible(x, height - 1)),
+                "{name} has an empty bottom margin"
+            );
+            assert!(
+                (0..height).any(|y| visible(0, y)),
+                "{name} has an empty left margin"
+            );
+            assert!(
+                (0..height).any(|y| visible(width - 1, y)),
+                "{name} has an empty right margin"
+            );
+        }
+    }
+
+    #[test]
+    fn branded_window_icon_is_a_transparent_64px_square() {
+        let rgba = app_icon_rgba();
+        assert_eq!(rgba.len(), 64 * 64 * 4);
+        for corner in [(0, 0), (63, 0), (0, 63), (63, 63)] {
+            let alpha = rgba[(corner.1 * 64 + corner.0) * 4 + 3];
+            assert_eq!(alpha, 0, "window icon corner {corner:?} is opaque");
+        }
+        assert_eq!(rgba[(32 * 64 + 32) * 4 + 3], 255);
     }
 }

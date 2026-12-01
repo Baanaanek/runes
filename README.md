@@ -5,7 +5,7 @@ langfristig plattformübergreifendes Projekt angelegt: Windows-spezifisch sind
 nur Plattformpfade und die native Dateiauswahl; Grafik, Layout, Geometrie und
 die gebündelte UI-Schrift Inter sind plattformneutral.
 
-> **Status: Phasen 1–9 umgesetzt; die Roadmap ist abgeschlossen.**
+> **Status: Phasen 1–10 umgesetzt; die Roadmap ist abgeschlossen.**
 > Runes schreibt statische TrueType- und CFF-OpenType-Schriften, löst Masken in
 > Binärformaten auf und liest/schreibt UFO-3-Pakete sowie bestehende
 > OpenType-Schriften ein. Dazu kommen `GSUB`-Substitutionen, manuelle
@@ -17,7 +17,9 @@ die gebündelte UI-Schrift Inter sind plattformneutral.
 > Runes Lite (Phase 8) ist als umschaltbare, reduzierte Arbeitsumgebung
 > umgesetzt; die vollständigen Projektdaten bleiben dabei erhalten. Das
 > Handbuch (Phase 9) ist als Hilfe-Dialog mit getrennten Anleitungen für Runes
-> und Runes Lite verfügbar. Siehe [Roadmap](#roadmap).
+> und Runes Lite verfügbar. Das gelieferte Runes-Logo und App-Icon sind als
+> beschnittene Marken, Fenstericon und Installer-Icon eingebunden. Siehe
+> [Roadmap](#roadmap).
 
 ![Startfenster im neuen UI-Redesign](docs/screenshot-start.png)
 
@@ -25,7 +27,7 @@ die gebündelte UI-Schrift Inter sind plattformneutral.
 
 ```bash
 cargo run            # startet Runes
-cargo test           # 215 Tests, davon 58 UI-Interaktionstests
+cargo test           # 217 Tests, davon 58 UI-Interaktionstests
 cargo build --release
 ```
 
@@ -888,8 +890,23 @@ Schritten.
    Sprachtest stellt sicher, dass jede Schrittüberschrift, jeder Text und jedes
    Kürzel eine deutsche Fassung besitzt. Das Handbuch führt keinen
    Dokumentzustand ein, daher bleibt das `.runes`-Format bei Version 4.
+10. **Phase 10 — Marke & App-Icon: Umgesetzt und abgeschlossen.** Das
+    gelieferte Runes-Logo und App-Icon ersetzen die bisher im Code gezeichnete
+    Marke. Beide SVGs enthielten eingebettete Rasterbilder; diese wurden
+    extrahiert, anhand ihres Alphakanals auf sichtbare Pixel beschnitten und
+    verlustarm neu gespeichert. Das Logo liegt als 663 × 703 px großes PNG und
+    SVG in `assets/brand/`, das quadratische App-Icon als 1024 × 1024 px großes
+    PNG und SVG. Aus dem Icon entstand ein ICO mit neun Größen von 16 bis
+    256 px. Das Logo erscheint im Startfenster und im Dialog „Über Runes“,
+    ohne verzogene Ränder und mit erhaltem Seitenverhältnis; das Icon wird als
+    Fenster-/Taskleisten-Icon genutzt, in die EXE eingebettet und als Setup-
+    und Verknüpfungssymbol verwendet.
+    Der Test „brand_assets_are_trimmed_to_visible_pixels“ prüft, dass alle vier
+    Außenkanten sichtbare Pixel enthalten; ein zweiter Test prüft das
+    transparente 64-px-Fenstericon. Phase 10 führt keinen Dokumentzustand ein.
+    Die Windows-Version 0.6.0 ist als Release mit Installer veröffentlicht.
 
-**Kein weiterer offener Roadmap-Punkt: Alle Phasen 1–9 sind abgeschlossen.**
+**Kein weiterer offener Roadmap-Punkt: Alle Phasen 1–10 sind abgeschlossen.**
 
 ## Lizenz
 

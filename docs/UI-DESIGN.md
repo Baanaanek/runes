@@ -1,6 +1,6 @@
 # Runes — UI-Designsystem v2
 
-Status: **Phase 9 abgeschlossen — das Handbuch ist umgesetzt; alle geplanten Phasen sind abgeschlossen.**
+Status: **Phase 10 abgeschlossen — Marke und App-Icon sind eingebunden; alle geplanten Phasen sind abgeschlossen.**
 Grundlage ist das separat gelieferte Dokument „Runes – UI-Designsystem (v2)“.
 Die dortigen Maße sind ungefähre Referenzwerte aus einem etwa 850 × 705 px
 großen Testfenster; sie werden auf die tatsächliche Fenstergröße und die
@@ -92,7 +92,7 @@ Visualisierung und wird nicht in die Anwendung übernommen.
 
 ![Plug-in-Manager im neuen Dialogstil](dialogs-plugins-v2.png)
 
-![Über Runes mit Phase 9](dialogs-about-v2.png)
+![Über Runes mit Phase 10](dialogs-about-v2.png)
 
 ![Tastenkürzel-Übersicht](dialogs-shortcuts-v2.png)
 
@@ -121,7 +121,7 @@ Visualisierung und wird nicht in die Anwendung übernommen.
   `shadow::popup()`. Der Theme-Test prüft diese Werte zentral.
 - **Tests:** Zwei neue UI-Interaktionstests decken Hover/Disabled in Menüs und
   alle Leerzustände ab; ein Design-Test prüft die gemeinsamen
-  Hover-/Fokus-/Pressed-Pfade. Insgesamt laufen 215 Tests, davon 58
+  Hover-/Fokus-/Pressed-Pfade. Insgesamt laufen 217 Tests, davon 58
   UI-Interaktionstests.
 
 ### Projektdatei und Fehlerdialog (Phase 7, umgesetzt)
@@ -217,8 +217,30 @@ Visualisierung und wird nicht in die Anwendung übernommen.
 
 ![Handbuch für Runes Lite](handbook-lite-v2.png)
 
-**Abgeschlossen:** Phase 9. **Kein weiterer offener Roadmap-Punkt:** Alle
-Phasen 1–9 sind abgeschlossen.
+### Marke und App-Icon (Phase 10, umgesetzt)
+
+- **Logo:** Das gelieferte Logo wird transparent beschnitten (663 × 703 px)
+  und über eine zwischengespeicherte egui-Textur im Startfenster und im
+  Dialog „Über Runes“ gezeichnet. Das Seitenverhältnis bleibt erhalten; es
+  gibt keinen Rahmen und keine zusätzliche Akzentfläche.
+- **App-Icon:** Das gelieferte Icon wird auf 1024 × 1024 px beschnitten und
+  für Fenster und Taskleiste auf 64 × 64 px skaliert. Die transparenten
+  Außenecken bleiben erhalten. `assets/runes.ico` enthält neun Größen von 16
+  bis 256 px und ist das Setup- und Verknüpfungssymbol. Über `build.rs` liegt
+  das Icon außerdem als EXE-Ressource in `runes.exe`.
+- **Quellen:** `assets/brand/runes-logo.svg` und `runes-icon.svg` bewahren die
+  gelieferten Rastermotive als SVG; die PNGs daneben sind die von der App
+  geladenen, beschnittenen Fassungen.
+- **Tests:** Ein Test prüft, dass alle vier Außenkanten beider Marken sichtbare
+  Pixel enthalten; ein zweiter prüft das transparente 64-px-Fenstericon.
+
+![Runes-Logo](../assets/brand/runes-logo.png)
+
+![Runes-App-Icon](../assets/brand/runes-icon.png)
+
+**Abgeschlossen:** Phase 10. **Kein weiterer offener Roadmap-Punkt:** Alle
+Phasen 1–10 sind abgeschlossen. Version 0.6.0 ist als Windows-Release mit
+Installer veröffentlicht.
 
 ## Leitentscheidungen
 
@@ -281,8 +303,8 @@ Hover, Fokus, Drag, gedrückt, deaktiviert und leer sind für die umgestellten
 Ansichten definiert und über die zentralen Tokens verdrahtet. Die Ansichten
 des ersten und zweiten Inkrements sind neu fotografiert und gegen diese Regeln
 sowie die feste Palette geprüft. Die Zustandsmatrix, der Projektdatei-Fehler-
-dialog und die UI-Interaktionstests sind umgesetzt; alle Phasen 1–9 sind
-abgeschlossen. Es gibt keinen weiteren offenen Roadmap-Punkt.
+dialog, die Markenassets und die UI-Interaktionstests sind umgesetzt; alle
+Phasen 1–10 sind abgeschlossen. Es gibt keinen weiteren offenen Roadmap-Punkt.
 
 ## Begriff „Rune“ und „Glyph“
 

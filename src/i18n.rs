@@ -910,7 +910,7 @@ const DE: &[(&str, &str)] = &[
     ("Font", "Schrift"),
     ("document", "Dokument"),
     ("documents", "Dokumente"),
-    ("Version {} · Phase 9", "Version {} · Phase 9"),
+    ("Version {} · Phase 10", "Version {} · Phase 10"),
     ("{} {} · {} sets", "{} {} · {} Sätze"),
     ("Ctrl+N", "Strg+N"),
     ("Ctrl+O", "Strg+O"),

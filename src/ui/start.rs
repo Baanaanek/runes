@@ -131,7 +131,7 @@ pub fn show(app: &mut RunesApp, ui: &mut Ui) {
                     Pos2::new(ui.max_rect().center().x, logo_rect.center().y),
                     Vec2::splat(logo_size),
                 );
-                theme::paint_logo(ui.painter(), logo, ink::accent_dark(), ink::on_accent());
+                theme::paint_logo(ui.ctx(), ui.painter(), logo);
                 ui.add_space(theme::space::XL);
                 ui.vertical_centered(|ui| {
                     ui.label(

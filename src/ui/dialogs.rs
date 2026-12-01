@@ -1194,12 +1194,7 @@ pub fn show(app: &mut RunesApp, ctx: &egui::Context) {
                 .show(ctx, |ui| {
                     ui.vertical_centered(|ui| {
                         let (rect, _) = ui.allocate_exact_size(Vec2::splat(68.0), Sense::hover());
-                        theme::paint_logo(
-                            ui.painter(),
-                            rect,
-                            ink::accent_dark(),
-                            ink::on_accent(),
-                        );
+                        theme::paint_logo(ui.ctx(), ui.painter(), rect);
                         ui.add_space(theme::space::MD);
                         ui.label(
                             egui::RichText::new(t("Runes"))
@@ -1207,7 +1202,7 @@ pub fn show(app: &mut RunesApp, ctx: &egui::Context) {
                                 .color(ink::text_strong()),
                         );
                         ui.label(
-                            egui::RichText::new(tr!("Version {} · Phase 9", env!("CARGO_PKG_VERSION")))
+                            egui::RichText::new(tr!("Version {} · Phase 10", env!("CARGO_PKG_VERSION")))
                                 .font(theme::font(theme::type_scale::CAPTION))
                                 .color(ink::faint()),
                         );
