@@ -3191,6 +3191,69 @@ mod tests {
     }
 
     #[test]
+    fn format_three_roundtrips_master_axis_positions_and_legacy_defaults() {
+        let mut font = crate::demo::build_demo_font();
+        let axis = font.add_custom_axis();
+        font.axes.custom[axis].tag = "opsz".to_string();
+        font.axes.custom[axis].name = "Optical size".to_string();
+        font.axes.custom[axis].min = 0.0;
+        font.axes.custom[axis].default = 0.0;
+        font.axes.custom[axis].max = 144.0;
+        font.masters[0].custom_axis_values[axis] = 12.0;
+        let bold = font.duplicate_master(0).expect("second master");
+        font.masters[bold].name = "Bold".to_string();
+        font.masters[bold].weight = 700.0;
+        font.masters[bold].custom_axis_values[axis] = 72.0;
+        let instance = font.add_instance();
+        font.instances[instance].name = "Display".to_string();
+        font.instances[instance].weight = 700.0;
+        font.instances[instance].axes[axis] = 72.0;
+        font.normalize_variable_space();
+
+        let file = DocumentFile::wrap(font.clone());
+        assert_eq!(file.format_version, 3);
+        let json = file.to_json().unwrap();
+        assert!(json.contains("\"custom_axis_values\""));
+        let loaded = DocumentFile::from_json(&json).unwrap();
+        assert_eq!(loaded.axes, font.axes);
+        assert_eq!(loaded.instances, font.instances);
+        assert_eq!(loaded.masters[0].custom_axis_values, vec![12.0]);
+        assert_eq!(loaded.masters[bold].custom_axis_values, vec![72.0]);
+
+        let mut version_two: serde_json::Value = serde_json::from_str(&json).unwrap();
+        version_two["format_version"] = serde_json::json!(2);
+        for master in version_two["font"]["masters"].as_array_mut().unwrap() {
+            master.as_object_mut().unwrap().remove("custom_axis_values");
+        }
+        let mut migrated = DocumentFile::from_json(&version_two.to_string()).unwrap();
+        assert!(migrated
+            .masters
+            .iter()
+            .all(|master| master.custom_axis_values.is_empty()));
+        migrated.normalize_variable_space();
+        assert!(migrated
+            .masters
+            .iter()
+            .all(|master| master.custom_axis_values == vec![0.0]));
+
+        let mut version_one: serde_json::Value = serde_json::from_str(&json).unwrap();
+        version_one["format_version"] = serde_json::json!(1);
+        let version_one_font = version_one["font"].as_object_mut().unwrap();
+        version_one_font.remove("axes");
+        version_one_font.remove("instances");
+        for master in version_one_font["masters"].as_array_mut().unwrap() {
+            master.as_object_mut().unwrap().remove("custom_axis_values");
+        }
+        let migrated = DocumentFile::from_json(&version_one.to_string()).unwrap();
+        assert_eq!(migrated.axes, Axes::default());
+        assert!(migrated.instances.is_empty());
+        assert!(migrated
+            .masters
+            .iter()
+            .all(|master| master.custom_axis_values.is_empty()));
+    }
+
+    #[test]
     fn json_roundtrip() {
         let mut font = Font::new("Runes Test");
         let id = font.take_id();

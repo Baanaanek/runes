@@ -122,10 +122,11 @@ Der statische TrueType-Export verändert dieses Dateiformat nicht. Er liest den
 gewählten Master, die Runen mit `export: true`, die Ebenen dieses Masters und
 die vorhandenen `export_settings`; Familie, Schnittname und Metadaten werden in
 die Namens- und `OS/2`-Tabellen der `.ttf` übernommen. Der variable Export
-erzeugt `fvar` aus allen aktiven Achsen und Instanzen sowie `gvar` aus den
-Masterpositionen. Der Default-Master liefert die `glyf`-Basis; jeder weitere
-Master wird zu einem Peak-Tupel mit Delphis für dieselben Punkte, inklusive
-vier Phantom-Punkten. Ungültige oder doppelte Achsen-Tags, Positionen außerhalb
+erzeugt `fvar` aus allen aktiven Achsen und Instanzen, `gvar` aus den
+Masterpositionen und `HVAR` für die variablen Vorschubbreiten. Der
+Default-Master liefert die `glyf`-Basis; jeder weitere Master wird zu einem
+Peak-Tupel mit Delphis für dieselben Punkte, inklusive vier Phantom-Punkten.
+Ungültige oder doppelte Achsen-Tags, Positionen außerhalb
 des Bereichs, fehlende Masterebenen und inkompatible Konturzahlen werden
 abgelehnt. Feature-Code, Maskenauflösung, Farbschriften und UFO sind noch nicht
 Teil des Exports.

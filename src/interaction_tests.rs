@@ -318,6 +318,28 @@ fn gvar_point_deltas(data: &[u8], cursor: &mut usize, count: usize) -> usize {
     seen
 }
 
+fn gvar_skip_points(data: &[u8], cursor: &mut usize) -> usize {
+    let first = data[*cursor];
+    *cursor += 1;
+    let count = if first & 0x80 != 0 {
+        let high = (first & 0x7f) as usize;
+        let low = data[*cursor] as usize;
+        *cursor += 1;
+        high << 8 | low
+    } else {
+        first as usize
+    };
+    let mut seen = 0usize;
+    while seen < count {
+        let header = data[*cursor];
+        *cursor += 1;
+        let run = (header & 0x7f) as usize + 1;
+        *cursor += if header & 0x80 != 0 { run * 2 } else { run };
+        seen += run;
+    }
+    count
+}
+
 fn command() -> Modifiers {
     Modifiers::COMMAND
 }
@@ -2342,7 +2364,7 @@ fn variable_export_dialog_writes_fvar_gvar_and_document_roundtrips() {
     assert!(matches!(ui.app.modal, Modal::None));
     let bytes = std::fs::read(&ttf_path).expect("variable TTF");
     assert_eq!(&bytes[..4], &[0, 1, 0, 0]);
-    for tag in [b"fvar", b"gvar", b"glyf", b"loca", b"head"] {
+    for tag in [b"fvar", b"gvar", b"HVAR", b"glyf", b"loca", b"head"] {
         assert!(
             bytes.windows(4).any(|window| window == tag),
             "missing {} table",
@@ -2375,23 +2397,45 @@ fn variable_export_dialog_writes_fvar_gvar_and_document_roundtrips() {
         font_u16(glyf, glyph_start + 10 + (contours - 1) * 2) as usize + 1
     };
     let data_start = font_u32(gvar, 16) as usize;
-    let glyph_start = data_start + font_u32(gvar, 20 + gid * 4) as usize;
-    let glyph_end = data_start + font_u32(gvar, 20 + (gid + 1) * 4) as usize;
+    let long_offsets = font_u16(gvar, 14) & 1 != 0;
+    let gvar_offset = |index: usize| -> usize {
+        if long_offsets {
+            font_u32(gvar, 20 + index * 4) as usize
+        } else {
+            font_u16(gvar, 20 + index * 2) as usize * 2
+        }
+    };
+    let glyph_start = data_start + gvar_offset(gid);
+    let glyph_end = data_start + gvar_offset(gid + 1);
     let glyph_data = &gvar[glyph_start..glyph_end];
     assert!(!glyph_data.is_empty(), "A has gvar data");
     let tuples = font_u16(glyph_data, 0) as usize & 0x0fff;
-    let mut cursor = font_u16(glyph_data, 2) as usize;
-    assert_eq!(glyph_data[cursor], 0, "shared point set is all points");
-    cursor += 1;
+    let mut data_cursor = font_u16(glyph_data, 2) as usize;
     for index in 0..tuples {
         let header = 4 + index * (4 + 2 * 3);
         let size = font_u16(glyph_data, header) as usize;
         assert_eq!(font_u16(glyph_data, header + 2) & 0x8000, 0x8000);
-        let end = cursor + size;
+        let end = data_cursor + size;
+        let mut cursor = data_cursor;
+        assert_eq!(gvar_skip_points(&glyph_data[..end], &mut cursor), points + 4);
         assert_eq!(gvar_point_deltas(&glyph_data[..end], &mut cursor, points + 4), points + 4);
         assert_eq!(gvar_point_deltas(&glyph_data[..end], &mut cursor, points + 4), points + 4);
         assert_eq!(cursor, end);
+        data_cursor = end;
     }
+    let hvar = font_table(&bytes, b"HVAR");
+    let ivs = font_u32(hvar, 4) as usize;
+    assert_eq!(font_u16(hvar, ivs), 1, "HVAR item variation store format");
+    let item_data = ivs + font_u32(hvar, ivs + 8) as usize;
+    assert_eq!(font_u16(hvar, item_data), font_u16(font_table(&bytes, b"maxp"), 4));
+    assert_eq!(font_u16(hvar, item_data + 2), 1, "one advance region");
+    assert_eq!(font_u16(hvar, item_data + 4), 1, "one advance region index");
+    let delta_at = item_data + 6 + 2 + gid * 2;
+    assert_eq!(
+        i16::from_be_bytes([hvar[delta_at], hvar[delta_at + 1]]),
+        40,
+        "HVAR advance delta matches the gvar phantom points"
+    );
     assert!(!ui.app.doc.as_ref().unwrap().dirty, "export is read-only");
 
     let reopened = Document::open(&document_path).expect("reopen variable document");

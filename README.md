@@ -15,8 +15,8 @@ Dateiauswahl; Grafik, Layout und Geometrie sind plattformneutral.
 > verschmilzt zwei kompatible Master zu einem neuen statischen Master. Die
 > Variable-Ansicht definiert Achsen und benannte Instanzen mit Koordinaten;
 > der statische TrueType-Export schreibt eine installierbare `.ttf` für einen
-> Master; der variable OpenType-Export schreibt `fvar`/`gvar` direkt aus dem
-> Designraum. Der Funktionsumfang
+> Master; der variable OpenType-Export schreibt `fvar`/`gvar`/`HVAR` direkt aus
+> dem Designraum. Der Funktionsumfang
 > wird schrittweise ergänzt — siehe [Roadmap](#roadmap).
 
 ![Startfenster](docs/screenshot-start.png)
@@ -304,7 +304,8 @@ Komponenten, Ankern, einer Sicherungsebene und Kerning liegt unter
   aktiven Achsen (Tag, Min/Default/Max, Namen) und allen benannten Instanzen
   (Koordinaten und Namen), dazu `gvar` mit je einem Peak-Tupel und Delphis pro
   nicht-default Master für alle `glyf`-Punkte inklusive der vier Phantom-Punkte
-  für Breitenvariation. Der Default-Master liefert `glyf`, `head`, `hmtx` und
+  und `HVAR` für die interpolierten Vorschubbreiten. Der Default-Master liefert
+  `glyf`, `head`, `hmtx` und
   `OS/2`; der Dialog bietet im Designraum-Modus direkt „Export variable TTF…“
   an. Achsen-Tags müssen eindeutig und 1–4 ASCII-Buchstaben/Ziffern sein;
   fehlerhafte Positionen, inkompatible Knoten zwischen Mastern oder fehlende
@@ -485,12 +486,15 @@ Abgedeckt sind:
 - Variabler TrueType-Export: Der echte OpenType-Dialog öffnet im Designraum
   standardmäßig den Variablen-Modus, exportiert die `.ttf` und prüft `fvar`
   (drei Achsen inkl. eigener Achse, Instanzkoordinaten) sowie die
-  `gvar`-Tupel und Punktzahlen gegen `glyf`. Der GUI-Test legt Master, Achse
+  `gvar`-Tupel und Punktzahlen gegen `glyf` sowie `HVAR` gegen die
+  Phantom-Vorschübe. Der GUI-Test legt Master, Achse
   und Instanz über Font Info an, bestätigt Undo/Redo und Speichern/
   Wiederöffnen und kontrolliert, dass der Export das Dokument nicht verändert.
-  Unit-Tests decken `fvar`/`gvar`-Kodierung, Achsenvalidierung und die
+  Die Tests decken `fvar`/`gvar`/`HVAR`-Kodierung, Achsenvalidierung und die
   Phantom-Delta-Berechnung ab; fontTools/varLib parst und interpoliert die
-  erzeugte Schrift unabhängig.
+  erzeugte Schrift unabhängig. Zusätzlich lädt freetype-py dieselbe über den
+  Dialog erzeugte Datei und bestätigt geänderte Konturgrenzen und Vorschübe
+  bei Default-, Zwischen- und Maximalwerten.
 - Messhilfslinien: Das Werkzeug legt per Klick eine waagerechte und per
   Umschalt-Klick eine senkrechte Linie an, Ziehen verschiebt sie mit genau
   einem Undo-Schritt, der Inspector wählt und löscht sie, und nach Speichern
@@ -604,7 +608,8 @@ Schritten.
    installierbare `.ttf` mit `glyf`-Umrissen, `cmap`, Metriken und Namen
    geschrieben; Komponenten werden aufgelöst und Export-Metadaten respektiert.
    **Fertig: variabler TrueType-Export** – `fvar` mit Achsen und Instanzen,
-   `gvar` mit Delphis je Designraum-Master; der statische Export bleibt
+   `gvar` mit Delphis je Designraum-Master und `HVAR` für variable
+   Vorschubbreiten; der statische Export bleibt
    getrennt nutzbar. Als Nächstes offen bleiben Feature-Code, Maskenauflösung
    und UFO-Import/-Export.
 5. **Phase 5 — Erweitert:** OpenType-Feature-Editor, Hinting, Farbschriften,

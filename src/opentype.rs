@@ -2,7 +2,8 @@
 //!
 //! Static export writes quadratic `glyf` contours with `cmap`, metrics and
 //! naming tables. Variable export keeps the default master as the `glyf` base
-//! and adds `fvar` and `gvar` so instances interpolate in a real font engine.
+//! and adds `fvar`, `gvar` and `HVAR` so instances interpolate in a real font
+//! engine.
 //! Components are decomposed so the result is self-contained.
 
 use std::collections::{BTreeMap, HashSet};
@@ -217,11 +218,10 @@ fn build_ttf_impl(
         (*b"post", post),
     ];
     if let Some(plan) = variable {
+        let glyph_tuples = variation_glyph_tuples(font, &glyphs, plan, units_per_em)?;
         tables.push((*b"fvar", fvar_table(plan)?));
-        tables.push((
-            *b"gvar",
-            gvar_table(font, &glyphs, plan, units_per_em)?,
-        ));
+        tables.push((*b"gvar", gvar_table(&glyph_tuples, plan)?));
+        tables.push((*b"HVAR", hvar_table(&glyph_tuples, plan)?));
     }
     tables.sort_by_key(|(tag, _)| *tag);
     assemble_font(tables)
@@ -970,12 +970,14 @@ fn fixed(value: f64) -> i32 {
         .clamp(i32::MIN as f64, i32::MAX as f64) as i32
 }
 
-fn gvar_table(
+type GlyphVariationTuples = Vec<(Vec<i16>, Vec<(i16, i16)>)>;
+
+fn variation_glyph_tuples(
     font: &Font,
     default_glyphs: &[Glyph],
     plan: &VariablePlan,
     units_per_em: u16,
-) -> Result<Vec<u8>, String> {
+) -> Result<Vec<GlyphVariationTuples>, String> {
     let mut master_glyphs = Vec::with_capacity(plan.masters.len());
     for master in &plan.masters {
         let glyphs = collect_glyphs(font, master.index, units_per_em)?;
@@ -988,9 +990,9 @@ fn gvar_table(
         master_glyphs.push(glyphs);
     }
 
-    let mut glyph_data = Vec::with_capacity(default_glyphs.len());
+    let mut glyph_tuples = Vec::with_capacity(default_glyphs.len());
     for (glyph_index, base) in default_glyphs.iter().enumerate() {
-        let mut tuples: Vec<(Vec<i16>, Vec<(i16, i16)>)> = Vec::new();
+        let mut tuples: GlyphVariationTuples = Vec::new();
         for (master_index, master) in plan.masters.iter().enumerate() {
             let other = &master_glyphs[master_index][glyph_index];
             ensure_compatible_outlines(base, other, &font.master_at(master.index).name)?;
@@ -999,28 +1001,45 @@ fn gvar_table(
                 tuples.push((master.peak.clone(), deltas));
             }
         }
-        glyph_data.push(glyph_variation_data(&tuples)?);
+        glyph_tuples.push(tuples);
     }
+    Ok(glyph_tuples)
+}
 
-    let glyph_count = u16::try_from(default_glyphs.len())
+fn gvar_table(
+    glyph_tuples: &[GlyphVariationTuples],
+    plan: &VariablePlan,
+) -> Result<Vec<u8>, String> {
+    let glyph_data: Vec<Vec<u8>> = glyph_tuples
+        .iter()
+        .map(|tuples| glyph_variation_data(tuples))
+        .collect::<Result<_, _>>()?;
+
+    let glyph_count = u16::try_from(glyph_tuples.len())
         .map_err(|_| "The font has too many glyphs for gvar.".to_string())?;
-    let offset_array_length = (default_glyphs.len() + 1)
-        .checked_mul(4)
+    let mut data = Vec::new();
+    let mut offsets = Vec::with_capacity(glyph_tuples.len() + 1);
+    offsets.push(0u32);
+    for glyph in &glyph_data {
+        data.extend_from_slice(glyph);
+        if data.len() % 2 != 0 {
+            data.push(0);
+        }
+        let offset = u32::try_from(data.len())
+            .map_err(|_| "The gvar data is too large.".to_string())?;
+        offsets.push(offset);
+    }
+    let short_offsets = offsets
+        .iter()
+        .all(|offset| offset % 2 == 0 && offset / 2 <= u32::from(u16::MAX));
+    let offset_array_length = (glyph_tuples.len() + 1)
+        .checked_mul(if short_offsets { 2 } else { 4 })
         .ok_or_else(|| "The gvar offset array is too large.".to_string())?;
     let data_start = 20usize
         .checked_add(offset_array_length)
         .ok_or_else(|| "The gvar table is too large.".to_string())?;
     let data_start = u32::try_from(data_start)
         .map_err(|_| "The gvar table is too large.".to_string())?;
-    let mut data = Vec::new();
-    let mut offsets = Vec::with_capacity(default_glyphs.len() + 1);
-    offsets.push(0u32);
-    for glyph in &glyph_data {
-        data.extend_from_slice(glyph);
-        let offset = u32::try_from(data.len())
-            .map_err(|_| "The gvar data is too large.".to_string())?;
-        offsets.push(offset);
-    }
     let mut out = Vec::new();
     push_u16(&mut out, 1);
     push_u16(&mut out, 0);
@@ -1032,12 +1051,100 @@ fn gvar_table(
     push_u16(&mut out, 0);
     push_u32(&mut out, 0);
     push_u16(&mut out, glyph_count);
-    push_u16(&mut out, 1);
+    push_u16(&mut out, if short_offsets { 0 } else { 1 });
     push_u32(&mut out, data_start);
     for offset in offsets {
-        push_u32(&mut out, offset);
+        if short_offsets {
+            push_u16(&mut out, (offset / 2) as u16);
+        } else {
+            push_u32(&mut out, offset);
+        }
     }
     out.extend_from_slice(&data);
+    Ok(out)
+}
+
+fn hvar_table(
+    glyph_tuples: &[GlyphVariationTuples],
+    plan: &VariablePlan,
+) -> Result<Vec<u8>, String> {
+    let mut regions: Vec<Vec<i16>> = Vec::new();
+    for master in &plan.masters {
+        if !regions.contains(&master.peak) {
+            regions.push(master.peak.clone());
+        }
+    }
+    if regions.is_empty() {
+        return Err("Variable metrics need at least one variation region.".to_string());
+    }
+    let axis_count = u16::try_from(plan.axes.len())
+        .map_err(|_| "The font has too many variation axes.".to_string())?;
+    let glyph_count = u16::try_from(glyph_tuples.len())
+        .map_err(|_| "The font has too many glyphs for HVAR.".to_string())?;
+    let region_count = u16::try_from(regions.len())
+        .map_err(|_| "The font has too many variation regions.".to_string())?;
+    if region_count > 0x7FFF {
+        return Err("The font has too many variation regions for HVAR.".to_string());
+    }
+
+    let mut deltas = Vec::with_capacity(glyph_tuples.len() * regions.len());
+    for tuples in glyph_tuples {
+        for peak in &regions {
+            let advance_delta = tuples
+                .iter()
+                .find(|(tuple_peak, _)| tuple_peak == peak)
+                .map(|(_, glyph_deltas)| {
+                    let phantom = glyph_deltas.len() - 4;
+                    i32::from(glyph_deltas[phantom + 1].0) - i32::from(glyph_deltas[phantom].0)
+                })
+                .unwrap_or(0);
+            deltas.push(i16::try_from(advance_delta).map_err(|_| {
+                "A glyph has an advance variation outside the TrueType range.".to_string()
+            })?);
+        }
+    }
+
+    let region_list_offset = 12u32;
+    let region_list_size = 4usize
+        .checked_add(regions.len() * plan.axes.len() * 6)
+        .ok_or_else(|| "The HVAR region list is too large.".to_string())?;
+    let item_data_offset = u32::try_from(region_list_offset as usize + region_list_size)
+        .map_err(|_| "The HVAR item variation data is too large.".to_string())?;
+
+    let mut item_data = Vec::new();
+    push_u16(&mut item_data, glyph_count);
+    push_u16(&mut item_data, region_count);
+    push_u16(&mut item_data, region_count);
+    for region in 0..region_count {
+        push_u16(&mut item_data, region);
+    }
+    for delta in deltas {
+        push_i16(&mut item_data, delta);
+    }
+
+    let mut out = Vec::new();
+    push_u16(&mut out, 1);
+    push_u16(&mut out, 0);
+    push_u32(&mut out, 20);
+    push_u32(&mut out, 0);
+    push_u32(&mut out, 0);
+    push_u32(&mut out, 0);
+
+    push_u16(&mut out, 1);
+    push_u32(&mut out, region_list_offset);
+    push_u16(&mut out, 1);
+    push_u32(&mut out, item_data_offset);
+    push_u16(&mut out, axis_count);
+    push_u16(&mut out, region_count);
+    for peak in &regions {
+        for value in peak {
+            let (start, end) = if *value >= 0 { (0, *value) } else { (*value, 0) };
+            push_i16(&mut out, start);
+            push_i16(&mut out, *value);
+            push_i16(&mut out, end);
+        }
+    }
+    out.extend_from_slice(&item_data);
     Ok(out)
 }
 
@@ -1108,11 +1215,10 @@ fn glyph_variation_data(
         return Err("Too many variation tuples for one glyph.".to_string());
     }
     let mut headers = Vec::new();
-    // A single zero byte means the shared point set contains every point,
-    // including the four phantom points. Each tuple then only stores deltas.
-    let mut payload = vec![0u8];
+    let mut payload = Vec::new();
     for (peak, deltas) in tuples {
         let mut serialized = Vec::new();
+        serialized.extend_from_slice(&packed_point_numbers(deltas.len()));
         let xs: Vec<i16> = deltas.iter().map(|(x, _)| *x).collect();
         let ys: Vec<i16> = deltas.iter().map(|(_, y)| *y).collect();
         serialized.extend_from_slice(&packed_deltas(&xs));
@@ -1120,7 +1226,7 @@ fn glyph_variation_data(
         let size = u16::try_from(serialized.len())
             .map_err(|_| "A variation tuple is too large.".to_string())?;
         push_u16(&mut headers, size);
-        push_u16(&mut headers, 0x8000);
+        push_u16(&mut headers, 0x8000 | 0x2000);
         for value in peak {
             push_i16(&mut headers, *value);
         }
@@ -1132,7 +1238,7 @@ fn glyph_variation_data(
     let data_offset = u16::try_from(data_offset)
         .map_err(|_| "A variation tuple is too large.".to_string())?;
     let mut out = Vec::with_capacity(4 + headers.len() + payload.len());
-    push_u16(&mut out, tuples.len() as u16 | 0x8000);
+    push_u16(&mut out, tuples.len() as u16);
     push_u16(&mut out, data_offset);
     out.extend_from_slice(&headers);
     out.extend_from_slice(&payload);
@@ -1161,6 +1267,28 @@ fn packed_deltas(values: &[i16]) -> Vec<u8> {
             push_i16(&mut out, *value);
         }
         index += count;
+    }
+    out
+}
+
+fn packed_point_numbers(count: usize) -> Vec<u8> {
+    let mut out = Vec::new();
+    if count < 0x80 {
+        out.push(count as u8);
+    } else {
+        out.push(((count >> 8) as u8) | 0x80);
+        out.push((count & 0xFF) as u8);
+    }
+    let mut index = 0usize;
+    let mut previous = 0usize;
+    while index < count {
+        let run = (count - index).min(128);
+        out.push(0x00 | (run - 1) as u8);
+        for point in index..index + run {
+            out.push((point - previous) as u8);
+            previous = point;
+        }
+        index += run;
     }
     out
 }
@@ -1465,6 +1593,28 @@ mod tests {
         u32::from_be_bytes([data[at], data[at + 1], data[at + 2], data[at + 3]])
     }
 
+    fn skip_packed_points(data: &[u8], cursor: &mut usize) -> usize {
+        let first = data[*cursor];
+        *cursor += 1;
+        let count = if first & 0x80 != 0 {
+            let high = (first & 0x7f) as usize;
+            let low = data[*cursor] as usize;
+            *cursor += 1;
+            high << 8 | low
+        } else {
+            first as usize
+        };
+        let mut seen = 0usize;
+        while seen < count {
+            let header = data[*cursor];
+            *cursor += 1;
+            let run = (header & 0x7f) as usize + 1;
+            *cursor += if header & 0x80 != 0 { run * 2 } else { run };
+            seen += run;
+        }
+        count
+    }
+
     fn variable_demo_font() -> Font {
         let mut font = build_demo_font();
         let axis = font.add_custom_axis();
@@ -1687,7 +1837,7 @@ mod tests {
         let gvar = table(&bytes, b"gvar");
         assert_eq!(u16_at(gvar, 4), 3, "gvar axis count");
         assert_eq!(u16_at(gvar, 12), u16_at(table(&bytes, b"maxp"), 4));
-        assert_eq!(u16_at(gvar, 14), 1, "long glyph offsets");
+        assert_eq!(u16_at(gvar, 14), 0, "short glyph offsets");
         let glyph_count = u16_at(gvar, 12) as usize;
         let data_start = u32_at(gvar, 16) as usize;
         let cmap = table(&bytes, b"cmap");
@@ -1703,15 +1853,22 @@ mod tests {
             u16_at(glyf, end) as usize + 1
         };
         assert!(points > 0);
-        let glyph_data_start = data_start + u32_at(gvar, 20 + a * 4) as usize;
-        let glyph_data_end = data_start + u32_at(gvar, 20 + (a + 1) * 4) as usize;
+        let long_offsets = u16_at(gvar, 14) & 1 != 0;
+        let gvar_offset = |index: usize| -> usize {
+            if long_offsets {
+                u32_at(gvar, 20 + index * 4) as usize
+            } else {
+                u16_at(gvar, 20 + index * 2) as usize * 2
+            }
+        };
+        let glyph_data_start = data_start + gvar_offset(a);
+        let glyph_data_end = data_start + gvar_offset(a + 1);
         let glyph_data = &gvar[glyph_data_start..glyph_data_end];
         assert!(!glyph_data.is_empty(), "A must vary");
         let tuples = u16_at(glyph_data, 0) as usize & 0x0fff;
         let tuple_data_start = u16_at(glyph_data, 2) as usize;
         assert!(tuples > 0);
-        assert_eq!(glyph_data[tuple_data_start], 0, "shared point set is all points");
-        let mut data_cursor = tuple_data_start + 1;
+        let mut data_cursor = tuple_data_start;
         let mut saw_delta = false;
         for index in 0..tuples {
             let header = 4 + index * (4 + 2 * 3);
@@ -1720,6 +1877,7 @@ mod tests {
             assert_eq!(tuple_index & 0x8000, 0x8000, "embedded peak tuple");
             let tuple_end = data_cursor + size;
             let mut cursor = data_cursor;
+            assert_eq!(skip_packed_points(&glyph_data[..tuple_end], &mut cursor), points + 4);
             let xs = decode_packed_deltas(&glyph_data[..tuple_end], &mut cursor, points + 4);
             let ys = decode_packed_deltas(&glyph_data[..tuple_end], &mut cursor, points + 4);
             assert_eq!(xs.len(), points + 4);

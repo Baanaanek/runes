@@ -1239,7 +1239,7 @@ impl RunesApp {
         true
     }
 
-    /// Writes the variable TrueType design space (fvar + gvar) from the
+    /// Writes the variable TrueType design space (fvar + gvar + HVAR) from the
     /// document's current axes, instances and masters. Export never mutates the
     /// document and therefore creates no undo step.
     pub fn export_variable_ttf(&mut self) -> bool {
