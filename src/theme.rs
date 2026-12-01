@@ -73,6 +73,8 @@ pub struct Colors {
     /// Darkest accent, used for pressed states.
     pub accent_deep: Color32,
     pub accent_soft: Color32,
+    /// Very light accent tint for wide chrome bands.
+    pub accent_wash: Color32,
     /// Near-white text/icons on an `accent_dark` fill.
     pub on_accent: Color32,
     pub text: Color32,
@@ -101,20 +103,21 @@ impl Colors {
             accent_ink: mix(accent, dark, 0.62),
             accent_dark: mix(accent, dark, 0.55),
             accent_deep: mix(accent, dark, 0.72),
-            accent_soft: mix(LIGHT, accent, 0.24),
+            accent_soft: mix(LIGHT, accent, 0.30),
+            accent_wash: mix(mix(LIGHT, WHITE, 0.54), accent, 0.10),
             on_accent: mix(WHITE, LIGHT, 0.12),
             text: dark,
             text_strong: mix(dark, BLACK, 0.14),
-            muted: mix(dark, LIGHT, 0.30),
-            faint: mix(dark, LIGHT, 0.53),
+            muted: mix(dark, LIGHT, 0.17),
+            faint: mix(dark, LIGHT, 0.30),
             paper: LIGHT,
             panel: mix(LIGHT, WHITE, 0.54),
             panel_raised: mix(LIGHT, WHITE, 0.84),
             canvas: mix(LIGHT, WHITE, 0.28),
             border: mix(LIGHT, dark, 0.17),
             border_soft: mix(LIGHT, dark, 0.09),
-            hover: mix(LIGHT, dark, 0.055),
-            selected: mix(LIGHT, accent, 0.15),
+            hover: mix(LIGHT, accent, 0.09),
+            selected: mix(LIGHT, accent, 0.38),
             node_smooth: mix(accent, dark, 0.62),
             node_corner: mix(dark, accent, 0.22),
             node_selected: mix(accent, dark, 0.55),
@@ -289,6 +292,11 @@ pub mod surface {
 
     pub fn selected() -> Color32 {
         colors().selected
+    }
+
+    /// Full-width bands (toolbars, status bars) carry a trace of the accent.
+    pub fn wash() -> Color32 {
+        colors().accent_wash
     }
 
     pub fn shadow() -> Color32 {
@@ -629,13 +637,37 @@ mod tests {
                 palette.key()
             );
             assert!(
-                contrast(c.muted, c.paper) >= 4.0,
+                contrast(c.muted, c.paper) >= 6.5,
                 "{} secondary text must remain legible",
                 palette.key()
             );
+            // Hints sit on paper, panels and raised cards; the palest surface
+            // is the worst case, and it must still reach AA.
+            for surface in [c.paper, c.panel, c.panel_raised] {
+                assert!(
+                    contrast(c.faint, surface) >= 4.5,
+                    "{} hints need AA contrast on every surface",
+                    palette.key()
+                );
+            }
+            // Keep a visible hierarchy: secondary text is clearly darker than
+            // the hints, so raising hint contrast does not flatten the UI.
             assert!(
-                contrast(c.faint, c.paper) >= 2.0,
-                "{} hints must remain visible",
+                contrast(c.muted, c.paper) >= contrast(c.faint, c.paper) + 1.5,
+                "{} muted text must stay distinct from hints",
+                palette.key()
+            );
+            let selected = c.selected;
+            let spread = selected.r().max(selected.g()).max(selected.b())
+                - selected.r().min(selected.g()).min(selected.b());
+            assert!(
+                spread >= 28,
+                "{} selections should show the accent hue",
+                palette.key()
+            );
+            assert!(
+                contrast(c.text, selected) >= 7.0,
+                "{} text on selections must stay readable",
                 palette.key()
             );
         }

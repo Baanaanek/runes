@@ -7,11 +7,11 @@ use eframe::egui::{
 
 use crate::app::{Action, FontViewState, RunesApp};
 use crate::i18n::{t, tn};
-use crate::tr;
 use crate::icons::{self, Icon};
 use crate::model::{Category, Font, Rune};
 use crate::render;
 use crate::theme::{self, ink, surface, Radius};
+use crate::tr;
 use crate::ui::widgets;
 
 const SIDEBAR: f32 = 240.0;
@@ -25,7 +25,7 @@ pub fn show(app: &mut RunesApp, ui: &mut Ui) {
         .exact_height(52.0)
         .frame(
             egui::Frame::new()
-                .fill(surface::panel())
+                .fill(surface::wash())
                 .inner_margin(Margin::symmetric(14, 8)),
         )
         .show_inside(ui, |ui| toolbar(app, ui));
@@ -34,7 +34,7 @@ pub fn show(app: &mut RunesApp, ui: &mut Ui) {
         .exact_height(26.0)
         .frame(
             egui::Frame::new()
-                .fill(surface::panel())
+                .fill(surface::wash())
                 .inner_margin(Margin::symmetric(14, 4)),
         )
         .show_inside(ui, |ui| status_bar(app, ui));
@@ -120,7 +120,8 @@ fn toolbar(app: &mut RunesApp, ui: &mut Ui) {
             if widgets::icon_button(ui, Icon::Trash, 28.0, t("Delete selected runes")).clicked() {
                 app.actions.push(Action::Delete);
             }
-            if widgets::icon_button(ui, Icon::Layers, 28.0, t("Duplicate selected runes")).clicked() {
+            if widgets::icon_button(ui, Icon::Layers, 28.0, t("Duplicate selected runes")).clicked()
+            {
                 app.actions.push(Action::Duplicate);
             }
             if widgets::icon_button(ui, Icon::Plus, 28.0, t("Add rune")).clicked() {
@@ -210,7 +211,11 @@ fn sidebar(app: &mut RunesApp, ui: &mut Ui) {
                 } else if response.hovered() {
                     ui.painter().rect_filled(rect, Radius::SM, surface::hover());
                 }
-                let color = if active { ink::text_strong() } else { ink::muted() };
+                let color = if active {
+                    ink::text_strong()
+                } else {
+                    ink::muted()
+                };
                 ui.painter().text(
                     Pos2::new(rect.left() + 6.0, rect.center().y),
                     Align2::LEFT_CENTER,
@@ -221,7 +226,14 @@ fn sidebar(app: &mut RunesApp, ui: &mut Ui) {
                 ui.painter().circle_stroke(
                     Pos2::new(rect.right() - 14.0, rect.center().y),
                     4.5,
-                    Stroke::new(1.2_f32, if active { ink::accent_ink() } else { surface::border() }),
+                    Stroke::new(
+                        1.2_f32,
+                        if active {
+                            ink::accent_ink()
+                        } else {
+                            surface::border()
+                        },
+                    ),
                 );
                 if response.clicked() {
                     if let Some(doc) = app.doc.as_mut() {
@@ -292,21 +304,21 @@ fn side_row(
         Align2::LEFT_CENTER,
         label,
         theme::font(if active { 11.5 } else { 11.5 }),
-        if active { ink::text_strong() } else { ink::muted() },
+        if active {
+            ink::text_strong()
+        } else {
+            ink::muted()
+        },
     );
     ui.painter().text(
         Pos2::new(rect.right() - 8.0, rect.center().y),
         Align2::RIGHT_CENTER,
         count.to_string(),
         theme::font(9.5),
-        ink::faint(),
+        if active { ink::text() } else { ink::faint() },
     );
     if active {
-        let bar = Rect::from_min_size(
-            Pos2::new(rect.left(), rect.center().y - 7.0),
-            Vec2::new(2.0, 14.0),
-        );
-        ui.painter().rect_filled(bar, Radius::FULL, ink::accent_ink());
+        widgets::selection_mark(ui.painter(), rect);
     }
     response
         .on_hover_cursor(egui::CursorIcon::PointingHand)
@@ -500,7 +512,7 @@ fn cell_widget(
         surface::panel_raised()
     };
     let stroke = if selected {
-        Stroke::new(1.0_f32, ink::accent_ink().linear_multiply(0.75))
+        Stroke::new(1.5_f32, ink::accent_ink())
     } else if hovered {
         Stroke::new(1.0_f32, surface::border())
     } else {
@@ -508,6 +520,16 @@ fn cell_widget(
     };
     ui.painter()
         .rect(rect, Radius::MD, fill, stroke, egui::StrokeKind::Inside);
+    if selected {
+        // Vivid cap on the selected tile, matching the tab and tool marks.
+        ui.painter().line_segment(
+            [
+                Pos2::new(rect.left() + 10.0, rect.top() + 1.5),
+                Pos2::new(rect.right() - 10.0, rect.top() + 1.5),
+            ],
+            Stroke::new(2.5_f32, ink::accent()),
+        );
+    }
 
     if let Some(color) = (!matches!(rune.color, crate::model::RuneColor::None))
         .then(|| widgets::rune_color(rune.color))
@@ -572,7 +594,7 @@ fn cell_widget(
         Align2::LEFT_CENTER,
         label,
         theme::font(8.0),
-        ink::faint(),
+        if selected { ink::muted() } else { ink::faint() },
     );
     ui.painter().text(
         Pos2::new(rect.center().x, rect.bottom() - 12.0),
@@ -595,7 +617,10 @@ fn cell_widget(
                 rune.unicode_string()
             )));
             let size = rune.master_layer(master).map(|l| l.width).unwrap_or(0.0);
-            let points = rune.master_layer(master).map(|l| l.point_count()).unwrap_or(0);
+            let points = rune
+                .master_layer(master)
+                .map(|l| l.point_count())
+                .unwrap_or(0);
             ui.label(
                 egui::RichText::new(tr!(
                     "{} {} · {} {}",
@@ -657,6 +682,7 @@ fn list(app: &mut RunesApp, ui: &mut Ui) {
                 if is_selected {
                     ui.painter()
                         .rect_filled(rect, Radius::SM, surface::selected());
+                    widgets::selection_mark(ui.painter(), rect);
                 } else if response.hovered() {
                     ui.painter().rect_filled(rect, Radius::SM, surface::hover());
                 }
@@ -750,13 +776,17 @@ fn status_bar(app: &mut RunesApp, ui: &mut Ui) {
             ui.label(
                 egui::RichText::new(modified)
                     .font(theme::font(10.0))
-                    .color(if doc.dirty { ink::accent_ink() } else { ink::faint() }),
+                    .color(if doc.dirty {
+                        ink::accent_ink()
+                    } else {
+                        ink::faint()
+                    }),
             );
             ui.add_space(12.0);
             ui.label(
                 egui::RichText::new(t("Double-click a rune to edit"))
                     .font(theme::font(10.0))
-                    .color(ink::faint()),
+                    .color(ink::muted()),
             );
         });
     });

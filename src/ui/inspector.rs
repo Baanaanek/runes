@@ -232,601 +232,600 @@ pub fn edit_panel(app: &mut RunesApp, ui: &mut Ui) {
         scroll
     };
     scroll.show(ui, |ui| {
-            preview_card(ui, &font, &rune, master);
-            ui.add_space(10.0);
-            ui.horizontal(|ui| {
-                ui.label(
-                    egui::RichText::new(&rune.name)
-                        .font(theme::font_bold(12.0))
-                        .color(ink::text_strong()),
-                );
-                ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
-                    widgets::badge(ui, &rune.unicode_string(), ink::muted());
-                });
-            });
-            ui.add_space(2.0);
+        preview_card(ui, &font, &rune, master);
+        ui.add_space(10.0);
+        ui.horizontal(|ui| {
             ui.label(
-                egui::RichText::new(format!("{} · {}", layer_name, layer_kind.label()))
-                    .font(theme::font(10.0))
+                egui::RichText::new(&rune.name)
+                    .font(theme::font_bold(12.0))
+                    .color(ink::text_strong()),
+            );
+            ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
+                widgets::badge(ui, &rune.unicode_string(), ink::muted());
+            });
+        });
+        ui.add_space(2.0);
+        ui.label(
+            egui::RichText::new(format!("{} · {}", layer_name, layer_kind.label()))
+                .font(theme::font(10.0))
+                .color(ink::faint()),
+        );
+
+        ui.add_space(10.0);
+        widgets::section_label(ui, t("Metrics"));
+        let mut width = layer.as_ref().map(|l| l.width).unwrap_or(500.0);
+        let mut lsb = layer.as_ref().map(|l| l.lsb).unwrap_or(0.0);
+        let mut changed_width = false;
+        ui.horizontal(|ui| {
+            widgets::field_label(ui, t("Width"));
+            if widgets::number_input(ui, &mut width, "", 66.0).changed() {
+                changed_width = true;
+            }
+            ui.add_space(6.0);
+            widgets::field_label(ui, t("LSB"));
+            if widgets::number_input(ui, &mut lsb, "", 48.0).changed() {
+                changed_width = true;
+            }
+        });
+        if changed_width {
+            if let Some(doc) = app.doc.as_mut() {
+                if let Some(layer) = doc.layer_mut(tab.rune_id, tab.layer_id) {
+                    layer.width = width.max(0.0);
+                    layer.lsb = lsb;
+                    doc.touch();
+                }
+            }
+        }
+
+        ui.add_space(8.0);
+        widgets::section_label(ui, t("Selection"));
+        let selection = tab.selection.len();
+        if selection == 0 {
+            ui.label(
+                egui::RichText::new(t("Nothing selected"))
+                    .font(theme::font(10.5))
                     .color(ink::faint()),
             );
-
-            ui.add_space(10.0);
-            widgets::section_label(ui, t("Metrics"));
-            let mut width = layer.as_ref().map(|l| l.width).unwrap_or(500.0);
-            let mut lsb = layer.as_ref().map(|l| l.lsb).unwrap_or(0.0);
-            let mut changed_width = false;
-            ui.horizontal(|ui| {
-                widgets::field_label(ui, t("Width"));
-                if widgets::number_input(ui, &mut width, "", 66.0).changed() {
-                    changed_width = true;
-                }
-                ui.add_space(6.0);
-                widgets::field_label(ui, t("LSB"));
-                if widgets::number_input(ui, &mut lsb, "", 48.0).changed() {
-                    changed_width = true;
-                }
-            });
-            if changed_width {
-                if let Some(doc) = app.doc.as_mut() {
-                    if let Some(layer) = doc.layer_mut(tab.rune_id, tab.layer_id) {
-                        layer.width = width.max(0.0);
-                        layer.lsb = lsb;
-                        doc.touch();
-                    }
-                }
-            }
-
-            ui.add_space(8.0);
-            widgets::section_label(ui, t("Selection"));
-            let selection = tab.selection.len();
-            if selection == 0 {
-                ui.label(
-                    egui::RichText::new(t("Nothing selected"))
-                        .font(theme::font(10.5))
-                        .color(ink::faint()),
-                );
-            } else {
-                info_row(ui, t("Points"), &selection.to_string());
-                if selection >= 2 {
-                    if let Some(layer) = &layer {
-                        let mut min = crate::model::P::new(f64::MAX, f64::MAX);
-                        let mut max = crate::model::P::new(f64::MIN, f64::MIN);
-                        for (si, ni) in &tab.selection {
-                            if let Some(crate::model::Shape::Path { path }) = layer.shapes.get(*si)
-                            {
-                                if let Some(node) = path.nodes.get(*ni) {
-                                    min.x = min.x.min(node.pos.x);
-                                    min.y = min.y.min(node.pos.y);
-                                    max.x = max.x.max(node.pos.x);
-                                    max.y = max.y.max(node.pos.y);
-                                }
-                            }
-                        }
-                        if min.x <= max.x {
-                            info_row(
-                                ui,
-                                t("Size"),
-                                &format!(
-                                    "{} × {}",
-                                    (max.x - min.x).round(),
-                                    (max.y - min.y).round()
-                                ),
-                            );
-                        }
-                    }
-                }
-                ui.horizontal(|ui| {
-                    if widgets::button(ui, t("Delete"), widgets::ButtonKind::Ghost).clicked() {
-                        app.actions.push(Action::Delete);
-                    }
-                });
-            }
-
-            let boolean_count = {
-                let mut shapes: Vec<usize> =
-                    tab.selection.iter().map(|(shape, _)| *shape).collect();
-                shapes.sort_unstable();
-                shapes.dedup();
-                shapes.retain(|index| {
-                    matches!(
-                        layer.as_ref().and_then(|l| l.shapes.get(*index)),
-                        Some(crate::model::Shape::Path { path })
-                            if path.closed && path.nodes.len() >= 3
-                    )
-                });
-                shapes.len()
-            };
-            let boolean_ready = boolean_count >= 2;
-            ui.add_space(10.0);
-            widgets::hairline(ui);
-            ui.add_space(4.0);
-            ui.horizontal(|ui| {
-                widgets::section_label(ui, t("Path Operations"));
-                ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
-                    widgets::badge(
-                        ui,
-                        &tr!(
-                            "{} {}",
-                            boolean_count,
-                            t(tn(boolean_count, "closed path", "closed paths"))
-                        ),
-                        ink::faint(),
-                    );
-                });
-            });
-            let mut chosen = None;
-            let mut overlap_chosen = false;
-            let mut fit_chosen = false;
-            let mut direction_chosen = false;
-            let overlap_ready = app.remove_overlap_ready();
-            let fit_ready = app.fit_curve_ready();
-            let direction_targets = app.path_direction_targets();
-            let direction_ready = !direction_targets.is_empty();
-            ui.horizontal(|ui| {
-                ui.spacing_mut().item_spacing.x = 6.0;
-                for (op, icon, label, tip, hit) in [
-                    (
-                        BooleanOp::Union,
-                        Icon::BooleanUnion,
-                        t("Union"),
-                        t("Merge the selected paths into one shape"),
-                        "union",
-                    ),
-                    (
-                        BooleanOp::Subtract,
-                        Icon::BooleanSubtract,
-                        t("Subtract"),
-                        t("Remove the other selected paths from the first one"),
-                        "subtract",
-                    ),
-                    (
-                        BooleanOp::Intersect,
-                        Icon::BooleanIntersect,
-                        t("Intersect"),
-                        t("Keep only the area shared by the selected paths"),
-                        "intersect",
-                    ),
-                    (
-                        BooleanOp::Exclude,
-                        Icon::BooleanExclude,
-                        t("Exclude"),
-                        t("Keep only the areas that do not overlap"),
-                        "exclude",
-                    ),
-                ] {
-                    if boolean_button(
-                        ui,
-                        icon,
-                        label,
-                        tip,
-                        boolean_ready,
-                        hit,
-                        t("Select at least two closed paths."),
-                    ) {
-                        chosen = Some(op);
-                    }
-                }
-                ui.add_space(4.0);
-                if boolean_button(
-                    ui,
-                    Icon::RemoveOverlap,
-                    t("Remove Overlap"),
-                    t("Merge overlapping contours into clean outlines"),
-                    overlap_ready,
-                    "remove_overlap",
-                    t("Select at least one closed path."),
-                ) {
-                    overlap_chosen = true;
-                }
-                ui.add_space(4.0);
-                if boolean_button(
-                    ui,
-                    Icon::FitCurve,
-                    t("Fit Curve"),
-                    t("Fit or refit the selected segments as smooth Bézier curves"),
-                    fit_ready,
-                    "fit_curve",
-                    t("Select at least one segment (two adjacent nodes)."),
-                ) {
-                    fit_chosen = true;
-                }
-                ui.add_space(4.0);
-                if boolean_button(
-                    ui,
-                    Icon::ReverseDirection,
-                    t("Reverse Direction"),
-                    t("Flip the selected contours while keeping their geometry"),
-                    direction_ready,
-                    "reverse_direction",
-                    t("Select at least one path with two nodes."),
-                ) {
-                    direction_chosen = true;
-                }
-            });
-            if let Some(op) = chosen {
-                app.actions.push(Action::Boolean(op));
-            }
-            if overlap_chosen {
-                app.actions.push(Action::RemoveOverlap);
-            }
-            if fit_chosen {
-                app.actions.push(Action::FitCurve);
-            }
-            if direction_chosen {
-                app.actions.push(Action::ReverseDirection);
-            }
-            let (hint, hint_accent): (String, bool) = if boolean_ready {
-                (t("The first selected path is the base.").to_string(), false)
-            } else if fit_ready {
-                (
-                    t("Selected segments get smooth Bézier handles.").to_string(),
-                    false,
-                )
-            } else if direction_ready {
-                let closed: Vec<bool> = direction_targets
-                    .iter()
-                    .filter_map(|(_, clockwise)| *clockwise)
-                    .collect();
-                let direction = if closed.len() == direction_targets.len() {
-                    if closed.iter().all(|clockwise| *clockwise) {
-                        t("clockwise")
-                    } else if closed.iter().all(|clockwise| !*clockwise) {
-                        t("counter-clockwise")
-                    } else {
-                        t("mixed directions")
-                    }
-                } else if direction_targets.len() == 1 && closed.is_empty() {
-                    t("open contour")
-                } else {
-                    t("mixed directions")
-                };
-                (
-                    tr!(
-                        "{} {} · {}",
-                        direction_targets.len(),
-                        t(tn(direction_targets.len(), "contour", "contours")),
-                        direction
-                    ),
-                    false,
-                )
-            } else if overlap_ready {
-                (t("Scope: selection or whole layer.").to_string(), false)
-            } else {
-                (
-                    t("Select at least one path with two nodes.").to_string(),
-                    true,
-                )
-            };
-            ui.label(
-                egui::RichText::new(hint)
-                    .font(theme::font(9.5))
-                    .color(if hint_accent { ink::accent_ink() } else { ink::faint() }),
-            );
-
-            ui.add_space(10.0);
-            widgets::hairline(ui);
-            ui.add_space(4.0);
-            ui.horizontal(|ui| {
-                widgets::section_label(ui, t("Anchors"));
-                ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
-                    if let Some(index) = app.editor.current().and_then(|t| t.anchor) {
-                        if widgets::icon_button(ui, Icon::Trash, 22.0, t("Delete anchor")).clicked()
-                        {
-                            if let Some(doc) = app.doc.as_mut() {
-                                doc.remove_anchor(tab.rune_id, tab.layer_id, index);
-                            }
-                            if let Some(tab) = app.editor.current_mut() {
-                                tab.anchor = None;
+        } else {
+            info_row(ui, t("Points"), &selection.to_string());
+            if selection >= 2 {
+                if let Some(layer) = &layer {
+                    let mut min = crate::model::P::new(f64::MAX, f64::MAX);
+                    let mut max = crate::model::P::new(f64::MIN, f64::MIN);
+                    for (si, ni) in &tab.selection {
+                        if let Some(crate::model::Shape::Path { path }) = layer.shapes.get(*si) {
+                            if let Some(node) = path.nodes.get(*ni) {
+                                min.x = min.x.min(node.pos.x);
+                                min.y = min.y.min(node.pos.y);
+                                max.x = max.x.max(node.pos.x);
+                                max.y = max.y.max(node.pos.y);
                             }
                         }
                     }
-                });
-            });
-            let anchors = layer
-                .as_ref()
-                .map(|layer| layer.anchors.clone())
-                .unwrap_or_default();
-            if anchors.is_empty() {
-                ui.label(
-                    egui::RichText::new(t(
-                        "No anchors. Pick the anchor tool (A) and click the canvas.",
-                    ))
-                    .font(theme::font(10.0))
-                    .color(ink::faint()),
-                );
-            } else {
-                let mut selected_anchor = app.editor.current().and_then(|tab| tab.anchor);
-                for (index, anchor) in anchors.iter().enumerate() {
-                    let active = selected_anchor == Some(index);
-                    let (rect, response) = ui
-                        .allocate_exact_size(Vec2::new(ui.available_width(), 24.0), Sense::click());
-                    crate::ui::hits::record(ui, format!("anchor.{index}"), rect);
-                    if active {
-                        ui.painter()
-                            .rect_filled(rect, Radius::SM, surface::selected());
-                    } else if response.hovered() {
-                        ui.painter().rect_filled(rect, Radius::SM, surface::hover());
-                    }
-                    let label = if anchor.name.is_empty() {
-                        format!("{} {}", t("Anchor"), index + 1)
-                    } else {
-                        anchor.name.clone()
-                    };
-                    ui.painter().text(
-                        Pos2::new(rect.left() + 6.0, rect.center().y),
-                        Align2::LEFT_CENTER,
-                        label,
-                        theme::font(10.5),
-                        if active { ink::text_strong() } else { ink::muted() },
-                    );
-                    ui.painter().text(
-                        Pos2::new(rect.right() - 6.0, rect.center().y),
-                        Align2::RIGHT_CENTER,
-                        format!("{}, {}", anchor.pos.x.round(), anchor.pos.y.round()),
-                        theme::font(9.0),
-                        ink::faint(),
-                    );
-                    if response.clicked() {
-                        selected_anchor = Some(index);
-                        if let Some(tab) = app.editor.current_mut() {
-                            tab.anchor = Some(index);
-                            tab.selection.clear();
-                        }
-                    }
-                }
-
-                if let Some(index) = selected_anchor {
-                    if let Some(anchor) = anchors.get(index) {
-                        ui.add_space(4.0);
-                        let mut name = anchor.name.clone();
-                        ui.horizontal(|ui| {
-                            widgets::field_label(ui, t("Name"));
-                            if widgets::text_input(ui, &mut name, t("Anchor name"), 150.0)
-                                .lost_focus()
-                                && name != anchor.name
-                            {
-                                if let Some(doc) = app.doc.as_mut() {
-                                    doc.snapshot();
-                                    doc.rename_anchor(tab.rune_id, tab.layer_id, index, &name);
-                                }
-                            }
-                        });
-                        let mut x = anchor.pos.x;
-                        let mut y = anchor.pos.y;
-                        let mut moved = false;
-                        ui.horizontal(|ui| {
-                            widgets::field_label(ui, "X");
-                            if widgets::number_input(ui, &mut x, "", 62.0).changed() {
-                                moved = true;
-                            }
-                            ui.add_space(6.0);
-                            widgets::field_label(ui, "Y");
-                            if widgets::number_input(ui, &mut y, "", 62.0).changed() {
-                                moved = true;
-                            }
-                        });
-                        if moved {
-                            if let Some(doc) = app.doc.as_mut() {
-                                doc.snapshot();
-                                doc.move_anchor(
-                                    tab.rune_id,
-                                    tab.layer_id,
-                                    index,
-                                    crate::model::P::new(x, y),
-                                );
-                            }
-                        }
-                    }
-                }
-            }
-
-            ui.add_space(10.0);
-            widgets::hairline(ui);
-            ui.add_space(4.0);
-            ui.horizontal(|ui| {
-                widgets::section_label(ui, t("Layers"));
-                ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
-                    if widgets::icon_button(ui, Icon::Minus, 22.0, t("Remove layer")).clicked() {
-                        app.actions.push(Action::RemoveLayer);
-                    }
-                    if widgets::icon_button(ui, Icon::Plus, 22.0, t("Add backup layer")).clicked() {
-                        app.actions.push(Action::AddBackupLayer);
-                    }
-                });
-            });
-
-            let active_layer = tab.layer_id;
-            let mut toggle_mask: Option<(u64, bool)> = None;
-            // The JSON layer list runs bottom to top; the inspector shows the
-            // topmost layer first so masks sit above the rows they clip.
-            for layer in rune.layers.iter().rev() {
-                let is_master_layer = layer.kind == LayerKind::Master;
-                let active = layer.id == active_layer;
-                let (rect, response) =
-                    ui.allocate_exact_size(Vec2::new(ui.available_width(), 24.0), Sense::click());
-                let mask_rect = Rect::from_center_size(
-                    Pos2::new(rect.right() - 13.0, rect.center().y),
-                    Vec2::splat(17.0),
-                );
-                let mask_tip = if layer.mask {
-                    t("Remove mask")
-                } else {
-                    t("Use as mask")
-                };
-                let mask_response = ui
-                    .interact(
-                        mask_rect,
-                        egui::Id::new(("layer-mask", layer.id)),
-                        Sense::hover(),
-                    )
-                    .on_hover_text(mask_tip);
-                crate::ui::hits::record(ui, format!("layer.mask.{}", layer.id), mask_rect);
-                if active {
-                    ui.painter()
-                        .rect_filled(rect, Radius::SM, surface::selected());
-                } else if response.hovered() {
-                    ui.painter().rect_filled(rect, Radius::SM, surface::hover());
-                }
-                if layer.mask {
-                    ui.painter()
-                        .rect_filled(mask_rect.shrink(1.0), Radius::SM, surface::selected());
-                }
-                icons::paint(
-                    ui.painter(),
-                    mask_rect.shrink(2.6),
-                    Icon::Mask,
-                    if layer.mask {
-                        ink::accent_ink()
-                    } else if mask_response.hovered() {
-                        ink::text()
-                    } else {
-                        ink::faint()
-                    },
-                    1.5,
-                );
-                let indent = 6.0;
-                let text_color = if active { ink::text_strong() } else { ink::muted() };
-                ui.painter().text(
-                    Pos2::new(rect.left() + indent, rect.center().y),
-                    Align2::LEFT_CENTER,
-                    &layer.name,
-                    if is_master_layer {
-                        theme::font_bold(11.0)
-                    } else {
-                        theme::font(11.0)
-                    },
-                    text_color,
-                );
-                if layer.mask {
-                    ui.painter().text(
-                        Pos2::new(rect.right() - 28.0, rect.center().y),
-                        Align2::RIGHT_CENTER,
-                        t("Mask"),
-                        theme::font(8.5),
-                        ink::accent_ink(),
-                    );
-                } else if layer.kind != LayerKind::Master {
-                    ui.painter().text(
-                        Pos2::new(rect.right() - 28.0, rect.center().y),
-                        Align2::RIGHT_CENTER,
-                        layer.kind.label(),
-                        theme::font(8.5),
-                        ink::faint(),
-                    );
-                }
-                if response.clicked() {
-                    let on_mask = response
-                        .interact_pointer_pos()
-                        .map(|pos| mask_rect.contains(pos))
-                        .unwrap_or(false);
-                    if on_mask {
-                        toggle_mask = Some((layer.id, !layer.mask));
-                    } else if let Some(tab) = app.editor.current_mut() {
-                        tab.layer_id = layer.id;
-                        tab.selection.clear();
-                        tab.anchor = None;
-                    }
-                }
-            }
-            if let Some((layer_id, mask)) = toggle_mask {
-                if let Some(doc) = app.doc.as_mut() {
-                    doc.set_layer_mask(tab.rune_id, layer_id, mask);
-                }
-            }
-            if let Some(active) = &layer {
-                if active.mask {
-                    let index = rune
-                        .layers
-                        .iter()
-                        .position(|l| l.id == active.id)
-                        .unwrap_or(0);
-                    let has_below = rune.layers[..index].iter().any(|l| {
-                        l.visible
-                            && l.master == master
-                            && l.kind != LayerKind::Background
-                            && !l.mask
-                    });
-                    let hint = if !has_below {
-                        Some(t("A mask on the bottom layer has nothing to clip."))
-                    } else if active.shapes.is_empty() {
-                        Some(t("An empty mask hides all layers below."))
-                    } else {
-                        None
-                    };
-                    if let Some(hint) = hint {
-                        ui.add_space(3.0);
-                        ui.label(
-                            egui::RichText::new(hint)
-                                .font(theme::font(9.5))
-                                .color(ink::accent_ink()),
+                    if min.x <= max.x {
+                        info_row(
+                            ui,
+                            t("Size"),
+                            &format!("{} × {}", (max.x - min.x).round(), (max.y - min.y).round()),
                         );
                     }
                 }
             }
+            ui.horizontal(|ui| {
+                if widgets::button(ui, t("Delete"), widgets::ButtonKind::Ghost).clicked() {
+                    app.actions.push(Action::Delete);
+                }
+            });
+        }
 
-            ui.add_space(10.0);
-            widgets::section_label(ui, t("Contours"));
-            if let Some(layer) = &layer {
-                let selected_shapes: Vec<usize> = {
-                    let mut shapes: Vec<usize> =
-                        tab.selection.iter().map(|(shape, _)| *shape).collect();
-                    shapes.sort_unstable();
-                    shapes.dedup();
-                    shapes
-                };
-                let mut index = 0;
-                for shape in &layer.shapes {
-                    match shape {
-                        crate::model::Shape::Path { path } => {
-                            let selected = selected_shapes.contains(&index);
-                            let label = tr!("Path {}", index + 1);
-                            let value = tr!(
-                                "{} pts · {}",
-                                path.nodes.len(),
-                                t(if path.closed { "closed" } else { "open" })
-                            );
-                            if contour_row(ui, &label, &value, selected, index) {
-                                if let Some(current) = app.editor.current_mut() {
-                                    if current.rune_id == tab.rune_id
-                                        && current.layer_id == layer.id
-                                    {
-                                        current.selection = (0..path.nodes.len())
-                                            .map(|node| (index, node))
-                                            .collect();
-                                        current.anchor = None;
-                                    }
-                                }
-                                app.editor.tool = Tool::Select;
-                            }
+        let boolean_count = {
+            let mut shapes: Vec<usize> = tab.selection.iter().map(|(shape, _)| *shape).collect();
+            shapes.sort_unstable();
+            shapes.dedup();
+            shapes.retain(|index| {
+                matches!(
+                    layer.as_ref().and_then(|l| l.shapes.get(*index)),
+                    Some(crate::model::Shape::Path { path })
+                        if path.closed && path.nodes.len() >= 3
+                )
+            });
+            shapes.len()
+        };
+        let boolean_ready = boolean_count >= 2;
+        ui.add_space(10.0);
+        widgets::hairline(ui);
+        ui.add_space(4.0);
+        ui.horizontal(|ui| {
+            widgets::section_label(ui, t("Path Operations"));
+            ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
+                widgets::badge(
+                    ui,
+                    &tr!(
+                        "{} {}",
+                        boolean_count,
+                        t(tn(boolean_count, "closed path", "closed paths"))
+                    ),
+                    ink::faint(),
+                );
+            });
+        });
+        let mut chosen = None;
+        let mut overlap_chosen = false;
+        let mut fit_chosen = false;
+        let mut direction_chosen = false;
+        let overlap_ready = app.remove_overlap_ready();
+        let fit_ready = app.fit_curve_ready();
+        let direction_targets = app.path_direction_targets();
+        let direction_ready = !direction_targets.is_empty();
+        ui.horizontal(|ui| {
+            ui.spacing_mut().item_spacing.x = 6.0;
+            for (op, icon, label, tip, hit) in [
+                (
+                    BooleanOp::Union,
+                    Icon::BooleanUnion,
+                    t("Union"),
+                    t("Merge the selected paths into one shape"),
+                    "union",
+                ),
+                (
+                    BooleanOp::Subtract,
+                    Icon::BooleanSubtract,
+                    t("Subtract"),
+                    t("Remove the other selected paths from the first one"),
+                    "subtract",
+                ),
+                (
+                    BooleanOp::Intersect,
+                    Icon::BooleanIntersect,
+                    t("Intersect"),
+                    t("Keep only the area shared by the selected paths"),
+                    "intersect",
+                ),
+                (
+                    BooleanOp::Exclude,
+                    Icon::BooleanExclude,
+                    t("Exclude"),
+                    t("Keep only the areas that do not overlap"),
+                    "exclude",
+                ),
+            ] {
+                if boolean_button(
+                    ui,
+                    icon,
+                    label,
+                    tip,
+                    boolean_ready,
+                    hit,
+                    t("Select at least two closed paths."),
+                ) {
+                    chosen = Some(op);
+                }
+            }
+            ui.add_space(4.0);
+            if boolean_button(
+                ui,
+                Icon::RemoveOverlap,
+                t("Remove Overlap"),
+                t("Merge overlapping contours into clean outlines"),
+                overlap_ready,
+                "remove_overlap",
+                t("Select at least one closed path."),
+            ) {
+                overlap_chosen = true;
+            }
+            ui.add_space(4.0);
+            if boolean_button(
+                ui,
+                Icon::FitCurve,
+                t("Fit Curve"),
+                t("Fit or refit the selected segments as smooth Bézier curves"),
+                fit_ready,
+                "fit_curve",
+                t("Select at least one segment (two adjacent nodes)."),
+            ) {
+                fit_chosen = true;
+            }
+            ui.add_space(4.0);
+            if boolean_button(
+                ui,
+                Icon::ReverseDirection,
+                t("Reverse Direction"),
+                t("Flip the selected contours while keeping their geometry"),
+                direction_ready,
+                "reverse_direction",
+                t("Select at least one path with two nodes."),
+            ) {
+                direction_chosen = true;
+            }
+        });
+        if let Some(op) = chosen {
+            app.actions.push(Action::Boolean(op));
+        }
+        if overlap_chosen {
+            app.actions.push(Action::RemoveOverlap);
+        }
+        if fit_chosen {
+            app.actions.push(Action::FitCurve);
+        }
+        if direction_chosen {
+            app.actions.push(Action::ReverseDirection);
+        }
+        let (hint, hint_accent): (String, bool) = if boolean_ready {
+            (t("The first selected path is the base.").to_string(), false)
+        } else if fit_ready {
+            (
+                t("Selected segments get smooth Bézier handles.").to_string(),
+                false,
+            )
+        } else if direction_ready {
+            let closed: Vec<bool> = direction_targets
+                .iter()
+                .filter_map(|(_, clockwise)| *clockwise)
+                .collect();
+            let direction = if closed.len() == direction_targets.len() {
+                if closed.iter().all(|clockwise| *clockwise) {
+                    t("clockwise")
+                } else if closed.iter().all(|clockwise| !*clockwise) {
+                    t("counter-clockwise")
+                } else {
+                    t("mixed directions")
+                }
+            } else if direction_targets.len() == 1 && closed.is_empty() {
+                t("open contour")
+            } else {
+                t("mixed directions")
+            };
+            (
+                tr!(
+                    "{} {} · {}",
+                    direction_targets.len(),
+                    t(tn(direction_targets.len(), "contour", "contours")),
+                    direction
+                ),
+                false,
+            )
+        } else if overlap_ready {
+            (t("Scope: selection or whole layer.").to_string(), false)
+        } else {
+            (
+                t("Select at least one path with two nodes.").to_string(),
+                true,
+            )
+        };
+        ui.label(
+            egui::RichText::new(hint)
+                .font(theme::font(9.5))
+                .color(if hint_accent {
+                    ink::accent_ink()
+                } else {
+                    ink::faint()
+                }),
+        );
+
+        ui.add_space(10.0);
+        widgets::hairline(ui);
+        ui.add_space(4.0);
+        ui.horizontal(|ui| {
+            widgets::section_label(ui, t("Anchors"));
+            ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
+                if let Some(index) = app.editor.current().and_then(|t| t.anchor) {
+                    if widgets::icon_button(ui, Icon::Trash, 22.0, t("Delete anchor")).clicked() {
+                        if let Some(doc) = app.doc.as_mut() {
+                            doc.remove_anchor(tab.rune_id, tab.layer_id, index);
                         }
-                        crate::model::Shape::Component { component } => {
-                            info_row(ui, t("Component"), &component.base);
+                        if let Some(tab) = app.editor.current_mut() {
+                            tab.anchor = None;
                         }
                     }
-                    index += 1;
                 }
-                if layer.shapes.is_empty() {
-                    ui.label(
-                        egui::RichText::new(t("No outlines in this layer"))
-                            .font(theme::font(10.5))
-                            .color(ink::faint()),
-                    );
+            });
+        });
+        let anchors = layer
+            .as_ref()
+            .map(|layer| layer.anchors.clone())
+            .unwrap_or_default();
+        if anchors.is_empty() {
+            ui.label(
+                egui::RichText::new(t(
+                    "No anchors. Pick the anchor tool (A) and click the canvas.",
+                ))
+                .font(theme::font(10.0))
+                .color(ink::faint()),
+            );
+        } else {
+            let mut selected_anchor = app.editor.current().and_then(|tab| tab.anchor);
+            for (index, anchor) in anchors.iter().enumerate() {
+                let active = selected_anchor == Some(index);
+                let (rect, response) =
+                    ui.allocate_exact_size(Vec2::new(ui.available_width(), 24.0), Sense::click());
+                crate::ui::hits::record(ui, format!("anchor.{index}"), rect);
+                if active {
+                    ui.painter()
+                        .rect_filled(rect, Radius::SM, surface::selected());
+                    widgets::selection_mark(ui.painter(), rect);
+                } else if response.hovered() {
+                    ui.painter().rect_filled(rect, Radius::SM, surface::hover());
+                }
+                let label = if anchor.name.is_empty() {
+                    format!("{} {}", t("Anchor"), index + 1)
+                } else {
+                    anchor.name.clone()
+                };
+                ui.painter().text(
+                    Pos2::new(rect.left() + 6.0, rect.center().y),
+                    Align2::LEFT_CENTER,
+                    label,
+                    theme::font(10.5),
+                    if active {
+                        ink::text_strong()
+                    } else {
+                        ink::muted()
+                    },
+                );
+                ui.painter().text(
+                    Pos2::new(rect.right() - 6.0, rect.center().y),
+                    Align2::RIGHT_CENTER,
+                    format!("{}, {}", anchor.pos.x.round(), anchor.pos.y.round()),
+                    theme::font(9.0),
+                    if active { ink::muted() } else { ink::faint() },
+                );
+                if response.clicked() {
+                    selected_anchor = Some(index);
+                    if let Some(tab) = app.editor.current_mut() {
+                        tab.anchor = Some(index);
+                        tab.selection.clear();
+                    }
                 }
             }
 
-            ui.add_space(8.0);
-            ui.horizontal(|ui| {
-                if widgets::button(ui, t("Tidy up"), widgets::ButtonKind::Ghost).clicked() {
-                    app.actions.push(Action::TidyPaths);
+            if let Some(index) = selected_anchor {
+                if let Some(anchor) = anchors.get(index) {
+                    ui.add_space(4.0);
+                    let mut name = anchor.name.clone();
+                    ui.horizontal(|ui| {
+                        widgets::field_label(ui, t("Name"));
+                        if widgets::text_input(ui, &mut name, t("Anchor name"), 150.0).lost_focus()
+                            && name != anchor.name
+                        {
+                            if let Some(doc) = app.doc.as_mut() {
+                                doc.snapshot();
+                                doc.rename_anchor(tab.rune_id, tab.layer_id, index, &name);
+                            }
+                        }
+                    });
+                    let mut x = anchor.pos.x;
+                    let mut y = anchor.pos.y;
+                    let mut moved = false;
+                    ui.horizontal(|ui| {
+                        widgets::field_label(ui, "X");
+                        if widgets::number_input(ui, &mut x, "", 62.0).changed() {
+                            moved = true;
+                        }
+                        ui.add_space(6.0);
+                        widgets::field_label(ui, "Y");
+                        if widgets::number_input(ui, &mut y, "", 62.0).changed() {
+                            moved = true;
+                        }
+                    });
+                    if moved {
+                        if let Some(doc) = app.doc.as_mut() {
+                            doc.snapshot();
+                            doc.move_anchor(
+                                tab.rune_id,
+                                tab.layer_id,
+                                index,
+                                crate::model::P::new(x, y),
+                            );
+                        }
+                    }
                 }
-                if widgets::button(ui, t("Correct direction"), widgets::ButtonKind::Ghost).clicked()
-                {
-                    app.actions.push(Action::CorrectDirection);
+            }
+        }
+
+        ui.add_space(10.0);
+        widgets::hairline(ui);
+        ui.add_space(4.0);
+        ui.horizontal(|ui| {
+            widgets::section_label(ui, t("Layers"));
+            ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
+                if widgets::icon_button(ui, Icon::Minus, 22.0, t("Remove layer")).clicked() {
+                    app.actions.push(Action::RemoveLayer);
+                }
+                if widgets::icon_button(ui, Icon::Plus, 22.0, t("Add backup layer")).clicked() {
+                    app.actions.push(Action::AddBackupLayer);
                 }
             });
-            ui.add_space(16.0);
         });
+
+        let active_layer = tab.layer_id;
+        let mut toggle_mask: Option<(u64, bool)> = None;
+        // The JSON layer list runs bottom to top; the inspector shows the
+        // topmost layer first so masks sit above the rows they clip.
+        for layer in rune.layers.iter().rev() {
+            let is_master_layer = layer.kind == LayerKind::Master;
+            let active = layer.id == active_layer;
+            let (rect, response) =
+                ui.allocate_exact_size(Vec2::new(ui.available_width(), 24.0), Sense::click());
+            let mask_rect = Rect::from_center_size(
+                Pos2::new(rect.right() - 13.0, rect.center().y),
+                Vec2::splat(17.0),
+            );
+            let mask_tip = if layer.mask {
+                t("Remove mask")
+            } else {
+                t("Use as mask")
+            };
+            let mask_response = ui
+                .interact(
+                    mask_rect,
+                    egui::Id::new(("layer-mask", layer.id)),
+                    Sense::hover(),
+                )
+                .on_hover_text(mask_tip);
+            crate::ui::hits::record(ui, format!("layer.mask.{}", layer.id), mask_rect);
+            if active {
+                ui.painter()
+                    .rect_filled(rect, Radius::SM, surface::selected());
+                widgets::selection_mark(ui.painter(), rect);
+            } else if response.hovered() {
+                ui.painter().rect_filled(rect, Radius::SM, surface::hover());
+            }
+            if layer.mask {
+                ui.painter()
+                    .rect_filled(mask_rect.shrink(1.0), Radius::SM, surface::selected());
+            }
+            icons::paint(
+                ui.painter(),
+                mask_rect.shrink(2.6),
+                Icon::Mask,
+                if layer.mask {
+                    ink::accent_ink()
+                } else if mask_response.hovered() {
+                    ink::text()
+                } else {
+                    ink::faint()
+                },
+                1.5,
+            );
+            let indent = 6.0;
+            let text_color = if active {
+                ink::text_strong()
+            } else {
+                ink::muted()
+            };
+            ui.painter().text(
+                Pos2::new(rect.left() + indent, rect.center().y),
+                Align2::LEFT_CENTER,
+                &layer.name,
+                if is_master_layer {
+                    theme::font_bold(11.0)
+                } else {
+                    theme::font(11.0)
+                },
+                text_color,
+            );
+            if layer.mask {
+                ui.painter().text(
+                    Pos2::new(rect.right() - 28.0, rect.center().y),
+                    Align2::RIGHT_CENTER,
+                    t("Mask"),
+                    theme::font(8.5),
+                    ink::accent_deep(),
+                );
+            } else if layer.kind != LayerKind::Master {
+                ui.painter().text(
+                    Pos2::new(rect.right() - 28.0, rect.center().y),
+                    Align2::RIGHT_CENTER,
+                    layer.kind.label(),
+                    theme::font(8.5),
+                    if active { ink::muted() } else { ink::faint() },
+                );
+            }
+            if response.clicked() {
+                let on_mask = response
+                    .interact_pointer_pos()
+                    .map(|pos| mask_rect.contains(pos))
+                    .unwrap_or(false);
+                if on_mask {
+                    toggle_mask = Some((layer.id, !layer.mask));
+                } else if let Some(tab) = app.editor.current_mut() {
+                    tab.layer_id = layer.id;
+                    tab.selection.clear();
+                    tab.anchor = None;
+                }
+            }
+        }
+        if let Some((layer_id, mask)) = toggle_mask {
+            if let Some(doc) = app.doc.as_mut() {
+                doc.set_layer_mask(tab.rune_id, layer_id, mask);
+            }
+        }
+        if let Some(active) = &layer {
+            if active.mask {
+                let index = rune
+                    .layers
+                    .iter()
+                    .position(|l| l.id == active.id)
+                    .unwrap_or(0);
+                let has_below = rune.layers[..index].iter().any(|l| {
+                    l.visible && l.master == master && l.kind != LayerKind::Background && !l.mask
+                });
+                let hint = if !has_below {
+                    Some(t("A mask on the bottom layer has nothing to clip."))
+                } else if active.shapes.is_empty() {
+                    Some(t("An empty mask hides all layers below."))
+                } else {
+                    None
+                };
+                if let Some(hint) = hint {
+                    ui.add_space(3.0);
+                    ui.label(
+                        egui::RichText::new(hint)
+                            .font(theme::font(9.5))
+                            .color(ink::accent_ink()),
+                    );
+                }
+            }
+        }
+
+        ui.add_space(10.0);
+        widgets::section_label(ui, t("Contours"));
+        if let Some(layer) = &layer {
+            let selected_shapes: Vec<usize> = {
+                let mut shapes: Vec<usize> =
+                    tab.selection.iter().map(|(shape, _)| *shape).collect();
+                shapes.sort_unstable();
+                shapes.dedup();
+                shapes
+            };
+            let mut index = 0;
+            for shape in &layer.shapes {
+                match shape {
+                    crate::model::Shape::Path { path } => {
+                        let selected = selected_shapes.contains(&index);
+                        let label = tr!("Path {}", index + 1);
+                        let value = tr!(
+                            "{} pts · {}",
+                            path.nodes.len(),
+                            t(if path.closed { "closed" } else { "open" })
+                        );
+                        if contour_row(ui, &label, &value, selected, index) {
+                            if let Some(current) = app.editor.current_mut() {
+                                if current.rune_id == tab.rune_id && current.layer_id == layer.id {
+                                    current.selection =
+                                        (0..path.nodes.len()).map(|node| (index, node)).collect();
+                                    current.anchor = None;
+                                }
+                            }
+                            app.editor.tool = Tool::Select;
+                        }
+                    }
+                    crate::model::Shape::Component { component } => {
+                        info_row(ui, t("Component"), &component.base);
+                    }
+                }
+                index += 1;
+            }
+            if layer.shapes.is_empty() {
+                ui.label(
+                    egui::RichText::new(t("No outlines in this layer"))
+                        .font(theme::font(10.5))
+                        .color(ink::faint()),
+                );
+            }
+        }
+
+        ui.add_space(8.0);
+        ui.horizontal(|ui| {
+            if widgets::button(ui, t("Tidy up"), widgets::ButtonKind::Ghost).clicked() {
+                app.actions.push(Action::TidyPaths);
+            }
+            if widgets::button(ui, t("Correct direction"), widgets::ButtonKind::Ghost).clicked() {
+                app.actions.push(Action::CorrectDirection);
+            }
+        });
+        ui.add_space(16.0);
+    });
 }
 
 fn multi_selection(app: &mut RunesApp, ui: &mut Ui, ids: &[u64]) {
@@ -884,6 +883,14 @@ fn preview_card(ui: &mut Ui, font: &crate::model::Font, rune: &crate::model::Run
         Radius::MD,
         Stroke::new(1.0_f32, surface::border_soft()),
         egui::StrokeKind::Inside,
+    );
+    ui.painter().rect_filled(
+        Rect::from_min_size(
+            Pos2::new(rect.left() + 14.0, rect.top() + 0.5),
+            Vec2::new(rect.width() - 28.0, 2.5),
+        ),
+        Radius::FULL,
+        ink::accent(),
     );
     let inner = rect.shrink(12.0);
     if let Some(layer) = rune.master_layer(master) {
@@ -1005,7 +1012,9 @@ fn contour_row(ui: &mut Ui, label: &str, value: &str, selected: bool, index: usi
         ui.allocate_exact_size(Vec2::new(ui.available_width(), 22.0), Sense::click());
     crate::ui::hits::record(ui, format!("contour.{index}"), rect);
     if selected {
-        ui.painter().rect_filled(rect, Radius::SM, surface::selected());
+        ui.painter()
+            .rect_filled(rect, Radius::SM, surface::selected());
+        widgets::selection_mark(ui.painter(), rect);
     } else if response.hovered() {
         ui.painter().rect_filled(rect, Radius::SM, surface::hover());
     }
@@ -1026,7 +1035,11 @@ fn contour_row(ui: &mut Ui, label: &str, value: &str, selected: bool, index: usi
         Align2::RIGHT_CENTER,
         value,
         theme::font(10.5),
-        if selected { ink::text_strong() } else { ink::text() },
+        if selected {
+            ink::text_strong()
+        } else {
+            ink::text()
+        },
     );
     response.on_hover_text(t("Select this path")).clicked()
 }

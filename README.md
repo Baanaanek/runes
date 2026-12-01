@@ -168,10 +168,14 @@ Komponenten, Ankern, einer Sicherungsebene und Kerning liegt unter
 - Vier Farbpaletten in Einstellungen → Darstellung → Farbpalette: **Limette**,
   **Magenta**, **Cyan** (Standard) und **Orange**. Jede Palette übernimmt die
   gelieferte Akzent-, Dunkel- und Hellfarbe für Flächen, Text und Bedienelemente.
-  Für Text, kleine Icons und feine Linien werden kontraststarke Varianten der
-  Akzentfarbe abgeleitet; der Wechsel wirkt sofort und wird in den
-  Benutzereinstellungen gespeichert. Auch Fenster-/Taskbar-Icon und Logo
-  übernehmen die gewählte Palette beim nächsten Start.
+  Die kräftige Akzentfarbe prägt sichtbar die Oberfläche: Marken an
+  Abschnittsüberschriften, aktive Werkzeuge und Ansichten, Reiter, Auswahl-
+  flächen, Kartenkanten und die Linie unter der Menüleiste. Wo Text auf Farbe
+  liegt, werden kontraststarke Akzentvarianten verwendet. Hilfstexte erreichen
+  mindestens 4,5:1 auf Papier, Panels und Karten, während Sekundärtext deutlich
+  dunkler bleibt und die ruhige Hierarchie erhält. Der Wechsel wirkt sofort und
+  wird in den Benutzereinstellungen gespeichert. Auch Fenster-/Taskbar-Icon und
+  Logo übernehmen die gewählte Palette beim nächsten Start.
 
   ![Vier Farbpaletten in den Einstellungen](docs/preferences-palettes.png)
 
@@ -289,8 +293,10 @@ Abgedeckt sind:
 - Farbpaletten: die Einstellungen zeigen alle vier Paletten als klickbare
   Vorschau; ein Klick stellt das egui-Theme sofort um, die Präferenz wird
   gespeichert und alte Einstellungsdateien ohne `palette`-Feld fallen auf Cyan
-  zurück. Unit-Tests prüfen für jede Palette Text-, Akzent- und Button-Kontrast
-  sowie die Unterscheidbarkeit der Akzente.
+  zurück. Unit-Tests prüfen für jede Palette Text-, Akzent-, Button- und
+  Hinweis-Kontrast (Hinweise ≥ 4,5:1 auf Papier, Panel und Karte), den Abstand
+  zwischen Sekundärtext und Hinweisen, die Lesbarkeit von Text auf
+  Auswahlflächen und dass Auswahlflächen den Farbton der Palette tragen.
 - Beispielprojekt: `docs/examples/specimen.runes` wird über den echten
   Lade-/Speicherpfad geöffnet, in eine temporäre Kopie gespeichert und erneut
   geöffnet. Der Font-Zustand inklusive IDs, Ebenen, Konturen und Ankern bleibt

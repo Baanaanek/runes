@@ -6,12 +6,12 @@ use eframe::egui::{
 
 use crate::app::{Action, RunesApp};
 use crate::i18n::{t, tn};
-use crate::tr;
 use crate::icons::{self, Icon};
 use crate::model::Font;
 use crate::render;
 use crate::store::relative_time;
 use crate::theme::{self, ink, surface, Radius};
+use crate::tr;
 use crate::ui::widgets;
 
 const GAP: f32 = 16.0;
@@ -130,12 +130,7 @@ pub fn show(app: &mut RunesApp, ui: &mut Ui) {
                     Pos2::new(ui.max_rect().center().x, logo_rect.center().y),
                     Vec2::splat(logo_size),
                 );
-                theme::paint_logo(
-                    ui.painter(),
-                    logo,
-                    ink::accent_dark(),
-                    ink::on_accent(),
-                );
+                theme::paint_logo(ui.painter(), logo, ink::accent_dark(), ink::on_accent());
                 ui.add_space(14.0);
                 ui.vertical_centered(|ui| {
                     ui.label(
@@ -151,7 +146,12 @@ pub fn show(app: &mut RunesApp, ui: &mut Ui) {
                     );
                 });
 
-                ui.add_space(26.0);
+                ui.add_space(14.0);
+                ui.vertical_centered(|ui| {
+                    let (rule, _) = ui.allocate_exact_size(Vec2::new(44.0, 3.0), Sense::hover());
+                    ui.painter().rect_filled(rule, Radius::FULL, ink::accent());
+                });
+                ui.add_space(22.0);
                 link_row(app, ui, t("Getting Started"), Action::NewFromSets);
                 link_row(app, ui, t("Keyboard Shortcuts"), Action::Shortcuts);
                 link_row(app, ui, t("Font Settings"), Action::FontInfo);
@@ -192,6 +192,14 @@ fn link_row(app: &mut RunesApp, ui: &mut Ui, label: &str, action: Action) {
         color,
     );
     if response.hovered() {
+        ui.painter().rect_filled(
+            Rect::from_min_size(
+                Pos2::new(rect.left(), rect.bottom() - 2.0),
+                Vec2::new(rect.width(), 1.5),
+            ),
+            Radius::FULL,
+            ink::accent(),
+        );
         icons::paint(
             ui.painter(),
             Rect::from_center_size(
@@ -215,7 +223,7 @@ fn link_row(app: &mut RunesApp, ui: &mut Ui, label: &str, action: Action) {
 fn card(ui: &Ui, rect: Rect, hovered: bool, selected: bool) {
     let fill = surface::panel_raised();
     let stroke = if selected || hovered {
-        Stroke::new(1.0_f32, ink::accent_ink().linear_multiply(0.55))
+        Stroke::new(1.5_f32, ink::accent_ink())
     } else {
         Stroke::new(1.0_f32, surface::border_soft())
     };
@@ -232,13 +240,15 @@ fn new_document_tile(app: &mut RunesApp, ui: &mut Ui, size: Vec2) {
     card(ui, rect, response.hovered(), false);
     let center = Pos2::new(rect.center().x, rect.top() + 56.0);
     let circle = 52.0;
+    // The new-document disc is the one place where the raw accent fills a
+    // large shape; the dark ink icon stays readable on every palette.
     ui.painter().circle_filled(
         center,
         circle * 0.5,
         if response.hovered() {
-            ink::accent_dark()
+            ink::accent_deep()
         } else {
-            ink::accent_soft()
+            ink::accent()
         },
     );
     icons::paint(
@@ -248,7 +258,7 @@ fn new_document_tile(app: &mut RunesApp, ui: &mut Ui, size: Vec2) {
         if response.hovered() {
             ink::on_accent()
         } else {
-            ink::accent_ink()
+            ink::text()
         },
         1.9,
     );
@@ -375,15 +385,7 @@ fn recent_tile(app: &mut RunesApp, ui: &mut Ui, entry: &crate::store::RecentDoc,
 
 fn draw_font_preview(ui: &Ui, font: &Font, rect: Rect) {
     let text = pick_preview_text(font);
-    render::draw_text_line(
-        ui.painter(),
-        font,
-        &text,
-        0,
-        rect,
-        ink::text_strong(),
-        6.0,
-    );
+    render::draw_text_line(ui.painter(), font, &text, 0, rect, ink::text_strong(), 6.0);
 }
 
 fn pick_preview_text(font: &Font) -> String {

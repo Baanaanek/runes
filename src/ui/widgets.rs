@@ -102,14 +102,47 @@ pub fn toggle_icon_button(
     icons::icon_button(ui, icon, size, active, tooltip)
 }
 
+/// Uppercase section label with a small solid accent marker.
 pub fn section_label(ui: &mut Ui, text: &str) {
     ui.add_space(2.0);
-    ui.label(
-        egui::RichText::new(text.to_uppercase())
-            .font(crate::theme::font(9.5))
-            .color(ink::faint()),
-    );
+    ui.horizontal(|ui| {
+        ui.spacing_mut().item_spacing.x = 6.0;
+        let (rect, _) = ui.allocate_exact_size(Vec2::splat(9.0), Sense::hover());
+        ui.painter().rect_filled(
+            Rect::from_center_size(rect.center(), Vec2::splat(8.0)),
+            egui::CornerRadius::same(2),
+            ink::accent(),
+        );
+        ui.label(
+            egui::RichText::new(text.to_uppercase())
+                .font(crate::theme::font(9.5))
+                .color(ink::muted()),
+        );
+    });
     ui.add_space(2.0);
+}
+
+/// Dialog section heading with a vertical accent rule.
+pub fn heading(ui: &mut Ui, text: &str) {
+    ui.horizontal(|ui| {
+        ui.spacing_mut().item_spacing.x = 8.0;
+        let (rect, _) = ui.allocate_exact_size(Vec2::new(3.0, 14.0), Sense::hover());
+        ui.painter().rect_filled(rect, Radius::FULL, ink::accent());
+        ui.label(
+            egui::RichText::new(text)
+                .font(crate::theme::font_bold(12.0))
+                .color(ink::text_strong()),
+        );
+    });
+}
+
+/// Vivid accent bar marking the active row in a list, sidebar or inspector.
+pub fn selection_mark(painter: &egui::Painter, rect: Rect) {
+    let bar = Rect::from_min_size(
+        Pos2::new(rect.left() + 1.0, rect.center().y - 8.0),
+        Vec2::new(3.0, 16.0),
+    );
+    painter.rect_filled(bar, Radius::FULL, ink::accent_dark());
 }
 
 pub fn field_label(ui: &mut Ui, text: &str) {
@@ -332,9 +365,17 @@ pub fn segmented_icons(ui: &mut Ui, icons_list: &[(Icon, &str)], selected: &mut 
             ui.painter().rect(
                 cell.shrink(1.0),
                 Radius::SM,
-                surface::panel_raised(),
-                Stroke::new(1.0_f32, surface::border()),
+                surface::selected(),
+                Stroke::new(1.0_f32, ink::accent_ink()),
                 egui::StrokeKind::Inside,
+            );
+            ui.painter().rect_filled(
+                Rect::from_min_size(
+                    Pos2::new(cell.left() + 8.0, cell.bottom() - 4.0),
+                    Vec2::new(cell.width() - 16.0, 2.0),
+                ),
+                Radius::FULL,
+                ink::accent_dark(),
             );
         }
         icons::paint(
@@ -342,7 +383,7 @@ pub fn segmented_icons(ui: &mut Ui, icons_list: &[(Icon, &str)], selected: &mut 
             cell.shrink(7.0),
             *icon,
             if *selected == index {
-                ink::text()
+                ink::accent_ink()
             } else {
                 ink::muted()
             },
@@ -462,7 +503,9 @@ pub fn zoom_control(ui: &mut Ui, zoom: f32) -> i32 {
         egui::Layout::left_to_right(egui::Align::Center),
         |ui| {
             ui.spacing_mut().item_spacing.x = 2.0;
-            if icons::icon_button(ui, Icon::Minus, 24.0, false, crate::i18n::t("Zoom out")).clicked() {
+            if icons::icon_button(ui, Icon::Minus, 24.0, false, crate::i18n::t("Zoom out"))
+                .clicked()
+            {
                 change = -1;
             }
             let text = if zoom > 0.0 {
@@ -478,7 +521,8 @@ pub fn zoom_control(ui: &mut Ui, zoom: f32) -> i32 {
                 crate::theme::font(10.0),
                 ink::muted(),
             );
-            if icons::icon_button(ui, Icon::Plus, 24.0, false, crate::i18n::t("Zoom in")).clicked() {
+            if icons::icon_button(ui, Icon::Plus, 24.0, false, crate::i18n::t("Zoom in")).clicked()
+            {
                 change = 1;
             }
         },

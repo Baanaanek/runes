@@ -3,18 +3,18 @@
 use std::collections::HashSet;
 
 use eframe::egui::{
-    self, Align, Align2, CornerRadius, Id, Layout, Margin, Pos2, Rect, ScrollArea, Sense, Stroke, Ui,
-    Vec2,
+    self, Align, Align2, CornerRadius, Id, Layout, Margin, Pos2, Rect, ScrollArea, Sense, Stroke,
+    Ui, Vec2,
 };
 
 use crate::app::{Modal, RunesApp};
 use crate::document::Document;
 use crate::glyphsets;
 use crate::i18n::{t, tn};
-use crate::tr;
 use crate::icons::{self, Icon};
 use crate::model::Font;
 use crate::theme::{self, ink, surface, Palette, Radius};
+use crate::tr;
 use crate::ui::widgets;
 
 pub struct NewDocumentState {
@@ -132,11 +132,7 @@ pub fn show(app: &mut RunesApp, ctx: &egui::Context) {
                 .anchor(Align2::CENTER_CENTER, Vec2::ZERO)
                 .frame(window_frame())
                 .show(ctx, |ui| {
-                    ui.label(
-                        egui::RichText::new(t("Appearance"))
-                            .font(theme::font_bold(12.0))
-                            .color(ink::text_strong()),
-                    );
+                    widgets::heading(ui, t("Appearance"));
                     ui.add_space(6.0);
                     let mut show = app.prefs.show_start_window;
                     if widgets::checkbox(ui, &mut show, t("Show the start window on launch")).changed()
@@ -190,11 +186,7 @@ pub fn show(app: &mut RunesApp, ctx: &egui::Context) {
                     ui.add_space(12.0);
                     widgets::hairline(ui);
                     ui.add_space(6.0);
-                    ui.label(
-                        egui::RichText::new(t("Language"))
-                            .font(theme::font_bold(12.0))
-                            .color(ink::text_strong()),
-                    );
+                    widgets::heading(ui, t("Language"));
                     ui.add_space(4.0);
                     ui.horizontal(|ui| {
                         for language in [crate::i18n::Lang::De, crate::i18n::Lang::En] {
@@ -210,11 +202,7 @@ pub fn show(app: &mut RunesApp, ctx: &egui::Context) {
                     ui.add_space(12.0);
                     widgets::hairline(ui);
                     ui.add_space(6.0);
-                    ui.label(
-                        egui::RichText::new(t("Recent documents"))
-                            .font(theme::font_bold(12.0))
-                            .color(ink::text_strong()),
-                    );
+                    widgets::heading(ui, t("Recent documents"));
                     if app.prefs.recent.is_empty() {
                         ui.label(
                             egui::RichText::new(t("No recent documents"))
@@ -516,15 +504,25 @@ fn new_document_window(
                                     Radius::MD,
                                     fill,
                                     Stroke::new(
-                                        1.0_f32,
+                                        if selected { 1.5_f32 } else { 1.0_f32 },
                                         if selected {
-                                            ink::accent_ink().linear_multiply(0.7)
+                                            ink::accent_ink()
                                         } else {
                                             surface::border_soft()
                                         },
                                     ),
                                     egui::StrokeKind::Inside,
                                 );
+                                if selected {
+                                    ui.painter().rect_filled(
+                                        Rect::from_min_size(
+                                            Pos2::new(rect.left() + 10.0, rect.top() + 1.0),
+                                            Vec2::new(rect.width() - 20.0, 2.5),
+                                        ),
+                                        Radius::FULL,
+                                        ink::accent(),
+                                    );
+                                }
                                 let sample: String = set.sample_chars().into_iter().collect();
                                 ui.painter().text(
                                     Pos2::new(rect.center().x, rect.top() + 34.0),
@@ -545,7 +543,7 @@ fn new_document_window(
                                     Align2::CENTER_CENTER,
                                     tr!("{} characters", set.count()),
                                     theme::font(8.5),
-                                    ink::faint(),
+                                    if selected { ink::muted() } else { ink::faint() },
                                 );
                                 if selected {
                                     let check = Rect::from_center_size(
@@ -809,11 +807,7 @@ fn font_info_body(app: &mut RunesApp, ui: &mut Ui, state: &mut FontInfoState) ->
 
 fn palette_tile(ui: &mut Ui, palette: Palette, selected: bool) -> egui::Response {
     let (rect, response) = ui.allocate_exact_size(Vec2::new(86.0, 58.0), Sense::click());
-    crate::ui::hits::record(
-        ui,
-        format!("prefs.palette.{}", palette.key()),
-        rect,
-    );
+    crate::ui::hits::record(ui, format!("prefs.palette.{}", palette.key()), rect);
     let colors = palette.colors();
     let fill = if selected {
         colors.accent_soft
@@ -829,16 +823,23 @@ fn palette_tile(ui: &mut Ui, palette: Palette, selected: bool) -> egui::Response
     };
     ui.painter()
         .rect(rect, Radius::MD, fill, stroke, egui::StrokeKind::Inside);
+    if selected {
+        ui.painter().rect_filled(
+            Rect::from_min_size(
+                Pos2::new(rect.left() + 10.0, rect.top() + 1.0),
+                Vec2::new(rect.width() - 20.0, 2.5),
+            ),
+            Radius::FULL,
+            colors.accent,
+        );
+    }
 
     let dots_y = rect.top() + 20.0;
     for (index, swatch) in palette.swatches().iter().enumerate() {
         let center = Pos2::new(rect.left() + 20.0 + index as f32 * 17.0, dots_y);
         ui.painter().circle_filled(center, 5.5, *swatch);
-        ui.painter().circle_stroke(
-            center,
-            5.5,
-            Stroke::new(1.0_f32, surface::border()),
-        );
+        ui.painter()
+            .circle_stroke(center, 5.5, Stroke::new(1.0_f32, surface::border()));
     }
     if selected {
         let check = Pos2::new(rect.right() - 12.0, rect.top() + 12.0);
@@ -856,7 +857,11 @@ fn palette_tile(ui: &mut Ui, palette: Palette, selected: bool) -> egui::Response
         Align2::CENTER_CENTER,
         t(palette.label_key()),
         theme::font(10.5),
-        if selected { ink::text_strong() } else { ink::muted() },
+        if selected {
+            ink::text_strong()
+        } else {
+            ink::muted()
+        },
     );
     response.on_hover_cursor(egui::CursorIcon::PointingHand)
 }
@@ -880,9 +885,5 @@ fn dim_background(ctx: &egui::Context) {
         egui::Order::Middle,
         Id::new("modal-dim"),
     ))
-    .rect_filled(
-        ctx.screen_rect(),
-        CornerRadius::ZERO,
-        ink::veil(30),
-    );
+    .rect_filled(ctx.screen_rect(), CornerRadius::ZERO, ink::veil(30));
 }

@@ -615,10 +615,12 @@ impl RunesApp {
                     let node_count = after_path.nodes.len();
                     if let Some(layer) = doc.layer_mut(id, layer_id) {
                         layer.shapes.clear();
-                        layer.shapes.push(crate::model::Shape::Path {
-                            path: before_path,
-                        });
-                        layer.shapes.push(crate::model::Shape::Path { path: after_path });
+                        layer
+                            .shapes
+                            .push(crate::model::Shape::Path { path: before_path });
+                        layer
+                            .shapes
+                            .push(crate::model::Shape::Path { path: after_path });
                     }
                     let selection: Vec<(usize, usize)> =
                         (0..node_count).map(|node| (1, node)).collect();
@@ -670,10 +672,12 @@ impl RunesApp {
                     after_path.translated(320.0, 0.0);
                     if let Some(layer) = doc.layer_mut(id, layer_id) {
                         layer.shapes.clear();
-                        layer.shapes.push(crate::model::Shape::Path {
-                            path: before_path,
-                        });
-                        layer.shapes.push(crate::model::Shape::Path { path: after_path });
+                        layer
+                            .shapes
+                            .push(crate::model::Shape::Path { path: before_path });
+                        layer
+                            .shapes
+                            .push(crate::model::Shape::Path { path: after_path });
                     }
                     let selection = vec![(1, 0)];
                     let before = SelectionSnapshot {
@@ -1334,9 +1338,7 @@ impl RunesApp {
                 let count = self
                     .doc
                     .as_mut()
-                    .map(|doc| {
-                        doc.fit_curve(tab.rune_id, tab.layer_id, &tab.selection, before)
-                    })
+                    .map(|doc| doc.fit_curve(tab.rune_id, tab.layer_id, &tab.selection, before))
                     .unwrap_or(0);
                 if count == 0 {
                     self.notify(t("Nothing to fit."));
@@ -2262,13 +2264,21 @@ impl RunesApp {
             .exact_height(theme::Theme::default().menubar_height)
             .frame(
                 egui::Frame::new()
-                    .fill(surface::panel())
+                    .fill(surface::wash())
                     .inner_margin(egui::Margin::symmetric(8, 4)),
             )
             .show(ctx, |ui| {
                 let strip = ui.max_rect().expand2(Vec2::new(20.0, 0.0));
                 ui.painter()
-                    .rect_filled(strip, egui::CornerRadius::ZERO, surface::panel());
+                    .rect_filled(strip, egui::CornerRadius::ZERO, surface::wash());
+                ui.painter().rect_filled(
+                    Rect::from_min_size(
+                        Pos2::new(strip.left(), strip.bottom() - 2.0),
+                        Vec2::new(strip.width(), 2.0),
+                    ),
+                    egui::CornerRadius::ZERO,
+                    ink::accent(),
+                );
                 ui.style_mut().spacing.button_padding = Vec2::new(8.0, 5.0);
                 ui.horizontal_centered(|ui| {
                     self.show_menu(ui);

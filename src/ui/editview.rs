@@ -103,7 +103,7 @@ pub fn show(app: &mut RunesApp, ui: &mut Ui) {
         .exact_height(46.0)
         .frame(
             egui::Frame::new()
-                .fill(surface::panel())
+                .fill(surface::wash())
                 .inner_margin(Margin::symmetric(12, 6)),
         )
         .show_inside(ui, |ui| toolbar(app, ui));
@@ -277,11 +277,11 @@ fn tab_strip(app: &mut RunesApp, ui: &mut Ui) {
                 );
                 ui.painter().rect_filled(
                     Rect::from_min_size(
-                        Pos2::new(rect.left() + 7.0, rect.bottom() - 3.0),
-                        Vec2::new(rect.width() - 14.0, 1.5),
+                        Pos2::new(rect.left() + 7.0, rect.bottom() - 3.5),
+                        Vec2::new(rect.width() - 14.0, 2.0),
                     ),
                     Radius::FULL,
-                    ink::accent_ink(),
+                    ink::accent(),
                 );
             } else if response.hovered() {
                 ui.painter().rect_filled(rect, Radius::SM, surface::hover());
@@ -323,7 +323,8 @@ fn tab_strip(app: &mut RunesApp, ui: &mut Ui) {
                 select = Some(index);
             }
         }
-        if widgets::icon_button(ui, Icon::Plus, 24.0, t("Open a rune from the Font View")).clicked() {
+        if widgets::icon_button(ui, Icon::Plus, 24.0, t("Open a rune from the Font View")).clicked()
+        {
             app.actions.push(Action::ShowFontView);
         }
     });
@@ -556,7 +557,13 @@ fn canvas(app: &mut RunesApp, ui: &mut Ui) {
     if let Some((a, b)) = app.editor.measure {
         let pa = view.to_screen(a);
         let pb = view.to_screen(b);
-        dashed_line(&painter, pa, pb, Stroke::new(1.2_f32, ink::accent_ink()), 5.0);
+        dashed_line(
+            &painter,
+            pa,
+            pb,
+            Stroke::new(1.2_f32, ink::accent_ink()),
+            5.0,
+        );
         let label = format!(
             "{:.0} {} · {:.1}°",
             a.dist(b),

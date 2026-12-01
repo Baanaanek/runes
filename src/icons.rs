@@ -574,7 +574,11 @@ pub fn paint(painter: &Painter, rect: Rect, icon: Icon, color: Color32, weight: 
             let tip = p(18.0, 2.6);
             let base = p(18.0, 6.4);
             painter.add(egui::Shape::convex_polygon(
-                vec![to(tip), to(base + Vec2::new(2.6, 0.0)), to(base + Vec2::new(-2.6, 0.0))],
+                vec![
+                    to(tip),
+                    to(base + Vec2::new(2.6, 0.0)),
+                    to(base + Vec2::new(-2.6, 0.0)),
+                ],
                 color,
                 Stroke::NONE,
             ));
@@ -675,6 +679,17 @@ pub fn icon_button(
     };
     if bg != Color32::TRANSPARENT {
         ui.painter().rect_filled(rect, crate::theme::Radius::SM, bg);
+    }
+    if active {
+        // A short vivid rule keeps the active state readable at a glance.
+        ui.painter().rect_filled(
+            egui::Rect::from_min_size(
+                egui::pos2(rect.left() + size * 0.28, rect.bottom() - 4.0),
+                egui::vec2(size * 0.44, 2.0),
+            ),
+            crate::theme::Radius::FULL,
+            crate::theme::ink::accent_dark(),
+        );
     }
     let color = if active {
         crate::theme::ink::accent_ink()
