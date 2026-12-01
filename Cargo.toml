@@ -24,6 +24,7 @@ image = { version = "0.25", default-features = false, features = [
     "webp",
 ] }
 i_overlay = "1.9"
+ttf-parser = "0.25"
 
 [profile.dev]
 opt-level = 1

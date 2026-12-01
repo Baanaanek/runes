@@ -5,13 +5,12 @@ langfristig plattformübergreifendes Projekt angelegt: Die einzige
 Windows-spezifische Stelle ist das Laden der UI-Schrift und die native
 Dateiauswahl; Grafik, Layout und Geometrie sind plattformneutral.
 
-> **Status: Phase 5 — Erweitert umgesetzt.** Zusätzlich zu Dokumentformat,
-> Font View, Edit View, Pfadwerkzeugen, Kerning, Metriken, Mastern und
-> variablen Fonts schreibt Runes jetzt `GSUB`-Substitutionen, manuelle
-> TrueType-Hints sowie `COLR`/`CPAL`-Farbglyphen. Ein lokaler Python-Plugin-
-> Manager führt Skripte mit einem versionierten JSON-Austausch aus; unter
-> Debian bauen ein Skript und eine CI-Matrix ein portables Tarball.
-> Noch offen bleiben CFF-, Masken- und UFO-Export aus Phase 4 — siehe
+> **Status: Phase 4 vollständig, Phase 5 — Erweitert umgesetzt.** Runes schreibt
+> statische TrueType- und CFF-OpenType-Schriften, löst Masken in Binärformaten
+> auf und liest/schreibt UFO-3-Pakete sowie bestehende OpenType-Schriften ein.
+> Dazu kommen `GSUB`-Substitutionen, manuelle TrueType-Hints,
+> `COLR`/`CPAL`-Farbglyphen und der lokale Python-Plugin-Manager. Unter Debian
+> bauen ein Skript und eine CI-Matrix ein portables Tarball. Siehe
 > [Roadmap](#roadmap).
 
 ![Startfenster](docs/screenshot-start.png)
@@ -20,7 +19,7 @@ Dateiauswahl; Grafik, Layout und Geometrie sind plattformneutral.
 
 ```bash
 cargo run            # startet Runes
-cargo test           # 174 Tests, davon 45 UI-Interaktionstests
+cargo test           # 186 Tests, davon 47 UI-Interaktionstests
 cargo build --release
 ```
 
@@ -341,9 +340,31 @@ Komponenten, Ankern, einer Sicherungsebene und Kerning liegt unter
   Exporteinstellungen; Designer, Copyright und Lizenz werden nur bei aktiver
   Metadatenoption aufgenommen. Feature-Code ergänzt `GSUB`, manuelle Hints
   ergänzen Glyph-Instruktionen, und Farbrunen beziehungsweise Farbebenen
-  ergänzen `COLR`/`CPAL`. Der Export ist schreibgeschützt und erzeugt keinen
-  Undo-Schritt; maskierte Runen werden weiterhin mit einer klaren Meldung
-  abgelehnt, statt einen falschen Umriss zu schreiben.
+  ergänzen `COLR`/`CPAL`. Masken werden vor dem Schreiben geometrisch
+  aufgelöst: Jede sichtbare Maske beschneidet die Ebenen unter ihr, mehrere
+  Masken schneiden sich, und eine leere Maske blendet die betroffenen Ebenen
+  aus. Der Export ist schreibgeschützt und erzeugt keinen Undo-Schritt.
+- CFF-OpenType-Schrift (`.otf`) für einen Master: kubische Originalumrisse
+  als Type-2-Charstrings, `CFF `, `cmap`, `hmtx`, `hhea`, `head`, `maxp`,
+  `OS/2`, `name` und `post`. Feature-Code und Farbglyphen werden wie beim
+  TrueType-Export mitgeschrieben; `head.indexToLocFormat` ist für CFF korrekt
+  auf kurze Offsets gesetzt. Der Dialog bietet dafür „OpenType CFF“ neben
+  „TrueType“ an.
+
+  ![CFF-Export im OpenType-Dialog](docs/cff-export.png)
+
+- UFO-3-Paket für einen Master: `metainfo.plist`, `fontinfo.plist`,
+  `layercontents.plist`, `glyphs/contents.plist`, GLIF-2-Dateien mit
+  Konturen, Komponenten, Unicode und Vorschub, `lib.plist` mit Glyphenordnung,
+  `groups.plist` und `kerning.plist`. Beim Export werden sichtbare
+  Masterebenen inklusive aufgelöster Masken in die Standard-Glyphenebene
+  geschrieben; Kerninggruppen und -paare bleiben erhalten. Der Zielordner
+  muss leer oder neu sein.
+- OpenType-Import: `.otf`, `.ttf` und `.ttc` werden über den echten
+  Dateidialog als neues, ungespeichertes Dokument geöffnet. CFF-, CFF2- und
+  TrueType-Umrisse, zusammengesetzte Glyphen, Unicode-Zuordnung, horizontale
+  Vorschübe sowie Name-/Metrikdaten werden übernommen. UFO-Import liest
+  GLIF-Konturen, Komponenten, Gruppen und Kerning aus dem Standard-Layer.
 - Variable TrueType-Schrift (`.ttf`) aus dem Designraum: `fvar` mit allen
   aktiven Achsen (Tag, Min/Default/Max, Namen) und allen benannten Instanzen
   (Koordinaten und Namen), dazu `gvar` mit je einem Peak-Tupel und Delphis pro
@@ -354,14 +375,19 @@ Komponenten, Ankern, einer Sicherungsebene und Kerning liegt unter
   an. Achsen-Tags müssen eindeutig und 1–4 ASCII-Buchstaben/Ziffern sein;
   fehlerhafte Positionen, inkompatible Knoten zwischen Mastern oder fehlende
   Masterebenen brechen den Export mit einer klaren Meldung ab. Der statische
-  Export bleibt über „Single master“ weiterhin erreichbar. Farbebenen werden
-  nur für Master exportiert, in denen sie tatsächlich vorhanden sind; ein
-  variabler Farbexport braucht deshalb pro Master eine passende Farbebene.
+  Export bleibt über „Single master“ weiterhin erreichbar. Masken werden pro
+  Master aufgelöst; Farbebenen werden nur für Master exportiert, in denen sie
+  tatsächlich vorhanden sind. Ein variabler Farbexport braucht deshalb pro
+  Master eine passende Farbebene.
 
 **Bedienung**
 - Menüleiste, kontextsensitive Aktionen, Tastenkürzel (Windows: Ctrl statt Cmd),
   Tooltips, eigene Vektor-Icons und ein ruhiges, reduziertes Erscheinungsbild
   mit einer festen hellen Farbpalette.
+- „Datei → Importieren“ öffnet OpenType-Schriften oder UFO-Pakete als neues,
+  ungespeichertes Dokument. „Datei → Als OpenType exportieren…“ bietet im
+  Dialog TrueType oder CFF; „Datei → Als UFO exportieren…“ schreibt den
+  aktiven Master in einen leeren Zielordner.
 
 ## Tastenkürzel (Auswahl)
 
@@ -384,8 +410,11 @@ src/document.rs   Dokument, Undo/Redo, Datei-I/O, Rune-Operationen
 src/glyphsets.rs  Eingebaute Rune-Sets und Unicode-Namen
 src/render.rs     Flattening, Konturzähler, Non-Zero-Scanline-Füllung
 src/boolean.rs    Boolesche Pfadoperationen (i_overlay, Non-Zero)
+src/cff.rs        CFF-1-Tabelle und Type-2-Charstrings für OTF
 src/export.rs     SVG-Export
-src/opentype.rs   statischer TrueType-Export (glyf, cmap, Namen, Metriken)
+src/fontimport.rs OpenType-Import für CFF-, CFF2- und glyf-Umrisse
+src/opentype.rs   TrueType-/variable-/CFF-Export (Masken, Tabellen, Metriken)
+src/ufo.rs        UFO-3-Import/-Export (GLIF, Plists, Gruppen, Kerning)
 src/theme.rs      Farben, Typografie, Icons-Grundlage, App-Icon
 src/icons.rs      Vektor-Icons (24×24-Designraster)
 src/ui/           Startfenster, Font View, Edit View, Inspector, Dialoge
@@ -526,6 +555,25 @@ Abgedeckt sind:
   und Redo aus und speichert das Dokument, bevor sie es wieder öffnet. Unit-
   Tests validieren Tabellen, Prüfsumme, Glyph- und Komponentenzerlegung,
   Quadratik-Konvertierung und die Metadaten-Namenseinträge.
+- CFF-OpenType und Import: Ein UI-Test schaltet im echten Exportdialog auf
+  „OpenType CFF“, schreibt die `.otf` mit `OTTO`-Header und `CFF ` ohne
+  `glyf`, importiert dieselbe Datei über den OpenType-Import und prüft
+  ungespeicherten Zustand, Rune „A“ und Konturen. Unit-Tests parsen die
+  erzeugte Datei mit ttf-parser, prüfen CFF-Charstrings, Unicode, die
+  A-Konturgrenzen (100/0/480/700) und dass der CFF-Importer alle Glyphen samt
+  Vorschub und Umriss übernimmt. FontTools liest die Datei zusätzlich als
+  gültige CFF-Schrift.
+- UFO: Ein UI-Test exportiert das Demo-Projekt über den geskripteten
+  Ordnerdialog als UFO-Paket, prüft `metainfo.plist` und
+  `glyphs/contents.plist` und importiert das Paket wieder als ungespeichertes
+  Dokument. Unit-Tests prüfen GLIF-Round-Trip für Konturen, Vorschub, Unicode,
+  Gruppen und Kerning, die Ablehnung eines nicht leeren Zielordners, die
+  Maskenauflösung beim UFO-Export sowie das Einlesen eines älteren UFO ohne
+  `contents.plist`.
+- Masken im Binär-Export: Unit-Tests bauen eine Rune mit Maske, prüfen die
+  aufgelösten Pfadgrenzen und parsen sowohl TTF als auch OTF; eine leere Maske
+  entfernt den Umriss in beiden Formaten vollständig. Der bestehende
+  SVG-`clipPath`-Test bleibt unverändert.
 - Variabler TrueType-Export: Der echte OpenType-Dialog öffnet im Designraum
   standardmäßig den Variablen-Modus, exportiert die `.ttf` und prüft `fvar`
   (drei Achsen inkl. eigener Achse, Instanzkoordinaten) sowie die
@@ -676,8 +724,18 @@ Schritten.
    **Fertig: variabler TrueType-Export** – `fvar` mit Achsen und Instanzen,
    `gvar` mit Delphis je Designraum-Master und `HVAR` für variable
    Vorschubbreiten; der statische Export bleibt
-   getrennt nutzbar. Feature-Code wird inzwischen als `GSUB` exportiert. Offen
-   bleiben CFF-, Masken- und UFO-Import/-Export.
+   getrennt nutzbar. Feature-Code wird inzwischen als `GSUB` exportiert.
+   **Fertig: CFF-OpenType-Export** – kubische Type-2-Charstrings, Private
+   DICT, Charset, `OTTO`-Header und dieselben Metrik-/Namens-/Feature-Tabellen
+   wie der TrueType-Export. **Fertig: Maskenauflösung** – sichtbare Masken
+   beschneiden die Ebenen unter ihnen vor jedem TTF-/CFF-/UFO-Export;
+   verschachtelte Masken schneiden sich, leere Masken blenden aus.
+   **Fertig: UFO-Import/-Export** – UFO 3 mit GLIF-2-Konturen, Komponenten,
+   Unicode, Vorschüben, Gruppen und Kerning; der Import akzeptiert auch ältere
+   Pakete ohne `contents.plist`, der Export verlangt einen leeren Zielordner.
+   **Fertig: OpenType-Import** – `.otf`/`.ttf`/`.ttc` mit CFF-, CFF2- oder
+   glyf-Umrissen werden als neues Dokument geöffnet. **Phase 4 ist damit
+   vollständig.**
 5. **Phase 5 — Erweitert:** **Umgesetzt.** Der OpenType-Feature-Editor
    validiert `sub`-Regeln und schreibt Einzel- plus Ligatur-Substitutionen als
    `GSUB`; Fehler erscheinen direkt im Features-Tab. Manuelles Hinting speichert

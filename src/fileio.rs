@@ -66,6 +66,19 @@ impl FileDialogs {
         }
     }
 
+    pub fn pick_file_with_filter(
+        &mut self,
+        filter_name: &str,
+        extensions: &[&str],
+    ) -> Option<PathBuf> {
+        match self {
+            Self::Native => rfd::FileDialog::new()
+                .add_filter(filter_name, extensions)
+                .pick_file(),
+            Self::Scripted(paths) => paths.open.take(),
+        }
+    }
+
     pub fn save_file(&mut self, default_name: &str, start_dir: Option<&Path>) -> Option<PathBuf> {
         self.save_file_with_filter(default_name, start_dir, "Runes File", &["runes"])
     }

@@ -49,9 +49,16 @@ pub enum ExportMode {
     Static,
 }
 
+#[derive(Clone, Copy, PartialEq, Eq)]
+pub enum ExportFormat {
+    TrueType,
+    OpenTypeCff,
+}
+
 pub struct ExportFontState {
     pub master: usize,
     pub mode: ExportMode,
+    pub format: ExportFormat,
 }
 
 impl ExportFontState {
@@ -64,6 +71,7 @@ impl ExportFontState {
             } else {
                 ExportMode::Static
             },
+            format: ExportFormat::TrueType,
         }
     }
 }
@@ -235,6 +243,8 @@ pub fn show(app: &mut RunesApp, ctx: &egui::Context) {
                             ui.label(
                                 egui::RichText::new(if variable {
                                     t("Variable TrueType")
+                                } else if state.format == ExportFormat::OpenTypeCff {
+                                    t("CFF OpenType")
                                 } else {
                                     t("Static TrueType")
                                 })
@@ -244,6 +254,8 @@ pub fn show(app: &mut RunesApp, ctx: &egui::Context) {
                             ui.label(
                                 egui::RichText::new(if variable {
                                     t("The design space, its axes and named instances.")
+                                } else if state.format == ExportFormat::OpenTypeCff {
+                                    t("Cubic outlines, metrics and names for one master.")
                                 } else {
                                     t("Outlines, metrics and names for one master.")
                                 })
@@ -271,6 +283,7 @@ pub fn show(app: &mut RunesApp, ctx: &egui::Context) {
                             );
                             if variable_button.clicked() {
                                 state.mode = ExportMode::Variable;
+                                state.format = ExportFormat::TrueType;
                             }
                             let static_button = widgets::button(
                                 ui,
@@ -288,6 +301,46 @@ pub fn show(app: &mut RunesApp, ctx: &egui::Context) {
                         });
                         ui.add_space(10.0);
                     }
+                    widgets::section_label(ui, t("Outline format"));
+                    ui.horizontal(|ui| {
+                        let ttf = widgets::button(
+                            ui,
+                            t("TrueType"),
+                            if state.format == ExportFormat::TrueType {
+                                widgets::ButtonKind::Primary
+                            } else {
+                                widgets::ButtonKind::Ghost
+                            },
+                        );
+                        crate::ui::hits::record(ui, "export.format.ttf", ttf.rect);
+                        if ttf.clicked() {
+                            state.format = ExportFormat::TrueType;
+                        }
+                        let cff = widgets::button(
+                            ui,
+                            t("OpenType CFF"),
+                            if state.format == ExportFormat::OpenTypeCff {
+                                widgets::ButtonKind::Primary
+                            } else {
+                                widgets::ButtonKind::Ghost
+                            },
+                        );
+                        crate::ui::hits::record(ui, "export.format.cff", cff.rect);
+                        if cff.clicked() {
+                            state.format = ExportFormat::OpenTypeCff;
+                            state.mode = ExportMode::Static;
+                        }
+                        ui.label(
+                            egui::RichText::new(if state.format == ExportFormat::OpenTypeCff {
+                                t("Cubic CFF outlines, one master.")
+                            } else {
+                                t("Quadratic TrueType outlines.")
+                            })
+                            .font(theme::font(9.5))
+                            .color(ink::faint()),
+                        );
+                    });
+                    ui.add_space(8.0);
                     if variable {
                         let axis_count = usize::from(font.axes.weight)
                             + usize::from(font.axes.width)
@@ -356,7 +409,7 @@ pub fn show(app: &mut RunesApp, ctx: &egui::Context) {
                         ui.add_space(8.0);
                         ui.label(
                             egui::RichText::new(t(
-                                "Exports fvar axes and instances, plus gvar deltas interpolated from every master. Masked runes, feature code, color glyphs and UFO are not part of this file yet.",
+                                "Exports fvar axes and instances, plus gvar deltas interpolated from every master. Masks are resolved; CFF is available for single-master exports.",
                             ))
                             .font(theme::font(9.5))
                             .color(ink::faint()),
@@ -432,7 +485,7 @@ pub fn show(app: &mut RunesApp, ctx: &egui::Context) {
                         ui.add_space(8.0);
                         ui.label(
                             egui::RichText::new(t(
-                                "Feature code, color glyphs, mask resolution and UFO export follow in later steps.",
+                                "Masks are resolved before export; feature code and color glyphs are included. CFF keeps the original cubic curves.",
                             ))
                             .font(theme::font(9.5))
                             .color(ink::faint()),
@@ -447,6 +500,8 @@ pub fn show(app: &mut RunesApp, ctx: &egui::Context) {
                                 ui,
                                 if variable {
                                     t("Export variable TTF…")
+                                } else if state.format == ExportFormat::OpenTypeCff {
+                                    t("Export OTF…")
                                 } else {
                                     t("Export TTF…")
                                 },
@@ -470,6 +525,8 @@ pub fn show(app: &mut RunesApp, ctx: &egui::Context) {
             if export {
                 let exported = if state.mode == ExportMode::Variable {
                     app.export_variable_ttf()
+                } else if state.format == ExportFormat::OpenTypeCff {
+                    app.export_otf(state.master)
                 } else {
                     app.export_ttf(state.master)
                 };

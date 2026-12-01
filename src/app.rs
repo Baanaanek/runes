@@ -252,6 +252,9 @@ pub enum Action {
     Quit,
     ExportSvg,
     ExportFont,
+    ExportUfo,
+    ImportOpenType,
+    ImportUfo,
     LoadBackgroundImage,
     RemoveBackgroundImage,
     Undo,
@@ -481,6 +484,18 @@ impl RunesApp {
                 .map(|doc| doc.font.clone())
                 .unwrap_or_else(|| crate::demo::build_demo_font());
             self.modal = Modal::ExportFont(ui::dialogs::ExportFontState::new(&font, master));
+        }
+        if view == "export-otf" {
+            let master = self.doc.as_ref().map(|doc| doc.active_master).unwrap_or(0);
+            let font = self
+                .doc
+                .as_ref()
+                .map(|doc| doc.font.clone())
+                .unwrap_or_else(|| crate::demo::build_demo_font());
+            let mut state = ui::dialogs::ExportFontState::new(&font, master);
+            state.mode = ui::dialogs::ExportMode::Static;
+            state.format = ui::dialogs::ExportFormat::OpenTypeCff;
+            self.modal = Modal::ExportFont(state);
         }
         if view == "export-variable" {
             let font = &mut self.doc.as_mut().unwrap().font;
@@ -1286,6 +1301,119 @@ impl RunesApp {
         true
     }
 
+    /// Writes a static CFF OpenType font for one master. CFF keeps cubic
+    /// outlines and resolves mask layers before writing.
+    pub fn export_otf(&mut self, master: usize) -> bool {
+        let Some(doc) = &self.doc else {
+            return false;
+        };
+        let font = doc.font.clone();
+        let start_dir = doc
+            .path
+            .as_ref()
+            .and_then(|path| path.parent())
+            .map(PathBuf::from);
+        let family = font.export_settings.family(&font);
+        let style = font.export_settings.style();
+        let default_name = format!(
+            "{}-{}.otf",
+            sanitize_file_name(family),
+            sanitize_file_name(style)
+        );
+        let Some(path) = self.dialogs.save_file_with_filter(
+            &default_name,
+            start_dir.as_deref(),
+            "OpenType CFF Font",
+            &["otf"],
+        ) else {
+            return false;
+        };
+        let path = with_extension(path, "otf");
+        let bytes = match crate::opentype::build_otf(&font, master) {
+            Ok(bytes) => bytes,
+            Err(error) => {
+                self.notify(error);
+                return false;
+            }
+        };
+        if let Err(error) = std::fs::write(&path, bytes) {
+            self.notify(tr!(
+                "Could not write {}: {}",
+                path.display().to_string(),
+                error.to_string()
+            ));
+            return false;
+        }
+        let name = path
+            .file_name()
+            .map(|name| name.to_string_lossy().to_string())
+            .unwrap_or_else(|| path.display().to_string());
+        self.notify(tr!("Exported {} as CFF OpenType", name));
+        true
+    }
+
+    pub fn import_open_type(&mut self) {
+        let Some(path) = self
+            .dialogs
+            .pick_file_with_filter("OpenType Font", &["otf", "ttf", "ttc"])
+        else {
+            return;
+        };
+        match crate::fontimport::import_font(&path) {
+            Ok(font) => {
+                let name = font.family_name.clone();
+                let mut doc = Document::new(font);
+                doc.mark_dirty();
+                self.doc = Some(doc);
+                self.mode = Mode::Font;
+                self.editor = EditorState::default();
+                self.font_view = FontViewState::new();
+                self.modal = Modal::None;
+                self.notify(tr!("{} imported as OpenType", name));
+            }
+            Err(error) => self.notify(error),
+        }
+    }
+
+    pub fn import_ufo(&mut self) {
+        let Some(dir) = self.dialogs.pick_folder() else {
+            return;
+        };
+        match crate::ufo::import_ufo(&dir) {
+            Ok(font) => {
+                let name = font.family_name.clone();
+                let mut doc = Document::new(font);
+                doc.mark_dirty();
+                self.doc = Some(doc);
+                self.mode = Mode::Font;
+                self.editor = EditorState::default();
+                self.font_view = FontViewState::new();
+                self.modal = Modal::None;
+                self.notify(tr!("{} imported from UFO", name));
+            }
+            Err(error) => self.notify(error),
+        }
+    }
+
+    pub fn export_ufo(&mut self) {
+        let Some(doc) = &self.doc else {
+            return;
+        };
+        let Some(dir) = self.dialogs.pick_folder() else {
+            return;
+        };
+        match crate::ufo::export_ufo(&doc.font, doc.active_master, &dir) {
+            Ok(()) => {
+                let name = dir
+                    .file_name()
+                    .map(|name| name.to_string_lossy().to_string())
+                    .unwrap_or_else(|| dir.display().to_string());
+                self.notify(tr!("Exported {} as UFO", name));
+            }
+            Err(error) => self.notify(error),
+        }
+    }
+
     /// Writes the variable TrueType design space (fvar + gvar + HVAR) from the
     /// document's current axes, instances and masters. Export never mutates the
     /// document and therefore creates no undo step.
@@ -1520,6 +1648,9 @@ impl RunesApp {
                 }
             }
             Action::ExportSvg => self.export_svg(),
+            Action::ExportUfo => self.export_ufo(),
+            Action::ImportOpenType => self.import_open_type(),
+            Action::ImportUfo => self.import_ufo(),
             Action::ExportFont => {
                 if let Some(doc) = &self.doc {
                     self.modal = Modal::ExportFont(ui::dialogs::ExportFontState::new(
@@ -2422,6 +2553,16 @@ impl RunesApp {
                     actions.push(Action::OpenDialog);
                     ui.close();
                 }
+                ui.menu_button(t("Import"), |ui| {
+                    if ui.button(t("OpenType Font…")).clicked() {
+                        actions.push(Action::ImportOpenType);
+                        ui.close();
+                    }
+                    if ui.button(t("UFO Package…")).clicked() {
+                        actions.push(Action::ImportUfo);
+                        ui.close();
+                    }
+                });
                 if ui
                     .add_enabled(self.doc.is_some(), egui::Button::new(t("Save\tCtrl+S")))
                     .clicked()
@@ -2452,6 +2593,13 @@ impl RunesApp {
                     .clicked()
                 {
                     actions.push(Action::ExportFont);
+                    ui.close();
+                }
+                if ui
+                    .add_enabled(self.doc.is_some(), egui::Button::new(t("Export UFO…")))
+                    .clicked()
+                {
+                    actions.push(Action::ExportUfo);
                     ui.close();
                 }
                 if ui

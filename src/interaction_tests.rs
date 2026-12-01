@@ -2315,6 +2315,72 @@ fn open_type_export_dialog_writes_a_static_ttf_and_document_roundtrips() {
 }
 
 #[test]
+fn cff_export_and_open_type_import_work_through_the_real_dialogs() {
+    let mut ui = Ui::new();
+    ui.open_demo();
+    ui.app.actions.push(Action::ExportFont);
+    ui.frame();
+    ui.frame();
+    ui.click("export.format.cff");
+    assert!(matches!(
+        ui.app.modal,
+        Modal::ExportFont(ref state)
+            if state.format == crate::ui::dialogs::ExportFormat::OpenTypeCff
+                && state.mode == crate::ui::dialogs::ExportMode::Static
+    ));
+    let otf_path = sample_path("Runes-Test.otf");
+    ui.app.dialogs.set_save(&otf_path);
+    ui.click("export.ttf");
+    assert!(matches!(ui.app.modal, Modal::None));
+    let bytes = std::fs::read(&otf_path).expect("exported OTF");
+    assert_eq!(&bytes[..4], b"OTTO", "OpenType/CFF scaler type");
+    assert!(bytes.windows(4).any(|window| window == b"CFF "));
+    assert!(!bytes.windows(4).any(|window| window == b"glyf"));
+
+    ui.app.dialogs.set_open(&otf_path);
+    ui.app.actions.push(Action::ImportOpenType);
+    ui.frame();
+    let doc = ui.app.doc.as_ref().expect("imported document");
+    assert!(doc.dirty, "an imported font is unsaved");
+    assert!(doc.font.rune_by_name("A").is_some());
+    assert!(ui
+        .app
+        .doc
+        .as_ref()
+        .unwrap()
+        .font
+        .rune_by_name("A")
+        .unwrap()
+        .master_layer(0)
+        .unwrap()
+        .shapes
+        .len()
+        > 0);
+    let _ = std::fs::remove_file(&otf_path);
+}
+
+#[test]
+fn ufo_export_and_import_work_through_the_real_dialogs() {
+    let mut ui = Ui::new();
+    ui.open_demo();
+    let ufo = sample_path("Runes-Test.ufo");
+    let _ = std::fs::remove_dir_all(&ufo);
+    ui.app.dialogs.set_folder(&ufo);
+    ui.app.actions.push(Action::ExportUfo);
+    ui.frame();
+    assert!(ufo.join("metainfo.plist").exists());
+    assert!(ufo.join("glyphs").join("contents.plist").exists());
+
+    ui.app.dialogs.set_folder(&ufo);
+    ui.app.actions.push(Action::ImportUfo);
+    ui.frame();
+    let doc = ui.app.doc.as_ref().expect("imported UFO");
+    assert!(doc.dirty);
+    assert!(doc.font.rune_by_name("A").is_some());
+    let _ = std::fs::remove_dir_all(&ufo);
+}
+
+#[test]
 fn variable_export_dialog_writes_fvar_gvar_and_document_roundtrips() {
     let mut ui = Ui::new();
     ui.open_demo();

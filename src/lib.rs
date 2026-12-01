@@ -3,10 +3,12 @@
 pub mod app;
 pub mod background;
 pub mod boolean;
+pub mod cff;
 pub mod demo;
 pub mod document;
 pub mod export;
 pub mod fileio;
+pub mod fontimport;
 pub mod glyphsets;
 pub mod i18n;
 pub mod icons;
@@ -16,6 +18,7 @@ pub mod plugins;
 pub mod render;
 pub mod store;
 pub mod theme;
+pub mod ufo;
 pub mod ui;
 
 #[cfg(test)]

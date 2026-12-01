@@ -27,6 +27,9 @@ struct Glyph {
     unicode: Option<u32>,
     advance: u16,
     lsb: i16,
+    /// Editable cubic paths. TrueType derives quadratic contours from these;
+    /// CFF writes them directly into Type 2 charstrings.
+    paths: Vec<RPath>,
     contours: Vec<Vec<TtfPoint>>,
     bbox: (i16, i16, i16, i16),
     hints: Vec<Hint>,
@@ -72,6 +75,7 @@ impl Glyph {
             unicode,
             advance,
             lsb: 0,
+            paths: Vec::new(),
             contours: Vec::new(),
             bbox: (0, 0, 0, 0),
             hints: Vec::new(),
@@ -96,6 +100,142 @@ pub fn build_ttf(font: &Font, master_index: usize) -> Result<Vec<u8>, String> {
 pub fn build_variable_ttf(font: &Font) -> Result<Vec<u8>, String> {
     let plan = variable_plan(font)?;
     build_ttf_impl(font, plan.default_master, Some(&plan))
+}
+
+/// Builds a static CFF-flavoured OpenType font (`.otf`) for one master. CFF
+/// keeps the original cubic outlines, so it is the lossless companion to the
+/// quadratic TrueType exporter. Masks are resolved before writing.
+pub fn build_otf(font: &Font, master_index: usize) -> Result<Vec<u8>, String> {
+    if font.masters.is_empty() {
+        return Err("The font has no master.".to_string());
+    }
+    let master_index = master_index.min(font.masters.len() - 1);
+    let master = font.master_at(master_index);
+    let units_per_em = font.units_per_em.round().clamp(16.0, 16_384.0) as u16;
+    let glyphs = collect_glyphs(font, master_index, units_per_em)?;
+    let glyph_count = u16::try_from(glyphs.len())
+        .map_err(|_| "The font has more than 65,535 glyphs.".to_string())?;
+
+    let mut bbox = (0i16, 0i16, 0i16, 0i16);
+    let mut first_bbox = true;
+    let mut advance_max = 0u16;
+    let mut min_lsb = i16::MAX;
+    let mut min_rsb = i16::MAX;
+    let mut max_extent = i16::MIN;
+    for glyph in &glyphs {
+        advance_max = advance_max.max(glyph.advance);
+        if !glyph.contours.is_empty() {
+            let (x_min, y_min, x_max, y_max) = glyph.bbox;
+            bbox = if first_bbox {
+                first_bbox = false;
+                (x_min, y_min, x_max, y_max)
+            } else {
+                (
+                    bbox.0.min(x_min),
+                    bbox.1.min(y_min),
+                    bbox.2.max(x_max),
+                    bbox.3.max(y_max),
+                )
+            };
+            min_lsb = min_lsb.min(glyph.lsb);
+            let width = i32::from(x_max) - i32::from(x_min);
+            let rsb = (i32::from(glyph.advance) - i32::from(glyph.lsb) - width)
+                .clamp(i16::MIN as i32, i16::MAX as i32) as i16;
+            min_rsb = min_rsb.min(rsb);
+            max_extent = max_extent
+                .max((i32::from(glyph.lsb) + width).clamp(i16::MIN as i32, i16::MAX as i32) as i16);
+        }
+    }
+    if first_bbox {
+        bbox = (0, 0, 0, 0);
+    }
+    if min_lsb == i16::MAX {
+        min_lsb = 0;
+    }
+    if min_rsb == i16::MAX {
+        min_rsb = 0;
+    }
+    if max_extent == i16::MIN {
+        max_extent = 0;
+    }
+
+    let mut cmap_map = BTreeMap::new();
+    for (index, glyph) in glyphs.iter().enumerate().skip(1) {
+        if let (Some(cp), Ok(gid)) = (glyph.unicode, u16::try_from(index)) {
+            cmap_map.entry(cp).or_insert(gid);
+        }
+    }
+
+    let family = font.export_settings.family(font).to_string();
+    let style = font.export_settings.style().to_string();
+    let version = format!("{}.{}", font.version_major, font.version_minor);
+    let mut head = head_table(font, units_per_em, bbox, &style);
+    // CFF has no loca table; head must advertise short offsets (zero).
+    head[50..52].copy_from_slice(&0u16.to_be_bytes());
+    let hhea = hhea_table(
+        master.ascender.round() as i16,
+        master.descender.round() as i16,
+        advance_max,
+        min_lsb,
+        min_rsb,
+        max_extent,
+        glyph_count,
+    );
+    let maxp = maxp_table_cff(glyph_count);
+    let hmtx = hmtx_table(&glyphs);
+    let cmap = cmap_table(&cmap_map)?;
+    let name = name_table_with_extras(font, &family, &style, &version, &[])?;
+    let os2 = os2_table(
+        font,
+        master_index,
+        units_per_em,
+        advance_max,
+        bbox,
+        &style,
+        &cmap_map,
+    );
+    let post = post_table(master.italic_angle);
+    let cff_glyphs: Vec<crate::cff::CffGlyph> = glyphs
+        .iter()
+        .map(|glyph| crate::cff::CffGlyph {
+            name: &glyph.name,
+            advance: glyph.advance,
+            paths: &glyph.paths,
+        })
+        .collect();
+    let cff = crate::cff::cff_table(&cff_glyphs, f64::from(units_per_em), &family)?;
+
+    let mut tables: Vec<([u8; 4], Vec<u8>)> = vec![
+        (*b"CFF ", cff),
+        (*b"OS/2", os2),
+        (*b"cmap", cmap),
+        (*b"head", head),
+        (*b"hhea", hhea),
+        (*b"hmtx", hmtx),
+        (*b"maxp", maxp),
+        (*b"name", name),
+        (*b"post", post),
+    ];
+    if let Some(gsub) = gsub_table(font, &glyphs)? {
+        tables.push((*b"GSUB", gsub));
+    }
+    if let Some((colr, cpal)) = colr_table(&glyphs) {
+        tables.push((*b"COLR", colr));
+        tables.push((*b"CPAL", cpal));
+    }
+    tables.sort_by_key(|(tag, _)| *tag);
+    let mut bytes = assemble_font(tables)?;
+    // CFF outlines use the OpenType scaler tag; the table directory and head
+    // checksum adjustment are independent of the sfnt version field.
+    bytes[..4].copy_from_slice(b"OTTO");
+    Ok(bytes)
+}
+
+fn maxp_table_cff(glyph_count: u16) -> Vec<u8> {
+    let mut out = Vec::with_capacity(6);
+    push_u32(&mut out, 0x0000_5000);
+    push_u16(&mut out, glyph_count);
+    out
 }
 
 fn build_ttf_impl(
@@ -271,22 +411,16 @@ fn collect_glyphs(font: &Font, master: usize, units_per_em: u16) -> Result<Vec<G
         let Some(layer) = rune.master_layer(master) else {
             continue;
         };
-        if rune
+        let layer_index = rune
             .layers
             .iter()
-            .any(|layer| layer.master == master && layer.mask && layer.visible)
-        {
-            return Err(format!(
-                "Rune {} uses a mask layer; masked TrueType export is not supported yet.",
-                rune.name
-            ));
-        }
-        let mut contours = Vec::new();
-        collect_layer(font, layer, master, Affine::IDENTITY, 0, &mut contours);
-        contours.retain(|points| points.len() >= 2);
+            .position(|candidate| candidate.id == layer.id)
+            .ok_or_else(|| format!("Rune {} has an inconsistent master layer.", rune.name))?;
+        let paths = resolved_layer_paths(font, rune, layer_index, master, units_per_em);
         let advance = layer.width.round().clamp(0.0, u16::MAX as f64) as u16;
         let mut glyph = Glyph::empty(rune.name.clone(), rune.unicode, advance);
-        glyph.contours = contours;
+        glyph.paths = paths;
+        glyph.contours = contours_from_paths(&glyph.paths);
         glyph.hints = layer.hints.clone();
         if let Some(bbox) = outline_bbox(&glyph.contours) {
             glyph.bbox = bbox;
@@ -302,21 +436,18 @@ fn collect_glyphs(font: &Font, master: usize, units_per_em: u16) -> Result<Vec<G
             color.color = rune.color.rgb();
             glyphs.push(color);
         }
-        for layer in rune
-            .layers
-            .iter()
-            .filter(|layer| layer.kind == crate::model::LayerKind::Color && layer.visible)
-        {
+        for (layer_index, layer) in rune.layers.iter().enumerate() {
+            if layer.kind != crate::model::LayerKind::Color || !layer.visible {
+                continue;
+            }
             if layer.master != master || layer.shapes.is_empty() {
                 continue;
             }
             let Some(color) = layer.color.as_deref().and_then(hex_rgb) else {
                 continue;
             };
-            let mut contours = Vec::new();
-            collect_layer(font, layer, master, Affine::IDENTITY, 0, &mut contours);
-            contours.retain(|points| points.len() >= 2);
-            if contours.is_empty() {
+            let paths = resolved_layer_paths(font, rune, layer_index, master, units_per_em);
+            if paths.is_empty() {
                 continue;
             }
             let mut glyph = Glyph::empty(
@@ -324,7 +455,8 @@ fn collect_glyphs(font: &Font, master: usize, units_per_em: u16) -> Result<Vec<G
                 None,
                 (layer.width.round().clamp(0.0, u16::MAX as f64)) as u16,
             );
-            glyph.contours = contours;
+            glyph.paths = paths;
+            glyph.contours = contours_from_paths(&glyph.paths);
             glyph.hints = layer.hints.clone();
             if let Some(bbox) = outline_bbox(&glyph.contours) {
                 glyph.bbox = bbox;
@@ -338,23 +470,78 @@ fn collect_glyphs(font: &Font, master: usize, units_per_em: u16) -> Result<Vec<G
     Ok(glyphs)
 }
 
-fn collect_layer(
+/// Public wrapper used by UFO export: the active master layer with all masks
+/// resolved. The document itself is never modified.
+pub fn resolved_rune_paths(font: &Font, rune: &crate::model::Rune, master: usize) -> Vec<RPath> {
+    let Some(layer) = rune.master_layer(master) else {
+        return Vec::new();
+    };
+    let Some(layer_index) = rune
+        .layers
+        .iter()
+        .position(|candidate| candidate.id == layer.id)
+    else {
+        return Vec::new();
+    };
+    let upem = font.units_per_em.round().clamp(16.0, 16_384.0) as u16;
+    resolved_layer_paths(font, rune, layer_index, master, upem)
+}
+
+/// Returns a layer's cubic paths with every visible mask above it resolved.
+/// Masks clip every layer below them, so a mask below the layer has no effect.
+/// An empty mask hides the layer completely; nested masks intersect.
+fn resolved_layer_paths(
+    font: &Font,
+    rune: &crate::model::Rune,
+    layer_index: usize,
+    master: usize,
+    units_per_em: u16,
+) -> Vec<RPath> {
+    let Some(layer) = rune.layers.get(layer_index) else {
+        return Vec::new();
+    };
+    if layer.mask {
+        return Vec::new();
+    }
+    let mut paths = Vec::new();
+    collect_layer_paths(font, layer, master, Affine::IDENTITY, 0, &mut paths);
+    for mask in rune.layers[layer_index + 1..]
+        .iter()
+        .filter(|layer| layer.master == master && layer.visible && layer.mask)
+    {
+        if paths.is_empty() {
+            break;
+        }
+        let mut mask_paths = Vec::new();
+        collect_layer_paths(font, mask, master, Affine::IDENTITY, 0, &mut mask_paths);
+        paths = crate::boolean::intersect_shapes(
+            &paths,
+            &mask_paths,
+            f64::from(units_per_em),
+        );
+    }
+    paths
+}
+
+fn collect_layer_paths(
     font: &Font,
     layer: &Layer,
     master: usize,
     transform: Affine,
     depth: usize,
-    out: &mut Vec<Vec<TtfPoint>>,
+    out: &mut Vec<RPath>,
 ) {
-    if depth > 8 || layer.mask {
+    if depth > 8 {
         return;
     }
     for shape in &layer.shapes {
         match shape {
             Shape::Path { path } => {
-                if let Some(points) = contour_from_path(path, transform) {
-                    out.push(points);
+                let mut path = path.clone();
+                if !transform.is_identity() {
+                    path.transform(transform);
                 }
+                out.push(path);
             }
             Shape::Component { component } => {
                 let Some(base) = font.rune_by_name(&component.base) else {
@@ -363,7 +550,7 @@ fn collect_layer(
                 let Some(base_layer) = base.master_layer(master) else {
                     continue;
                 };
-                collect_layer(
+                collect_layer_paths(
                     font,
                     base_layer,
                     master,
@@ -374,6 +561,18 @@ fn collect_layer(
             }
         }
     }
+}
+
+fn contours_from_paths(paths: &[RPath]) -> Vec<Vec<TtfPoint>> {
+    let mut contours = Vec::new();
+    for path in paths {
+        if let Some(points) = contour_from_path(path, Affine::IDENTITY) {
+            if points.len() >= 2 {
+                contours.push(points);
+            }
+        }
+    }
+    contours
 }
 
 fn contour_from_path(path: &RPath, transform: Affine) -> Option<Vec<TtfPoint>> {
@@ -2401,6 +2600,123 @@ mod tests {
         let cpal = table(&bytes, b"CPAL");
         assert_eq!(u16_at(cpal, 2), 2, "rune tint plus color layer");
         assert_eq!(cpal[17], 255, "CPAL colors must be opaque");
+    }
+
+    fn masked_test_font(with_mask_shape: bool) -> (Font, u64) {
+        let mut font = Font::new("Mask Test");
+        let rune_id = font.take_id();
+        let mut rune = crate::model::Rune::new(rune_id, "A", Some(0x41));
+        let layer_id = font.take_id();
+        let mut layer = Layer::new_master(layer_id, "Regular", 0, 600.0);
+        layer.shapes.push(Shape::Path {
+            path: RPath::rectangle(0.0, 0.0, 400.0, 400.0),
+        });
+        rune.layers.push(layer);
+        let mask_id = font.take_id();
+        let mut mask = Layer::new_master(mask_id, "Mask", 0, 600.0);
+        mask.mask = true;
+        if with_mask_shape {
+            mask.shapes.push(Shape::Path {
+                path: RPath::rectangle(100.0, 100.0, 100.0, 100.0),
+            });
+        }
+        rune.layers.push(mask);
+        font.runes.push(rune);
+        (font, rune_id)
+    }
+
+    fn outline_bbox(bytes: &[u8], codepoint: char) -> Option<(f32, f32, f32, f32)> {
+        use ttf_parser::{Face, OutlineBuilder};
+        struct Bounds(Option<(f32, f32, f32, f32)>);
+        impl OutlineBuilder for Bounds {
+            fn move_to(&mut self, x: f32, y: f32) {
+                self.include(x, y);
+            }
+            fn line_to(&mut self, x: f32, y: f32) {
+                self.include(x, y);
+            }
+            fn quad_to(&mut self, _: f32, _: f32, x: f32, y: f32) {
+                self.include(x, y);
+            }
+            fn curve_to(&mut self, _: f32, _: f32, _: f32, _: f32, x: f32, y: f32) {
+                self.include(x, y);
+            }
+            fn close(&mut self) {}
+        }
+        impl Bounds {
+            fn include(&mut self, x: f32, y: f32) {
+                self.0 = Some(match self.0 {
+                    None => (x, y, x, y),
+                    Some((min_x, min_y, max_x, max_y)) => (
+                        min_x.min(x),
+                        min_y.min(y),
+                        max_x.max(x),
+                        max_y.max(y),
+                    ),
+                });
+            }
+        }
+        let face = Face::parse(bytes, 0).ok()?;
+        let gid = face.glyph_index(codepoint)?;
+        let mut bounds = Bounds(None);
+        // CFF outlines are emitted through the builder but return no glyf bbox.
+        let _ = face.outline_glyph(gid, &mut bounds);
+        bounds.0
+    }
+
+    #[test]
+    fn masked_exports_clip_outlines_and_empty_masks_hide_layers() {
+        let (font, rune_id) = masked_test_font(true);
+        let rune = font.runes.iter().find(|rune| rune.id == rune_id).unwrap();
+        let paths = crate::opentype::resolved_rune_paths(&font, rune, 0);
+        let bbox = paths
+            .iter()
+            .filter_map(RPath::bbox)
+            .fold(None, |acc: Option<(P, P)>, (min, max)| {
+            Some(match acc {
+                None => (min, max),
+                Some((amin, amax)) => (
+                    P::new(amin.x.min(min.x), amin.y.min(min.y)),
+                    P::new(amax.x.max(max.x), amax.y.max(max.y)),
+                ),
+            })
+        });
+        let (min, max) = bbox.unwrap();
+        assert!((min.x - 100.0).abs() < 0.1 && (min.y - 100.0).abs() < 0.1, "{min:?}");
+        assert!((max.x - 200.0).abs() < 0.1 && (max.y - 200.0).abs() < 0.1, "{max:?}");
+
+        let ttf = build_ttf(&font, 0).unwrap();
+        let bbox = outline_bbox(&ttf, 'A').unwrap();
+        assert!((bbox.0 - 100.0).abs() < 1.0 && (bbox.2 - 200.0).abs() < 1.0, "{bbox:?}");
+        let otf = build_otf(&font, 0).unwrap();
+        let bbox = outline_bbox(&otf, 'A').unwrap();
+        assert!((bbox.0 - 100.0).abs() < 1.0 && (bbox.2 - 200.0).abs() < 1.0, "{bbox:?}");
+
+        let (font, _) = masked_test_font(false);
+        assert!(crate::opentype::resolved_rune_paths(
+            &font,
+            font.rune_by_name("A").unwrap(),
+            0
+        )
+        .is_empty());
+        assert!(outline_bbox(&build_ttf(&font, 0).unwrap(), 'A').is_none());
+        assert!(outline_bbox(&build_otf(&font, 0).unwrap(), 'A').is_none());
+    }
+
+    #[test]
+    fn cff_export_has_charstrings_and_preserves_unicode() {
+        let font = build_demo_font();
+        let bytes = build_otf(&font, 0).unwrap();
+        let face = ttf_parser::Face::parse(&bytes, 0).expect("OTF parses");
+        assert!(face.tables().cff.is_some(), "CFF table missing");
+        assert!(face.tables().glyf.is_none(), "OTF must not contain glyf");
+        assert!(face.glyph_index('A').is_some());
+        let bbox = outline_bbox(&bytes, 'A').expect("CFF outline");
+        assert!((bbox.0 - 100.0).abs() < 1.0, "{bbox:?}");
+        assert!((bbox.1 - 0.0).abs() < 1.0, "{bbox:?}");
+        assert!((bbox.2 - 480.0).abs() < 1.0, "{bbox:?}");
+        assert!((bbox.3 - 700.0).abs() < 1.0, "{bbox:?}");
+        assert!(face.number_of_glyphs() > 8);
     }
 
     #[test]

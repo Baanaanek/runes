@@ -92,6 +92,12 @@ impl Document {
         self.refresh_dirty();
     }
 
+    /// Marks an imported document as unsaved. Its source file is not a Runes
+    /// project, so closing it must still offer to save.
+    pub fn mark_dirty(&mut self) {
+        self.dirty = true;
+    }
+
     /// Recomputes the dirty flag from the last saved state.
     pub fn refresh_dirty(&mut self) {
         self.dirty = self.font != self.saved_font;

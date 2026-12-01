@@ -131,8 +131,28 @@ Default-Master liefert die `glyf`-Basis; jeder weitere Master wird zu einem
 Peak-Tupel mit Delphis für dieselben Punkte, inklusive vier Phantom-Punkten.
 Ungültige oder doppelte Achsen-Tags, Positionen außerhalb
 des Bereichs, fehlende Masterebenen und inkompatible Konturzahlen werden
-abgelehnt. Feature-Code, Maskenauflösung, Farbschriften und UFO sind noch nicht
-Teil des Exports.
+abgelehnt.
+
+Der CFF-Export (`.otf`) liest dieselben Dokumentdaten und schreibt kubische
+Type-2-Charstrings, eine `CFF `-Tabelle, `cmap`, Metriken, Namen, `GSUB` und
+`COLR`/`CPAL`. Feature-Code und Farbschriften sind damit in beiden
+Binärformaten enthalten. Vor TTF-, CFF- und UFO-Export werden sichtbare
+Masken der aktiven Masterebene aufgelöst: Eine Maske beschneidet alle
+Ebenen unter ihr, mehrere Masken schneiden sich, eine leere Maske blendet
+aus. Die Masken bleiben im `.runes`-Dokument unverändert editierbar; nur die
+exportierte Geometrie wird beschnitten.
+
+Ein UFO-Export schreibt genau einen Master als UFO-3-Paket. Die Masterebene
+wird in die Standard-Glyphenebene (`public.default`) geschrieben. Ohne Maske
+bleiben Konturen und Komponenten erhalten; sobald eine sichtbare Maske
+beteiligt ist, wird die beschnittene Geometrie abgeflacht. GLIF 2 enthält
+Konturen, Komponenten, Unicode-Werte und Vorschübe; `groups.plist` und `kerning.plist` bewahren
+Kerninggruppen und -paare. Der Import liest denselben Umfang und legt ein
+neues, ungespeichertes Runes-Dokument mit einem Master an. Ein UFO ohne
+`contents.plist` wird über die vorhandenen `.glif`-Dateien gelesen. Das
+UFO-Format selbst speichert keine Runes-IDs, Ebenen, Farbebenen oder
+Hinweise; diese Runes-spezifischen Daten bleiben ausschließlich im
+`.runes`-Format erhalten.
 
 ### Master
 

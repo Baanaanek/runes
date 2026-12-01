@@ -61,6 +61,30 @@ pub fn combine(paths: &[RPath], op: BooleanOp, upem: f64) -> Vec<RPath> {
     shapes_to_paths(result)
 }
 
+/// Intersects one compound filled shape with another. Every contour of a side
+/// belongs to the same shape, so counters survive as holes. Used by binary
+/// export to resolve layer masks without changing the editable document.
+pub fn intersect_shapes(subject: &[RPath], clip: &[RPath], upem: f64) -> Vec<RPath> {
+    let subject: Shape = subject
+        .iter()
+        .filter(|path| path.closed)
+        .map(|path| contour(path, upem))
+        .filter(|contour| contour.len() >= 3)
+        .collect();
+    let clip: Shape = clip
+        .iter()
+        .filter(|path| path.closed)
+        .map(|path| contour(path, upem))
+        .filter(|contour| contour.len() >= 3)
+        .collect();
+    if subject.is_empty() || clip.is_empty() {
+        return Vec::new();
+    }
+    let shapes: Shapes = vec![subject];
+    let result = shapes.overlay(&clip, OverlayRule::Intersect, FillRule::NonZero);
+    shapes_to_paths(result)
+}
+
 fn contour(path: &RPath, upem: f64) -> Contour {
     let mut points: Contour = crate::render::flatten_path(path, upem)
         .into_iter()
@@ -266,6 +290,18 @@ mod tests {
             }
         }
         any.then_some((min, max))
+    }
+
+    #[test]
+    fn intersect_shapes_keeps_counters_as_holes() {
+        let mut hole = rect(30.0, 30.0, 40.0, 40.0);
+        hole.reverse();
+        let subject = [rect(0.0, 0.0, 100.0, 100.0), hole];
+        let clip = [rect(-10.0, -10.0, 200.0, 200.0)];
+        let result = intersect_shapes(&subject, &clip, 1000.0);
+        let total: f64 = result.iter().map(signed_area).map(f64::abs).sum();
+        assert!((total - 10_000.0 - 1_600.0).abs() < 1.0, "{total}");
+        assert_eq!(result.len(), 2, "outline and counter");
     }
 
     #[test]
