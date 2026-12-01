@@ -167,7 +167,7 @@ const DE: &[(&str, &str)] = &[
     ("Draw and edit runes", "Runen zeichnen und bearbeiten"),
     (
         "The Font View sidebar groups runes by category and writing system. Open a chevron to narrow the grid; undrawn runes appear as light ghost letters. Double-click a rune to open it in Edit View, where the tool capsule holds Select, Pen, Pencil, Rectangle, Ellipse, Rotate, Scale, Anchor, Guides, Measure, Zoom and Hand.",
-        "Die Seitenleiste der Font-Ansicht gruppiert Runen nach Kategorie und Schriftsystem. Öffne einen Pfeil, um das Raster einzugrenzen; ungezeichnete Runen erscheinen als helle Geisterbuchstaben. Doppelklicke eine Rune, um sie in der Edit-Ansicht zu öffnen; die Werkzeugkapsel enthält Auswahl, Stift, Bleistift, Rechteck, Ellipse, Drehen, Skalieren, Anker, Hilfslinien, Messen, Zoom und Hand.",
+        "Die Seitenleiste der Font-Ansicht gruppiert Runen nach Kategorie und Schriftsystem. Öffne einen Pfeil, um das Raster einzugrenzen; ungezeichnete Runen erscheinen als helle Geisterbuchstaben. Doppelklicke eine Rune, um sie in der Edit-Ansicht zu öffnen; die Werkzeugkapsel enthält Auswahl, Stift, Bleistift, Rechteck, Ellipse, Drehen, Skalieren, Anker, Hilfslinien, Messen, Zoom und Hand. Jedes Werkzeug, jede Ebenenart und jeder Inspector-Abschnitt trägt sein eigenes Monoline-Symbol.",
     ),
     ("Work with masters and layers", "Mit Mastern und Ebenen arbeiten"),
     (
@@ -952,7 +952,7 @@ const DE: &[(&str, &str)] = &[
     ("Font", "Schrift"),
     ("document", "Dokument"),
     ("documents", "Dokumente"),
-    ("Version {} · Phase 12", "Version {} · Phase 12"),
+    ("Version {} · Phase 13", "Version {} · Phase 13"),
     ("{} {} · {} sets", "{} {} · {} Sätze"),
     ("Ctrl+N", "Strg+N"),
     ("Ctrl+O", "Strg+O"),
@@ -978,6 +978,7 @@ const DE: &[(&str, &str)] = &[
     ("{} of {} {} selected", "{} von {} {} ausgewählt"),
     ("{} {} exported as SVG", "{} {} als SVG exportiert"),
     ("{} {} copied", "{} {} kopiert"),
+    ("{} {} cut", "{} {} ausgeschnitten"),
     ("{} {} pasted", "{} {} eingefügt"),
     ("{} {} deleted", "{} {} gelöscht"),
     ("{} {} decomposed", "{} {} zerlegt"),

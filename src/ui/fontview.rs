@@ -200,7 +200,7 @@ fn toolbar(app: &mut RunesApp, ui: &mut Ui) {
             if widgets::icon_button(ui, Icon::Kerning, 30.0, t("Kerning")).clicked() {
                 app.actions.push(Action::ShowKerning);
             }
-            if widgets::icon_button(ui, Icon::Layers, 30.0, t("Duplicate selected runes")).clicked()
+            if widgets::icon_button(ui, Icon::Duplicate, 30.0, t("Duplicate selected runes")).clicked()
             {
                 app.actions.push(Action::Duplicate);
             }
@@ -402,8 +402,18 @@ fn sidebar(app: &mut RunesApp, ui: &mut Ui) {
                     } else {
                         ink::muted()
                     };
+                    icons::paint(
+                        ui.painter(),
+                        Rect::from_center_size(
+                            Pos2::new(rect.left() + 10.0, rect.center().y),
+                            Vec2::splat(12.0),
+                        ),
+                        Icon::Master,
+                        color,
+                        1.5,
+                    );
                     ui.painter().text(
-                        Pos2::new(rect.left() + theme::space::LG, rect.center().y),
+                        Pos2::new(rect.left() + theme::space::LG + 8.0, rect.center().y),
                         Align2::LEFT_CENTER,
                         &master.name,
                         theme::font_medium(theme::type_scale::LABEL),
@@ -709,6 +719,20 @@ fn grid(app: &mut RunesApp, ui: &mut Ui) {
     let selected: std::collections::HashSet<u64> = app.font_view.selected.iter().copied().collect();
 
     ui.horizontal(|ui| {
+        let title_icon = app
+            .font_view
+            .category
+            .map(category_icon)
+            .unwrap_or(Icon::Grid);
+        let (icon_rect, _) = ui.allocate_exact_size(Vec2::splat(15.0), Sense::hover());
+        icons::paint(
+            ui.painter(),
+            icon_rect,
+            title_icon,
+            ink::icon_muted(),
+            1.5,
+        );
+        ui.add_space(theme::space::XS);
         ui.label(
             egui::RichText::new(filter_title(app.font_view.category, app.font_view.script.as_deref()))
                 .font(theme::font_bold(theme::type_scale::HEADING))
@@ -767,6 +791,30 @@ fn grid(app: &mut RunesApp, ui: &mut Ui) {
                 if !group_label.is_empty() {
                     ui.add_space(theme::space::XL);
                     ui.horizontal(|ui| {
+                        // The script mark is a real character, not an icon: it
+                        // names the writing system more directly than a symbol.
+                        let script = font
+                            .runes
+                            .iter()
+                            .find(|r| ids.contains(&r.id))
+                            .map(|r| r.script.clone())
+                            .unwrap_or_default();
+                        let mark = script_glyph(&script);
+                        let (mark_rect, _) =
+                            ui.allocate_exact_size(Vec2::splat(20.0), Sense::hover());
+                        ui.painter().rect_filled(
+                            mark_rect,
+                            Radius::SM,
+                            surface::field(),
+                        );
+                        ui.painter().text(
+                            mark_rect.center(),
+                            Align2::CENTER_CENTER,
+                            mark,
+                            theme::font_medium(theme::type_scale::CAPTION),
+                            ink::muted(),
+                        );
+                        ui.add_space(theme::space::XS);
                         ui.label(
                             egui::RichText::new(&group_label)
                                 .font(theme::font_bold(theme::type_scale::HEADING))
@@ -1167,10 +1215,15 @@ fn status_bar(app: &mut RunesApp, ui: &mut Ui) {
                     .font(theme::font(theme::type_scale::CAPTION))
                     .color(if dirty { ink::accent_ink() } else { ink::faint() }),
             );
-            ui.painter().circle_filled(
-                Pos2::new(saved.rect.left() - 8.0, saved.rect.center().y),
-                3.0,
+            icons::paint(
+                ui.painter(),
+                Rect::from_center_size(
+                    Pos2::new(saved.rect.left() - 10.0, saved.rect.center().y),
+                    Vec2::splat(10.0),
+                ),
+                if dirty { Icon::Dot } else { Icon::Check },
                 if dirty { ink::accent() } else { ink::icon_muted() },
+                1.5,
             );
         });
     });
@@ -1240,6 +1293,16 @@ mod tests {
     fn scrolling_content_keeps_clear_of_the_bar() {
         assert_eq!(content_width(248.0), 248.0 - SCROLLBAR_RESERVE);
         assert_eq!(content_width(40.0), 80.0);
+    }
+
+    #[test]
+    fn every_script_has_a_distinct_real_letter_mark() {
+        let scripts = ["Latin", "Greek", "Cyrillic", "Common"];
+        let marks: Vec<char> = scripts.iter().map(|script| script_glyph(script)).collect();
+        assert!(marks.iter().all(|mark| *mark != '•'));
+        let unique: std::collections::HashSet<char> = marks.iter().copied().collect();
+        assert_eq!(unique.len(), scripts.len());
+        assert_eq!(script_glyph("Greek"), 'Ω');
     }
 
     #[test]

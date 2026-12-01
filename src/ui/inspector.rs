@@ -78,21 +78,21 @@ pub fn font_panel(app: &mut RunesApp, ui: &mut Ui) {
             let mut right_group = rune.right_group.clone();
             let mut mutation = false;
 
-            labelled(ui, t("Name"), |ui| {
+            labelled_icon(ui, Icon::Text, t("Name"), |ui| {
                 let response = widgets::text_input(ui, &mut name, t("Rune name"), 170.0);
                 crate::ui::hits::record(ui, "inspector.rune_name", response.rect);
                 if response.lost_focus() {
                     mutation = true;
                 }
             });
-            labelled(ui, t("Unicode"), |ui| {
+            labelled_icon(ui, Icon::Hash, t("Unicode"), |ui| {
                 if widgets::text_input(ui, &mut unicode, "0041", 80.0).lost_focus() {
                     mutation = true;
                 }
             });
             ui.add_space(theme::space::XS);
             ui.horizontal(|ui| {
-                widgets::field_label(ui, t("Width"));
+                widgets::field_label_icon(ui, Icon::Width, t("Width"));
                 let width_response = ui
                     .add_enabled_ui(!width_keyed, |ui| {
                         widgets::number_input(ui, &mut width, "", 62.0)
@@ -105,7 +105,7 @@ pub fn font_panel(app: &mut RunesApp, ui: &mut Ui) {
                     width_response.on_hover_text(t("Set by a metric key"));
                 }
                 ui.add_space(theme::space::MD);
-                widgets::field_label(ui, t("LSB"));
+                widgets::field_label_icon(ui, Icon::Sidebearing, t("LSB"));
                 let lsb_response = ui
                     .add_enabled_ui(!lsb_keyed, |ui| {
                         widgets::number_input(ui, &mut lsb, "", 48.0)
@@ -120,7 +120,7 @@ pub fn font_panel(app: &mut RunesApp, ui: &mut Ui) {
             });
 
             ui.add_space(theme::space::XS);
-            labelled(ui, t("Kerning"), |ui| {
+            labelled_icon(ui, Icon::Kerning, t("Kerning"), |ui| {
                 if widgets::text_input(ui, &mut left_group, t("left group"), 72.0).lost_focus() {
                     mutation = true;
                 }
@@ -130,7 +130,7 @@ pub fn font_panel(app: &mut RunesApp, ui: &mut Ui) {
             });
 
             ui.add_space(theme::space::XS);
-            widgets::field_label(ui, t("Colour"));
+            widgets::field_label_icon(ui, Icon::Palette, t("Colour"));
             ui.horizontal(|ui| {
                 ui.spacing_mut().item_spacing.x = theme::space::XS;
                 for color in RuneColor::ALL {
@@ -150,7 +150,7 @@ pub fn font_panel(app: &mut RunesApp, ui: &mut Ui) {
 
             ui.add_space(theme::space::MD);
             let mut category = rune.category;
-            labelled(ui, t("Category"), |ui| {
+            labelled_icon(ui, Icon::Grid, t("Category"), |ui| {
                 egui::ComboBox::from_id_salt("inspector-category")
                     .selected_text(category.label())
                     .width(132.0)
@@ -206,7 +206,7 @@ pub fn font_panel(app: &mut RunesApp, ui: &mut Ui) {
             ui.add_space(theme::space::LG);
             widgets::hairline(ui);
             ui.add_space(theme::space::XS);
-            widgets::section_label(ui, if lite { t("Paths") } else { t("Paths & layers") });
+            widgets::section_label_icon(ui, Icon::Layers, if lite { t("Paths") } else { t("Paths & layers") });
             let (paths, points, components) = rune
                 .master_layer(master)
                 .map(|l| {
@@ -227,7 +227,7 @@ pub fn font_panel(app: &mut RunesApp, ui: &mut Ui) {
 
             if !rune.note.is_empty() {
                 ui.add_space(theme::space::MD);
-                widgets::section_label(ui, t("Note"));
+                widgets::section_label_icon(ui, Icon::Document, t("Note"));
                 ui.label(
                     egui::RichText::new(&rune.note)
                         .font(theme::font(theme::type_scale::CAPTION))
@@ -285,7 +285,7 @@ pub fn edit_panel(app: &mut RunesApp, ui: &mut Ui) {
         );
 
         ui.add_space(theme::space::LG);
-        widgets::section_label(ui, t("Metrics"));
+        widgets::section_label_icon(ui, Icon::Ruler, t("Metrics"));
         let mut width = layer.as_ref().map(|l| l.width).unwrap_or(500.0);
         let mut lsb = layer.as_ref().map(|l| l.lsb).unwrap_or(0.0);
         let width_keyed = !rune.width_key.trim().is_empty();
@@ -328,7 +328,7 @@ pub fn edit_panel(app: &mut RunesApp, ui: &mut Ui) {
         vertical_metrics_section(app, ui, &font, master);
 
         ui.add_space(theme::space::MD);
-        widgets::section_label(ui, t("Selection"));
+        widgets::section_label_icon(ui, Icon::Cursor, t("Selection"));
         let selection = tab.selection.len();
         if selection == 0 {
             ui.label(
@@ -386,7 +386,7 @@ pub fn edit_panel(app: &mut RunesApp, ui: &mut Ui) {
         widgets::hairline(ui);
         ui.add_space(theme::space::XS);
         ui.horizontal(|ui| {
-            widgets::section_label(ui, t("Path Operations"));
+            widgets::section_label_icon(ui, Icon::Node, t("Path Operations"));
             ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
                 widgets::badge(
                     ui,
@@ -556,7 +556,7 @@ pub fn edit_panel(app: &mut RunesApp, ui: &mut Ui) {
         widgets::hairline(ui);
         ui.add_space(theme::space::XS);
         ui.horizontal(|ui| {
-            widgets::section_label(ui, t("Anchors"));
+            widgets::section_label_icon(ui, Icon::Anchor, t("Anchors"));
             ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
                 if let Some(index) = app.editor.current().and_then(|t| t.anchor) {
                     if widgets::icon_button(ui, Icon::Trash, 22.0, t("Delete anchor")).clicked() {
@@ -676,7 +676,7 @@ pub fn edit_panel(app: &mut RunesApp, ui: &mut Ui) {
             widgets::hairline(ui);
             ui.add_space(theme::space::XS);
             ui.horizontal(|ui| {
-                widgets::section_label(ui, t("Layers"));
+                widgets::section_label_icon(ui, Icon::Layers, t("Layers"));
                 ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
                     if widgets::icon_button(ui, Icon::Minus, 22.0, t("Remove layer")).clicked() {
                         app.actions.push(Action::RemoveLayer);
@@ -776,22 +776,41 @@ pub fn edit_panel(app: &mut RunesApp, ui: &mut Ui) {
                     },
                     1.45,
                 );
-                let mut indent = 28.0;
-                if layer.kind == LayerKind::Color {
-                    let color = layer
-                        .color
-                        .as_deref()
-                        .and_then(parse_hex_color)
-                        .unwrap_or(ink::faint());
-                    ui.painter()
-                        .circle_filled(Pos2::new(rect.left() + 26.0, rect.center().y), 3.5, color);
-                    indent = 36.0;
-                }
                 let text_color = if active {
                     ink::text_strong()
                 } else {
                     ink::muted()
                 };
+                let kind_icon = layer_kind_icon(layer.kind);
+                let kind_color = if layer.kind == LayerKind::Color {
+                    layer
+                        .color
+                        .as_deref()
+                        .and_then(parse_hex_color)
+                        .unwrap_or(ink::faint())
+                } else if layer.visible {
+                    text_color
+                } else {
+                    ink::faint()
+                };
+                let kind_rect = Rect::from_center_size(
+                    Pos2::new(rect.left() + 29.0, rect.center().y),
+                    Vec2::splat(12.0),
+                );
+                icons::paint(
+                    ui.painter(),
+                    kind_rect,
+                    kind_icon,
+                    kind_color,
+                    1.5,
+                );
+                ui.interact(
+                    kind_rect.expand(2.0),
+                    egui::Id::new(("layer-kind", layer.id)),
+                    Sense::hover(),
+                )
+                .on_hover_text(layer.kind.label());
+                let indent = 44.0;
                 ui.painter().text(
                     Pos2::new(rect.left() + indent, rect.center().y),
                     Align2::LEFT_CENTER,
@@ -811,7 +830,7 @@ pub fn edit_panel(app: &mut RunesApp, ui: &mut Ui) {
                         theme::font(theme::type_scale::TINY),
                         ink::accent_deep(),
                     );
-                } else if layer.kind != LayerKind::Master {
+                } else {
                     ui.painter().text(
                         Pos2::new(rect.right() - 34.0, rect.center().y),
                         Align2::RIGHT_CENTER,
@@ -923,7 +942,7 @@ pub fn edit_panel(app: &mut RunesApp, ui: &mut Ui) {
         }
 
         ui.add_space(theme::space::LG);
-        widgets::section_label(ui, t("Contours"));
+        widgets::section_label_icon(ui, Icon::Node, t("Contours"));
         if let Some(layer) = &layer {
             let selected_shapes: Vec<usize> = {
                 let mut shapes: Vec<usize> =
@@ -972,7 +991,7 @@ pub fn edit_panel(app: &mut RunesApp, ui: &mut Ui) {
         if !lite {
             if let Some(active) = &layer {
                 ui.add_space(theme::space::LG);
-                widgets::section_label(ui, t("Hinting"));
+                widgets::section_label_icon(ui, Icon::Hinting, t("Hinting"));
                 let mut remove = None;
                 if active.hints.is_empty() {
                     ui.label(
@@ -1113,7 +1132,7 @@ fn multi_selection(app: &mut RunesApp, ui: &mut Ui, ids: &[u64]) {
                     .color(ink::faint()),
             );
             ui.add_space(theme::space::LG);
-            widgets::section_label(ui, t("Batch width"));
+            widgets::section_label_icon(ui, Icon::Width, t("Batch width"));
             let mut width = 500.0;
             let mut apply = false;
             ui.horizontal(|ui| {
@@ -1133,7 +1152,7 @@ fn multi_selection(app: &mut RunesApp, ui: &mut Ui, ids: &[u64]) {
                 app.actions.push(Action::Delete);
             }
             ui.add_space(theme::space::XXL);
-            widgets::section_label(ui, t("Glyphs"));
+            widgets::section_label_icon(ui, Icon::Grid, t("Glyphs"));
             for id in ids.iter().take(40) {
                 if let Some(doc) = &app.doc {
                     if let Some(rune) = doc.font.runes.iter().find(|r| r.id == *id) {
@@ -1155,7 +1174,7 @@ fn background_section(
     master: usize,
 ) {
     let Some(layer) = layer else { return };
-    widgets::section_label(ui, t("Background image"));
+    widgets::section_label_icon(ui, Icon::Image, t("Background image"));
     let Some(image) = layer.background.clone() else {
         ui.label(
             egui::RichText::new(t("Place a scan or sketch behind the outlines."))
@@ -1301,7 +1320,7 @@ fn metric_keys_section(
 ) {
     let mut apply = false;
     ui.horizontal(|ui| {
-        widgets::section_label(ui, t("Metric keys"));
+        widgets::section_label_icon(ui, Icon::MetricKey, t("Metric keys"));
         widgets::badge(ui, t("Automatic"), ink::muted());
         ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
             if widgets::icon_button(ui, Icon::MetricKey, 22.0, t("Apply metric keys"))
@@ -1416,7 +1435,7 @@ fn vertical_metrics_section(
     }
 
     ui.add_space(theme::space::MD);
-    widgets::section_label(ui, t("Vertical metrics"));
+            widgets::section_label_icon(ui, Icon::VerticalMetrics, t("Vertical metrics"));
     let mut values = VerticalMetric::ALL.map(|metric| metric.value(master_data));
     let mut changed = None;
     let mut lost_focus = false;
@@ -1527,7 +1546,7 @@ fn guides_section(
     let selected = app.editor.current().and_then(|tab| tab.guide);
     let mut remove = false;
     ui.horizontal(|ui| {
-        widgets::section_label(ui, t("Guides"));
+        widgets::section_label_icon(ui, Icon::Guides, t("Guides"));
         ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
             if selected.is_some()
                 && widgets::icon_button(ui, Icon::Trash, 22.0, t("Delete guide")).clicked()
@@ -1768,15 +1787,25 @@ fn preview_card(
         });
 }
 
-fn labelled(ui: &mut Ui, label: &str, add: impl FnOnce(&mut Ui)) {
+fn labelled_icon(ui: &mut Ui, icon: Icon, label: &str, add: impl FnOnce(&mut Ui)) {
     ui.horizontal(|ui| {
-        ui.add_sized(
-            Vec2::new(62.0, 20.0),
-            egui::Label::new(
-                egui::RichText::new(label)
-                    .font(theme::font(theme::type_scale::CAPTION))
-                    .color(ink::muted()),
+        let (rect, _) = ui.allocate_exact_size(Vec2::new(62.0, 20.0), Sense::hover());
+        icons::paint(
+            ui.painter(),
+            Rect::from_center_size(
+                Pos2::new(rect.left() + 5.5, rect.center().y),
+                Vec2::splat(11.0),
             ),
+            icon,
+            ink::icon_muted(),
+            1.5,
+        );
+        ui.painter().text(
+            Pos2::new(rect.left() + 15.0, rect.center().y),
+            Align2::LEFT_CENTER,
+            label,
+            theme::font(theme::type_scale::CAPTION),
+            ink::muted(),
         );
         add(ui);
     });
@@ -1826,6 +1855,19 @@ fn boolean_button(
     enabled && response.clicked()
 }
 
+/// One icon per layer kind, so the `paths & layers` list reads without the
+/// kind word competing with the layer name.
+fn layer_kind_icon(kind: LayerKind) -> Icon {
+    match kind {
+        LayerKind::Master => Icon::Master,
+        LayerKind::Backup => Icon::Layers,
+        LayerKind::Intermediate => Icon::Interpolate,
+        LayerKind::Alternate => Icon::Component,
+        LayerKind::Color => Icon::Palette,
+        LayerKind::Background => Icon::Image,
+    }
+}
+
 fn contour_row(ui: &mut Ui, label: &str, value: &str, selected: bool, index: usize) -> bool {
     let (rect, response) =
         ui.allocate_exact_size(Vec2::new(ui.available_width(), 22.0), Sense::click());
@@ -1837,8 +1879,22 @@ fn contour_row(ui: &mut Ui, label: &str, value: &str, selected: bool, index: usi
         ui.painter().rect_filled(rect, Radius::SM, surface::hover());
     }
     let painter = ui.painter();
+    icons::paint(
+        painter,
+        Rect::from_center_size(
+            Pos2::new(rect.left() + 6.0, rect.center().y),
+            Vec2::splat(10.0),
+        ),
+        Icon::Node,
+        if selected || response.has_focus() {
+            ink::accent_deep()
+        } else {
+            ink::icon_muted()
+        },
+        1.4,
+    );
     painter.text(
-        Pos2::new(rect.left() + 6.0, rect.center().y),
+        Pos2::new(rect.left() + 17.0, rect.center().y),
         Align2::LEFT_CENTER,
         label,
         theme::font(theme::type_scale::CAPTION),
@@ -1944,4 +2000,58 @@ fn parse_hex_color(value: &str) -> Option<Color32> {
     let green = u8::from_str_radix(&value[3..5], 16).ok()?;
     let blue = u8::from_str_radix(&value[5..7], 16).ok()?;
     Some(Color32::from_rgb(red, green, blue))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn every_layer_kind_has_a_distinct_icon() {
+        let kinds = [
+            LayerKind::Master,
+            LayerKind::Backup,
+            LayerKind::Intermediate,
+            LayerKind::Alternate,
+            LayerKind::Color,
+            LayerKind::Background,
+        ];
+        let mut icons = std::collections::HashSet::new();
+        for kind in kinds {
+            assert!(icons.insert(layer_kind_icon(kind)), "{kind:?} reuses an icon");
+        }
+        assert_eq!(icons.len(), kinds.len());
+        assert_eq!(layer_kind_icon(LayerKind::Master), Icon::Master);
+        assert_eq!(layer_kind_icon(LayerKind::Color), Icon::Palette);
+        assert_eq!(layer_kind_icon(LayerKind::Background), Icon::Image);
+    }
+
+    #[test]
+    fn inspector_sections_pair_their_labels_with_icons() {
+        let source = include_str!("inspector.rs");
+        assert!(source.contains(
+            "section_label_icon(ui, Icon::Layers, if lite { t(\"Paths\") } else { t(\"Paths & layers\") })"
+        ));
+        for (icon, label) in [
+            ("Document", "Note"),
+            ("Ruler", "Metrics"),
+            ("Cursor", "Selection"),
+            ("Node", "Path Operations"),
+            ("Anchor", "Anchors"),
+            ("Layers", "Layers"),
+            ("Node", "Contours"),
+            ("Hinting", "Hinting"),
+            ("Width", "Batch width"),
+            ("Grid", "Glyphs"),
+            ("Image", "Background image"),
+            ("MetricKey", "Metric keys"),
+            ("VerticalMetrics", "Vertical metrics"),
+            ("Guides", "Guides"),
+        ] {
+            let needle = format!("section_label_icon(ui, Icon::{icon}, t(\"{label}\"))");
+            assert!(source.contains(&needle), "inspector mapping missing: {needle}");
+        }
+        assert!(source.contains("layer_kind_icon(layer.kind)"));
+        assert!(source.matches("Icon::Node").count() >= 2);
+    }
 }

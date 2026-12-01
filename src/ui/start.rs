@@ -152,10 +152,10 @@ pub fn show(app: &mut RunesApp, ui: &mut Ui) {
                     ui.painter().rect_filled(rule, Radius::FULL, ink::accent());
                 });
                 ui.add_space(theme::space::XXL);
-                link_row(app, ui, t("Getting Started"), Action::NewFromSets);
-                link_row(app, ui, t("Keyboard Shortcuts"), Action::Shortcuts);
-                link_row(app, ui, t("Font Settings"), Action::FontInfo);
-                link_row(app, ui, t("About Runes"), Action::About);
+                link_row(app, ui, Icon::Book, t("Getting Started"), Action::NewFromSets);
+                link_row(app, ui, Icon::Keyboard, t("Keyboard Shortcuts"), Action::Shortcuts);
+                link_row(app, ui, Icon::Settings, t("Font Settings"), Action::FontInfo);
+                link_row(app, ui, Icon::Info, t("About Runes"), Action::About);
 
                 ui.with_layout(Layout::bottom_up(Align::Min), |ui| {
                     let mut show = app.prefs.show_start_window;
@@ -175,7 +175,7 @@ pub fn show(app: &mut RunesApp, ui: &mut Ui) {
     );
 }
 
-fn link_row(app: &mut RunesApp, ui: &mut Ui, label: &str, action: Action) {
+fn link_row(app: &mut RunesApp, ui: &mut Ui, icon: Icon, label: &str, action: Action) {
     let (rect, response) =
         ui.allocate_exact_size(Vec2::new(ui.available_width(), 28.0), Sense::click());
     crate::ui::hits::record(ui, label, rect);
@@ -185,8 +185,18 @@ fn link_row(app: &mut RunesApp, ui: &mut Ui, label: &str, action: Action) {
     } else {
         ink::muted()
     };
+    icons::paint(
+        ui.painter(),
+        Rect::from_center_size(
+            Pos2::new(rect.left() + 6.0, rect.center().y),
+            Vec2::splat(13.0),
+        ),
+        icon,
+        if active { ink::accent_deep() } else { ink::icon_muted() },
+        1.5,
+    );
     ui.painter().text(
-        Pos2::new(rect.left(), rect.center().y),
+        Pos2::new(rect.left() + 21.0, rect.center().y),
         Align2::LEFT_CENTER,
         label,
         theme::font(theme::type_scale::SMALL),

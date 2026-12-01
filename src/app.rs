@@ -276,6 +276,7 @@ pub enum Action {
     Undo,
     Redo,
     Copy,
+    Cut,
     Paste,
     Duplicate,
     Delete,
@@ -345,8 +346,8 @@ pub struct RunesApp {
     screenshot_saved: bool,
     pub forced_quit: bool,
     icon_gallery: bool,
-    /// Documentation captures keep the File menu and its Import submenu open.
-    screenshot_file_menu: bool,
+    /// Documentation captures keep one named menu open (RUNES_MENU).
+    screenshot_menu: Option<String>,
     pub dialogs: crate::fileio::FileDialogs,
 }
 
@@ -450,7 +451,7 @@ impl RunesApp {
             screenshot_saved: false,
             forced_quit: false,
             icon_gallery: false,
-            screenshot_file_menu: false,
+            screenshot_menu: std::env::var("RUNES_MENU").ok(),
             dialogs: crate::fileio::FileDialogs::Native,
         }
     }
@@ -507,7 +508,7 @@ impl RunesApp {
             return;
         }
         if view == "file-menu" {
-            self.screenshot_file_menu = true;
+            self.screenshot_menu = Some("file".to_string());
             self.mode = Mode::Font;
             if let Some(id) = self
                 .doc
@@ -1991,6 +1992,31 @@ impl RunesApp {
                     }
                 }
             }
+            Action::Cut => {
+                let selected = self.font_view.selected.clone();
+                let copied = self
+                    .doc
+                    .as_mut()
+                    .map(|doc| {
+                        doc.copy_runes(&selected);
+                        doc.clipboard.len()
+                    })
+                    .unwrap_or(0);
+                let removed = self
+                    .doc
+                    .as_mut()
+                    .map(|doc| doc.delete_runes(&selected))
+                    .unwrap_or(0);
+                if copied > 0 {
+                    self.font_view.selected.clear();
+                    self.notify(tr!(
+                        "{} {} cut",
+                        copied,
+                        t(tn(copied, "rune", "runes"))
+                    ));
+                }
+                let _ = removed;
+            }
             Action::Paste => {
                 let new_ids = match self.doc.as_mut() {
                     Some(doc) => doc.paste_runes(),
@@ -2798,7 +2824,7 @@ impl RunesApp {
                     ui.close();
                 }
                 ui.separator();
-                if menu_icon_item(ui, Icon::Close, t("Quit Runes"), true).clicked() {
+                if menu_icon_item(ui, Icon::Power, t("Quit Runes"), true).clicked() {
                     actions.push(Action::Quit);
                     ui.close();
                 }
@@ -2810,7 +2836,7 @@ impl RunesApp {
                     actions.push(Action::NewAscii);
                     ui.close();
                 }
-                if menu_icon_item(ui, Icon::Layers, t("New from Rune Sets…"), true).clicked() {
+                if menu_icon_item(ui, Icon::RuneSet, t("New from Rune Sets…"), true).clicked() {
                     actions.push(Action::NewFromSets);
                     ui.close();
                 }
@@ -2825,12 +2851,12 @@ impl RunesApp {
                 )
                 .ui(ui, |ui| {
                     menu_begin(ui);
-                    if menu_icon_item(ui, Icon::Document, t("OpenType Font…"), true).clicked() {
+                    if menu_icon_item(ui, Icon::FontFile, t("OpenType Font…"), true).clicked() {
                         actions.push(Action::ImportOpenType);
                         ui.close();
                     }
                     if !lite
-                        && menu_icon_item(ui, Icon::Document, t("UFO Package…"), true).clicked()
+                        && menu_icon_item(ui, Icon::FontFile, t("UFO Package…"), true).clicked()
                     {
                         actions.push(Action::ImportUfo);
                         ui.close();
@@ -2848,7 +2874,7 @@ impl RunesApp {
                         Pos2::new(row.left() + theme::space::XL, row.center().y),
                         Vec2::splat(theme::space::XL),
                     ),
-                    Icon::Folder,
+                    Icon::Import,
                     color,
                     1.5,
                 );
@@ -2869,7 +2895,7 @@ impl RunesApp {
                     ink::faint(),
                     1.5,
                 );
-                if self.screenshot_file_menu {
+                if self.screenshot_menu.as_deref() == Some("file") {
                     // Documentation capture: open the submenu through the same
                     // menu state a hover or click would set.
                     let submenu = egui::containers::menu::SubMenu::id_from_widget_id(
@@ -2879,13 +2905,13 @@ impl RunesApp {
                         state.open_item = Some(submenu);
                     });
                 }
-                if menu_icon_item(ui, Icon::Document, t("Save\tCtrl+S"), self.doc.is_some())
+                if menu_icon_item(ui, Icon::Save, t("Save\tCtrl+S"), self.doc.is_some())
                     .clicked()
                 {
                     actions.push(Action::Save);
                     ui.close();
                 }
-                if menu_icon_item(ui, Icon::Document, t("Save As…"), self.doc.is_some())
+                if menu_icon_item(ui, Icon::Save, t("Save As…"), self.doc.is_some())
                     .clicked()
                 {
                     actions.push(Action::SaveAs);
@@ -2927,12 +2953,12 @@ impl RunesApp {
                 }
             });
             crate::ui::hits::record(ui, "menu.file", file_menu.response.rect);
-            if self.screenshot_file_menu {
-                egui::Popup::open_id(
-                    ui.ctx(),
-                    egui::Popup::default_response_id(&file_menu.response),
-                );
-            }
+            maybe_open_screenshot_menu(
+                ui,
+                "file",
+                &file_menu.response,
+                self.screenshot_menu.as_deref(),
+            );
             let edit_menu = ui.menu_button(t("Edit"), |ui| {
                 menu_begin(ui);
                 let can_undo = self.doc.as_ref().map(|d| d.can_undo()).unwrap_or(false);
@@ -2950,8 +2976,9 @@ impl RunesApp {
                     ui.close();
                 }
                 ui.separator();
-                if menu_icon_item(ui, Icon::Cut, t("Cut\tCtrl+X"), true).clicked() {
-                    actions.push(Action::Copy);
+                let cut_ready = self.mode == Mode::Font && !self.font_view.selected.is_empty();
+                if menu_icon_item(ui, Icon::Cut, t("Cut\tCtrl+X"), cut_ready).clicked() {
+                    actions.push(Action::Cut);
                     ui.close();
                 }
                 if menu_icon_item(ui, Icon::Copy, t("Copy\tCtrl+C"), true).clicked() {
@@ -2962,16 +2989,16 @@ impl RunesApp {
                     actions.push(Action::Paste);
                     ui.close();
                 }
-                if menu_icon_item(ui, Icon::Plus, t("Duplicate"), true).clicked() {
+                if menu_icon_item(ui, Icon::Duplicate, t("Duplicate"), true).clicked() {
                     actions.push(Action::Duplicate);
                     ui.close();
                 }
                 ui.separator();
-                if menu_icon_item(ui, Icon::Check, t("Select All\tCtrl+A"), true).clicked() {
+                if menu_icon_item(ui, Icon::SelectAll, t("Select All\tCtrl+A"), true).clicked() {
                     actions.push(Action::SelectAll);
                     ui.close();
                 }
-                if menu_icon_item(ui, Icon::Close, t("Deselect All"), true).clicked() {
+                if menu_icon_item(ui, Icon::Deselect, t("Deselect All"), true).clicked() {
                     actions.push(Action::Deselect);
                     ui.close();
                 }
@@ -2981,6 +3008,12 @@ impl RunesApp {
                 }
             });
             crate::ui::hits::record(ui, "menu.edit", edit_menu.response.rect);
+            maybe_open_screenshot_menu(
+                ui,
+                "edit",
+                &edit_menu.response,
+                self.screenshot_menu.as_deref(),
+            );
             let view_menu = ui.menu_button(t("View"), |ui| {
                 menu_begin(ui);
                 if menu_icon_item(ui, Icon::Grid, t("Font View\tCtrl+1"), true).clicked() {
@@ -2996,15 +3029,15 @@ impl RunesApp {
                     ui.close();
                 }
                 ui.separator();
-                if menu_icon_item(ui, Icon::Zoom, t("Zoom In\tCtrl++"), true).clicked() {
+                if menu_icon_item(ui, Icon::ZoomIn, t("Zoom In\tCtrl++"), true).clicked() {
                     actions.push(Action::ZoomIn);
                     ui.close();
                 }
-                if menu_icon_item(ui, Icon::Zoom, t("Zoom Out\tCtrl+-"), true).clicked() {
+                if menu_icon_item(ui, Icon::ZoomOut, t("Zoom Out\tCtrl+-"), true).clicked() {
                     actions.push(Action::ZoomOut);
                     ui.close();
                 }
-                if menu_icon_item(ui, Icon::Scale, t("Zoom to Fit\tCtrl+0"), true).clicked() {
+                if menu_icon_item(ui, Icon::Fit, t("Zoom to Fit\tCtrl+0"), true).clicked() {
                     actions.push(Action::ZoomFit);
                     ui.close();
                 }
@@ -3023,17 +3056,23 @@ impl RunesApp {
                 }
             });
             crate::ui::hits::record(ui, "menu.view", view_menu.response.rect);
+            maybe_open_screenshot_menu(
+                ui,
+                "view",
+                &view_menu.response,
+                self.screenshot_menu.as_deref(),
+            );
             let rune_menu = ui.menu_button(t("Rune"), |ui| {
                 menu_begin(ui);
                 if menu_icon_item(ui, Icon::Plus, t("Add Rune"), true).clicked() {
                     actions.push(Action::AddRune);
                     ui.close();
                 }
-                if menu_icon_item(ui, Icon::Plus, t("Duplicate Rune"), true).clicked() {
+                if menu_icon_item(ui, Icon::Duplicate, t("Duplicate Rune"), true).clicked() {
                     actions.push(Action::Duplicate);
                     ui.close();
                 }
-                let create_component = menu_icon_item(ui, Icon::Layers, t("Create Component from Selection"), self.mode == Mode::Edit && self.selected_path_count() > 0)
+                let create_component = menu_icon_item(ui, Icon::Component, t("Create Component from Selection"), self.mode == Mode::Edit && self.selected_path_count() > 0)
                     .on_hover_text(t(
                         "Move the selected paths into a new base rune and link it as a component",
                     ));
@@ -3048,6 +3087,12 @@ impl RunesApp {
                 }
             });
             crate::ui::hits::record(ui, "menu.rune", rune_menu.response.rect);
+            maybe_open_screenshot_menu(
+                ui,
+                "rune",
+                &rune_menu.response,
+                self.screenshot_menu.as_deref(),
+            );
             if !lite {
                 let layer_menu = ui.menu_button(t("Layer"), |ui| {
                     menu_begin(ui);
@@ -3055,7 +3100,7 @@ impl RunesApp {
                         actions.push(Action::AddBackupLayer);
                         ui.close();
                     }
-                    if menu_icon_item(ui, Icon::Circle, t("Add Color Layer"), true).clicked() {
+                    if menu_icon_item(ui, Icon::Palette, t("Add Color Layer"), true).clicked() {
                         actions.push(Action::AddColorLayer);
                         ui.close();
                     }
@@ -3065,6 +3110,12 @@ impl RunesApp {
                     }
                 });
                 crate::ui::hits::record(ui, "menu.layer", layer_menu.response.rect);
+                maybe_open_screenshot_menu(
+                    ui,
+                    "layer",
+                    &layer_menu.response,
+                    self.screenshot_menu.as_deref(),
+                );
             }
             let path_menu = ui.menu_button(t("Path"), |ui| {
                 menu_begin(ui);
@@ -3083,7 +3134,7 @@ impl RunesApp {
                 }
                 let make_first = menu_icon_item(
                     ui,
-                    Icon::Anchor,
+                    Icon::StartNode,
                     t("Make Node First"),
                     self.make_node_first_target().is_some(),
                 );
@@ -3092,7 +3143,7 @@ impl RunesApp {
                     actions.push(Action::MakeNodeFirst);
                     ui.close();
                 }
-                let decompose = menu_icon_item(ui, Icon::BooleanUnion, t("Decompose Components"), self.active_layer_has_components())
+                let decompose = menu_icon_item(ui, Icon::Decompose, t("Decompose Components"), self.active_layer_has_components())
                     .on_hover_text(t("Expand every component of the active layer into paths"));
                 crate::ui::hits::record(ui, "path.decompose", decompose.rect);
                 if decompose.clicked() {
@@ -3111,7 +3162,7 @@ impl RunesApp {
                     actions.push(Action::ReverseDirection);
                     ui.close();
                 }
-                if menu_icon_item(ui, Icon::ReverseDirection, t("Correct Path Direction"), true).clicked() {
+                if menu_icon_item(ui, Icon::CorrectDirection, t("Correct Path Direction"), true).clicked() {
                     actions.push(Action::CorrectDirection);
                     ui.close();
                 }
@@ -3119,7 +3170,7 @@ impl RunesApp {
                     actions.push(Action::TidyPaths);
                     ui.close();
                 }
-                if menu_icon_item(ui, Icon::Circle, t("Close Open Paths"), true).clicked() {
+                if menu_icon_item(ui, Icon::ClosePath, t("Close Open Paths"), true).clicked() {
                     actions.push(Action::ClosePaths);
                     ui.close();
                 }
@@ -3196,9 +3247,15 @@ impl RunesApp {
                 }
             });
             crate::ui::hits::record(ui, "menu.path", path_menu.response.rect);
+            maybe_open_screenshot_menu(
+                ui,
+                "path",
+                &path_menu.response,
+                self.screenshot_menu.as_deref(),
+            );
             let window_menu = ui.menu_button(t("Window"), |ui| {
                 menu_begin(ui);
-                if menu_icon_item(ui, Icon::PanelLeft, t("Start Window"), true).clicked() {
+                if menu_icon_item(ui, Icon::Home, t("Start Window"), true).clicked() {
                     self.mode = Mode::Start;
                     ui.close();
                 }
@@ -3222,13 +3279,19 @@ impl RunesApp {
                 }
             });
             crate::ui::hits::record(ui, "menu.window", window_menu.response.rect);
+            maybe_open_screenshot_menu(
+                ui,
+                "window",
+                &window_menu.response,
+                self.screenshot_menu.as_deref(),
+            );
             let help_menu = ui.menu_button(t("Help"), |ui| {
                 menu_begin(ui);
-                if menu_icon_item(ui, Icon::Document, t("Handbook"), true).clicked() {
+                if menu_icon_item(ui, Icon::Book, t("Handbook"), true).clicked() {
                     actions.push(Action::Handbook);
                     ui.close();
                 }
-                if menu_icon_item(ui, Icon::Info, t("Keyboard Shortcuts"), true).clicked() {
+                if menu_icon_item(ui, Icon::Keyboard, t("Keyboard Shortcuts"), true).clicked() {
                     actions.push(Action::Shortcuts);
                     ui.close();
                 }
@@ -3238,6 +3301,12 @@ impl RunesApp {
                 }
             });
             crate::ui::hits::record(ui, "menu.help", help_menu.response.rect);
+            maybe_open_screenshot_menu(
+                ui,
+                "help",
+                &help_menu.response,
+                self.screenshot_menu.as_deref(),
+            );
 
             ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
                 if self.doc.is_some() {
@@ -3311,21 +3380,24 @@ impl RunesApp {
                         .color(ink::text_strong()),
                 );
                 ui.label(
-                    egui::RichText::new(t("24 px grid · drawn at 34 px for inspection"))
-                        .font(theme::font(theme::type_scale::CAPTION))
-                        .color(ink::faint()),
+                    egui::RichText::new(format!(
+                        "{} · 24 px grid · drawn at 30 px for inspection",
+                        Icon::ALL.len()
+                    ))
+                    .font(theme::font(theme::type_scale::CAPTION))
+                    .color(ink::faint()),
                 );
-                ui.add_space(theme::space::XXL);
+                ui.add_space(theme::space::LG);
                 egui::Grid::new("icon-gallery")
-                    .num_columns(7)
-                    .spacing(Vec2::new(12.0, 12.0))
+                    .num_columns(9)
+                    .spacing(Vec2::new(8.0, 8.0))
                     .show(ui, |ui| {
                         for (index, icon) in Icon::ALL.iter().enumerate() {
-                            if index > 0 && index % 7 == 0 {
+                            if index > 0 && index % 9 == 0 {
                                 ui.end_row();
                             }
                             let (rect, _) =
-                                ui.allocate_exact_size(Vec2::new(112.0, 88.0), Sense::hover());
+                                ui.allocate_exact_size(Vec2::new(100.0, 62.0), Sense::hover());
                             ui.painter().rect(
                                 rect,
                                 Radius::MD,
@@ -3336,15 +3408,15 @@ impl RunesApp {
                             crate::icons::paint(
                                 ui.painter(),
                                 Rect::from_center_size(
-                                    Pos2::new(rect.center().x, rect.top() + 34.0),
-                                    Vec2::splat(34.0),
+                                    Pos2::new(rect.center().x, rect.top() + 26.0),
+                                    Vec2::splat(28.0),
                                 ),
                                 *icon,
                                 ink::text_strong(),
                                 1.6,
                             );
                             ui.painter().text(
-                                Pos2::new(rect.center().x, rect.bottom() - 15.0),
+                                Pos2::new(rect.center().x, rect.bottom() - 10.0),
                                 Align2::CENTER_CENTER,
                                 icon.name(),
                                 theme::font(theme::type_scale::MICRO),
@@ -3506,6 +3578,17 @@ fn with_extension(path: PathBuf, extension: &str) -> PathBuf {
     match path.extension() {
         Some(existing) if existing.eq_ignore_ascii_case(extension) => path,
         _ => PathBuf::from(format!("{}.{}", path.display(), extension)),
+    }
+}
+
+fn maybe_open_screenshot_menu(
+    ui: &egui::Ui,
+    name: &str,
+    response: &egui::Response,
+    requested: Option<&str>,
+) {
+    if requested == Some(name) {
+        egui::Popup::open_id(ui.ctx(), egui::Popup::default_response_id(response));
     }
 }
 

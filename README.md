@@ -5,7 +5,7 @@ langfristig plattformübergreifendes Projekt angelegt: Windows-spezifisch sind
 nur Plattformpfade und die native Dateiauswahl; Grafik, Layout, Geometrie und
 die gebündelte UI-Schrift Inter sind plattformneutral.
 
-> **Status: Phasen 1–12 umgesetzt; die Roadmap ist abgeschlossen.**
+> **Status: Phasen 1–13 umgesetzt; die Roadmap ist abgeschlossen.**
 > Runes schreibt statische TrueType- und CFF-OpenType-Schriften, löst Masken in
 > Binärformaten auf und liest/schreibt UFO-3-Pakete sowie bestehende
 > OpenType-Schriften ein. Dazu kommen `GSUB`-Substitutionen, manuelle
@@ -24,7 +24,12 @@ die gebündelte UI-Schrift Inter sind plattformneutral.
 > vertraute Anmutung von Glyphs 4 an: verschachtelte Kategorien und
 > Schriftsysteme in der Seitenleiste, ein Buchstabenraster mit Geisterglyphen,
 > ein Ebenenbereich mit Sichtbarkeitsschalter und ein ruhigerer Inspector.
-> Siehe [Roadmap](#roadmap).
+> Phase 13 vereinheitlicht den vollständigen Icon-Satz: 91 selbst gezeichnete
+> Monoline-Zeichen mit einer Strichstärke, eigenen Symbolen für Menüs,
+> Inspector-Abschnitte, Ebenenarten, Dialoge und Statusleiste sowie
+> Regressionstests für Vollständigkeit und Zuordnung.
+> Siehe [Roadmap](#roadmap) und
+> [docs/PHASE-13-ICONS.md](docs/PHASE-13-ICONS.md).
 
 ![Startfenster im neuen UI-Redesign](docs/screenshot-start.png)
 
@@ -933,7 +938,28 @@ Schritten.
     Prüfungen in [docs/RELEASE-AUDIT-0.7.0.md](docs/RELEASE-AUDIT-0.7.0.md).
     Das `.runes`-Format bleibt bei Version 4.
 
-**Kein weiterer offener Roadmap-Punkt: Alle Phasen 1–12 sind abgeschlossen.**
+13. **Phase 13 — Vollständiger Icon-Durchgang: Umgesetzt und abgeschlossen.**
+    Der Icon-Satz liegt zentral in `src/icons.rs` und umfasst 91 eigene
+    Monoline-Zeichen auf einem 24 × 24-Raster. Alle Zeichen teilen sich eine
+    optische Strichstärke (1,65 Einheiten, mindestens 1,05 px) und runde
+    Kappen; die früheren Einzelgewichte werden ignoriert. Die Inventur hat
+    Doppelbelegungen beseitigt: Speichern/OpenType trennen sich in Save und
+    FontFile, Zoom In/Out und Einpassen haben eigene Lupen, Duplizieren nutzt
+    Duplicate statt Plus, Auswählen/Aufheben nutzen SelectAll/Deselect,
+    Richtungskorrektur nutzt CorrectDirection, Decompose, ClosePath,
+    StartNode, Home, Book, Keyboard, Power, Palette, Swap und Warning ersetzen
+    unpassende Altzeichen. Der Inspector zeigt Abschnitts- und Feld-Icons,
+    Ebenenzeilen zeigen Ebenenart als Icon und Text, das Startfenster hat eine
+    Icon-Infoleiste, und der Status trennt gespeichert/ungespeichert mit
+    Check/Dot. Zusätzlich wurde der falsche Cut-Menüeintrag (er kopierte nur)
+    zu einem echten Ausschneiden korrigiert. Die Release-EXE wurde in allen
+    betroffenen Ansichten gerendert und geprüft; Details, Zuordnung
+    Icon → Bedeutung → Fundstelle und offene Fragen stehen in
+    [docs/PHASE-13-ICONS.md](docs/PHASE-13-ICONS.md); die Prüfungen in
+    [docs/RELEASE-AUDIT-0.8.0.md](docs/RELEASE-AUDIT-0.8.0.md). Das
+    `.runes`-Format bleibt bei Version 4.
+
+**Kein weiterer offener Roadmap-Punkt: Alle Phasen 1–13 sind abgeschlossen.**
 
 ## Lizenz
 

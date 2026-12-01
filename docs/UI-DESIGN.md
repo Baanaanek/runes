@@ -1,6 +1,6 @@
 # Runes — UI-Designsystem v2
 
-Status: **Phase 12 abgeschlossen — Sidebar, Buchstabenraster, Ebenenbereich und Inspector folgen der Glyphs-4-Anmutung.**
+Status: **Phase 13 abgeschlossen — der vollständige Monoline-Icon-Satz ist zentralisiert, vereinheitlicht und in allen Ansichten verdrahtet.**
 Grundlage ist das separat gelieferte Dokument „Runes – UI-Designsystem (v2)“.
 Die dortigen Maße sind ungefähre Referenzwerte aus einem etwa 850 × 705 px
 großen Testfenster; sie werden auf die tatsächliche Fenstergröße und die
@@ -96,7 +96,7 @@ Visualisierung und wird nicht in die Anwendung übernommen.
 
 ![Plug-in-Manager im neuen Dialogstil](dialogs-plugins-v2.png)
 
-![Über Runes mit Phase 12](dialogs-about-v2.png)
+![Über Runes mit Phase 13](dialogs-about-v2.png)
 
 ![Tastenkürzel-Übersicht](dialogs-shortcuts-v2.png)
 
@@ -263,8 +263,8 @@ Visualisierung und wird nicht in die Anwendung übernommen.
   die deutsche Übersetzung; ein veralteter Schlüssel ließ ihn zuvor englisch
   erscheinen.
 
-**Abgeschlossen:** Phase 12. **Kein weiterer offener Roadmap-Punkt:** Alle
-Phasen 1–12 sind abgeschlossen. Version 0.7.0 ist als Windows-Release mit
+**Abgeschlossen:** Phase 13. **Kein weiterer offener Roadmap-Punkt:** Alle
+Phasen 1–13 sind abgeschlossen. Version 0.8.0 ist als Windows-Release mit
 Installer veröffentlicht.
 
 ## Leitentscheidungen
@@ -294,7 +294,9 @@ Installer veröffentlicht.
 4. Aktiv heißt gefüllt: niemals nur Unterstreichung, Rahmen oder Fettschrift.
 5. Die Runen sind der Inhalt: groß und schwarz; die Oberfläche bleibt klein,
    grau und zurückhaltend.
-6. Monoline-Icons ohne Füllung und Verlauf; Farbe nur im aktiven Zustand.
+6. Monoline-Icons mit einer optischen Strichstärke; Füllung nur für
+   semantische Flächen (Auge, Punkte, Marken, gedeckte Boolesche Ergebnisse),
+   nie Verläufe. Farbe nur im aktiven Zustand.
 7. Dicht, aber luftig gruppiert: enge Zeilen innerhalb einer Gruppe,
    großzügige Abstände zwischen Gruppen.
 
@@ -348,6 +350,43 @@ Schriftarten, textexakte Kopien oder geschützte Icons; alle Zeichen sind eigene
 Monoline-Vektoren, die Geisterglyphen stammen aus der bereits gebündelten
 Inter. Schriftsysteme bleiben auf das beschränkt, was Runes wirklich schreiben
 kann: Latein, Griechisch, Kyrillisch und gemeinsame Zeichen.
+
+## Phase 13 — Vollständiger Icon-Durchgang
+
+![Vollständiges Icon-Prüfblatt](icons-v1.png)
+
+Alle 91 Symbole stammen aus `src/icons.rs` und teilen ein 24 × 24-Raster,
+runde Kappen und eine optische Strichstärke von 1,65 Einheiten (mindestens
+1,05 px), unabhängig von der Größe. Die früheren Einzelgewichte der
+Aufrufstellen werden ignoriert; dadurch sitzt kein Symbol mehr schwerer neben
+seinen Nachbarn. Das Set wird bei 9, 13, 22, 30 und 48 px gerendert und auf
+Clipping geprüft.
+
+- **Menüs:** jede Aktion hat ein eigenes, bedeutungsgleiches Symbol. Save und
+  FontFile trennen Speichern und Import, ZoomIn/ZoomOut/Fit ersetzen die
+  geteilte Lupe, Duplicate ersetzt Plus, SelectAll/Deselect ersetzen Check/X,
+  CorrectDirection trennt die Richtungskorrektur vom Umkehren.
+- **Inspector:** Abschnitts-Icons für Metriken, Auswahl, Pfadoperationen,
+  Anker, Ebenen, Konturen, Hinting, Batch-Breite, Glyphen, Hintergrund,
+  Metrik-Schlüssel, vertikale Metriken und Guides. Name, Unicode, Breite, LSB,
+  Kerning, Farbe und Kategorie tragen kleine Feld-Icons.
+- **Ebenen:** Ebenenart als eigenes Icon (Master, Sicherung, Zwischenebene,
+  Alternative, Farbe, Hintergrund) plus Text; Auge und Maske bleiben getrennt
+  bedienbar.
+- **Start, Status, Dialoge:** Book/Keyboard/Settings/Info in der Infoleiste,
+  Check/Dot für gespeichert/ungespeichert, Warning für Dateifehler, Book für
+  das Handbuch und Duplicate in der Masterverwaltung.
+- **Semantische Füllung:** Nur Auge, Punkte, Kategorie-Marken und die
+  Ergebnisflächen der Booleschen Operatoren sind gefüllt; letztere zu 36 %,
+  damit die Konturen das gleiche Gewicht behalten.
+- **Tests:** Enum/`Icon::ALL` müssen 91 eindeutige Einträge haben, jedes Icon
+  muss in fünf Größen rendern, Werkzeug-, Ebenen-, Kategorie- und
+  Inspector-Zuordnungen sind abgesichert, und die tatsächlichen Menü-/
+  Werkzeugleisten-Aufrufe werden geprüft.
+
+Die vollständige Zuordnung Icon → Bedeutung → Fundstelle, die Referenzabdeckung
+und die offenen Fragen stehen in
+[docs/PHASE-13-ICONS.md](PHASE-13-ICONS.md).
 
 ## Begriff „Rune“ und „Glyph“
 

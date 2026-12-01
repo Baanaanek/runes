@@ -322,7 +322,7 @@ fn controls(app: &mut RunesApp, ui: &mut Ui) {
                         app.kerning.selected = None;
                     }
                 }
-                if widgets::icon_button(ui, Icon::ReverseDirection, 26.0, t("Swap glyphs"))
+                if widgets::icon_button(ui, Icon::Swap, 26.0, t("Swap glyphs"))
                     .clicked()
                 {
                     app.kerning.left = right_id;

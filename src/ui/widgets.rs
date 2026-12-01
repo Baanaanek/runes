@@ -119,6 +119,36 @@ pub fn section_label(ui: &mut Ui, text: &str) {
     ui.add_space(space::XS);
 }
 
+/// Section label with its icon, laid out to content width so it also works
+/// inside the compact layer header without pushing the trailing buttons.
+pub fn section_label_icon(ui: &mut Ui, icon: Icon, text: &str) {
+    ui.add_space(space::XS);
+    let font = crate::theme::font_bold(type_scale::LABEL);
+    let color = ink::section();
+    let galley = ui
+        .painter()
+        .layout_no_wrap(text.to_owned(), font, color);
+    let icon_size = 12.0;
+    let gap = 6.0;
+    let height = galley.size().y.max(icon_size);
+    let width = icon_size + gap + galley.size().x;
+    let (rect, _) = ui.allocate_exact_size(Vec2::new(width, height), Sense::hover());
+    let icon_rect = Rect::from_center_size(
+        Pos2::new(rect.left() + icon_size * 0.5, rect.center().y),
+        Vec2::splat(icon_size),
+    );
+    icons::paint(ui.painter(), icon_rect, icon, color, 1.5);
+    ui.painter().galley(
+        Pos2::new(
+            rect.left() + icon_size + gap,
+            rect.center().y - galley.size().y * 0.5,
+        ),
+        galley,
+        color,
+    );
+    ui.add_space(space::XS);
+}
+
 /// Dialog section heading in the same quiet case as inspector sections.
 pub fn heading(ui: &mut Ui, text: &str) {
     ui.add_space(space::XS);
@@ -135,6 +165,35 @@ pub fn field_label(ui: &mut Ui, text: &str) {
         egui::RichText::new(text)
             .font(crate::theme::font(type_scale::LABEL))
             .color(ink::muted()),
+    );
+}
+
+/// Field label with a small semantic icon in front, for the compact metric
+/// rows where the icon explains the abbreviation.
+pub fn field_label_icon(ui: &mut Ui, icon: Icon, text: &str) {
+    let font = crate::theme::font(type_scale::LABEL);
+    let color = ink::muted();
+    let galley = ui
+        .painter()
+        .layout_no_wrap(text.to_owned(), font, color);
+    let (rect, _) = ui.allocate_exact_size(
+        Vec2::new(11.0 + 4.0 + galley.size().x, galley.size().y.max(15.0)),
+        Sense::hover(),
+    );
+    icons::paint(
+        ui.painter(),
+        Rect::from_center_size(
+            Pos2::new(rect.left() + 5.5, rect.center().y),
+            Vec2::splat(11.0),
+        ),
+        icon,
+        color,
+        1.5,
+    );
+    ui.painter().galley(
+        Pos2::new(rect.left() + 15.0, rect.center().y - galley.size().y * 0.5),
+        galley,
+        color,
     );
 }
 

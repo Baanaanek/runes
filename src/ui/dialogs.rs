@@ -433,7 +433,7 @@ pub fn show(app: &mut RunesApp, ctx: &egui::Context) {
                         });
                         ui.add_space(theme::space::LG);
                     }
-                    widgets::section_label(ui, t("Outline format"));
+                    widgets::section_label_icon(ui, Icon::FontFile, t("Outline format"));
                     ui.horizontal(|ui| {
                         if !lite {
                             let ttf = widgets::button(
@@ -506,7 +506,7 @@ pub fn show(app: &mut RunesApp, ctx: &egui::Context) {
                                 axis.tag, axis.min, axis.max, axis.default
                             ));
                         }
-                        widgets::section_label(ui, t("Design space"));
+                        widgets::section_label_icon(ui, Icon::Master, t("Design space"));
                         egui::Frame::new()
                             .fill(surface::panel())
                             .stroke(Stroke::new(1.0_f32, surface::border_soft()))
@@ -549,7 +549,7 @@ pub fn show(app: &mut RunesApp, ctx: &egui::Context) {
                             .color(ink::faint()),
                         );
                     } else {
-                        widgets::section_label(ui, t("Master"));
+                        widgets::section_label_icon(ui, Icon::Master, t("Master"));
                         if !lite {
                             let selected = format!(
                                 "{} · {:.0}",
@@ -1122,7 +1122,7 @@ pub fn show(app: &mut RunesApp, ctx: &egui::Context) {
                         icons::paint(
                             ui.painter(),
                             rect.shrink(9.0),
-                            crate::icons::Icon::Info,
+                            crate::icons::Icon::Warning,
                             ink::muted(),
                             1.5,
                         );
@@ -1201,7 +1201,7 @@ pub fn show(app: &mut RunesApp, ctx: &egui::Context) {
                                 .color(ink::text_strong()),
                         );
                         ui.label(
-                            egui::RichText::new(tr!("Version {} · Phase 12", env!("CARGO_PKG_VERSION")))
+                            egui::RichText::new(tr!("Version {} · Phase 13", env!("CARGO_PKG_VERSION")))
                                 .font(theme::font(theme::type_scale::CAPTION))
                                 .color(ink::faint()),
                         );
@@ -1273,7 +1273,7 @@ fn handbook_window(ctx: &egui::Context, guide: &mut HandbookGuide, modal: &mut M
                         icons::paint(
                             ui.painter(),
                             rect,
-                            Icon::Document,
+                            Icon::Book,
                             ink::accent_deep(),
                             1.7,
                         );
@@ -1726,7 +1726,7 @@ fn masters_tab(ui: &mut Ui, font: &mut Font, selected_master: &mut usize) {
     let index = (*selected_master).min(master_count.saturating_sub(1));
     *selected_master = index;
 
-    widgets::section_label(ui, t("Masters"));
+    widgets::section_label_icon(ui, Icon::Master, t("Masters"));
     ui.horizontal_wrapped(|ui| {
         for i in 0..master_count {
             let name = &font.masters[i].name;
@@ -1746,7 +1746,7 @@ fn masters_tab(ui: &mut Ui, font: &mut Font, selected_master: &mut usize) {
         if add.clicked() {
             action = Some(MasterAction::Add);
         }
-        let duplicate = widgets::icon_button(ui, Icon::Layers, 24.0, t("Duplicate master"));
+        let duplicate = widgets::icon_button(ui, Icon::Duplicate, 24.0, t("Duplicate master"));
         crate::ui::hits::record(ui, "fontinfo.master.duplicate", duplicate.rect);
         if duplicate.clicked() {
             action = Some(MasterAction::Duplicate);
@@ -1867,7 +1867,7 @@ fn masters_tab(ui: &mut Ui, font: &mut Font, selected_master: &mut usize) {
 
     if !custom_axes.is_empty() {
         ui.add_space(theme::space::MD);
-        widgets::section_label(ui, t("Design space position"));
+        widgets::section_label_icon(ui, Icon::Master, t("Design space position"));
         ui.label(
             egui::RichText::new(t("Coordinates of this master on the custom axes."))
                 .font(theme::font(theme::type_scale::MICRO))
@@ -2042,7 +2042,7 @@ fn interpolation_tab(ui: &mut Ui, state: &mut FontInfoState) {
     });
 
     ui.add_space(theme::space::MD);
-    widgets::section_label(ui, t("Preview"));
+            widgets::section_label_icon(ui, Icon::Eye, t("Preview"));
     let compatible = |rune: &crate::model::Rune| {
         rune.master_layer(a_index)
             .is_some_and(|layer| !layer.shapes.is_empty())
@@ -2192,7 +2192,7 @@ fn variable_tab(ui: &mut Ui, font: &mut Font) {
         .max_height(470.0)
         .auto_shrink([false, false])
         .show(ui, |ui| {
-            widgets::section_label(ui, t("Axes"));
+            widgets::section_label_icon(ui, Icon::Interpolate, t("Axes"));
             ui.label(
                 egui::RichText::new(t("Weight and width follow the master metrics."))
                     .font(theme::font(theme::type_scale::MICRO))
@@ -2313,7 +2313,7 @@ fn variable_tab(ui: &mut Ui, font: &mut Font) {
             }
 
             ui.add_space(theme::space::LG);
-            widgets::section_label(ui, t("Named instances"));
+            widgets::section_label_icon(ui, Icon::Tag, t("Named instances"));
             ui.label(
                 egui::RichText::new(t("Instances are part of the variable font design space."))
                     .font(theme::font(theme::type_scale::MICRO))
@@ -2381,7 +2381,7 @@ fn variable_tab(ui: &mut Ui, font: &mut Font) {
                                 }
                                 let duplicate = widgets::icon_button(
                                     ui,
-                                    Icon::Layers,
+                                    Icon::Duplicate,
                                     24.0,
                                     t("Duplicate instance"),
                                 );
@@ -2499,7 +2499,7 @@ fn exports_tab(ui: &mut Ui, font: &mut Font) {
     });
 
     ui.add_space(theme::space::XL);
-    widgets::section_label(ui, t("Preview"));
+            widgets::section_label_icon(ui, Icon::Eye, t("Preview"));
     let family = settings.family(font).to_string();
     let style = settings.style().to_string();
     let precision = settings.precision();

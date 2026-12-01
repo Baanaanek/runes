@@ -4010,6 +4010,31 @@ fn menu_hover_and_disabled_rows_do_not_trigger_actions() {
 }
 
 #[test]
+fn edit_menu_cut_copies_then_removes_the_selected_rune() {
+    let mut ui = Ui::new();
+    ui.open_demo();
+    let before = ui.app.doc.as_ref().unwrap().font.runes.len();
+    let id = ui
+        .app
+        .doc
+        .as_ref()
+        .unwrap()
+        .font
+        .rune_by_name("A")
+        .unwrap()
+        .id;
+    ui.app.font_view.selected = vec![id];
+    ui.frame();
+    ui.click("menu.edit");
+    ui.click(crate::i18n::t("Cut"));
+    let doc = ui.app.doc.as_ref().unwrap();
+    assert_eq!(doc.clipboard.len(), 1, "Cut fills the clipboard");
+    assert!(doc.font.rune_by_name("A").is_none(), "Cut removes the source");
+    assert_eq!(doc.font.runes.len(), before - 1);
+    assert!(ui.app.font_view.selected.is_empty());
+}
+
+#[test]
 fn empty_states_have_explicit_copy_in_each_redesigned_view() {
     let mut ui = Ui::new();
     assert!(hits::get("start.empty").is_some(), "empty recent documents");

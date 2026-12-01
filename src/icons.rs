@@ -14,7 +14,6 @@ pub enum Icon {
     Pencil,
     Square,
     Circle,
-    Eraser,
     Rotate,
     Scale,
     Text,
@@ -50,12 +49,12 @@ pub enum Icon {
     RemoveOverlap,
     FitCurve,
     ReverseDirection,
+    CorrectDirection,
     Mask,
     Guides,
     Kerning,
     MetricKey,
     Dot,
-    Align,
     ArrowRight,
     Trash,
     Export,
@@ -72,6 +71,35 @@ pub enum Icon {
     CategoryPunctuation,
     CategorySymbol,
     CategoryMark,
+    Home,
+    Book,
+    Keyboard,
+    Power,
+    Save,
+    Import,
+    Duplicate,
+    SelectAll,
+    Deselect,
+    ZoomIn,
+    ZoomOut,
+    Fit,
+    RuneSet,
+    Component,
+    Decompose,
+    ClosePath,
+    StartNode,
+    Swap,
+    Warning,
+    Master,
+    Hinting,
+    Image,
+    Hash,
+    Width,
+    Sidebearing,
+    Palette,
+    Tag,
+    VerticalMetrics,
+    FontFile,
 }
 
 impl Icon {
@@ -82,7 +110,6 @@ impl Icon {
         Icon::Pencil,
         Icon::Square,
         Icon::Circle,
-        Icon::Eraser,
         Icon::Rotate,
         Icon::Scale,
         Icon::Text,
@@ -118,12 +145,12 @@ impl Icon {
         Icon::RemoveOverlap,
         Icon::FitCurve,
         Icon::ReverseDirection,
+        Icon::CorrectDirection,
         Icon::Mask,
         Icon::Guides,
         Icon::Kerning,
         Icon::MetricKey,
         Icon::Dot,
-        Icon::Align,
         Icon::ArrowRight,
         Icon::Trash,
         Icon::Export,
@@ -140,6 +167,35 @@ impl Icon {
         Icon::CategoryPunctuation,
         Icon::CategorySymbol,
         Icon::CategoryMark,
+        Icon::Home,
+        Icon::Book,
+        Icon::Keyboard,
+        Icon::Power,
+        Icon::Save,
+        Icon::Import,
+        Icon::Duplicate,
+        Icon::SelectAll,
+        Icon::Deselect,
+        Icon::ZoomIn,
+        Icon::ZoomOut,
+        Icon::Fit,
+        Icon::RuneSet,
+        Icon::Component,
+        Icon::Decompose,
+        Icon::ClosePath,
+        Icon::StartNode,
+        Icon::Swap,
+        Icon::Warning,
+        Icon::Master,
+        Icon::Hinting,
+        Icon::Image,
+        Icon::Hash,
+        Icon::Width,
+        Icon::Sidebearing,
+        Icon::Palette,
+        Icon::Tag,
+        Icon::VerticalMetrics,
+        Icon::FontFile,
     ];
 
     /// Icon tone while its control is filled with the accent. Secondary and
@@ -160,7 +216,6 @@ impl Icon {
             Icon::Pencil => "Pencil",
             Icon::Square => "Square",
             Icon::Circle => "Circle",
-            Icon::Eraser => "Eraser",
             Icon::Rotate => "Rotate",
             Icon::Scale => "Scale",
             Icon::Text => "Text",
@@ -196,12 +251,12 @@ impl Icon {
             Icon::RemoveOverlap => "RemoveOverlap",
             Icon::FitCurve => "FitCurve",
             Icon::ReverseDirection => "ReverseDirection",
+            Icon::CorrectDirection => "CorrectDirection",
             Icon::Mask => "Mask",
             Icon::Guides => "Guides",
             Icon::Kerning => "Kerning",
             Icon::MetricKey => "MetricKey",
             Icon::Dot => "Dot",
-            Icon::Align => "Align",
             Icon::ArrowRight => "ArrowRight",
             Icon::Trash => "Trash",
             Icon::Export => "Export",
@@ -218,6 +273,35 @@ impl Icon {
             Icon::CategoryPunctuation => "CategoryPunctuation",
             Icon::CategorySymbol => "CategorySymbol",
             Icon::CategoryMark => "CategoryMark",
+            Icon::Home => "Home",
+            Icon::Book => "Book",
+            Icon::Keyboard => "Keyboard",
+            Icon::Power => "Power",
+            Icon::Save => "Save",
+            Icon::Import => "Import",
+            Icon::Duplicate => "Duplicate",
+            Icon::SelectAll => "SelectAll",
+            Icon::Deselect => "Deselect",
+            Icon::ZoomIn => "ZoomIn",
+            Icon::ZoomOut => "ZoomOut",
+            Icon::Fit => "Fit",
+            Icon::RuneSet => "RuneSet",
+            Icon::Component => "Component",
+            Icon::Decompose => "Decompose",
+            Icon::ClosePath => "ClosePath",
+            Icon::StartNode => "StartNode",
+            Icon::Swap => "Swap",
+            Icon::Warning => "Warning",
+            Icon::Master => "Master",
+            Icon::Hinting => "Hinting",
+            Icon::Image => "Image",
+            Icon::Hash => "Hash",
+            Icon::Width => "Width",
+            Icon::Sidebearing => "Sidebearing",
+            Icon::Palette => "Palette",
+            Icon::Tag => "Tag",
+            Icon::VerticalMetrics => "VerticalMetrics",
+            Icon::FontFile => "FontFile",
         }
     }
 }
@@ -254,7 +338,11 @@ pub fn paint(painter: &Painter, rect: Rect, icon: Icon, color: Color32, weight: 
     let scale = size / 24.0;
     let origin = rect.center() - Vec2::splat(size * 0.5);
     let to = |v: Vec2| Pos2::new(origin.x + v.x * scale, origin.y + v.y * scale);
-    let stroke = Stroke::new((weight * scale).max(1.0), color);
+    // One optical weight for the whole family. Call sites kept passing small
+    // per-icon weights; they are ignored on purpose so no symbol drifts
+    // heavier than its neighbours at the same size.
+    let _ = weight;
+    let stroke = Stroke::new((1.65 * scale).max(1.05), color);
     let line = |a: Vec2, b: Vec2| {
         painter.line_segment([to(a), to(b)], stroke);
     };
@@ -292,7 +380,10 @@ pub fn paint(painter: &Painter, rect: Rect, icon: Icon, color: Color32, weight: 
             se: px(radii[3]),
         };
         if filled {
-            let _ = painter.rect_filled(screen, corner, color);
+            // Boolean result areas use a tint instead of solid ink so the
+            // outlines keep the same optical weight as the rest of the set.
+            let shade = Color32::from_rgba_unmultiplied(color.r(), color.g(), color.b(), 92);
+            let _ = painter.rect_filled(screen, corner, shade);
         } else {
             painter.rect_stroke(screen, corner, stroke, egui::StrokeKind::Middle);
         }
@@ -304,31 +395,6 @@ pub fn paint(painter: &Painter, rect: Rect, icon: Icon, color: Color32, weight: 
     let a = Rect::from_min_max(Pos2::new(3.4, 9.0), Pos2::new(13.8, 19.4));
     let b = Rect::from_min_max(Pos2::new(8.6, 3.8), Pos2::new(19.0, 14.2));
     let lens = Rect::from_min_max(Pos2::new(8.6, 9.0), Pos2::new(13.8, 14.2));
-    let lobe_a = || {
-        [
-            (
-                Rect::from_min_max(Pos2::new(3.4, 9.0), Pos2::new(8.6, 14.2)),
-                [1.8, 0.0, 0.0, 0.0],
-            ),
-            (
-                Rect::from_min_max(Pos2::new(3.4, 14.2), Pos2::new(13.8, 19.4)),
-                [0.0, 0.0, 1.8, 1.8],
-            ),
-        ]
-    };
-    let lobe_b = || {
-        [
-            (
-                Rect::from_min_max(Pos2::new(8.6, 3.8), Pos2::new(13.8, 9.0)),
-                [1.8, 0.0, 0.0, 0.0],
-            ),
-            (
-                Rect::from_min_max(Pos2::new(13.8, 3.8), Pos2::new(19.0, 14.2)),
-                [0.0, 1.8, 0.0, 1.8],
-            ),
-        ]
-    };
-
     match icon {
         Icon::Cursor => {
             poly(&[
@@ -374,27 +440,6 @@ pub fn paint(painter: &Painter, rect: Rect, icon: Icon, color: Color32, weight: 
             false,
         ),
         Icon::Circle => circle(p(12.0, 12.0), 7.0, false),
-        Icon::Eraser => {
-            // Tilted rubber block with a sleeve band, resting on the surface.
-            // The rubber half is solid so it reads as an eraser and not as a
-            // loose diamond outline at 24 px.
-            let (a, b, c, d) = (
-                p(4.6, 14.4),
-                p(11.67, 7.33),
-                p(15.21, 10.87),
-                p(8.14, 17.94),
-            );
-            let band_a = p(9.2, 9.8);
-            let band_b = p(12.7, 13.3);
-            painter.add(egui::Shape::convex_polygon(
-                vec![to(a), to(band_a), to(band_b), to(d)],
-                color,
-                Stroke::NONE,
-            ));
-            poly(&[a, b, c, d, a]);
-            line(band_a, band_b);
-            line(p(3.6, 20.4), p(20.4, 20.4));
-        }
         Icon::Rotate => {
             let center = p(12.0, 12.2);
             let radius = 6.2;
@@ -422,16 +467,21 @@ pub fn paint(painter: &Painter, rect: Rect, icon: Icon, color: Color32, weight: 
             circle(center, 1.15, true);
         }
         Icon::Scale => {
-            rounded(
-                Rect::from_min_max(Pos2::new(4.0, 10.0), Pos2::new(14.0, 20.0)),
-                1.2,
-                false,
-            );
-            rounded(
-                Rect::from_min_max(Pos2::new(10.0, 4.0), Pos2::new(20.0, 14.0)),
-                1.2,
-                false,
-            );
+            // Two corner brackets with a diagonal double arrow: transform
+            // scale, distinct from the overlapping pages of Duplicate.
+            poly(&[p(3.6, 20.4), p(3.6, 14.6), p(9.4, 14.6)]);
+            poly(&[p(20.4, 3.6), p(20.4, 9.4), p(14.6, 9.4)]);
+            line(p(9.2, 14.8), p(14.8, 9.2));
+            painter.add(egui::Shape::convex_polygon(
+                vec![to(p(8.2, 15.8)), to(p(8.2, 12.8)), to(p(11.2, 15.8))],
+                color,
+                Stroke::NONE,
+            ));
+            painter.add(egui::Shape::convex_polygon(
+                vec![to(p(15.8, 8.2)), to(p(12.8, 8.2)), to(p(15.8, 11.2))],
+                color,
+                Stroke::NONE,
+            ));
         }
         Icon::Text => {
             line(p(5.0, 5.0), p(19.0, 5.0));
@@ -439,34 +489,24 @@ pub fn paint(painter: &Painter, rect: Rect, icon: Icon, color: Color32, weight: 
             line(p(8.6, 19.0), p(15.4, 19.0));
         }
         Icon::Hand => {
+            // Open palm with four rounded fingers and a thumb. Individual
+            // strokes keep the silhouette readable at toolbar sizes; the palm
+            // meets the fingers instead of turning into one heavy outline.
+            rounded(
+                Rect::from_min_max(Pos2::new(7.2, 10.8), Pos2::new(17.8, 19.6)),
+                4.2,
+                false,
+            );
+            for (x, top) in [(8.7, 4.6), (11.1, 3.8), (13.5, 4.2), (15.9, 6.0)] {
+                line(p(x, 11.0), p(x, top));
+            }
             poly(&[
-                p(7.2, 19.8),
-                p(5.4, 16.2),
-                p(5.0, 14.6),
-                p(5.9, 13.9),
-                p(6.9, 14.2),
-                p(7.0, 7.2),
-                p(7.2, 6.2),
-                p(8.4, 6.2),
-                p(8.6, 7.2),
-                p(8.6, 11.6),
-                p(9.7, 11.6),
-                p(9.7, 5.0),
-                p(10.9, 5.0),
-                p(10.9, 11.6),
-                p(12.0, 11.6),
-                p(12.0, 5.8),
-                p(13.2, 5.8),
-                p(13.2, 11.6),
-                p(14.3, 11.6),
-                p(14.3, 7.8),
-                p(15.5, 7.8),
-                p(15.8, 12.7),
-                p(16.6, 15.2),
-                p(15.5, 18.0),
-                p(13.4, 20.0),
-                p(9.4, 20.2),
-                p(7.2, 19.8),
+                p(7.6, 15.4),
+                p(5.4, 13.0),
+                p(4.7, 11.2),
+                p(5.3, 10.0),
+                p(6.4, 10.0),
+                p(7.8, 12.0),
             ]);
         }
         Icon::Zoom => {
@@ -662,33 +702,30 @@ pub fn paint(painter: &Painter, rect: Rect, icon: Icon, color: Color32, weight: 
             ]);
         }
         Icon::BooleanUnion => {
-            // Both shapes stay: the merged area is solid.
-            shaped(a, [1.8; 4], true);
-            shaped(b, [1.8; 4], true);
+            // Outlines plus a plus sign: both shapes stay in the result.
             shaped(a, [1.8; 4], false);
             shaped(b, [1.8; 4], false);
+            line(p(8.9, 11.6), p(13.5, 11.6));
+            line(p(11.2, 9.3), p(11.2, 13.9));
         }
         Icon::BooleanSubtract => {
-            // The first path keeps everything but the second one.
-            for (part, corners) in lobe_a() {
-                shaped(part, corners, true);
-            }
+            // Outlines plus a minus sign: the second shape is removed.
             shaped(a, [1.8; 4], false);
             shaped(b, [1.8; 4], false);
+            line(p(8.9, 11.6), p(13.5, 11.6));
         }
         Icon::BooleanIntersect => {
             shaped(a, [1.8; 4], false);
             shaped(b, [1.8; 4], false);
-            // Only the shared area is kept.
+            // Only the shared lens is kept, shown as a tinted inlay.
             shaped(lens, [0.0, 1.8, 1.8, 0.0], true);
         }
         Icon::BooleanExclude => {
-            // Both lobes stay, the shared area drops out.
-            for (part, corners) in lobe_a().into_iter().chain(lobe_b()) {
-                shaped(part, corners, true);
-            }
+            // Outlines plus an x: the shared area drops out.
             shaped(a, [1.8; 4], false);
             shaped(b, [1.8; 4], false);
+            line(p(9.2, 9.6), p(13.2, 13.6));
+            line(p(13.2, 9.6), p(9.2, 13.6));
         }
         Icon::RemoveOverlap => {
             // Two overlapping outlines with a cleanup sparkle: one clean shape.
@@ -720,6 +757,18 @@ pub fn paint(painter: &Painter, rect: Rect, icon: Icon, color: Color32, weight: 
                 0.7,
                 false,
             );
+        }
+        Icon::CorrectDirection => {
+            let mut path = quad_curve(p(4.0, 17.0), p(10.0, 17.0), p(10.0, 11.0), 10);
+            path.extend(quad_curve(p(10.0, 11.0), p(10.0, 6.0), p(20.0, 6.0), 10));
+            poly(&path);
+            rounded(
+                Rect::from_center_size(Pos2::new(4.0, 17.0), Vec2::splat(3.2)),
+                0.6,
+                false,
+            );
+            circle(p(20.0, 6.0), 1.3, true);
+            poly(&[p(11.0, 17.0), p(13.5, 19.5), p(18.0, 14.5)]);
         }
         Icon::ReverseDirection => {
             // A hairpin contour with a start node and an arrowhead at the other
@@ -761,12 +810,6 @@ pub fn paint(painter: &Painter, rect: Rect, icon: Icon, color: Color32, weight: 
             circle(p(11.3, 12.0), 4.2, false);
         }
         Icon::Dot => circle(p(12.0, 12.0), 2.4, true),
-        Icon::Align => {
-            line(p(4.6, 3.4), p(4.6, 20.6));
-            line(p(4.6, 7.2), p(19.2, 7.2));
-            line(p(4.6, 12.0), p(14.2, 12.0));
-            line(p(4.6, 16.8), p(17.2, 16.8));
-        }
         Icon::ArrowRight => {
             line(p(4.4, 12.0), p(19.0, 12.0));
             poly(&[p(13.6, 6.6), p(19.0, 12.0), p(13.6, 17.4)]);
@@ -824,15 +867,11 @@ pub fn paint(painter: &Painter, rect: Rect, icon: Icon, color: Color32, weight: 
             painter.circle_filled(to(p(20.0, 6.0)), 2.6 * scale, color);
         }
         Icon::Settings => {
-            circle(p(12.0, 12.0), 3.2, false);
-            for step in 0..8 {
-                let angle = step as f32 * std::f32::consts::TAU / 8.0;
-                let inner = 6.0;
-                let outer = 8.6;
-                line(
-                    p(12.0 + inner * angle.cos(), 12.0 + inner * angle.sin()),
-                    p(12.0 + outer * angle.cos(), 12.0 + outer * angle.sin()),
-                );
+            // Three sliders read as preferences without looking like a sun or
+            // a theme switch.
+            for (y, knob) in [(7.0, 9.0), (12.0, 15.0), (17.0, 11.0)] {
+                line(p(4.0, y), p(20.0, y));
+                circle(p(knob, y), 1.7, true);
             }
         }
         Icon::Cut => {
@@ -911,6 +950,320 @@ pub fn paint(painter: &Painter, rect: Rect, icon: Icon, color: Color32, weight: 
                 );
             }
         }
+        Icon::Home => {
+            poly(&[p(3.4, 11.2), p(12.0, 4.2), p(20.6, 11.2)]);
+            poly(&[
+                p(5.7, 10.2),
+                p(5.7, 19.8),
+                p(18.3, 19.8),
+                p(18.3, 10.2),
+            ]);
+            rounded(
+                Rect::from_min_max(Pos2::new(10.0, 14.2), Pos2::new(14.0, 19.8)),
+                0.7,
+                false,
+            );
+        }
+        Icon::Book => {
+            poly(&[
+                p(3.6, 6.2),
+                p(11.4, 7.8),
+                p(11.4, 19.6),
+                p(3.6, 18.0),
+                p(3.6, 6.2),
+            ]);
+            poly(&[
+                p(20.4, 6.2),
+                p(12.6, 7.8),
+                p(12.6, 19.6),
+                p(20.4, 18.0),
+                p(20.4, 6.2),
+            ]);
+            line(p(12.0, 7.8), p(12.0, 19.6));
+        }
+        Icon::Keyboard => {
+            rounded(
+                Rect::from_min_max(Pos2::new(3.2, 6.8), Pos2::new(20.8, 17.6)),
+                2.2,
+                false,
+            );
+            for x in [6.2, 9.2, 12.0, 14.8, 17.8] {
+                line(p(x, 9.6), p(x, 10.6));
+                line(p(x, 12.2), p(x, 13.2));
+            }
+            line(p(8.0, 15.2), p(16.0, 15.2));
+        }
+        Icon::Power => {
+            poly(&arc(
+                p(12.0, 12.0),
+                6.4,
+                -1.02,
+                4.16,
+            ));
+            line(p(12.0, 3.2), p(12.0, 11.6));
+        }
+        Icon::Save => {
+            poly(&[
+                p(4.2, 6.4),
+                p(6.4, 4.2),
+                p(16.2, 4.2),
+                p(19.8, 7.8),
+                p(19.8, 19.8),
+                p(4.2, 19.8),
+                p(4.2, 6.4),
+            ]);
+            rounded(
+                Rect::from_min_max(Pos2::new(8.2, 4.2), Pos2::new(15.6, 9.2)),
+                0.6,
+                false,
+            );
+            line(p(10.6, 4.2), p(10.6, 9.2));
+            rounded(
+                Rect::from_min_max(Pos2::new(7.2, 13.2), Pos2::new(16.8, 19.8)),
+                0.6,
+                false,
+            );
+        }
+        Icon::Import => {
+            poly(&[
+                p(3.6, 13.0),
+                p(3.6, 19.8),
+                p(20.4, 19.8),
+                p(20.4, 13.0),
+            ]);
+            line(p(12.0, 3.4), p(12.0, 14.6));
+            poly(&[p(7.6, 10.2), p(12.0, 14.6), p(16.4, 10.2)]);
+        }
+        Icon::Duplicate => {
+            rounded(
+                Rect::from_min_max(Pos2::new(4.2, 7.2), Pos2::new(15.2, 18.2)),
+                1.6,
+                false,
+            );
+            rounded(
+                Rect::from_min_max(Pos2::new(8.8, 3.6), Pos2::new(19.8, 14.6)),
+                1.6,
+                false,
+            );
+            line(p(17.4, 16.4), p(17.4, 20.4));
+            line(p(15.4, 18.4), p(19.4, 18.4));
+        }
+        Icon::SelectAll => {
+            for step in 0..4 {
+                let start = 4.0 + step as f32 * 4.0;
+                let end = start + 2.2;
+                line(p(start, 4.0), p(end, 4.0));
+                line(p(start, 20.0), p(end, 20.0));
+                line(p(4.0, start), p(4.0, end));
+                line(p(20.0, start), p(20.0, end));
+            }
+            poly(&[p(8.0, 12.0), p(10.8, 14.8), p(16.4, 8.4)]);
+        }
+        Icon::Deselect => {
+            for step in 0..4 {
+                let start = 4.0 + step as f32 * 4.0;
+                let end = start + 2.2;
+                line(p(start, 4.0), p(end, 4.0));
+                line(p(start, 20.0), p(end, 20.0));
+                line(p(4.0, start), p(4.0, end));
+                line(p(20.0, start), p(20.0, end));
+            }
+            line(p(9.0, 9.2), p(15.0, 15.2));
+            line(p(15.0, 9.2), p(9.0, 15.2));
+        }
+        Icon::ZoomIn => {
+            circle(p(10.4, 10.4), 6.0, false);
+            line(p(10.4, 6.8), p(10.4, 14.0));
+            line(p(6.8, 10.4), p(14.0, 10.4));
+            line(p(14.9, 14.9), p(20.2, 20.2));
+        }
+        Icon::ZoomOut => {
+            circle(p(10.4, 10.4), 6.0, false);
+            line(p(6.8, 10.4), p(14.0, 10.4));
+            line(p(14.9, 14.9), p(20.2, 20.2));
+        }
+        Icon::Fit => {
+            poly(&[p(4.2, 8.4), p(4.2, 4.2), p(8.4, 4.2)]);
+            poly(&[p(15.6, 4.2), p(19.8, 4.2), p(19.8, 8.4)]);
+            poly(&[p(4.2, 15.6), p(4.2, 19.8), p(8.4, 19.8)]);
+            poly(&[p(15.6, 19.8), p(19.8, 19.8), p(19.8, 15.6)]);
+            circle(p(12.0, 12.0), 1.2, true);
+        }
+        Icon::RuneSet => {
+            rounded(
+                Rect::from_min_max(Pos2::new(3.6, 3.6), Pos2::new(10.8, 10.8)),
+                1.4,
+                true,
+            );
+            for (x, y) in [(13.2, 3.6), (3.6, 13.2), (13.2, 13.2)] {
+                rounded(
+                    Rect::from_min_max(Pos2::new(x, y), Pos2::new(x + 7.2, y + 7.2)),
+                    1.4,
+                    false,
+                );
+            }
+        }
+        Icon::Component => {
+            rounded(
+                Rect::from_min_max(Pos2::new(3.8, 12.8), Pos2::new(11.2, 20.2)),
+                1.6,
+                false,
+            );
+            circle(p(16.8, 8.0), 3.8, false);
+            line(p(10.2, 13.8), p(13.8, 10.6));
+            circle(p(12.0, 12.2), 1.0, true);
+        }
+        Icon::Decompose => {
+            rounded(
+                Rect::from_min_max(Pos2::new(8.4, 8.4), Pos2::new(15.6, 15.6)),
+                1.2,
+                false,
+            );
+            line(p(15.2, 8.8), p(19.4, 4.6));
+            poly(&[p(19.4, 4.6), p(15.6, 5.4), p(18.6, 8.4)]);
+            line(p(8.8, 15.2), p(4.6, 19.4));
+            poly(&[p(4.6, 19.4), p(8.4, 18.6), p(5.4, 15.6)]);
+        }
+        Icon::ClosePath => {
+            let mut path = quad_curve(p(16.4, 5.2), p(5.0, 5.2), p(5.0, 12.0), 12);
+            path.extend(quad_curve(p(5.0, 12.0), p(5.0, 18.8), p(16.4, 18.8), 12));
+            poly(&path);
+            for y in [8.2, 11.4, 14.6] {
+                line(p(16.4, y), p(16.4, y + 1.8));
+            }
+            rounded(
+                Rect::from_center_size(Pos2::new(16.4, 5.2), Vec2::splat(3.2)),
+                0.6,
+                false,
+            );
+            rounded(
+                Rect::from_center_size(Pos2::new(16.4, 18.8), Vec2::splat(3.2)),
+                0.6,
+                false,
+            );
+        }
+        Icon::StartNode => {
+            line(p(12.0, 3.6), p(12.0, 12.2));
+            poly(&[p(12.0, 4.0), p(19.4, 6.6), p(12.0, 9.2)]);
+            let mut path = quad_curve(p(12.0, 12.2), p(12.0, 17.4), p(6.4, 17.4), 10);
+            path.push(p(6.4, 17.4));
+            poly(&path);
+            rounded(
+                Rect::from_center_size(Pos2::new(6.4, 17.4), Vec2::splat(3.4)),
+                0.6,
+                false,
+            );
+        }
+        Icon::Swap => {
+            line(p(4.2, 8.0), p(18.2, 8.0));
+            poly(&[p(15.2, 5.2), p(20.2, 8.0), p(15.2, 10.8)]);
+            line(p(19.8, 16.0), p(5.8, 16.0));
+            poly(&[p(8.8, 13.2), p(3.8, 16.0), p(8.8, 18.8)]);
+        }
+        Icon::Warning => {
+            poly(&[p(12.0, 3.4), p(21.0, 20.0), p(3.0, 20.0), p(12.0, 3.4)]);
+            line(p(12.0, 9.0), p(12.0, 14.4));
+            circle(p(12.0, 17.2), 1.05, true);
+        }
+        Icon::Master => {
+            // A marked keyframe diamond: the master itself, not a chain link.
+            poly(&[
+                p(12.0, 4.2),
+                p(19.2, 12.0),
+                p(12.0, 19.8),
+                p(4.8, 12.0),
+                p(12.0, 4.2),
+            ]);
+            circle(p(12.0, 12.0), 1.7, true);
+        }
+        Icon::Hinting => {
+            line(p(12.0, 3.8), p(12.0, 20.2));
+            line(p(4.4, 7.8), p(19.6, 7.8));
+            line(p(4.4, 16.2), p(19.6, 16.2));
+            circle(p(12.0, 7.8), 1.05, true);
+            circle(p(12.0, 16.2), 1.05, true);
+        }
+        Icon::Image => {
+            rounded(
+                Rect::from_min_max(Pos2::new(3.4, 5.4), Pos2::new(20.6, 19.0)),
+                1.6,
+                false,
+            );
+            circle(p(8.0, 9.6), 1.5, false);
+            poly(&[
+                p(4.4, 17.6),
+                p(9.4, 11.0),
+                p(13.0, 15.0),
+                p(16.0, 12.0),
+                p(19.6, 17.6),
+            ]);
+        }
+        Icon::Hash => {
+            line(p(9.0, 4.2), p(7.2, 19.8));
+            line(p(15.2, 4.2), p(13.4, 19.8));
+            line(p(4.6, 9.2), p(19.4, 9.2));
+            line(p(4.2, 14.8), p(19.0, 14.8));
+        }
+        Icon::Width => {
+            line(p(5.0, 6.2), p(5.0, 17.8));
+            line(p(19.0, 6.2), p(19.0, 17.8));
+            line(p(5.8, 12.0), p(18.2, 12.0));
+            poly(&[p(5.8, 12.0), p(9.0, 9.6), p(9.0, 14.4)]);
+            poly(&[p(18.2, 12.0), p(15.0, 9.6), p(15.0, 14.4)]);
+        }
+        Icon::Sidebearing => {
+            line(p(5.2, 4.2), p(5.2, 19.8));
+            line(p(6.2, 12.0), p(15.0, 12.0));
+            poly(&[p(15.0, 12.0), p(11.8, 9.6), p(11.8, 14.4)]);
+            line(p(18.6, 5.4), p(18.6, 18.6));
+        }
+        Icon::Palette => {
+            circle(p(12.0, 12.0), 7.0, false);
+            circle(p(8.6, 9.4), 1.15, true);
+            circle(p(15.4, 9.4), 1.15, true);
+            circle(p(8.6, 15.0), 1.15, true);
+        }
+        Icon::Tag => {
+            poly(&[
+                p(3.6, 7.2),
+                p(15.4, 7.2),
+                p(20.4, 12.0),
+                p(15.4, 16.8),
+                p(3.6, 16.8),
+                p(3.6, 7.2),
+            ]);
+            circle(p(7.4, 12.0), 1.2, false);
+        }
+        Icon::VerticalMetrics => {
+            line(p(4.2, 6.6), p(19.8, 6.6));
+            line(p(4.2, 17.4), p(19.8, 17.4));
+            line(p(12.0, 7.4), p(12.0, 16.6));
+            poly(&[p(12.0, 7.4), p(9.6, 10.6), p(14.4, 10.6)]);
+            poly(&[p(12.0, 16.6), p(9.6, 13.4), p(14.4, 13.4)]);
+        }
+        Icon::FontFile => {
+            poly(&[
+                p(5.6, 3.4),
+                p(13.6, 3.4),
+                p(18.0, 7.8),
+                p(18.0, 20.6),
+                p(5.6, 20.6),
+                p(5.6, 3.4),
+            ]);
+            poly(&[p(13.2, 3.6), p(13.2, 8.2), p(17.8, 8.2)]);
+            let curve = quad_curve(p(8.2, 17.2), p(9.8, 9.0), p(15.4, 10.2), 12);
+            poly(&curve);
+            rounded(
+                Rect::from_center_size(Pos2::new(8.2, 17.2), Vec2::splat(2.8)),
+                0.5,
+                false,
+            );
+            rounded(
+                Rect::from_center_size(Pos2::new(15.4, 10.2), Vec2::splat(2.8)),
+                0.5,
+                false,
+            );
+        }
     }
 }
 
@@ -928,7 +1281,7 @@ mod tests {
 
     #[test]
     fn icon_set_is_complete_unique_and_text_free() {
-        assert_eq!(Icon::ALL.len(), 63);
+        assert_eq!(Icon::ALL.len(), 91);
         let mut names = std::collections::HashSet::new();
         for icon in Icon::ALL {
             assert!(names.insert(icon.name()), "duplicate icon {}", icon.name());
@@ -937,6 +1290,151 @@ mod tests {
                 "icon names stay ASCII"
             );
         }
+    }
+
+    #[test]
+    fn enum_and_audit_sheet_list_each_icon_exactly_once() {
+        let source = include_str!("icons.rs");
+        let body = source
+            .split("pub enum Icon {")
+            .nth(1)
+            .and_then(|rest| rest.split("\n}").next())
+            .expect("Icon enum");
+        let declared: Vec<&str> = body
+            .lines()
+            .map(str::trim)
+            .map(|line| line.trim_end_matches(','))
+            .filter(|line| {
+                !line.is_empty()
+                    && line
+                        .chars()
+                        .all(|c| c.is_ascii_alphanumeric() || c == '_')
+            })
+            .collect();
+        assert_eq!(declared.len(), Icon::ALL.len());
+        let mut declared_set = std::collections::HashSet::new();
+        for name in &declared {
+            assert!(declared_set.insert(*name), "duplicate enum entry {name}");
+            assert!(
+                Icon::ALL.iter().any(|icon| icon.name() == *name),
+                "{name} is missing from Icon::ALL"
+            );
+        }
+        for icon in Icon::ALL {
+            assert!(
+                declared_set.contains(icon.name()),
+                "{} is in Icon::ALL but not in the enum",
+                icon.name()
+            );
+        }
+    }
+
+    #[test]
+    fn every_icon_paints_at_every_ui_size() {
+        let ctx = egui::Context::default();
+        let output = ctx.run(
+            egui::RawInput {
+                screen_rect: Some(Rect::from_min_size(
+                    Pos2::ZERO,
+                    Vec2::new(1280.0, 900.0),
+                )),
+                ..Default::default()
+            },
+            |ctx| {
+                egui::CentralPanel::default().show(ctx, |ui| {
+                    ui.horizontal_wrapped(|ui| {
+                        for icon in Icon::ALL {
+                            for size in [9.0, 13.0, 22.0, 30.0, 48.0] {
+                                let (rect, _) = ui.allocate_exact_size(
+                                    Vec2::splat(size + 4.0),
+                                    egui::Sense::hover(),
+                                );
+                                paint(ui.painter(), rect, *icon, Color32::BLACK, 1.5);
+                            }
+                        }
+                    });
+                });
+            },
+        );
+        assert!(
+            output.shapes.len() >= Icon::ALL.len(),
+            "the audit pass must actually draw the set"
+        );
+    }
+
+    #[test]
+    fn semantically_different_actions_do_not_share_an_icon() {
+        for (a, b) in [
+            (Icon::Duplicate, Icon::Plus),
+            (Icon::Save, Icon::Import),
+            (Icon::Import, Icon::Export),
+            (Icon::ZoomIn, Icon::ZoomOut),
+            (Icon::Warning, Icon::Info),
+            (Icon::Home, Icon::PanelLeft),
+            (Icon::Swap, Icon::ReverseDirection),
+            (Icon::Master, Icon::Interpolate),
+            (Icon::Fit, Icon::Scale),
+            (Icon::SelectAll, Icon::Check),
+        ] {
+            assert_ne!(a, b, "{} and {} must stay distinct", a.name(), b.name());
+        }
+    }
+
+    #[test]
+    fn tools_use_their_own_tool_icons() {
+        use crate::app::Tool;
+        let tools = [
+            Tool::Select,
+            Tool::Pen,
+            Tool::Pencil,
+            Tool::Rectangle,
+            Tool::Ellipse,
+            Tool::Zoom,
+            Tool::Hand,
+            Tool::Measure,
+            Tool::Rotate,
+            Tool::Scale,
+            Tool::Anchor,
+            Tool::Guides,
+        ];
+        let mut icons = std::collections::HashSet::new();
+        for tool in tools {
+            assert!(icons.insert(tool.icon()), "{tool:?} reuses an icon");
+        }
+        assert_eq!(icons.len(), 12);
+        assert_eq!(Tool::Select.icon(), Icon::Cursor);
+        assert_eq!(Tool::Hand.icon(), Icon::Hand);
+        assert_eq!(Tool::Measure.icon(), Icon::Ruler);
+    }
+
+    #[test]
+    fn menu_and_toolbar_sources_use_the_semantic_icons() {
+        let app = include_str!("app.rs");
+        for (icon, label) in [
+            ("Power", "Quit Runes"),
+            ("RuneSet", "New from Rune Sets…"),
+            ("FontFile", "OpenType Font…"),
+            ("Save", "Save\\tCtrl+S"),
+            ("Duplicate", "Duplicate"),
+            ("SelectAll", "Select All\\tCtrl+A"),
+            ("ZoomIn", "Zoom In\\tCtrl++"),
+            ("ZoomOut", "Zoom Out\\tCtrl+-"),
+            ("Fit", "Zoom to Fit\\tCtrl+0"),
+            ("Home", "Start Window"),
+            ("Book", "Handbook"),
+            ("Keyboard", "Keyboard Shortcuts"),
+            ("Component", "Create Component from Selection"),
+            ("Decompose", "Decompose Components"),
+            ("ClosePath", "Close Open Paths"),
+            ("Palette", "Add Color Layer"),
+        ] {
+            let needle = format!("menu_icon_item(ui, Icon::{icon}, t(\"{label}\"");
+            assert!(app.contains(&needle), "menu mapping missing: {needle}");
+        }
+        assert!(app.contains("Icon::StartNode"));
+        assert!(app.contains("t(\"Make Node First\")"));
+        let fontview = include_str!("ui/fontview.rs");
+        assert!(fontview.contains("icon_button(ui, Icon::Duplicate, 30.0, t(\"Duplicate selected runes\"))"));
     }
 
     #[test]
