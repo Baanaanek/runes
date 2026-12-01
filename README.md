@@ -19,7 +19,7 @@ Dateiauswahl; Grafik, Layout und Geometrie sind plattformneutral.
 
 ```bash
 cargo run            # startet Runes
-cargo test           # 186 Tests, davon 47 UI-Interaktionstests
+cargo test           # 188 Tests, davon 49 UI-Interaktionstests
 cargo build --release
 ```
 
@@ -389,6 +389,10 @@ Komponenten, Ankern, einer Sicherungsebene und Kerning liegt unter
   Dialog TrueType oder CFF; „Datei → Als UFO exportieren…“ schreibt den
   aktiven Master in einen leeren Zielordner.
 
+  ![Datei-Menü mit Import-Untermenü und UFO-Export](docs/file-menu-import.png)
+
+  ![Statusmeldung nach einem UFO-Export](docs/ufo-export.png)
+
 ## Tastenkürzel (Auswahl)
 
 | Aktion | Kürzel |
@@ -427,7 +431,10 @@ docs/             Dateiformat-Spezifikation
 (`RawInput` mit `PointerMoved`, `PointerButton`, `Key`, `Text`) durch
 `egui::Context::run` – derselbe Event-Pfad wie im Fenster. Die Tests klicken
 die tatsächlich gezeichneten Widgets (deren Rechtecke die UI pro Frame
-registriert), statt Anwendungsfunktionen direkt aufzurufen.
+registriert), statt Anwendungsfunktionen direkt aufzurufen. Die betroffenen
+Ansichten sind als [CFF-Exportdialog](docs/cff-export.png),
+[Datei-Menü mit Import-Untermenü](docs/file-menu-import.png) und
+[UFO-Exportstatus](docs/ufo-export.png) dokumentiert.
 
 Abgedeckt sind:
 
@@ -570,9 +577,18 @@ Abgedeckt sind:
   Gruppen und Kerning, die Ablehnung eines nicht leeren Zielordners, die
   Maskenauflösung beim UFO-Export sowie das Einlesen eines älteren UFO ohne
   `contents.plist`.
+- Dokument-Round-Trip nach Exporten: Ein UI-Test legt eine Maske an, exportiert
+  dieselbe Sitzung als CFF-`.otf` und UFO, prüft unverändertes Font-Modell und
+  Dirty-Zustand und speichert anschließend die `.runes`-Datei. Das erneute
+  Öffnen liefert exakt dasselbe JSON inklusive Maske. Ein weiterer Test öffnet
+  eine abgeschnittene Datei, erwartet eine Fehlermeldung ohne Verlust des
+  offenen Dokuments, und lädt danach eine Version-1-Datei ohne
+  `axes`/`instances`/`custom_axis_values` mit den dokumentierten Defaults.
 - Masken im Binär-Export: Unit-Tests bauen eine Rune mit Maske, prüfen die
   aufgelösten Pfadgrenzen und parsen sowohl TTF als auch OTF; eine leere Maske
-  entfernt den Umriss in beiden Formaten vollständig. Der bestehende
+  entfernt den Umriss in beiden Formaten vollständig. Der UI-Test schaltet die
+  Maske über den Inspector, prüft Undo und Redo per Tastatur, das Dirty-Flag
+  und den erhaltenen `clipPath` nach Speichern und Wiederöffnen. Der bestehende
   SVG-`clipPath`-Test bleibt unverändert.
 - Variabler TrueType-Export: Der echte OpenType-Dialog öffnet im Designraum
   standardmäßig den Variablen-Modus, exportiert die `.ttf` und prüft `fvar`

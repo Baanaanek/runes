@@ -2381,6 +2381,133 @@ fn ufo_export_and_import_work_through_the_real_dialogs() {
 }
 
 #[test]
+fn runes_document_roundtrips_after_cff_and_ufo_exports() {
+    let mut ui = Ui::new();
+    ui.open_demo();
+    ui.open_edit("A");
+    ui.app.screenshot_scroll_inspector = Some(300.0);
+    ui.frame();
+    ui.click("Sicherungsebene hinzufügen");
+    let rune_id = ui.app.editor.current().unwrap().rune_id;
+    let backup_id = ui
+        .app
+        .doc
+        .as_ref()
+        .unwrap()
+        .rune(rune_id)
+        .unwrap()
+        .layers
+        .iter()
+        .find(|layer| layer.kind == crate::model::LayerKind::Backup)
+        .map(|layer| layer.id)
+        .expect("backup layer");
+    ui.click(&format!("layer.mask.{backup_id}"));
+
+    let expected_font = ui.app.doc.as_ref().unwrap().font.clone();
+    let dirty_before = ui.app.doc.as_ref().unwrap().dirty;
+    let expected =
+        DocumentFile::wrap(expected_font.clone()).to_json().expect("serialize before export");
+
+    let otf = sample_path("after-exports.otf");
+    ui.app.actions.push(Action::ExportFont);
+    ui.frame();
+    ui.frame();
+    ui.click("export.format.cff");
+    ui.app.dialogs.set_save(&otf);
+    ui.click("export.ttf");
+    assert_eq!(
+        ui.app.doc.as_ref().unwrap().dirty,
+        dirty_before,
+        "CFF export does not change the dirty state"
+    );
+
+    let ufo = sample_path("After-Exports.ufo");
+    let _ = std::fs::remove_dir_all(&ufo);
+    ui.app.dialogs.set_folder(&ufo);
+    ui.app.actions.push(Action::ExportUfo);
+    ui.frame();
+    assert_eq!(
+        ui.app.doc.as_ref().unwrap().dirty,
+        dirty_before,
+        "UFO export does not change the dirty state"
+    );
+    assert_eq!(expected_font, ui.app.doc.as_ref().unwrap().font);
+
+    let runes_path = sample_path("after-exports.runes");
+    ui.app
+        .doc
+        .as_mut()
+        .unwrap()
+        .save_as(&runes_path)
+        .expect("save after exports");
+    let reopened = Document::open(&runes_path).expect("reopen after exports");
+    assert_eq!(
+        DocumentFile::wrap(reopened.font.clone()).to_json().unwrap(),
+        expected,
+        "the .runes document round-trips unchanged after CFF and UFO export"
+    );
+    let layer = reopened.layer(rune_id, backup_id).expect("mask layer");
+    assert!(layer.mask, "the mask survives the round-trip");
+
+    let _ = std::fs::remove_file(&otf);
+    let _ = std::fs::remove_dir_all(&ufo);
+    let _ = std::fs::remove_file(&runes_path);
+}
+
+#[test]
+fn invalid_runes_file_keeps_the_document_and_old_files_still_migrate() {
+    let mut ui = Ui::new();
+    ui.open_demo();
+    let family = ui
+        .app
+        .doc
+        .as_ref()
+        .unwrap()
+        .font
+        .family_name
+        .clone();
+
+    let corrupt = sample_path("corrupt.runes");
+    std::fs::write(&corrupt, "{\"format_version\":3,\"font\":").unwrap();
+    ui.app.open_path(corrupt.clone());
+    assert_eq!(
+        ui.app.doc.as_ref().unwrap().font.family_name,
+        family,
+        "a corrupt file must not replace the open document"
+    );
+    assert!(
+        ui.app.toast.as_ref().is_some_and(|(text, _)| !text.is_empty()),
+        "a corrupt file reports an error"
+    );
+
+    let mut old: serde_json::Value = serde_json::from_str(
+        &DocumentFile::wrap(crate::demo::build_demo_font())
+            .to_json()
+            .unwrap(),
+    )
+    .unwrap();
+    old["format_version"] = serde_json::json!(1);
+    let font = old["font"].as_object_mut().unwrap();
+    font.remove("axes");
+    font.remove("instances");
+    for master in font["masters"].as_array_mut().unwrap() {
+        master.as_object_mut().unwrap().remove("custom_axis_values");
+    }
+    let old_path = sample_path("version-one.runes");
+    std::fs::write(&old_path, old.to_string()).unwrap();
+    ui.app.open_path(old_path.clone());
+    let doc = ui.app.doc.as_ref().unwrap();
+    assert_eq!(doc.path.as_deref(), Some(old_path.as_path()));
+    assert_eq!(doc.font.family_name, family);
+    assert!(doc.font.axes.custom.is_empty());
+    assert!(doc.font.instances.is_empty());
+    assert_eq!(doc.font.runes.len(), 12);
+
+    let _ = std::fs::remove_file(&corrupt);
+    let _ = std::fs::remove_file(&old_path);
+}
+
+#[test]
 fn variable_export_dialog_writes_fvar_gvar_and_document_roundtrips() {
     let mut ui = Ui::new();
     ui.open_demo();

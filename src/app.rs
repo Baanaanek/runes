@@ -326,6 +326,8 @@ pub struct RunesApp {
     screenshot_saved: bool,
     pub forced_quit: bool,
     icon_gallery: bool,
+    /// Documentation captures keep the File menu and its Import submenu open.
+    screenshot_file_menu: bool,
     pub dialogs: crate::fileio::FileDialogs,
 }
 
@@ -336,6 +338,9 @@ impl RunesApp {
         let screenshot_path = std::env::var("RUNES_SCREENSHOT").ok().map(PathBuf::from);
         let mut app = Self::build(prefs, screenshot_path);
         if app.screenshot_path.is_some() {
+            // Documentation captures use the German UI regardless of local
+            // preferences, so labels in docs stay consistent.
+            crate::i18n::set_lang(crate::i18n::Lang::De);
             app.forced_quit = true;
             app.prepare_screenshot_scene();
         } else if !app.prefs.show_start_window {
@@ -380,6 +385,7 @@ impl RunesApp {
             screenshot_saved: false,
             forced_quit: false,
             icon_gallery: false,
+            screenshot_file_menu: false,
             dialogs: crate::fileio::FileDialogs::Native,
         }
     }
@@ -401,6 +407,39 @@ impl RunesApp {
         } else {
             Mode::Font
         };
+        if view == "file-menu" {
+            self.screenshot_file_menu = true;
+            self.mode = Mode::Font;
+            if let Some(id) = self
+                .doc
+                .as_ref()
+                .and_then(|d| d.font.runes.iter().find(|r| r.name == "A").map(|r| r.id))
+            {
+                self.font_view.selected = vec![id];
+            }
+            return;
+        }
+        if view == "ufo-export" {
+            if let Some(id) = self
+                .doc
+                .as_ref()
+                .and_then(|d| d.font.runes.iter().find(|r| r.name == "A").map(|r| r.id))
+            {
+                self.font_view.selected = vec![id];
+            }
+            let dir = std::env::var_os("RUNES_DATA_DIR")
+                .map(PathBuf::from)
+                .unwrap_or_else(std::env::temp_dir)
+                .join("Runes-Test.ufo");
+            let _ = std::fs::remove_dir_all(&dir);
+            if let Some(doc) = &self.doc {
+                if crate::ufo::export_ufo(&doc.font, doc.active_master, &dir).is_ok() {
+                    self.notify(tr!("Exported {} as UFO", "Runes-Test.ufo"));
+                }
+            }
+            self.mode = Mode::Font;
+            return;
+        }
         let ids: Vec<u64> = self
             .doc
             .as_ref()
@@ -2539,7 +2578,7 @@ impl RunesApp {
                     ui.close();
                 }
             });
-            ui.menu_button(t("File"), |ui| {
+            let file_menu = ui.menu_button(t("File"), |ui| {
                 if ui.button(t("New")).clicked() {
                     actions.push(Action::NewAscii);
                     ui.close();
@@ -2553,7 +2592,7 @@ impl RunesApp {
                     actions.push(Action::OpenDialog);
                     ui.close();
                 }
-                ui.menu_button(t("Import"), |ui| {
+                let import_menu = ui.menu_button(t("Import"), |ui| {
                     if ui.button(t("OpenType Font…")).clicked() {
                         actions.push(Action::ImportOpenType);
                         ui.close();
@@ -2563,6 +2602,16 @@ impl RunesApp {
                         ui.close();
                     }
                 });
+                if self.screenshot_file_menu {
+                    // Documentation capture: open the submenu through the same
+                    // menu state a hover or click would set.
+                    let submenu = egui::containers::menu::SubMenu::id_from_widget_id(
+                        import_menu.response.id,
+                    );
+                    egui::containers::menu::MenuState::from_ui(ui, |state, _| {
+                        state.open_item = Some(submenu);
+                    });
+                }
                 if ui
                     .add_enabled(self.doc.is_some(), egui::Button::new(t("Save\tCtrl+S")))
                     .clicked()
@@ -2621,6 +2670,12 @@ impl RunesApp {
                     ui.close();
                 }
             });
+            if self.screenshot_file_menu {
+                egui::Popup::open_id(
+                    ui.ctx(),
+                    egui::Popup::default_response_id(&file_menu.response),
+                );
+            }
             ui.menu_button(t("Edit"), |ui| {
                 let can_undo = self.doc.as_ref().map(|d| d.can_undo()).unwrap_or(false);
                 if ui
