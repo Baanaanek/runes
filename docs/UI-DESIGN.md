@@ -1,6 +1,6 @@
 # Runes — UI-Designsystem v2
 
-Status: **in Umsetzung — zweites Inkrement im laufenden Programm sichtbar.**
+Status: **Phase 6 abgeschlossen — Zustandsmatrix und UI-Interaktionstests umgesetzt.**
 Grundlage ist das separat gelieferte Dokument „Runes – UI-Designsystem (v2)“.
 Die dortigen Maße sind ungefähre Referenzwerte aus einem etwa 850 × 705 px
 großen Testfenster; sie werden auf die tatsächliche Fenstergröße und die
@@ -96,13 +96,32 @@ Visualisierung und wird nicht in die Anwendung übernommen.
 
 ![Runenliste mit Unicode-Spalte](list-view-v2.png)
 
-### Verbleibend
+### Zustände (umgesetzt)
 
-- Leer-, Hover-, Fokus-, Drag-, Disabled- und Auswahlzustände aller
-  Komponenten systematisch prüfen und dabei verbleibende Sonderfälle
-  vereinheitlichen.
-- Abschließende visuelle Abnahme der Zustandsmatrix und Aktualisierung der
-  UI-Interaktionstests, sobald die Zustände durchgearbeitet sind.
+- **Hover, Fokus und gedrückt:** Gemeinsame Buttons, Icon-Buttons, Checkboxen,
+  Segmente, Chips, Farbfelder, Menüzeilen, Tabs, Sidebar-/Listen-/Rasterzeilen,
+  Inspector-Zeilen und Startkarten nutzen `surface::hover()`,
+  `surface::selected()` und `ink::text_strong()`. Fokus ist damit sichtbar,
+  ohne eine neue Farbe einzuführen.
+- **Deaktiviert:** Primäre Buttons wechseln auf `surface::field()` mit
+  `ink::faint()`; deaktivierte Menüzeilen bleiben laid out, reagieren aber
+  weder auf Hover noch auf Klick und zeigen keinen Zeiger-Cursor.
+- **Drag und Auswahl:** Die bestehenden Canvas-, Knoten-, Metrik- und
+  Guide-Drag-Tests bleiben unverändert grün; Ziehen verändert weiterhin nur
+  den beabsichtigten Zustand.
+- **Leerzustände:** Startfenster, Font View, Kerning, Edit-Canvas und
+  Inspector registrieren eigene Hits (`start.empty`, `fontview.empty`,
+  `kerning.empty`, `editview.empty`, `inspector.empty`) und werden im
+  Interaktionstest erreicht.
+- **Menürichtlinien:** Alle Menüs verwenden `theme::menu_width()`, die
+  zentrale Zeilenhöhe, Monoline-Icons, Kürzel rechts, `Radius::SM` für
+  Hover/Fokus und die Popover-Token `menu_corner_radius` (`Radius::MD`) sowie
+  `shadow::popup()`. Der Theme-Test prüft diese Werte zentral.
+- **Tests:** Zwei neue UI-Interaktionstests decken Hover/Disabled in Menüs und
+  alle Leerzustände ab; ein Design-Test prüft die gemeinsamen
+  Hover-/Fokus-/Pressed-Pfade. Insgesamt laufen 199 Tests, davon 51
+  UI-Interaktionstests. Phase 6 ist damit abgeschlossen; als Nächstes folgt
+  Runes Lite (Phase 7).
 
 ## Leitentscheidungen
 
@@ -159,11 +178,11 @@ Visualisierung und wird nicht in die Anwendung übernommen.
 
 ## Zustände und Prüfung
 
-Hover, Fokus, Drag, gedrückt, deaktiviert und leer werden für jede Komponente
-definiert. Die Ansichten des ersten und zweiten Inkrements sind neu
-fotografiert und gegen diese Regeln sowie die feste Palette geprüft. Die
-systematische Zustandsmatrix und die abschließende Aktualisierung der
-UI-Interaktionstests bleiben bis zum Phasenabschluss offen.
+Hover, Fokus, Drag, gedrückt, deaktiviert und leer sind für die umgestellten
+Ansichten definiert und über die zentralen Tokens verdrahtet. Die Ansichten
+des ersten und zweiten Inkrements sind neu fotografiert und gegen diese Regeln
+sowie die feste Palette geprüft. Die Zustandsmatrix ist umgesetzt, die
+UI-Interaktionstests sind aktualisiert; Phase 6 ist abgeschlossen.
 
 ## Begriff „Rune“ und „Glyph“
 

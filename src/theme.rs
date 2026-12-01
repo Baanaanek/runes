@@ -772,6 +772,17 @@ mod tests {
     }
 
     #[test]
+    fn menu_style_uses_the_central_popover_tokens() {
+        let ctx = egui::Context::default();
+        apply_style(&ctx);
+        let style = ctx.style();
+        assert_eq!(style.visuals.menu_corner_radius, Radius::MD);
+        assert_eq!(style.visuals.popup_shadow, shadow::popup());
+        assert_eq!(style.spacing.menu_margin, shadow::menu_margin());
+        assert_eq!(style.visuals.window_corner_radius, Radius::LG);
+    }
+
+    #[test]
     fn design_tokens_are_shared_by_the_views() {
         let metrics = Theme::default();
         assert_eq!(metrics.sidebar_width, 248.0);

@@ -253,11 +253,16 @@ fn sidebar(app: &mut RunesApp, ui: &mut Ui) {
                 if active {
                     ui.painter()
                         .rect_filled(rect, Radius::MD, ink::accent_dark());
+                } else if response.has_focus() {
+                    ui.painter()
+                        .rect_filled(rect, Radius::MD, surface::selected());
                 } else if response.hovered() {
                     ui.painter().rect_filled(rect, Radius::MD, surface::hover());
                 }
                 let color = if active {
                     ink::on_accent()
+                } else if response.has_focus() {
+                    ink::text_strong()
                 } else {
                     ink::muted()
                 };
@@ -309,6 +314,8 @@ fn side_row(ui: &mut Ui, label: &str, icon: Option<Icon>, count: usize, active: 
     crate::ui::hits::record(ui, label, rect);
     let fill = if active {
         ink::accent_dark()
+    } else if response.has_focus() {
+        surface::selected()
     } else if response.hovered() {
         surface::hover()
     } else {
@@ -328,6 +335,8 @@ fn side_row(ui: &mut Ui, label: &str, icon: Option<Icon>, count: usize, active: 
             icon,
             if active {
                 ink::on_accent()
+            } else if response.has_focus() || response.hovered() {
+                ink::text_strong()
             } else {
                 ink::icon_muted()
             },
@@ -342,6 +351,8 @@ fn side_row(ui: &mut Ui, label: &str, icon: Option<Icon>, count: usize, active: 
         theme::font_medium(theme::type_scale::LABEL),
         if active {
             ink::on_accent()
+        } else if response.has_focus() {
+            ink::text_strong()
         } else {
             ink::muted()
         },
@@ -444,11 +455,12 @@ fn grid(app: &mut RunesApp, ui: &mut Ui) {
     if visible.is_empty() {
         ui.vertical_centered(|ui| {
             ui.add_space(theme::space::XXXL);
-            ui.label(
+            let empty = ui.label(
                 egui::RichText::new(t("No runes match this filter"))
                     .font(theme::font(theme::type_scale::BODY))
                     .color(ink::faint()),
             );
+            crate::ui::hits::record(ui, "fontview.empty", empty.rect);
         });
         return;
     }
@@ -571,6 +583,8 @@ fn cell_widget(
         ink::multi_select()
     } else if selected {
         ink::accent_dark()
+    } else if response.has_focus() {
+        surface::selected()
     } else if hovered {
         surface::hover()
     } else if !has_shapes && show_empty {
@@ -586,6 +600,8 @@ fn cell_widget(
         ink::text_strong()
     } else if selected {
         ink::on_accent()
+    } else if response.has_focus() {
+        ink::text_strong()
     } else {
         ink::text()
     };
@@ -745,6 +761,8 @@ fn list(app: &mut RunesApp, ui: &mut Ui) {
                             ink::accent_dark()
                         },
                     );
+                } else if response.has_focus() {
+                    ui.painter().rect_filled(rect, Radius::MD, surface::selected());
                 } else if response.hovered() {
                     ui.painter().rect_filled(rect, Radius::MD, surface::hover());
                 }

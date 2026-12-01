@@ -100,11 +100,12 @@ pub fn show(app: &mut RunesApp, ui: &mut Ui) {
                     if recent.is_empty() {
                         ui.add_space(theme::space::XXL);
                         ui.vertical_centered(|ui| {
-                            ui.label(
+                            let empty = ui.label(
                                 egui::RichText::new(t("Nothing here yet — start with a new document."))
                                     .font(theme::font(theme::type_scale::LABEL))
                                     .color(ink::faint()),
                             );
+                            crate::ui::hits::record(ui, "start.empty", empty.rect);
                         });
                     }
                     ui.add_space(theme::space::XXL);
@@ -179,7 +180,8 @@ fn link_row(app: &mut RunesApp, ui: &mut Ui, label: &str, action: Action) {
     let (rect, response) =
         ui.allocate_exact_size(Vec2::new(ui.available_width(), 28.0), Sense::click());
     crate::ui::hits::record(ui, label, rect);
-    let color = if response.hovered() {
+    let active = response.hovered() || response.has_focus();
+    let color = if active {
         ink::text_strong()
     } else {
         ink::muted()
@@ -191,7 +193,7 @@ fn link_row(app: &mut RunesApp, ui: &mut Ui, label: &str, action: Action) {
         theme::font(theme::type_scale::SMALL),
         color,
     );
-    if response.hovered() {
+    if active {
         ui.painter().rect_filled(
             Rect::from_min_size(
                 Pos2::new(rect.left(), rect.bottom() - 2.0),
@@ -237,7 +239,8 @@ fn card(ui: &Ui, rect: Rect, hovered: bool, selected: bool) {
 fn new_document_tile(app: &mut RunesApp, ui: &mut Ui, size: Vec2) {
     let (rect, response) = ui.allocate_exact_size(size, Sense::click());
     crate::ui::hits::record(ui, "start.new", rect);
-    card(ui, rect, response.hovered(), false);
+    let active = response.hovered() || response.has_focus();
+    card(ui, rect, active, false);
     let center = Pos2::new(rect.center().x, rect.top() + 56.0);
     let circle = 52.0;
     // The new-document disc is the one place where the raw accent fills a
@@ -245,7 +248,7 @@ fn new_document_tile(app: &mut RunesApp, ui: &mut Ui, size: Vec2) {
     ui.painter().circle_filled(
         center,
         circle * 0.5,
-        if response.hovered() {
+        if active {
             ink::accent_deep()
         } else {
             ink::accent()
@@ -255,7 +258,7 @@ fn new_document_tile(app: &mut RunesApp, ui: &mut Ui, size: Vec2) {
         ui.painter(),
         Rect::from_center_size(center, Vec2::splat(22.0)),
         Icon::Plus,
-        if response.hovered() {
+        if active {
             ink::on_accent()
         } else {
             ink::text()
@@ -285,7 +288,8 @@ fn new_document_tile(app: &mut RunesApp, ui: &mut Ui, size: Vec2) {
 fn recent_tile(app: &mut RunesApp, ui: &mut Ui, entry: &crate::store::RecentDoc, size: Vec2) {
     let (rect, response) = ui.allocate_exact_size(size, Sense::click());
     crate::ui::hits::record(ui, format!("start.recent.{}", entry.name), rect);
-    card(ui, rect, response.hovered(), false);
+    let active = response.hovered() || response.has_focus();
+    card(ui, rect, active, false);
 
     // Remove button on hover.
     let close_rect = Rect::from_center_size(

@@ -67,7 +67,16 @@ fn menus_use_vector_icons_and_theme_width() {
         .expect("menu helper follows show_menu");
     let menu = &source[start..end];
 
-    assert!(menu.contains("menu_begin(ui);"));
+    assert_eq!(
+        menu.matches("ui.menu_button(t(").count(),
+        9,
+        "all nine top-level menus use the themed menu button"
+    );
+    assert_eq!(
+        menu.matches("menu_begin(ui);").count(),
+        10,
+        "all menus and the Import submenu get the shared width and spacing"
+    );
     assert!(menu.contains("menu_icon_item(ui, Icon::"));
     assert!(
         !menu.contains("ui.button(t("),
@@ -77,6 +86,21 @@ fn menus_use_vector_icons_and_theme_width() {
         !menu.contains("egui::Button::new(t("),
         "menu commands must not fall back to default buttons"
     );
+}
+
+#[test]
+fn interactive_states_use_the_shared_theme() {
+    let widgets = source("src/ui/widgets.rs");
+    for state in ["response.hovered()", "response.has_focus()", "is_pointer_button_down_on()"] {
+        assert!(widgets.contains(state), "shared widgets handle {state}");
+    }
+    assert!(widgets.contains("surface::selected()"));
+    assert!(widgets.contains("surface::hover()"));
+
+    let app = source("src/app.rs");
+    assert!(app.contains("response.has_focus()"), "menu rows have a focus state");
+    assert!(app.contains("surface::selected()"), "focused menu rows are filled");
+    assert!(app.contains("theme::shadow::popup()"));
 }
 
 #[test]

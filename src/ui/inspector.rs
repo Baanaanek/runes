@@ -578,7 +578,7 @@ pub fn edit_panel(app: &mut RunesApp, ui: &mut Ui) {
                 let (rect, response) =
                     ui.allocate_exact_size(Vec2::new(ui.available_width(), 24.0), Sense::click());
                 crate::ui::hits::record(ui, format!("anchor.{index}"), rect);
-                if active {
+                if active || response.has_focus() {
                     ui.painter()
                         .rect_filled(rect, Radius::SM, surface::selected());
                 } else if response.hovered() {
@@ -594,7 +594,7 @@ pub fn edit_panel(app: &mut RunesApp, ui: &mut Ui) {
                     Align2::LEFT_CENTER,
                     label,
                     theme::font(theme::type_scale::CAPTION),
-                    if active {
+                    if active || response.has_focus() {
                         ink::text_strong()
                     } else {
                         ink::muted()
@@ -701,7 +701,7 @@ pub fn edit_panel(app: &mut RunesApp, ui: &mut Ui) {
                 )
                 .on_hover_text(mask_tip);
             crate::ui::hits::record(ui, format!("layer.mask.{}", layer.id), mask_rect);
-            if active {
+            if active || response.has_focus() {
                 ui.painter()
                     .rect_filled(rect, Radius::SM, surface::selected());
             } else if response.hovered() {
@@ -839,6 +839,12 @@ pub fn edit_panel(app: &mut RunesApp, ui: &mut Ui) {
                                 rect.center(),
                                 8.0,
                                 Stroke::new(1.5_f32, ink::text_strong()),
+                            );
+                        } else if response.has_focus() {
+                            ui.painter().circle_stroke(
+                                rect.center(),
+                                8.0,
+                                Stroke::new(1.5_f32, ink::accent_ink()),
                             );
                         }
                         let response = response.on_hover_text(&hex);
@@ -1531,7 +1537,7 @@ fn guides_section(
         let (rect, response) =
             ui.allocate_exact_size(Vec2::new(ui.available_width(), 24.0), Sense::click());
         crate::ui::hits::record(ui, format!("guide.{index}"), rect);
-        if active {
+        if active || response.has_focus() {
             ui.painter()
                 .rect_filled(rect, Radius::SM, surface::selected());
         } else if response.hovered() {
@@ -1542,7 +1548,7 @@ fn guides_section(
             Align2::LEFT_CENTER,
             t(if horizontal { "Horizontal" } else { "Vertical" }),
             theme::font(theme::type_scale::CAPTION),
-            if active {
+            if active || response.has_focus() {
                 ink::text_strong()
             } else {
                 ink::muted()
@@ -1697,8 +1703,16 @@ fn boolean_button(
 ) -> bool {
     let (rect, response) = ui.allocate_exact_size(Vec2::splat(32.0), Sense::click());
     crate::ui::hits::record(ui, format!("boolean.{hit}"), rect);
-    if enabled && response.hovered() {
-        ui.painter().rect_filled(rect, Radius::SM, surface::hover());
+    if enabled && (response.hovered() || response.has_focus()) {
+        ui.painter().rect_filled(
+            rect,
+            Radius::SM,
+            if response.has_focus() {
+                surface::selected()
+            } else {
+                surface::hover()
+            },
+        );
     }
     icons::paint(
         ui.painter(),
@@ -1706,7 +1720,7 @@ fn boolean_button(
         icon,
         if !enabled {
             ink::faint()
-        } else if response.hovered() {
+        } else if response.hovered() || response.has_focus() {
             ink::text_strong()
         } else {
             ink::text()
@@ -1726,7 +1740,7 @@ fn contour_row(ui: &mut Ui, label: &str, value: &str, selected: bool, index: usi
     let (rect, response) =
         ui.allocate_exact_size(Vec2::new(ui.available_width(), 22.0), Sense::click());
     crate::ui::hits::record(ui, format!("contour.{index}"), rect);
-    if selected {
+    if selected || response.has_focus() {
         ui.painter()
             .rect_filled(rect, Radius::SM, surface::selected());
     } else if response.hovered() {
@@ -1738,7 +1752,7 @@ fn contour_row(ui: &mut Ui, label: &str, value: &str, selected: bool, index: usi
         Align2::LEFT_CENTER,
         label,
         theme::font(theme::type_scale::CAPTION),
-        if selected {
+        if selected || response.has_focus() {
             ink::text_strong()
         } else {
             ink::muted()
@@ -1789,16 +1803,17 @@ fn empty_state(ui: &mut Ui) {
             1.3,
         );
         ui.add_space(theme::space::SM);
-        ui.label(
+        let title = ui.label(
             egui::RichText::new(t("No rune selected"))
                 .font(theme::font(theme::type_scale::LABEL))
                 .color(ink::muted()),
         );
-        ui.label(
+        let hint = ui.label(
             egui::RichText::new(t("Pick a rune from the overview."))
                 .font(theme::font(theme::type_scale::CAPTION))
                 .color(ink::faint()),
         );
+        crate::ui::hits::record(ui, "inspector.empty", title.rect.union(hint.rect));
     });
 }
 

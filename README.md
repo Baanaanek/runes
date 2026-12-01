@@ -5,16 +5,17 @@ langfristig plattformübergreifendes Projekt angelegt: Windows-spezifisch sind
 nur Plattformpfade und die native Dateiauswahl; Grafik, Layout, Geometrie und
 die gebündelte UI-Schrift Inter sind plattformneutral.
 
-> **Status: Phase 5 umgesetzt, Phase 6 — UI-Redesign v2 in Arbeit.** Runes
-> schreibt statische TrueType- und CFF-OpenType-Schriften, löst Masken in
+> **Status: Phase 5 und Phase 6 umgesetzt; als Nächstes Phase 7 — Runes Lite.**
+> Runes schreibt statische TrueType- und CFF-OpenType-Schriften, löst Masken in
 > Binärformaten auf und liest/schreibt UFO-3-Pakete sowie bestehende
 > OpenType-Schriften ein. Dazu kommen `GSUB`-Substitutionen, manuelle
 > TrueType-Hints, `COLR`/`CPAL`-Farbglyphen und der lokale Python-Plugin-Manager.
 > Das UI-Redesign hat Design-Tokens, gebündeltes Inter, den Monoline-Icon-Satz,
 > Startfenster und Font View sowie Edit View, Kerning, Dialoge und Menüs
-> umgestellt. Offen sind vor allem die systematische Zustandsmatrix und die
-> abschließenden UI-Interaktionstests. Danach folgen Runes Lite (Phase 7) und
-> das Handbuch (Phase 8). Siehe [Roadmap](#roadmap).
+> umgestellt. Hover-, Fokus-, Drag-, Disabled- und Leerzustände sind über die
+> zentralen Tokens vereinheitlicht und durch UI-Interaktionstests abgedeckt.
+> Als Nächstes folgen Runes Lite (Phase 7) und das Handbuch (Phase 8). Siehe
+> [Roadmap](#roadmap).
 
 ![Startfenster im neuen UI-Redesign](docs/screenshot-start.png)
 
@@ -22,7 +23,7 @@ die gebündelte UI-Schrift Inter sind plattformneutral.
 
 ```bash
 cargo run            # startet Runes
-cargo test           # 195 Tests, davon 49 UI-Interaktionstests
+cargo test           # 199 Tests, davon 51 UI-Interaktionstests
 cargo build --release
 ```
 
@@ -770,7 +771,7 @@ Schritten.
    Plugin-Manager lädt lokale Python-Skripte, tauscht das Dokument als JSON aus
    und übernimmt das Ergebnis als Undo-Schritt. Unter Debian bauen ein
    Build-Skript und eine CI-Matrix ein portables Tarball mit Desktop-Datei.
-6. **Phase 6 — UI-Redesign (v2): In Umsetzung, zweites Inkrement umgesetzt.**
+6. **Phase 6 — UI-Redesign (v2): Umgesetzt und abgeschlossen.**
    Eigene, zusammenhängende Phase nach dem vollständigen Funktionsumfang und
    ausdrücklich **vor** Lite und Handbuch. Grundlage ist das
    [UI-Designsystem v2](docs/UI-DESIGN.md). **Umgesetzt:** zentrale Tokens für
@@ -782,10 +783,13 @@ Schritten.
    Inspector-Vorschaukarte und Statusleiste. Dazu kommen Edit View mit
    Werkzeug-Kapsel und grünen Tabs, Kerning mit grünen Paaren und ruhiger
    Vorschau, alle Dialoge mit rahmenloser Papierfläche, Menüs mit Monoline-Icons
-   und Kürzeln rechts sowie die neu fotografierte Runenliste. **Verbleibt:**
-   systematische Prüfung der Hover-/Fokus-/Drag-/Disabled-/Leerzustände und die
-   abschließende Aktualisierung der UI-Interaktionstests. Alle Funktionen,
-   Tastenkürzel und Bedienabläufe bleiben unverändert.
+   und Kürzeln rechts sowie die neu fotografierte Runenliste. **Zustände:**
+   Hover, Fokus, Drag, gedrückt, deaktiviert und leer sind über die zentralen
+   Tokens vereinheitlicht; Menüzeilen, Tabs, Listen, Raster, Inspector-Zeilen
+   und Startkarten zeigen Fokus mit `surface::selected()`. Die UI-
+   Interaktionstests decken Menü-Hover/Disabled und alle Leerzustände ab; ein
+   Theme-Test prüft Menüradius, Popup-Schatten und Abstände zentral. Alle
+   Funktionen, Tastenkürzel und Bedienabläufe bleiben unverändert.
 7. **Phase 7 — Runes Lite:** umschaltbare, einfachere Arbeitsumgebung in der
    Anwendung, kein separater Download. **„Runes“ ist der Standard und behält
    immer den vollständigen Funktionsumfang.** In den Einstellungen und im

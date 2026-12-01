@@ -3318,3 +3318,49 @@ fn metric_keys_edit_apply_undo_and_persist_through_the_ui() {
 
     let _ = std::fs::remove_file(&path);
 }
+
+#[test]
+fn menu_hover_and_disabled_rows_do_not_trigger_actions() {
+    let mut ui = Ui::new();
+    ui.click("menu.edit");
+    let undo = ui.settled_hit(crate::i18n::t("Undo"));
+    ui.pointer_moved(undo.center());
+    assert!(ui.app.doc.is_none(), "hover must not invoke Undo");
+    assert!(
+        hits::get(crate::i18n::t("Undo")).is_some(),
+        "the disabled row is still laid out"
+    );
+
+    ui.click(crate::i18n::t("Undo"));
+    assert!(ui.app.doc.is_none(), "a disabled menu row stays inert");
+    assert!(ui.app.actions.is_empty(), "a disabled row queues no action");
+    ui.key(Key::Escape, Modifiers::default());
+}
+
+#[test]
+fn empty_states_have_explicit_copy_in_each_redesigned_view() {
+    let mut ui = Ui::new();
+    assert!(hits::get("start.empty").is_some(), "empty recent documents");
+
+    ui.open_demo();
+    ui.app.font_view.search = "no-such-rune".to_string();
+    ui.frame();
+    assert!(hits::get("fontview.empty").is_some(), "empty search result");
+
+    ui.app.font_view.search.clear();
+    ui.app.doc.as_mut().unwrap().font.kerning.clear();
+    ui.app.actions.push(Action::ShowKerning);
+    ui.frame();
+    ui.frame();
+    assert!(hits::get("kerning.empty").is_some(), "empty kerning list");
+
+    ui.app.editor.tabs.clear();
+    ui.app.mode = crate::app::Mode::Edit;
+    ui.frame();
+    assert!(hits::get("editview.empty").is_some(), "empty editor canvas");
+    assert!(
+        hits::get("inspector.empty").is_some(),
+        "empty inspector sidebar"
+    );
+}
+

@@ -834,8 +834,12 @@ pub fn icon_button(
     tooltip: &str,
 ) -> egui::Response {
     let (rect, response) = ui.allocate_exact_size(egui::vec2(size, size), egui::Sense::click());
+    let focused = response.has_focus();
+    let pressed = response.is_pointer_button_down_on();
     let bg = if active {
         crate::theme::ink::accent()
+    } else if pressed || focused {
+        surface::selected()
     } else if response.hovered() {
         surface::field()
     } else {
@@ -846,7 +850,7 @@ pub fn icon_button(
     }
     let color = if active {
         icon.on_accent()
-    } else if response.hovered() {
+    } else if pressed || focused || response.hovered() {
         crate::theme::ink::text_strong()
     } else {
         crate::theme::ink::icon_muted()

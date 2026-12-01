@@ -314,9 +314,13 @@ fn tab_strip(app: &mut RunesApp, ui: &mut Ui) {
                 .layout_no_wrap(label.clone(), font.clone(), ink::text());
             let width = galley.size().x + 46.0;
             let (rect, response) = ui.allocate_exact_size(Vec2::new(width, 30.0), Sense::click());
+            let focused = response.has_focus();
             if is_active {
                 ui.painter()
                     .rect_filled(rect, Radius::MD, ink::accent_dark());
+            } else if focused {
+                ui.painter()
+                    .rect_filled(rect, Radius::MD, surface::selected());
             } else if response.hovered() {
                 ui.painter().rect_filled(rect, Radius::MD, surface::hover());
             }
@@ -327,6 +331,8 @@ fn tab_strip(app: &mut RunesApp, ui: &mut Ui) {
                 font.clone(),
                 if is_active {
                     ink::on_accent()
+                } else if focused {
+                    ink::text_strong()
                 } else {
                     ink::muted()
                 },
@@ -344,7 +350,7 @@ fn tab_strip(app: &mut RunesApp, ui: &mut Ui) {
                 ui.painter(),
                 close_rect.shrink(4.5),
                 Icon::Close,
-                if close_response.hovered() || is_active {
+                if close_response.hovered() || close_response.has_focus() || is_active {
                     if is_active {
                         ink::on_accent()
                     } else {
@@ -391,6 +397,11 @@ fn canvas(app: &mut RunesApp, ui: &mut Ui) {
             t("No rune open"),
             theme::font(theme::type_scale::SMALL),
             ink::faint(),
+        );
+        crate::ui::hits::record(
+            ui,
+            "editview.empty",
+            Rect::from_center_size(rect.center(), Vec2::new(160.0, 18.0)),
         );
         return;
     }

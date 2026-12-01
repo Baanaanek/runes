@@ -34,22 +34,28 @@ pub fn button_enabled(ui: &mut Ui, label: &str, kind: ButtonKind, enabled: bool)
     let (rect, response) = ui.allocate_exact_size(size, sense);
     crate::ui::hits::record(ui, label, rect);
     let hovered = enabled && response.hovered();
+    let focused = enabled && response.has_focus();
     let pressed = enabled && response.is_pointer_button_down_on();
     let (bg, fg, stroke) = match kind {
         ButtonKind::Primary => {
             let bg = if !enabled {
-                surface::border()
-            } else if pressed || hovered {
+                surface::field()
+            } else if pressed || hovered || focused {
                 ink::accent_deep()
             } else {
                 ink::accent_dark()
             };
-            (bg, ink::on_accent(), Stroke::NONE)
+            let fg = if enabled {
+                ink::on_accent()
+            } else {
+                ink::faint()
+            };
+            (bg, fg, Stroke::NONE)
         }
         ButtonKind::Secondary => {
             let bg = if !enabled {
                 surface::panel()
-            } else if pressed {
+            } else if pressed || focused {
                 surface::selected()
             } else if hovered {
                 surface::hover()
@@ -60,7 +66,7 @@ pub fn button_enabled(ui: &mut Ui, label: &str, kind: ButtonKind, enabled: bool)
             (bg, fg, Stroke::NONE)
         }
         ButtonKind::Ghost => {
-            let bg = if hovered {
+            let bg = if hovered || focused {
                 surface::hover()
             } else {
                 Color32::TRANSPARENT
@@ -310,6 +316,18 @@ pub fn checkbox(ui: &mut Ui, value: &mut bool, label: &str) -> Response {
     let size = Vec2::new(17.0 + 8.0 + galley.size().x, 22.0);
     let (rect, mut response) = ui.allocate_exact_size(size, Sense::click());
     crate::ui::hits::record(ui, label, rect);
+    let focused = response.has_focus();
+    if focused || response.hovered() {
+        ui.painter().rect_filled(
+            rect,
+            Radius::SM,
+            if focused {
+                surface::selected()
+            } else {
+                surface::hover()
+            },
+        );
+    }
     let box_rect = Rect::from_min_size(
         Pos2::new(rect.left(), rect.center().y - 7.5),
         Vec2::splat(15.0),
@@ -334,13 +352,17 @@ pub fn checkbox(ui: &mut Ui, value: &mut bool, label: &str) -> Response {
         Align2::LEFT_CENTER,
         label,
         crate::theme::font(type_scale::SMALL),
-        ink::muted(),
+        if focused {
+            ink::text_strong()
+        } else {
+            ink::muted()
+        },
     );
     if response.clicked() {
         *value = !*value;
         response.mark_changed();
     }
-    response
+    response.on_hover_cursor(egui::CursorIcon::PointingHand)
 }
 
 /// Segmented control with icons only.
@@ -360,6 +382,12 @@ pub fn segmented_icons(ui: &mut Ui, icons_list: &[(Icon, &str)], selected: &mut 
         if *selected == index {
             ui.painter()
                 .rect_filled(cell.shrink(1.0), Radius::FULL, ink::accent_dark());
+        } else if response.has_focus() {
+            ui.painter()
+                .rect_filled(cell.shrink(1.0), Radius::FULL, surface::selected());
+        } else if response.hovered() {
+            ui.painter()
+                .rect_filled(cell.shrink(1.0), Radius::FULL, surface::hover());
         }
         icons::paint(
             ui.painter(),
@@ -367,6 +395,8 @@ pub fn segmented_icons(ui: &mut Ui, icons_list: &[(Icon, &str)], selected: &mut 
             *icon,
             if *selected == index {
                 icon.on_accent()
+            } else if response.has_focus() || response.hovered() {
+                ink::text_strong()
             } else {
                 ink::icon_muted()
             },
@@ -388,6 +418,8 @@ pub fn chip(ui: &mut Ui, label: &str, selected: bool) -> Response {
     let (rect, response) = ui.allocate_exact_size(size, Sense::click());
     let (bg, fg, stroke) = if selected {
         (ink::accent_dark(), ink::on_accent(), Stroke::NONE)
+    } else if response.has_focus() {
+        (surface::selected(), ink::text_strong(), Stroke::NONE)
     } else if response.hovered() {
         (
             surface::hover(),
@@ -401,10 +433,8 @@ pub fn chip(ui: &mut Ui, label: &str, selected: bool) -> Response {
             Stroke::new(1.0_f32, surface::border()),
         )
     };
-    if bg != Color32::TRANSPARENT {
-        ui.painter()
-            .rect(rect, Radius::FULL, bg, stroke, egui::StrokeKind::Inside);
-    }
+    ui.painter()
+        .rect(rect, Radius::FULL, bg, stroke, egui::StrokeKind::Inside);
     ui.painter().text(
         rect.center(),
         Align2::CENTER_CENTER,
@@ -423,6 +453,12 @@ pub fn color_swatch(ui: &mut Ui, color: Color32, selected: bool) -> Response {
     if selected {
         ui.painter()
             .circle_stroke(dot.center(), 8.0, Stroke::new(1.5_f32, ink::text()));
+    } else if response.has_focus() {
+        ui.painter()
+            .circle_stroke(dot.center(), 8.0, Stroke::new(1.5_f32, ink::accent_ink()));
+    } else if response.hovered() {
+        ui.painter()
+            .circle_stroke(dot.center(), 8.0, Stroke::new(1.0_f32, surface::border()));
     }
     response
 }

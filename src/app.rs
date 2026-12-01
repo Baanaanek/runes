@@ -2587,7 +2587,7 @@ impl RunesApp {
             style.spacing.interact_size.y = theme::theme_row_height();
         }
         egui::MenuBar::new().ui(ui, |ui| {
-            ui.menu_button(t("Runes"), |ui| {
+            let runes_menu = ui.menu_button(t("Runes"), |ui| {
                 menu_begin(ui);
                 if menu_icon_item(ui, Icon::Info, t("About Runes"), true).clicked() {
                     actions.push(Action::About);
@@ -2603,6 +2603,7 @@ impl RunesApp {
                     ui.close();
                 }
             });
+            crate::ui::hits::record(ui, "menu.runes", runes_menu.response.rect);
             let file_menu = ui.menu_button(t("File"), |ui| {
                 menu_begin(ui);
                 if menu_icon_item(ui, Icon::Plus, t("New"), true).clicked() {
@@ -2634,7 +2635,7 @@ impl RunesApp {
                     }
                 });
                 let row = import_response.rect;
-                let color = if import_response.hovered() {
+                let color = if import_response.hovered() || import_response.has_focus() {
                     ink::text_strong()
                 } else {
                     ink::text()
@@ -2721,13 +2722,14 @@ impl RunesApp {
                     ui.close();
                 }
             });
+            crate::ui::hits::record(ui, "menu.file", file_menu.response.rect);
             if self.screenshot_file_menu {
                 egui::Popup::open_id(
                     ui.ctx(),
                     egui::Popup::default_response_id(&file_menu.response),
                 );
             }
-            ui.menu_button(t("Edit"), |ui| {
+            let edit_menu = ui.menu_button(t("Edit"), |ui| {
                 menu_begin(ui);
                 let can_undo = self.doc.as_ref().map(|d| d.can_undo()).unwrap_or(false);
                 if menu_icon_item(ui, Icon::Undo, t("Undo\tCtrl+Z"), can_undo)
@@ -2774,7 +2776,8 @@ impl RunesApp {
                     ui.close();
                 }
             });
-            ui.menu_button(t("View"), |ui| {
+            crate::ui::hits::record(ui, "menu.edit", edit_menu.response.rect);
+            let view_menu = ui.menu_button(t("View"), |ui| {
                 menu_begin(ui);
                 if menu_icon_item(ui, Icon::Grid, t("Font View\tCtrl+1"), true).clicked() {
                     actions.push(Action::ShowFontView);
@@ -2815,6 +2818,7 @@ impl RunesApp {
                     ui.close();
                 }
             });
+            crate::ui::hits::record(ui, "menu.view", view_menu.response.rect);
             let rune_menu = ui.menu_button(t("Rune"), |ui| {
                 menu_begin(ui);
                 if menu_icon_item(ui, Icon::Plus, t("Add Rune"), true).clicked() {
@@ -2840,7 +2844,7 @@ impl RunesApp {
                 }
             });
             crate::ui::hits::record(ui, "menu.rune", rune_menu.response.rect);
-            ui.menu_button(t("Layer"), |ui| {
+            let layer_menu = ui.menu_button(t("Layer"), |ui| {
                 menu_begin(ui);
                 if menu_icon_item(ui, Icon::Layers, t("Add Backup Layer"), true).clicked() {
                     actions.push(Action::AddBackupLayer);
@@ -2855,6 +2859,7 @@ impl RunesApp {
                     ui.close();
                 }
             });
+            crate::ui::hits::record(ui, "menu.layer", layer_menu.response.rect);
             let path_menu = ui.menu_button(t("Path"), |ui| {
                 menu_begin(ui);
                 let force = ui.input(|input| input.modifiers.alt);
@@ -2985,7 +2990,7 @@ impl RunesApp {
                 }
             });
             crate::ui::hits::record(ui, "menu.path", path_menu.response.rect);
-            ui.menu_button(t("Window"), |ui| {
+            let window_menu = ui.menu_button(t("Window"), |ui| {
                 menu_begin(ui);
                 if menu_icon_item(ui, Icon::PanelLeft, t("Start Window"), true).clicked() {
                     self.mode = Mode::Start;
@@ -3008,7 +3013,8 @@ impl RunesApp {
                     ui.close();
                 }
             });
-            ui.menu_button(t("Help"), |ui| {
+            crate::ui::hits::record(ui, "menu.window", window_menu.response.rect);
+            let help_menu = ui.menu_button(t("Help"), |ui| {
                 menu_begin(ui);
                 if menu_icon_item(ui, Icon::Info, t("Keyboard Shortcuts"), true).clicked() {
                     actions.push(Action::Shortcuts);
@@ -3019,6 +3025,7 @@ impl RunesApp {
                     ui.close();
                 }
             });
+            crate::ui::hits::record(ui, "menu.help", help_menu.response.rect);
 
             ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
                 if self.doc.is_some() {
@@ -3311,14 +3318,19 @@ fn menu_row(
         Vec2::new(ui.available_width(), theme::theme_row_height()),
         sense,
     );
+    crate::ui::hits::record(ui, label, rect);
     let hovered = enabled && response.hovered();
+    let focused = enabled && response.has_focus();
+    let pressed = enabled && response.is_pointer_button_down_on();
     let painter = ui.painter();
-    if hovered {
+    if focused || pressed {
+        painter.rect_filled(rect, Radius::SM, surface::selected());
+    } else if hovered {
         painter.rect_filled(rect, Radius::SM, surface::field());
     }
     let color = if !enabled {
         ink::faint()
-    } else if hovered {
+    } else if focused || pressed || hovered {
         ink::text_strong()
     } else {
         ink::text()

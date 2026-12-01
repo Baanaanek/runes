@@ -1041,7 +1041,14 @@ fn new_document_window(
                                         rect,
                                         Radius::MD,
                                         fill,
-                                        Stroke::new(1.0_f32, surface::border_soft()),
+                                        Stroke::new(
+                                            if response.has_focus() { 1.5_f32 } else { 1.0_f32 },
+                                            if response.has_focus() {
+                                                ink::accent_ink()
+                                            } else {
+                                                surface::border_soft()
+                                            },
+                                        ),
                                         egui::StrokeKind::Inside,
                                     );
                                 }

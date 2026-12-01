@@ -201,7 +201,7 @@ fn pairs_panel(app: &mut RunesApp, ui: &mut Ui) {
                 .collect();
             if visible.is_empty() {
                 ui.add_space(theme::space::XS);
-                ui.label(
+                let empty = ui.label(
                     egui::RichText::new(if font.kerning.is_empty() {
                         t("No kerning entries yet. Choose two glyphs and set a value.")
                     } else {
@@ -210,6 +210,7 @@ fn pairs_panel(app: &mut RunesApp, ui: &mut Ui) {
                     .font(theme::font(theme::type_scale::CAPTION))
                     .color(ink::faint()),
                 );
+                crate::ui::hits::record(ui, "kerning.empty", empty.rect);
                 return;
             }
             for (index, pair) in visible {
@@ -220,6 +221,8 @@ fn pairs_panel(app: &mut RunesApp, ui: &mut Ui) {
                 if active {
                     ui.painter()
                         .rect_filled(rect, Radius::MD, ink::accent_dark());
+                } else if response.has_focus() {
+                    ui.painter().rect_filled(rect, Radius::SM, surface::selected());
                 } else if response.hovered() {
                     ui.painter().rect_filled(rect, Radius::SM, surface::hover());
                 }
@@ -231,6 +234,8 @@ fn pairs_panel(app: &mut RunesApp, ui: &mut Ui) {
                     theme::font(theme::type_scale::CAPTION),
                     if active {
                         ink::on_accent()
+                    } else if response.has_focus() {
+                        ink::text_strong()
                     } else if pair.is_group() {
                         ink::muted()
                     } else {
