@@ -92,8 +92,17 @@ Version 2.
 
 Ascender, Cap Height, x-Höhe und Descender werden pro Master gespeichert. Sie
 sind im Edit View als vertikale Metriken editierbar und gelten für alle Runen
-des Masters; ihre Werte werden unverändert in der Datei abgelegt. Mehrere
-Master sind im Modell bereits vorgesehen; Interpolation folgt in Phase 4.
+des Masters; ihre Werte werden unverändert in der Datei abgelegt.
+
+Mehrere Master werden über Font Info verwaltet: anlegen, duplizieren,
+entfernen, umsortieren und benennen. Jede Rune besitzt pro Master genau eine
+Masterebene (`kind: "master"`, `master` ist der Index in `masters`). Ein neuer
+Master erhält leere Ebenen für alle Runen, ein duplizierter Master kopiert
+Metriken und vorhandene Ebenen. Beim Entfernen werden nur die Ebenen dieses
+Masters gelöscht und alle höheren Indizes heruntergezählt; der letzte Master
+kann nicht entfernt werden. `master_order` folgt der sichtbaren Reihenfolge.
+Die Master-Verwaltung nutzt die bestehende Struktur und ändert die
+Formatversion deshalb nicht. Interpolation folgt in Phase 4.
 
 ### Rune
 

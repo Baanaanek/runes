@@ -1430,6 +1430,156 @@ impl Font {
         self.masters.iter().position(|m| m.id == id)
     }
 
+    /// Returns a display name that no existing master uses. An empty base
+    /// falls back to `Master`, so the dialog never creates unnamed entries.
+    pub fn unique_master_name(&self, base: &str) -> String {
+        let base = base.trim();
+        let base = if base.is_empty() { "Master" } else { base };
+        if !self.masters.iter().any(|master| master.name == base) {
+            return base.to_string();
+        }
+        for number in 2..10_000 {
+            let candidate = format!("{base} {number}");
+            if !self
+                .masters
+                .iter()
+                .any(|master| master.name == candidate)
+            {
+                return candidate;
+            }
+        }
+        base.to_string()
+    }
+
+    /// Adds an empty master with one fresh master layer for every rune.
+    pub fn add_master(&mut self) -> usize {
+        let id = self.take_id();
+        let mut master = Master::regular(id);
+        master.name = self.unique_master_name("Master");
+        self.insert_master(master, None)
+    }
+
+    /// Copies a master's metrics and every layer belonging to it. The copy is
+    /// independent: later edits to either master do not affect the other.
+    pub fn duplicate_master(&mut self, index: usize) -> Option<usize> {
+        let mut master = self.masters.get(index)?.clone();
+        master.id = self.take_id();
+        master.name = self.unique_master_name(&format!("{} copy", master.name));
+        Some(self.insert_master(master, Some(index)))
+    }
+
+    fn insert_master(&mut self, master: Master, source: Option<usize>) -> usize {
+        let index = self.masters.len();
+        let master_name = master.name.clone();
+        self.master_order.push(master.id);
+        self.masters.push(master);
+
+        // Layer ids are allocated locally so the borrow checker can keep the
+        // rune list borrowed for the whole copy.
+        let mut next_id = self.next_id;
+        for rune in &mut self.runes {
+            let mut layers = Vec::new();
+            if let Some(source) = source {
+                layers = rune
+                    .layers
+                    .iter()
+                    .filter(|layer| {
+                        layer.master == source && layer.kind != LayerKind::Background
+                    })
+                    .cloned()
+                    .collect();
+                for layer in &mut layers {
+                    layer.id = next_id;
+                    next_id += 1;
+                    layer.master = index;
+                    if layer.kind == LayerKind::Master {
+                        layer.name = master_name.clone();
+                    }
+                    if layer.associated_master == Some(source) {
+                        layer.associated_master = Some(index);
+                    }
+                }
+            }
+            if !layers.iter().any(|layer| layer.kind == LayerKind::Master) {
+                let mut layer =
+                    Layer::new_master(next_id, &master_name, index, self.units_per_em * 0.5);
+                layer.id = next_id;
+                next_id += 1;
+                layers.push(layer);
+            }
+            rune.layers.extend(layers);
+        }
+        self.next_id = next_id;
+        index
+    }
+
+    /// Removes a master and all of its layers, reindexing the remaining
+    /// masters. The last master cannot be removed.
+    pub fn remove_master(&mut self, index: usize) -> bool {
+        if self.masters.len() <= 1 || index >= self.masters.len() {
+            return false;
+        }
+        let removed_id = self.masters.remove(index).id;
+        self.master_order.retain(|id| *id != removed_id);
+        for rune in &mut self.runes {
+            rune.layers.retain(|layer| layer.master != index);
+            for layer in &mut rune.layers {
+                if layer.master > index {
+                    layer.master -= 1;
+                }
+                match layer.associated_master {
+                    Some(associated) if associated == index => layer.associated_master = None,
+                    Some(associated) if associated > index => {
+                        layer.associated_master = Some(associated - 1)
+                    }
+                    _ => {}
+                }
+            }
+        }
+        self.repair_layers();
+        true
+    }
+
+    /// Moves a master in the visible order and remaps every layer reference so
+    /// indices stay valid. `master_order` follows the new order.
+    pub fn move_master(&mut self, from: usize, to: usize) -> bool {
+        if from >= self.masters.len() || to >= self.masters.len() || from == to {
+            return false;
+        }
+        let old_ids: Vec<u64> = self.masters.iter().map(|master| master.id).collect();
+        let master = self.masters.remove(from);
+        self.masters.insert(to, master);
+        let new_ids: Vec<u64> = self.masters.iter().map(|master| master.id).collect();
+        for rune in &mut self.runes {
+            for layer in &mut rune.layers {
+                if let Some(old_id) = old_ids.get(layer.master) {
+                    if let Some(new_index) = new_ids.iter().position(|id| id == old_id) {
+                        layer.master = new_index;
+                    }
+                }
+                if let Some(associated) = layer.associated_master {
+                    if let Some(old_id) = old_ids.get(associated) {
+                        layer.associated_master = new_ids.iter().position(|id| id == old_id);
+                    }
+                }
+            }
+        }
+        self.master_order = new_ids;
+        true
+    }
+
+    /// Keeps the master layer labels in sync after a rename in Font Info.
+    pub fn sync_master_layer_names(&mut self, index: usize) {
+        let Some(name) = self.masters.get(index).map(|master| master.name.clone()) else {
+            return;
+        };
+        for rune in &mut self.runes {
+            if let Some(layer) = rune.master_layer_mut(index) {
+                layer.name = name.clone();
+            }
+        }
+    }
+
     pub fn rune_index_by_id(&self, id: u64) -> Option<usize> {
         self.runes.iter().position(|r| r.id == id)
     }
@@ -2266,6 +2416,105 @@ mod tests {
             code: String::new()
         }
         .is_valid_tag());
+    }
+
+    #[test]
+    fn master_management_adds_duplicates_removes_reorders_and_roundtrips() {
+        let mut font = crate::demo::build_demo_font();
+        let regular_width = font
+            .rune_by_name("A")
+            .unwrap()
+            .master_layer(0)
+            .unwrap()
+            .width;
+        let regular_shapes = font
+            .rune_by_name("A")
+            .unwrap()
+            .master_layer(0)
+            .unwrap()
+            .shapes
+            .len();
+
+        let blank = font.add_master();
+        assert_eq!(font.masters.len(), 2);
+        assert_eq!(font.master_order.len(), 2);
+        assert_eq!(font.masters[blank].name, "Master");
+        for rune in &font.runes {
+            let layers: Vec<&Layer> = rune
+                .layers
+                .iter()
+                .filter(|layer| layer.kind == LayerKind::Master && layer.master == blank)
+                .collect();
+            assert_eq!(layers.len(), 1, "one master layer for {}", rune.name);
+            assert!(layers[0].shapes.is_empty(), "a new master starts empty");
+        }
+
+        let duplicate = font.duplicate_master(0).expect("duplicate regular");
+        assert_eq!(font.masters.len(), 3);
+        assert_eq!(font.masters[duplicate].name, "Regular copy");
+        let copied = font
+            .rune_by_name("A")
+            .unwrap()
+            .master_layer(duplicate)
+            .unwrap();
+        assert_eq!(copied.shapes.len(), regular_shapes);
+        assert_eq!(copied.width, regular_width);
+
+        if let Some(layer) = font
+            .runes
+            .iter_mut()
+            .find(|rune| rune.name == "A")
+            .and_then(|rune| rune.master_layer_mut(duplicate))
+        {
+            layer.width = 777.0;
+        }
+        assert_eq!(
+            font.rune_by_name("A")
+                .unwrap()
+                .master_layer(0)
+                .unwrap()
+                .width,
+            regular_width,
+            "duplicated layers are independent"
+        );
+
+        let duplicate_id = font.masters[duplicate].id;
+        assert!(font.move_master(duplicate, 0));
+        assert_eq!(font.masters[0].id, duplicate_id);
+        assert_eq!(font.master_order[0], duplicate_id);
+        assert_eq!(
+            font.rune_by_name("A")
+                .unwrap()
+                .master_layer(0)
+                .unwrap()
+                .width,
+            777.0,
+            "layer references follow the reordered master"
+        );
+
+        let removed_id = font.masters[1].id;
+        assert!(font.remove_master(1));
+        assert_eq!(font.masters.len(), 2);
+        assert!(font.master_index_by_id(removed_id).is_none());
+        assert_eq!(font.master_order.len(), 2);
+        for rune in &font.runes {
+            assert!(rune.layers.iter().all(|layer| layer.master < 2));
+            assert!(rune.master_layer(0).is_some());
+            assert!(rune.master_layer(1).is_some());
+        }
+
+        let json = DocumentFile::wrap(font.clone()).to_json().unwrap();
+        let loaded = DocumentFile::from_json(&json).unwrap();
+        assert_eq!(loaded.masters.len(), 2);
+        assert_eq!(loaded.master_order.len(), 2);
+        assert_eq!(loaded.masters[0].id, duplicate_id);
+        assert_eq!(loaded.masters[0].name, "Regular copy");
+        assert!(loaded.runes.iter().all(|rune| {
+            rune.master_layer(0).is_some() && rune.master_layer(1).is_some()
+        }));
+
+        let mut single = Font::new("Single");
+        assert!(!single.remove_master(0), "the last master stays");
     }
 
     #[test]

@@ -557,6 +557,25 @@ impl RunesApp {
                 self.mode = Mode::Font;
             }
         }
+        if view == "master-management" {
+            let mut state = None;
+            if let Some(doc) = self.doc.as_mut() {
+                if let Some(index) = doc.font.duplicate_master(0) {
+                    doc.font.masters[index].name = "Bold".to_string();
+                    doc.font.masters[index].weight = 700.0;
+                    doc.font.sync_master_layer_names(index);
+                    doc.active_master = index;
+                    doc.dirty = false;
+                    state = Some((ui::dialogs::FontInfoState::new(&doc.font), index));
+                }
+            }
+            if let Some((mut state, index)) = state {
+                state.tab = 1;
+                state.master = index;
+                self.modal = Modal::FontInfo(state);
+            }
+            self.mode = Mode::Font;
+        }
         if view == "kerning" {
             if let Some(doc) = self.doc.as_mut() {
                 let t_id = doc.font.rune_by_name("T").map(|rune| rune.id);
@@ -2015,6 +2034,37 @@ impl RunesApp {
         if let Some(doc) = self.doc.as_mut() {
             f(doc, tab.rune_id, tab.layer_id, &selection);
         }
+    }
+
+    /// Font Info can add, remove or reorder masters. Open editor tabs may
+    /// still point at a layer that no longer exists; move them to the active
+    /// master layer of the same rune and drop stale selections.
+    pub fn repair_editor_after_master_change(&mut self) {
+        self.vertical_metric_master = None;
+        self.vertical_metric_gesture = false;
+        let Some(doc) = self.doc.as_ref() else {
+            return;
+        };
+        let active_master = doc.active_master;
+        for tab in &mut self.editor.tabs {
+            if doc.layer(tab.rune_id, tab.layer_id).is_some() {
+                continue;
+            }
+            let fallback = doc
+                .font
+                .runes
+                .iter()
+                .find(|rune| rune.id == tab.rune_id)
+                .and_then(|rune| rune.master_layer(active_master).or_else(|| rune.layers.first()))
+                .map(|layer| layer.id);
+            if let Some(layer_id) = fallback {
+                tab.layer_id = layer_id;
+                tab.selection.clear();
+                tab.anchor = None;
+                tab.guide = None;
+            }
+        }
+        self.clamp_editor_selection();
     }
 
     fn clamp_editor_selection(&mut self) {

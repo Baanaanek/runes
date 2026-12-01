@@ -2287,6 +2287,80 @@ fn font_info_exports_and_parameters_commit_as_one_undo_step() {
 }
 
 #[test]
+fn master_management_adds_a_master_with_layers_and_persists() {
+    let mut ui = Ui::new();
+    ui.open_demo();
+    ui.key(Key::I, command());
+    assert!(matches!(ui.app.modal, Modal::FontInfo(_)));
+
+    ui.click("fontinfo.tab.masters");
+    ui.click("fontinfo.master.add");
+    // The dialog rebuilds its layout after the master list grows; let it settle
+    // before pressing the new master's name field.
+    ui.frame();
+    ui.frame();
+    assert_eq!(
+        ui.app.doc.as_ref().unwrap().font.masters.len(),
+        1,
+        "the master stays in the dialog draft until Done"
+    );
+
+    ui.click("fontinfo.master.name");
+    for _ in 0..6 {
+        ui.key(Key::Backspace, Modifiers::default());
+    }
+    ui.type_text("Bold");
+    ui.click(crate::i18n::t("Done"));
+
+    {
+        let doc = ui.app.doc.as_ref().unwrap();
+        assert_eq!(doc.font.masters.len(), 2);
+        assert_eq!(doc.font.masters[1].name, "Bold");
+        assert_eq!(doc.font.master_order.len(), 2);
+        for rune in &doc.font.runes {
+            let layer = rune
+                .master_layer(1)
+                .unwrap_or_else(|| panic!("missing master layer for {}", rune.name));
+            assert_eq!(layer.name, "Bold");
+        }
+        assert!(doc.dirty);
+    }
+
+    ui.key(Key::Z, command());
+    {
+        let doc = ui.app.doc.as_ref().unwrap();
+        assert_eq!(doc.font.masters.len(), 1);
+        assert!(doc.font.runes.iter().all(|rune| {
+            rune.layers
+                .iter()
+                .filter(|layer| layer.kind == crate::model::LayerKind::Master)
+                .count()
+                == 1
+        }));
+    }
+    ui.key(Key::Z, command_shift());
+    assert_eq!(ui.app.doc.as_ref().unwrap().font.masters.len(), 2);
+
+    let path = sample_path("master-management.runes");
+    ui.app
+        .doc
+        .as_mut()
+        .unwrap()
+        .save_as(&path)
+        .expect("save master management");
+    let reopened = Document::open(&path).expect("reopen master management");
+    assert_eq!(reopened.font.masters.len(), 2);
+    assert_eq!(reopened.font.masters[1].name, "Bold");
+    assert!(reopened
+        .font
+        .runes
+        .iter()
+        .all(|rune| rune.master_layer(1).is_some()));
+
+    let _ = std::fs::remove_file(&path);
+}
+
+#[test]
 fn vertical_metrics_drag_undo_redo_and_persist() {
     let mut ui = Ui::new();
     ui.open_demo();

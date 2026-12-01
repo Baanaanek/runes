@@ -115,15 +115,24 @@ pub fn show(app: &mut RunesApp, ctx: &egui::Context) {
                 return;
             }
             if apply {
+                let previous_master_id = app
+                    .doc
+                    .as_ref()
+                    .and_then(|doc| doc.font.masters.get(doc.active_master))
+                    .map(|master| master.id);
                 if let Some(doc) = app.doc.as_mut() {
                     if doc.font != state.draft {
                         doc.snapshot();
                         doc.font = state.draft;
                         doc.font.repair_layers();
+                        doc.active_master = previous_master_id
+                            .and_then(|id| doc.font.master_index_by_id(id))
+                            .unwrap_or(0);
                         doc.dirty = true;
                         app.notify(t("Font info updated"));
                     }
                 }
+                app.repair_editor_after_master_change();
                 return;
             }
             app.modal = Modal::FontInfo(state);
@@ -746,17 +755,101 @@ fn general_tab(ui: &mut Ui, font: &mut Font) {
 }
 
 fn masters_tab(ui: &mut Ui, font: &mut Font, selected_master: &mut usize) {
+    enum MasterAction {
+        Add,
+        Duplicate,
+        MoveLeft,
+        MoveRight,
+        Remove,
+    }
+
     let master_count = font.masters.len();
-    ui.horizontal(|ui| {
-        for index in 0..master_count {
-            let name = &font.masters[index].name;
-            if widgets::chip(ui, name, *selected_master == index).clicked() {
-                *selected_master = index;
+    let index = (*selected_master).min(master_count.saturating_sub(1));
+    *selected_master = index;
+
+    widgets::section_label(ui, t("Masters"));
+    ui.horizontal_wrapped(|ui| {
+        for i in 0..master_count {
+            let name = &font.masters[i].name;
+            let response = widgets::chip(ui, name, index == i);
+            crate::ui::hits::record(ui, format!("fontinfo.master.chip.{i}"), response.rect);
+            if response.clicked() {
+                *selected_master = i;
             }
         }
     });
+    ui.add_space(5.0);
+
+    let mut action = None;
+    ui.horizontal(|ui| {
+        let add = widgets::icon_button(ui, Icon::Plus, 24.0, t("Add master"));
+        crate::ui::hits::record(ui, "fontinfo.master.add", add.rect);
+        if add.clicked() {
+            action = Some(MasterAction::Add);
+        }
+        let duplicate = widgets::icon_button(ui, Icon::Layers, 24.0, t("Duplicate master"));
+        crate::ui::hits::record(ui, "fontinfo.master.duplicate", duplicate.rect);
+        if duplicate.clicked() {
+            action = Some(MasterAction::Duplicate);
+        }
+        ui.add_space(4.0);
+        let left = widgets::icon_button(ui, Icon::ChevronLeft, 24.0, t("Move master left"));
+        crate::ui::hits::record(ui, "fontinfo.master.left", left.rect);
+        if left.clicked() && index > 0 {
+            action = Some(MasterAction::MoveLeft);
+        }
+        let right = widgets::icon_button(ui, Icon::ChevronRight, 24.0, t("Move master right"));
+        crate::ui::hits::record(ui, "fontinfo.master.right", right.rect);
+        if right.clicked() && index + 1 < master_count {
+            action = Some(MasterAction::MoveRight);
+        }
+        ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
+            let remove_tip = if master_count > 1 {
+                t("Remove master")
+            } else {
+                t("The last master cannot be removed")
+            };
+            let remove = widgets::icon_button(ui, Icon::Trash, 24.0, remove_tip);
+            crate::ui::hits::record(ui, "fontinfo.master.remove", remove.rect);
+            if remove.clicked() && master_count > 1 {
+                action = Some(MasterAction::Remove);
+            }
+            ui.label(
+                egui::RichText::new(format!("{} / {}", index + 1, master_count))
+                    .font(theme::font(9.5))
+                    .color(ink::faint()),
+            );
+        });
+    });
+
+    if let Some(action) = action {
+        match action {
+            MasterAction::Add => *selected_master = font.add_master(),
+            MasterAction::Duplicate => {
+                if let Some(new_index) = font.duplicate_master(index) {
+                    *selected_master = new_index;
+                }
+            }
+            MasterAction::MoveLeft => {
+                if font.move_master(index, index - 1) {
+                    *selected_master = index - 1;
+                }
+            }
+            MasterAction::MoveRight => {
+                if font.move_master(index, index + 1) {
+                    *selected_master = index + 1;
+                }
+            }
+            MasterAction::Remove => {
+                if font.remove_master(index) {
+                    *selected_master = index.min(font.masters.len().saturating_sub(1));
+                }
+            }
+        }
+        return;
+    }
+
     ui.add_space(8.0);
-    let index = (*selected_master).min(master_count.saturating_sub(1));
     let master = font.masters[index].clone();
     let mut name = master.name.clone();
     let mut ascender = master.ascender;
@@ -765,14 +858,27 @@ fn masters_tab(ui: &mut Ui, font: &mut Font, selected_master: &mut usize) {
     let mut descender = master.descender;
     let mut weight = master.weight;
     let mut width = master.width;
+    let mut italic = master.italic_angle;
 
+    let mut name_lost_focus = false;
+    ui.horizontal(|ui| {
+        widgets::field_label(ui, t("Master name"));
+        let name_response = ui.add(
+            egui::TextEdit::singleline(&mut name)
+                .id(Id::new("fontinfo-master-name"))
+                .desired_width(140.0)
+                .font(theme::font(12.5))
+                .margin(Vec2::new(8.0, 5.0))
+                .hint_text(t("Regular")),
+        );
+        name_lost_focus = name_response.lost_focus();
+        crate::ui::hits::record(ui, "fontinfo.master.name", name_response.rect);
+    });
+    ui.add_space(4.0);
     egui::Grid::new("master-fields")
         .num_columns(4)
         .spacing(Vec2::new(14.0, 8.0))
         .show(ui, |ui| {
-            widgets::field_label(ui, t("Master name"));
-            widgets::text_input(ui, &mut name, t("Regular"), 140.0);
-            ui.end_row();
             widgets::field_label(ui, t("Ascender"));
             widgets::number_input(ui, &mut ascender, t("units"), 90.0);
             widgets::field_label(ui, t("Descender"));
@@ -788,24 +894,44 @@ fn masters_tab(ui: &mut Ui, font: &mut Font, selected_master: &mut usize) {
             widgets::field_label(ui, t("Width"));
             widgets::number_input(ui, &mut width, "", 90.0);
             ui.end_row();
+            widgets::field_label(ui, t("Italic angle"));
+            widgets::number_input(ui, &mut italic, "°", 90.0);
+            ui.end_row();
         });
 
-    if name != master.name
-        || (ascender - master.ascender).abs() > 0.01
+    ui.add_space(4.0);
+    ui.label(
+        egui::RichText::new(t("Each master owns one layer per rune."))
+            .font(theme::font(9.5))
+            .color(ink::faint()),
+    );
+
+    if name.trim().is_empty() && name_lost_focus {
+        name = format!("Master {}", index + 1);
+    }
+    let name_changed = name != master.name;
+    if name_changed {
+        if let Some(target) = font.masters.get_mut(index) {
+            target.name = name;
+        }
+        font.sync_master_layer_names(index);
+    }
+    if (ascender - master.ascender).abs() > 0.01
         || (descender - master.descender).abs() > 0.01
         || (cap - master.cap_height).abs() > 0.01
         || (x_height - master.x_height).abs() > 0.01
         || (weight - master.weight).abs() > 0.01
         || (width - master.width).abs() > 0.01
+        || (italic - master.italic_angle).abs() > 0.01
     {
         if let Some(master) = font.masters.get_mut(index) {
-            master.name = name;
             master.ascender = ascender;
             master.descender = descender;
             master.cap_height = cap;
             master.x_height = x_height;
             master.weight = weight;
             master.width = width;
+            master.italic_angle = italic;
         }
     }
 }

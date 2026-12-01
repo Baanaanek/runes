@@ -9,8 +9,10 @@ Dateiauswahl; Grafik, Layout und Geometrie sind plattformneutral.
 > Zeichenwerkzeuge, Ebenen, Undo, SVG-Export, die professionellen
 > Pfadwerkzeuge sowie Kerning, Metrik-Schlüssel, automatische Ausrichtung und
 > vertikale Metriken sind implementiert und getestet. Font Info verwaltet jetzt
-> auch Exporte, OpenType-Feature-Code und benutzerdefinierte Parameter. Der
-> Funktionsumfang wird schrittweise ergänzt — siehe [Roadmap](#roadmap).
+> auch Exporte, OpenType-Feature-Code und benutzerdefinierte Parameter; die
+> Master-Verwaltung legt Master an, dupliziert, entfernt und sortiert sie und
+> hält für jede Rune die passenden Masterebenen bereit. Der Funktionsumfang
+> wird schrittweise ergänzt — siehe [Roadmap](#roadmap).
 
 ![Startfenster](docs/screenshot-start.png)
 
@@ -18,7 +20,7 @@ Dateiauswahl; Grafik, Layout und Geometrie sind plattformneutral.
 
 ```bash
 cargo run            # startet Runes
-cargo test           # 147 Tests, davon 38 UI-Interaktionstests
+cargo test           # 149 Tests, davon 39 UI-Interaktionstests
 cargo build --release
 ```
 
@@ -227,12 +229,20 @@ Komponenten, Ankern, einer Sicherungsebene und Kerning liegt unter
 - Features: OpenType-Feature-Code wird pro Tag (`liga`, `ss01`, …) gepflegt,
   mit Tag-Prüfung, Code-Editor und Hinzufügen/Entfernen. Der Code ist Teil des
   Projekts und übersteht Speichern und Wiederöffnen.
+- Master: Master anlegen, duplizieren, entfernen und nach links oder rechts
+  sortieren. Jeder neue Master erhält für jede Rune eine eigene Masterebene;
+  beim Duplizieren werden Metriken und vorhandene Ebenen mitkopiert, beim
+  Entfernen verschwinden nur die Ebenen dieses Masters. Der letzte Master
+  bleibt geschützt. Namen, vertikale Metriken, Gewicht, Breite und Kursivwinkel
+  werden im selben transaktionalen Schritt übernommen.
 - Parameter: frei benennbare Wertepaare mit Hinzufügen, Bearbeiten und
   Entfernen; sie werden im `.runes`-Dokument gespeichert.
 
   ![Font Info, Tab Exporte mit SVG-Einstellungen und Vorschau](docs/font-info-exports.png)
 
   ![Font Info, Tab Features mit liga-Code](docs/font-info-features.png)
+
+  ![Master-Verwaltung mit Regular und Bold, Ebenen und Metriken](docs/master-management.png)
 
 **Darstellung**
 - Vier Farbpaletten in Einstellungen → Darstellung → Farbpalette: **Limette**,
@@ -397,6 +407,13 @@ Abgedeckt sind:
   unverändert geladen. Export-Metadaten werden über die Checkbox geschaltet;
   Unit-Tests prüfen Formatversion 2, die Migration alter v1-Dateien sowie
   SVG-Metadaten und Koordinatengenauigkeit.
+- Master-Verwaltung: Ein neuer Master wird über den echten Font-Info-Tab
+  angelegt und benannt; jede Rune erhält eine eigene Masterebene. „Fertig“
+  übernimmt den gesamten Vorgang als einen Undo-Schritt, Undo und Redo stellen
+  Masterliste und Ebenen wieder her, und nach Speichern/Wiederöffnen stehen
+  beide Master samt Ebenen in der Datei. Unit-Tests decken zusätzlich
+  Duplizieren mit kopierter Geometrie, Entfernen mit Index-Remapping,
+  Umsortieren, den Schutz des letzten Masters und den Datei-Roundtrip ab.
 - Messhilfslinien: Das Werkzeug legt per Klick eine waagerechte und per
   Umschalt-Klick eine senkrechte Linie an, Ziehen verschiebt sie mit genau
   einem Undo-Schritt, der Inspector wählt und löscht sie, und nach Speichern
@@ -431,7 +448,7 @@ Eine `.runes`-Datei ist ein UTF-8-JSON-Dokument mit fester Wurzel:
 ```json
 {
   "format": "runes-document",
-  "formatVersion": 1,
+  "format_version": 2,
   "font": { "...": "..." }
 }
 ```
@@ -496,7 +513,11 @@ Schritten.
    (CFF/TTF), UFO-Import/-Export. **Fertig: Font Info** – transaktionaler
    Dialog mit Exporteinstellungen für SVG, OpenType-Feature-Code und
    benutzerdefinierten Parametern; Formatversion 2 lädt v1-Dateien mit
-   Defaults. **Als Nächstes offen: Master-Verwaltung.**
+   Defaults. **Fertig: Master-Verwaltung** – Master anlegen, duplizieren,
+   entfernen, umsortieren und bearbeiten; jede Rune führt pro Master eine
+   eigene Ebene, Index- und Ebenenverweise bleiben konsistent, der letzte
+   Master ist geschützt. **Als Nächstes offen: Interpolation und Variable
+   Fonts.**
 5. **Phase 5 — Erweitert:** OpenType-Feature-Editor, Hinting, Farbschriften,
    Python-Skripte, Plugin-Manager, Debian-Build.
 
