@@ -131,7 +131,7 @@ pub fn show(app: &mut RunesApp, ctx: &egui::Context) {
                 .collapsible(false)
                 .resizable(true)
                 .default_width(620.0)
-                .default_height(520.0)
+                .default_height(620.0)
                 .anchor(Align2::CENTER_CENTER, Vec2::ZERO)
                 .frame(window_frame())
                 .show(ctx, |ui| {
@@ -148,10 +148,22 @@ pub fn show(app: &mut RunesApp, ctx: &egui::Context) {
                     .as_ref()
                     .and_then(|doc| doc.font.masters.get(doc.active_master))
                     .map(|master| master.id);
+                let variable_changed = app
+                    .doc
+                    .as_ref()
+                    .map(|doc| {
+                        doc.font.axes != state.draft.axes
+                            || doc.font.instances != state.draft.instances
+                    })
+                    .unwrap_or(false);
+                let mut draft = state.draft;
+                if variable_changed {
+                    draft.normalize_variable_space();
+                }
                 if let Some(doc) = app.doc.as_mut() {
-                    if doc.font != state.draft {
+                    if doc.font != draft {
                         doc.snapshot();
-                        doc.font = state.draft;
+                        doc.font = draft;
                         doc.font.repair_layers();
                         doc.active_master = previous_master_id
                             .and_then(|id| doc.font.master_index_by_id(id))
@@ -672,6 +684,7 @@ fn font_info_body(ui: &mut Ui, state: &mut FontInfoState) -> FontInfoResult {
         ("font", t("Font")),
         ("masters", t("Masters")),
         ("interpolation", t("Interpolation")),
+        ("variable", t("Variable")),
         ("exports", t("Exports")),
         ("features", t("Features")),
         ("parameters", t("Parameters")),
@@ -692,9 +705,10 @@ fn font_info_body(ui: &mut Ui, state: &mut FontInfoState) -> FontInfoResult {
         0 => general_tab(ui, &mut state.draft),
         1 => masters_tab(ui, &mut state.draft, &mut state.master),
         2 => interpolation_tab(ui, state),
-        3 => exports_tab(ui, &mut state.draft),
-        4 => features_tab(ui, &mut state.draft),
-        5 => parameters_tab(ui, &mut state.draft),
+        3 => variable_tab(ui, &mut state.draft),
+        4 => exports_tab(ui, &mut state.draft),
+        5 => features_tab(ui, &mut state.draft),
+        6 => parameters_tab(ui, &mut state.draft),
         _ => notes_tab(ui, &mut state.draft),
     }
 
@@ -1211,6 +1225,286 @@ fn interpolation_preview_card(ui: &mut Ui, font: &Font, layer: &crate::model::La
         );
     }
     crate::render::draw_outlines(ui.painter(), &view, &contours, ink::text_strong(), None);
+}
+
+fn variable_tab(ui: &mut Ui, font: &mut Font) {
+    widgets::heading(ui, t("Variable font"));
+    ui.add_space(4.0);
+    ui.label(
+        egui::RichText::new(t(
+            "Define the design space and named instances. Variable OpenType export follows in a later step.",
+        ))
+        .font(theme::font(10.0))
+        .color(ink::muted()),
+    );
+    ui.add_space(8.0);
+
+    ScrollArea::vertical()
+        .max_height(470.0)
+        .auto_shrink([false, false])
+        .show(ui, |ui| {
+            widgets::section_label(ui, t("Axes"));
+            ui.label(
+                egui::RichText::new(t("Weight and width follow the master metrics."))
+                    .font(theme::font(9.5))
+                    .color(ink::faint()),
+            );
+            ui.add_space(4.0);
+            ui.horizontal(|ui| {
+                let weight = widgets::checkbox(ui, &mut font.axes.weight, t("Weight axis"));
+                crate::ui::hits::record(ui, "fontinfo.variable.axis.weight", weight.rect);
+                ui.add_space(10.0);
+                let width = widgets::checkbox(ui, &mut font.axes.width, t("Width axis"));
+                crate::ui::hits::record(ui, "fontinfo.variable.axis.width", width.rect);
+            });
+            ui.add_space(8.0);
+
+            let axis_tags: Vec<String> = font
+                .axes
+                .custom
+                .iter()
+                .map(|axis| axis.tag.clone())
+                .collect();
+            let duplicate_tags: Vec<bool> = axis_tags
+                .iter()
+                .enumerate()
+                .map(|(index, tag)| {
+                    axis_tags
+                        .iter()
+                        .enumerate()
+                        .any(|(other, candidate)| other != index && candidate == tag)
+                })
+                .collect();
+            let mut remove_axis = None;
+            for (index, axis) in font.axes.custom.iter_mut().enumerate() {
+                egui::Frame::new()
+                    .fill(surface::panel())
+                    .stroke(Stroke::new(1.0_f32, surface::border_soft()))
+                    .corner_radius(Radius::SM)
+                    .inner_margin(Margin::same(9))
+                    .show(ui, |ui| {
+                        ui.horizontal(|ui| {
+                            widgets::field_label(ui, t("Tag"));
+                            let tag = widgets::text_input_with_id(
+                                ui,
+                                &mut axis.tag,
+                                "opsz",
+                                54.0,
+                                Id::new(("fontinfo-variable-axis-tag", index)),
+                            );
+                            crate::ui::hits::record(
+                                ui,
+                                format!("fontinfo.variable.axis.tag.{index}"),
+                                tag.rect,
+                            );
+                            widgets::field_label(ui, t("Name"));
+                            let name = widgets::text_input_with_id(
+                                ui,
+                                &mut axis.name,
+                                t("Custom axis"),
+                                150.0,
+                                Id::new(("fontinfo-variable-axis-name", index)),
+                            );
+                            crate::ui::hits::record(
+                                ui,
+                                format!("fontinfo.variable.axis.name.{index}"),
+                                name.rect,
+                            );
+                            ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
+                                let remove = widgets::icon_button(
+                                    ui,
+                                    Icon::Trash,
+                                    24.0,
+                                    t("Remove axis"),
+                                );
+                                crate::ui::hits::record(
+                                    ui,
+                                    format!("fontinfo.variable.axis.remove.{index}"),
+                                    remove.rect,
+                                );
+                                if remove.clicked() {
+                                    remove_axis = Some(index);
+                                }
+                            });
+                        });
+                        ui.add_space(4.0);
+                        ui.horizontal(|ui| {
+                            widgets::field_label(ui, t("Min"));
+                            let min = widgets::number_input(ui, &mut axis.min, "", 64.0);
+                            widgets::field_label(ui, t("Default"));
+                            let default = widgets::number_input(ui, &mut axis.default, "", 64.0);
+                            widgets::field_label(ui, t("Max"));
+                            let max = widgets::number_input(ui, &mut axis.max, "", 64.0);
+                            if min.changed() || default.changed() || max.changed() {
+                                axis.normalize_range();
+                            }
+                        });
+                        if !axis.is_valid()
+                            || duplicate_tags.get(index).copied().unwrap_or(false)
+                        {
+                            ui.add_space(2.0);
+                            ui.label(
+                                egui::RichText::new(t(
+                                    "Use a unique 1–4 character tag and a valid min/default/max range.",
+                                ))
+                                .font(theme::font(9.0))
+                                .color(ink::node_corner()),
+                            );
+                        }
+                    });
+                ui.add_space(5.0);
+            }
+            if let Some(index) = remove_axis {
+                font.remove_custom_axis(index);
+            }
+            let add_axis = widgets::button(ui, t("Add axis"), widgets::ButtonKind::Secondary);
+            crate::ui::hits::record(ui, "fontinfo.variable.axis.add", add_axis.rect);
+            if add_axis.clicked() {
+                font.add_custom_axis();
+            }
+
+            ui.add_space(12.0);
+            widgets::section_label(ui, t("Named instances"));
+            ui.label(
+                egui::RichText::new(t("Instances are part of the variable font design space."))
+                    .font(theme::font(9.5))
+                    .color(ink::faint()),
+            );
+            ui.add_space(4.0);
+
+            let axis_specs: Vec<(String, f64, f64, f64)> = font
+                .axes
+                .custom
+                .iter()
+                .map(|axis| (axis.name.clone(), axis.min, axis.max, axis.default))
+                .collect();
+            let weight_axis = font.axes.weight;
+            let width_axis = font.axes.width;
+            let mut remove_instance = None;
+            let mut duplicate_instance = None;
+            for (index, instance) in font.instances.iter_mut().enumerate() {
+                while instance.axes.len() < axis_specs.len() {
+                    let axis_index = instance.axes.len();
+                    instance.axes.push(axis_specs[axis_index].3);
+                }
+                instance.axes.truncate(axis_specs.len());
+                egui::Frame::new()
+                    .fill(surface::panel())
+                    .stroke(Stroke::new(1.0_f32, surface::border_soft()))
+                    .corner_radius(Radius::SM)
+                    .inner_margin(Margin::same(9))
+                    .show(ui, |ui| {
+                        ui.horizontal(|ui| {
+                            widgets::field_label(ui, t("Name"));
+                            let name = widgets::text_input_with_id(
+                                ui,
+                                &mut instance.name,
+                                t("Instance"),
+                                160.0,
+                                Id::new(("fontinfo-variable-instance-name", index)),
+                            );
+                            crate::ui::hits::record(
+                                ui,
+                                format!("fontinfo.variable.instance.name.{index}"),
+                                name.rect,
+                            );
+                            let active =
+                                widgets::checkbox(ui, &mut instance.active, t("Active"));
+                            crate::ui::hits::record(
+                                ui,
+                                format!("fontinfo.variable.instance.active.{index}"),
+                                active.rect,
+                            );
+                            ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
+                                let remove = widgets::icon_button(
+                                    ui,
+                                    Icon::Trash,
+                                    24.0,
+                                    t("Remove instance"),
+                                );
+                                crate::ui::hits::record(
+                                    ui,
+                                    format!("fontinfo.variable.instance.remove.{index}"),
+                                    remove.rect,
+                                );
+                                if remove.clicked() {
+                                    remove_instance = Some(index);
+                                }
+                                let duplicate = widgets::icon_button(
+                                    ui,
+                                    Icon::Layers,
+                                    24.0,
+                                    t("Duplicate instance"),
+                                );
+                                crate::ui::hits::record(
+                                    ui,
+                                    format!("fontinfo.variable.instance.duplicate.{index}"),
+                                    duplicate.rect,
+                                );
+                                if duplicate.clicked() {
+                                    duplicate_instance = Some(index);
+                                }
+                            });
+                        });
+                        ui.add_space(4.0);
+                        ui.horizontal(|ui| {
+                            if weight_axis {
+                                widgets::field_label(ui, t("Weight"));
+                                widgets::number_input(ui, &mut instance.weight, "", 64.0);
+                            }
+                            if width_axis {
+                                widgets::field_label(ui, t("Width"));
+                                widgets::number_input(ui, &mut instance.width, "", 64.0);
+                            }
+                            widgets::checkbox(ui, &mut instance.is_bold, t("Bold"));
+                            widgets::checkbox(ui, &mut instance.is_italic, t("Italic"));
+                        });
+                        if !axis_specs.is_empty() {
+                            ui.add_space(3.0);
+                            ui.horizontal_wrapped(|ui| {
+                                for (axis_index, (name, min, max, _)) in
+                                    axis_specs.iter().enumerate()
+                                {
+                                    widgets::field_label(ui, name);
+                                    let response = widgets::number_input(
+                                        ui,
+                                        &mut instance.axes[axis_index],
+                                        "",
+                                        64.0,
+                                    );
+                                    if response.changed() {
+                                        instance.axes[axis_index] =
+                                            instance.axes[axis_index].clamp(*min, *max);
+                                    }
+                                }
+                            });
+                        }
+                        ui.add_space(3.0);
+                        ui.horizontal(|ui| {
+                            widgets::field_label(ui, t("Linked style"));
+                            widgets::text_input_with_id(
+                                ui,
+                                &mut instance.link_style,
+                                t("None"),
+                                130.0,
+                                Id::new(("fontinfo-variable-instance-link", index)),
+                            );
+                        });
+                    });
+                ui.add_space(5.0);
+            }
+            if let Some(index) = duplicate_instance {
+                font.duplicate_instance(index);
+            }
+            if let Some(index) = remove_instance {
+                font.remove_instance(index);
+            }
+            let add_instance = widgets::button(ui, t("Add instance"), widgets::ButtonKind::Secondary);
+            crate::ui::hits::record(ui, "fontinfo.variable.instance.add", add_instance.rect);
+            if add_instance.clicked() {
+                font.add_instance();
+            }
+        });
 }
 
 fn exports_tab(ui: &mut Ui, font: &mut Font) {

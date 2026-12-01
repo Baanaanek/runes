@@ -12,8 +12,9 @@ Dateiauswahl; Grafik, Layout und Geometrie sind plattformneutral.
 > auch Exporte, OpenType-Feature-Code und benutzerdefinierte Parameter; die
 > Master-Verwaltung legt Master an, dupliziert, entfernt und sortiert sie und
 > hält für jede Rune die passenden Masterebenen bereit. Die Interpolation
-> verschmilzt zwei kompatible Master zu einem neuen statischen Master. Der
-> Funktionsumfang
+> verschmilzt zwei kompatible Master zu einem neuen statischen Master. Die
+> Variable-Ansicht definiert Achsen und benannte Instanzen mit Koordinaten;
+> der variable OpenType-Export bleibt ein späterer Schritt. Der Funktionsumfang
 > wird schrittweise ergänzt — siehe [Roadmap](#roadmap).
 
 ![Startfenster](docs/screenshot-start.png)
@@ -22,7 +23,7 @@ Dateiauswahl; Grafik, Layout und Geometrie sind plattformneutral.
 
 ```bash
 cargo run            # startet Runes
-cargo test           # 152 Tests, davon 40 UI-Interaktionstests
+cargo test           # 154 Tests, davon 41 UI-Interaktionstests
 cargo build --release
 ```
 
@@ -223,8 +224,8 @@ Komponenten, Ankern, einer Sicherungsebene und Kerning liegt unter
 **Font Info**
 - Font Info (Strg+I) ist transaktional: Änderungen bleiben zunächst im Dialog
   und werden mit „Fertig“ als genau ein Undo-Schritt übernommen; „Abbrechen“
-  verwirft sie. Das gilt auch für die Tabs Schrift, Master, Interpolation und
-  Notizen.
+  verwirft sie. Das gilt auch für die Tabs Schrift, Master, Interpolation,
+  Variable und Notizen.
 - Exporte: Export-Familie (leer = Projektfamilie), Schnittname,
   Koordinatengenauigkeit und SVG-Metadaten (Designer, Copyright, Lizenz).
   Diese Einstellungen wirken direkt auf den SVG-Export.
@@ -245,6 +246,13 @@ Komponenten, Ankern, einer Sicherungsebene und Kerning liegt unter
   Knoten-, Komponenten- oder Ankerlisten brechen den Vorgang ab, ohne das
   Dokument zu verändern. Der neue Master wird mit „Fertig“ als ein
   Undo-Schritt übernommen und im bestehenden Formatversion-2-Format gespeichert.
+- Variable: Die Gewichts- und Breitenachse lassen sich aktivieren; eigene
+  Achsen erhalten Tag, Name, Min, Standard und Max. Benannte Instanzen tragen
+  Koordinaten für Weight, Width und alle eigenen Achsen sowie Aktiv-, Fett-,
+  Kursiv- und Stil-Verknüpfungsstatus. Tag- und Bereichsfehler werden beim
+  Übernehmen repariert, Koordinaten an die Achsbereiche geklemmt und
+  Instanz-IDs eindeutig gehalten. Alles liegt im bestehenden Formatversion-2-
+  Format; der eigentliche variable OpenType-Export ist noch offen.
 - Parameter: frei benennbare Wertepaare mit Hinzufügen, Bearbeiten und
   Entfernen; sie werden im `.runes`-Dokument gespeichert.
 
@@ -255,6 +263,8 @@ Komponenten, Ankern, einer Sicherungsebene und Kerning liegt unter
   ![Master-Verwaltung mit Regular und Bold, Ebenen und Metriken](docs/master-management.png)
 
   ![Interpolation mit Quell-Mastern, Positionsregler und echter Rune in der Vorschau](docs/interpolation.png)
+
+  ![Variable-Ansicht mit Gewichts-/Breitenachse, eigener Achse und benannter Instanz](docs/variable-fonts.png)
 
 **Darstellung**
 - Vier Farbpaletten in Einstellungen → Darstellung → Farbpalette: **Limette**,
@@ -433,6 +443,12 @@ Abgedeckt sind:
   Redo und Speichern/Wiederöffnen. Unit-Tests decken 50-%-Geometrie, Anker,
   Metriken, den Roundtrip und den unveränderten Zustand bei inkompatiblen
   Ebenen ab.
+- Variablen-Designraum: Über den echten Font-Info-Tab werden eine Instanz und
+  eine eigene Achse angelegt, benannt und mit einer Koordinate versehen.
+  „Fertig“ übernimmt beides als einen Undo-Schritt; Undo, Redo und
+  Speichern/Wiederöffnen prüfen Achse, Instanzname und Koordinate. Unit-Tests
+  decken Tag- und Bereichsnormalisierung, Koordinaten-Clamping, ID-Vergabe,
+  den Datei-Roundtrip sowie v1-Dateien ohne `axes`/`instances` ab.
 - Messhilfslinien: Das Werkzeug legt per Klick eine waagerechte und per
   Umschalt-Klick eine senkrechte Linie an, Ziehen verschiebt sie mit genau
   einem Undo-Schritt, der Inspector wählt und löscht sie, und nach Speichern
@@ -539,7 +555,10 @@ Schritten.
    werden an einer frei wählbaren Position zu einem neuen statischen Master
    verschmolzen;
    Vorschau, Undo/Redo und Speicherung nutzen die bestehende
-   Master-/Ebenenstruktur. **Als Nächstes offen: Variable Fonts.**
+   Master-/Ebenenstruktur. **Fertig: Variablen-Designraum** – Weight- und
+   Width-Achse sowie eigene Achsen und benannte Instanzen sind editierbar,
+   werden validiert, normalisiert und im bestehenden Format gespeichert.
+   **Als Nächstes offen: variabler OpenType-Export.**
 5. **Phase 5 — Erweitert:** OpenType-Feature-Editor, Hinting, Farbschriften,
    Python-Skripte, Plugin-Manager, Debian-Build.
 

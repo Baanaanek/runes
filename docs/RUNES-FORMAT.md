@@ -53,7 +53,7 @@ diffbar und von Werkzeugen außerhalb von Runes gelesen werden können.
 | `export_settings` | Objekt | `family_name`, `style_name`, `include_metadata`, `decimals` |
 | `features` | Array | `{ tag, code }` für OpenType-Feature-Code |
 | `masters` | Array | Master |
-| `instances` | Array | statische Instanzen |
+| `instances` | Array | benannte Instanzen mit Achsenkoordinaten |
 | `runes` | Array | Glyphen |
 | `kerning` | Array | `{ left, right, value, leftIsGroup?, rightIsGroup? }` |
 | `next_id` | Zahl | nächste freie Objekt-ID |
@@ -73,6 +73,47 @@ Formatversion 2 ergänzt diese optionalen Felder. Ältere Dateien mit
 Features erhalten neutrale Defaults (Projektfamilie, „Regular“, Metadaten an,
 zwei Nachkommastellen, keine Features). Beim nächsten Speichern schreibt Runes
 Version 2.
+
+### Achsen und Instanzen
+
+```json
+{
+  "axes": {
+    "weight": true,
+    "width": true,
+    "custom": [
+      { "tag": "opsz", "name": "Optical size", "min": 8, "default": 12, "max": 144 }
+    ]
+  },
+  "instances": [
+    {
+      "id": 42,
+      "name": "Display",
+      "active": true,
+      "weight": 700,
+      "width": 100,
+      "is_bold": false,
+      "is_italic": false,
+      "link_style": "",
+      "axes": [72]
+    }
+  ]
+}
+```
+
+`axes.custom` beschreibt eigene Achsen mit einem Tag aus 1–4 ASCII-Buchstaben
+oder Ziffern, einem Anzeigenamen und dem Bereich `min ≤ default ≤ max`.
+`instances` sind benannte Positionen im Designraum. Ihre `axes`-Liste enthält
+genau einen Wert pro eigener Achse in derselben Reihenfolge; Weight und Width
+stehen zusätzlich als eigene Felder zur Verfügung. `active` steuert die
+Aufnahme in spätere Exporte, `is_bold`/`is_italic` und `link_style` beschreiben
+den Schnitt. Beim Anwenden der Font-Info werden Tags und Bereiche normalisiert,
+Koordinaten in ihre Achsbereiche geklemmt und Instanz-IDs eindeutig gehalten.
+
+Die Felder existieren bereits in Formatversion 2. Ältere Dateien ohne `axes`
+oder `instances` laden mit der Standardachse (`weight`, `width`) und einer
+leeren Instanzliste; die Formatversion bleibt deshalb unverändert. Der variable
+OpenType-Export (`fvar`/`gvar`) ist noch nicht Teil dieses Schritts.
 
 ### Master
 

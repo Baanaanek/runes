@@ -92,11 +92,27 @@ impl Ui {
     }
 
     fn click(&mut self, name: &str) {
-        let pos = self.hit(name).center();
+        let pos = self.settled_hit(name).center();
         // Separate clicks in time so egui does not pair them as a double click.
         self.time += 0.5;
         self.click_at(pos, Modifiers::default());
         self.frame();
+    }
+
+    /// Dialog windows can settle their height on the first hover frame.
+    /// Re-read the hit rectangle after moving the pointer so tests click the
+    /// control that is actually under the cursor.
+    fn settled_hit(&mut self, name: &str) -> Rect {
+        for _ in 0..3 {
+            let before = self.hit(name);
+            let center = before.center();
+            self.pointer_moved(center);
+            let after = self.hit(name);
+            if after.center().distance(center) < 0.5 {
+                return after;
+            }
+        }
+        self.hit(name)
     }
 
     fn click_mod(&mut self, name: &str, modifiers: Modifiers) {
@@ -2482,6 +2498,83 @@ fn interpolation_creates_a_master_with_preview_and_persists_through_undo_redo() 
         .expect("reopened interpolated A layer");
     assert_eq!(layer.width, source_width + 20.0);
     assert_eq!(layer.name, "Semi Bold");
+
+    let _ = std::fs::remove_file(&path);
+}
+
+#[test]
+fn variable_axes_and_instances_are_editable_undoable_and_persist() {
+    let mut ui = Ui::new();
+    ui.open_demo();
+    ui.key(Key::I, command());
+    ui.click("fontinfo.tab.variable");
+    ui.frame();
+    if matches!(&ui.app.modal, Modal::FontInfo(state) if state.tab != 3) {
+        // The dialog settles its height after the first hover frame.
+        ui.click("fontinfo.tab.variable");
+        ui.frame();
+    }
+    if let Modal::FontInfo(state) = &ui.app.modal {
+        assert_eq!(state.tab, 3, "variable tab must be selected");
+    } else {
+        panic!("font info closed unexpectedly");
+    }
+
+    ui.click("fontinfo.variable.instance.add");
+    ui.frame();
+    ui.click("fontinfo.variable.instance.name.0");
+    for _ in 0..20 {
+        ui.key(Key::Backspace, Modifiers::default());
+    }
+    ui.type_text("Display");
+
+    ui.click("fontinfo.variable.axis.add");
+    ui.frame();
+    ui.click("fontinfo.variable.axis.tag.0");
+    for _ in 0..8 {
+        ui.key(Key::Backspace, Modifiers::default());
+    }
+    ui.type_text("opsz");
+    ui.click("fontinfo.variable.axis.name.0");
+    for _ in 0..20 {
+        ui.key(Key::Backspace, Modifiers::default());
+    }
+    ui.type_text("Optical size");
+    ui.click(crate::i18n::t("Done"));
+
+    {
+        let doc = ui.app.doc.as_ref().unwrap();
+        assert_eq!(doc.font.axes.custom.len(), 1);
+        assert_eq!(doc.font.axes.custom[0].tag, "opsz");
+        assert_eq!(doc.font.axes.custom[0].name, "Optical size");
+        assert_eq!(doc.font.instances.len(), 1);
+        assert_eq!(doc.font.instances[0].name, "Display");
+        assert_eq!(doc.font.instances[0].axes, vec![0.0]);
+        assert!(doc.dirty);
+    }
+
+    ui.key(Key::Z, command());
+    {
+        let doc = ui.app.doc.as_ref().unwrap();
+        assert!(doc.font.axes.custom.is_empty());
+        assert!(doc.font.instances.is_empty());
+    }
+    ui.key(Key::Z, command_shift());
+    assert_eq!(ui.app.doc.as_ref().unwrap().font.instances.len(), 1);
+
+    let path = sample_path("variable.runes");
+    ui.app
+        .doc
+        .as_mut()
+        .unwrap()
+        .save_as(&path)
+        .expect("save variable space");
+    let reopened = Document::open(&path).expect("reopen variable space");
+    assert_eq!(reopened.font.axes.custom.len(), 1);
+    assert_eq!(reopened.font.axes.custom[0].tag, "opsz");
+    assert_eq!(reopened.font.instances.len(), 1);
+    assert_eq!(reopened.font.instances[0].name, "Display");
+    assert_eq!(reopened.font.instances[0].axes, vec![0.0]);
 
     let _ = std::fs::remove_file(&path);
 }

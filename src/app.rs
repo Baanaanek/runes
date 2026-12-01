@@ -546,7 +546,7 @@ impl RunesApp {
         if view == "font-info" || view == "font-info-features" {
             if let Some(doc) = self.doc.as_ref() {
                 let mut state = ui::dialogs::FontInfoState::new(&doc.font);
-                state.tab = if view == "font-info-features" { 4 } else { 3 };
+                state.tab = if view == "font-info-features" { 5 } else { 4 };
                 if view == "font-info-features" {
                     state.draft.features.push(crate::model::FontFeature {
                         tag: "liga".to_string(),
@@ -612,6 +612,41 @@ impl RunesApp {
                 state.interpolation.b = state.draft.masters[1].id;
                 state.interpolation.t = 50.0;
                 state.interpolation.name = "Semi Bold".to_string();
+                self.modal = Modal::FontInfo(state);
+            }
+            self.mode = Mode::Font;
+        }
+        if view == "variable" {
+            let mut state = None;
+            if let Some(doc) = self.doc.as_mut() {
+                if let Some(index) = doc.font.duplicate_master(0) {
+                    doc.font.masters[index].name = "Bold".to_string();
+                    doc.font.masters[index].weight = 700.0;
+                    doc.font.sync_master_layer_names(index);
+                }
+                let axis = doc.font.add_custom_axis();
+                doc.font.axes.custom[axis].tag = "opsz".to_string();
+                doc.font.axes.custom[axis].name = "Optical size".to_string();
+                doc.font.axes.custom[axis].min = 8.0;
+                doc.font.axes.custom[axis].default = 12.0;
+                doc.font.axes.custom[axis].max = 144.0;
+                let regular = doc.font.add_instance();
+                doc.font.instances[regular].name = "Text".to_string();
+                doc.font.instances[regular].weight = 400.0;
+                doc.font.instances[regular].width = 100.0;
+                doc.font.instances[regular].axes[axis] = 12.0;
+                let display = doc.font.add_instance();
+                doc.font.instances[display].name = "Display".to_string();
+                doc.font.instances[display].weight = 700.0;
+                doc.font.instances[display].width = 100.0;
+                doc.font.instances[display].axes[axis] = 72.0;
+                doc.font.normalize_variable_space();
+                doc.active_master = 0;
+                doc.dirty = false;
+                state = Some(ui::dialogs::FontInfoState::new(&doc.font));
+            }
+            if let Some(mut state) = state {
+                state.tab = 3;
                 self.modal = Modal::FontInfo(state);
             }
             self.mode = Mode::Font;

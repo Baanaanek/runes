@@ -1189,6 +1189,7 @@ impl Master {
 }
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[serde(default)]
 pub struct Axes {
     pub weight: bool,
     pub width: bool,
@@ -1212,6 +1213,52 @@ pub struct CustomAxis {
     pub min: f64,
     pub default: f64,
     pub max: f64,
+}
+
+impl CustomAxis {
+    /// Axis tags use the OpenType convention: one to four ASCII letters or
+    /// digits. The editor accepts shorter tags while the user is typing.
+    pub fn is_valid_tag(&self) -> bool {
+        let tag = self.tag.trim();
+        (1..=4).contains(&tag.len()) && tag.chars().all(|c| c.is_ascii_alphanumeric())
+    }
+
+    pub fn is_valid(&self) -> bool {
+        self.is_valid_tag()
+            && !self.name.trim().is_empty()
+            && self.min.is_finite()
+            && self.default.is_finite()
+            && self.max.is_finite()
+            && self.min <= self.default
+            && self.default <= self.max
+    }
+
+    /// Keeps a draft axis usable even if the user left an empty field or
+    /// changed the range in an order that would otherwise invalidate it.
+    pub fn normalize(&mut self) {
+        self.tag = normalize_axis_tag(&self.tag);
+        if self.name.trim().is_empty() {
+            self.name = crate::i18n::t("Custom axis").to_string();
+        }
+        self.normalize_range();
+    }
+
+    /// Keeps min, default and max ordered without touching tag or name.
+    pub fn normalize_range(&mut self) {
+        if !self.min.is_finite() {
+            self.min = 0.0;
+        }
+        if !self.max.is_finite() {
+            self.max = self.min + 1.0;
+        }
+        if !self.default.is_finite() {
+            self.default = self.min;
+        }
+        if self.min > self.max {
+            std::mem::swap(&mut self.min, &mut self.max);
+        }
+        self.default = self.default.clamp(self.min, self.max);
+    }
 }
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
@@ -1367,6 +1414,7 @@ pub struct Font {
     pub note: String,
     pub creation_date: String,
     pub master_order: Vec<u64>,
+    #[serde(default)]
     pub axes: Axes,
     pub grid: GridSettings,
     pub custom_parameters: Vec<CustomParameter>,
@@ -1375,6 +1423,7 @@ pub struct Font {
     #[serde(default)]
     pub features: Vec<FontFeature>,
     pub masters: Vec<Master>,
+    #[serde(default)]
     pub instances: Vec<Instance>,
     pub runes: Vec<Rune>,
     pub kerning: Vec<KerningPair>,
@@ -1671,6 +1720,152 @@ impl Font {
             .ok_or_else(|| interpolation_error(rune, "missing master layer"))?;
         interpolate_layers(a_layer, b_layer, t.clamp(0.0, 1.0))
             .map_err(|reason| interpolation_error(rune, reason))
+    }
+
+    /// Adds a named instance at the first master's weight and width, with
+    /// every custom-axis coordinate at its default value.
+    pub fn add_instance(&mut self) -> usize {
+        let id = self.take_id();
+        let name = self.unique_instance_name("Instance");
+        let master = self
+            .masters
+            .first()
+            .cloned()
+            .unwrap_or_else(|| Master::regular(0));
+        let axes = self.axes.custom.iter().map(|axis| axis.default).collect();
+        self.instances.push(Instance {
+            id,
+            name,
+            active: true,
+            weight: master.weight,
+            width: master.width,
+            is_bold: false,
+            is_italic: false,
+            link_style: String::new(),
+            axes,
+        });
+        self.instances.len() - 1
+    }
+
+    pub fn duplicate_instance(&mut self, index: usize) -> Option<usize> {
+        let mut copy = self.instances.get(index)?.clone();
+        copy.id = self.take_id();
+        copy.name = self.unique_instance_name(&format!("{} copy", copy.name));
+        self.instances.insert(index + 1, copy);
+        Some(index + 1)
+    }
+
+    pub fn remove_instance(&mut self, index: usize) -> bool {
+        if index >= self.instances.len() {
+            return false;
+        }
+        self.instances.remove(index);
+        true
+    }
+
+    pub fn unique_instance_name(&self, base: &str) -> String {
+        let base = base.trim();
+        let base = if base.is_empty() { "Instance" } else { base };
+        if !self
+            .instances
+            .iter()
+            .any(|instance| instance.name == base)
+        {
+            return base.to_string();
+        }
+        for number in 2..10_000 {
+            let candidate = format!("{base} {number}");
+            if !self
+                .instances
+                .iter()
+                .any(|instance| instance.name == candidate)
+            {
+                return candidate;
+            }
+        }
+        base.to_string()
+    }
+
+    pub fn add_custom_axis(&mut self) -> usize {
+        let mut used_tags: Vec<String> = self
+            .axes
+            .custom
+            .iter()
+            .map(|axis| axis.tag.clone())
+            .collect();
+        let tag = unique_axis_tag("CSTM", &used_tags);
+        used_tags.push(tag.clone());
+        let axis = CustomAxis {
+            tag,
+            name: crate::i18n::t("Custom axis").to_string(),
+            min: 0.0,
+            default: 0.0,
+            max: 1.0,
+        };
+        self.axes.custom.push(axis);
+        for instance in &mut self.instances {
+            instance.axes.push(0.0);
+        }
+        self.axes.custom.len() - 1
+    }
+
+    pub fn remove_custom_axis(&mut self, index: usize) -> bool {
+        if index >= self.axes.custom.len() {
+            return false;
+        }
+        self.axes.custom.remove(index);
+        for instance in &mut self.instances {
+            if index < instance.axes.len() {
+                instance.axes.remove(index);
+            }
+        }
+        true
+    }
+
+    /// Repairs a variable design space before it is written: valid unique axis
+    /// tags and names, ordered ranges, and instance coordinates matching the
+    /// current custom axes. Existing values are preserved where possible.
+    pub fn normalize_variable_space(&mut self) {
+        let mut used_tags: Vec<String> = Vec::new();
+        for axis in &mut self.axes.custom {
+            axis.normalize();
+            axis.tag = unique_axis_tag(&axis.tag, &used_tags);
+            used_tags.push(axis.tag.clone());
+        }
+
+        let mut next_id = self.next_id;
+        let mut used_ids: Vec<u64> = Vec::new();
+        for instance in &mut self.instances {
+            if instance.name.trim().is_empty() {
+                instance.name = crate::i18n::t("Instance").to_string();
+            }
+            if !instance.weight.is_finite() {
+                instance.weight = 400.0;
+            }
+            if !instance.width.is_finite() {
+                instance.width = 100.0;
+            }
+            while instance.axes.len() < self.axes.custom.len() {
+                let index = instance.axes.len();
+                instance.axes.push(self.axes.custom[index].default);
+            }
+            instance.axes.truncate(self.axes.custom.len());
+            for (coordinate, axis) in instance.axes.iter_mut().zip(&self.axes.custom) {
+                if !coordinate.is_finite() {
+                    *coordinate = axis.default;
+                }
+                *coordinate = coordinate.clamp(axis.min, axis.max);
+            }
+            if instance.id == 0 || used_ids.contains(&instance.id) {
+                instance.id = next_id;
+                next_id += 1;
+            }
+            used_ids.push(instance.id);
+        }
+        if let Some(max_id) = used_ids.iter().copied().max() {
+            next_id = next_id.max(max_id + 1);
+        }
+        self.next_id = self.next_id.max(next_id);
     }
 
     pub fn rune_index_by_id(&self, id: u64) -> Option<usize> {
@@ -1976,6 +2171,36 @@ impl Font {
 
 fn mix(a: f64, b: f64, t: f64) -> f64 {
     a + (b - a) * t
+}
+
+fn normalize_axis_tag(tag: &str) -> String {
+    let tag: String = tag
+        .trim()
+        .chars()
+        .filter(|ch| ch.is_ascii_alphanumeric())
+        .take(4)
+        .collect();
+    if tag.is_empty() {
+        "CSTM".to_string()
+    } else {
+        tag
+    }
+}
+
+fn unique_axis_tag(base: &str, used: &[String]) -> String {
+    let base = normalize_axis_tag(base);
+    if !used.contains(&base) {
+        return base;
+    }
+    for number in 2..10_000 {
+        let suffix = number.to_string();
+        let prefix: String = base.chars().take(4usize.saturating_sub(suffix.len())).collect();
+        let candidate = format!("{prefix}{suffix}");
+        if !used.contains(&candidate) {
+            return candidate;
+        }
+    }
+    base
 }
 
 fn mix_point(a: P, b: P, t: f64) -> P {
@@ -2836,6 +3061,58 @@ mod tests {
             layers_before
         );
         assert!(font.interpolate_master(0, 0, 0.5, "Nope").is_err());
+    }
+
+    #[test]
+    fn variable_space_normalizes_axes_instances_and_roundtrips() {
+        let mut font = crate::demo::build_demo_font();
+        let axis = font.add_custom_axis();
+        font.axes.custom[axis].tag = " opsz ".to_string();
+        font.axes.custom[axis].name = "Optical size".to_string();
+        font.axes.custom[axis].min = 200.0;
+        font.axes.custom[axis].default = -5.0;
+        font.axes.custom[axis].max = 100.0;
+
+        let text = font.add_instance();
+        font.instances[text].name = "Text".to_string();
+        font.instances[text].weight = 400.0;
+        font.instances[text].width = 100.0;
+        font.instances[text].axes[axis] = 500.0;
+        font.instances[text].id = 0;
+        let display = font.duplicate_instance(text).expect("duplicate instance");
+        font.instances[display].name = "Display".to_string();
+        font.instances[display].weight = 700.0;
+        font.instances[display].axes[axis] = 500.0;
+
+        font.normalize_variable_space();
+        assert_eq!(font.axes.custom[axis].tag, "opsz");
+        assert_eq!(font.axes.custom[axis].name, "Optical size");
+        assert_eq!(font.axes.custom[axis].min, 100.0);
+        assert_eq!(font.axes.custom[axis].max, 200.0);
+        assert_eq!(font.axes.custom[axis].default, 100.0);
+        assert!(font.instances[text].id > 0);
+        assert_eq!(font.instances[text].axes, vec![200.0]);
+        assert_eq!(font.instances[display].axes, vec![200.0]);
+        assert_eq!(font.instances[display].name, "Display");
+
+        let file = DocumentFile::wrap(font.clone());
+        assert_eq!(file.format_version, FORMAT_VERSION);
+        let json = file.to_json().unwrap();
+        let loaded = DocumentFile::from_json(&json).unwrap();
+        assert_eq!(loaded.axes, font.axes);
+        assert_eq!(loaded.instances, font.instances);
+
+        assert!(font.remove_custom_axis(axis));
+        assert!(font.instances.iter().all(|instance| instance.axes.is_empty()));
+
+        let mut old: serde_json::Value = serde_json::from_str(&json).unwrap();
+        old["format_version"] = serde_json::json!(1);
+        let old_font = old["font"].as_object_mut().unwrap();
+        old_font.remove("axes");
+        old_font.remove("instances");
+        let migrated = DocumentFile::from_json(&old.to_string()).unwrap();
+        assert_eq!(migrated.axes, Axes::default());
+        assert!(migrated.instances.is_empty());
     }
 
     #[test]
