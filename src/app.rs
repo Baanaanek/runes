@@ -2938,7 +2938,7 @@ impl RunesApp {
                         ui.close();
                     }
                 }
-                if menu_icon_item(ui, Icon::Info, t("Font Info…\tCtrl+I"), self.doc.is_some())
+                if menu_icon_item(ui, Icon::FontFile, t("Font Info…\tCtrl+I"), self.doc.is_some())
                     .clicked()
                 {
                     actions.push(Action::FontInfo);
@@ -3081,7 +3081,7 @@ impl RunesApp {
                     actions.push(Action::CreateComponent);
                     ui.close();
                 }
-                if menu_icon_item(ui, Icon::Info, t("Font Info…"), true).clicked() {
+                if menu_icon_item(ui, Icon::FontFile, t("Font Info…"), true).clicked() {
                     actions.push(Action::FontInfo);
                     ui.close();
                 }
@@ -3096,7 +3096,7 @@ impl RunesApp {
             if !lite {
                 let layer_menu = ui.menu_button(t("Layer"), |ui| {
                     menu_begin(ui);
-                    if menu_icon_item(ui, Icon::Layers, t("Add Backup Layer"), true).clicked() {
+                    if menu_icon_item(ui, Icon::Duplicate, t("Add Backup Layer"), true).clicked() {
                         actions.push(Action::AddBackupLayer);
                         ui.close();
                     }

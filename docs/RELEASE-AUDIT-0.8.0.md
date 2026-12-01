@@ -37,7 +37,10 @@ Mit `RUNES_VIEW` aus der Release-EXE gerendert und angesehen:
 - vollständiges Icon-Prüfblatt (`icons`), 91 Zeichen bei 30 px
 
 Dokumentationsbilder: `docs/icons-v1.png`, `docs/screenshot-start.png`,
-`docs/font-grid-v3.png`, `docs/layers-v3.png`, `docs/dialogs-about-v2.png`.
+`docs/font-grid-v3.png`, `docs/layers-v3.png`, `docs/color-layer.png`,
+`docs/file-menu-v2.png`, `docs/dialogs-about-v2.png`. Nach den sechs
+Korrekturen wurden Icon-Blatt, Raster, Farbschicht, Datei-Menü, Ansicht-Menü,
+Ebenen-Menü und Edit View erneut aus der Release-EXE gerendert und angesehen.
 
 ## Befunde und Behebungen
 
@@ -60,15 +63,32 @@ Dokumentationsbilder: `docs/icons-v1.png`, `docs/screenshot-start.png`,
 9. **Neun ungenutzte/falsche Zeichen** — `Eraser` und `Align` entfernt,
    `Text`, `Hash`, `Sidebearing` und `Palette` an die Inspector-Felder
    verdrahtet, übrige durch passende Aktionen ersetzt.
+10. **Kerning bei Menügröße unlesbar** — die beiden nach innen zeigenden
+    Winkel trafen sich in der Mitte und wirkten wie `|x|`. Ersetzt durch zwei
+    Stämme mit einem klaren Doppelpfeil dazwischen.
+11. **Kategorie-Feld mit Raster-Symbol** — das Feld neben „Kategorie“ nutzte
+    `Grid`, obwohl Grid für Raster/Glyphen steht. Jetzt `Tag`, passend zur
+    Kategorie als Einordnung.
+12. **Komponentenzähler mit Vereinigen-Symbol** — die Zeile „Komponenten“
+    nutzte `BooleanUnion`. Jetzt `Component`, das auch das Rune-Menü und die
+    Alternativ-Ebene verwenden.
+13. **Füllung ohne Feld-Icon** — die Farbebene zeigte „Füllung“ als reinen
+    Text. Jetzt mit `Palette`, wie die Farbzeile der Rune.
+14. **Font Info teilte Info mit Über Runes** — beide Menüeinträge nutzten
+    `Info`. Font Info nutzt jetzt `FontFile`; `Info` bleibt für „Über Runes“
+    und die Startfenster-Infoleiste.
+15. **Sicherungsebene wirkte wie ein Funke** — das Ebenen-Symbol ist bei
+    20 px mehrdeutig. „Sicherungsebene hinzufügen“ nutzt jetzt `Duplicate`,
+    weil die Aktion die aktuelle Ebene dupliziert.
 
 ## Release-Asset
 
 - Datei: `dist/Runes-Setup-0.8.0.exe`
-- Größe: **5.766.940 Bytes**
+- Größe: **5.766.689 Bytes**
 - Produktversion: **0.8.0**
 - Dateiversion: **0.8.0.0**
 - SHA-256:
-  `736211a87b998f4a4b12a01129a479069290bada8d221836ebab5d0f7523ee82`
+  `b3fc4fa29271d59e2d89437fb8a00f66cec50bd17bdba464cd371bff029d945e`
 
 Der Hash wird nach dem GitHub-Upload erneut aus dem heruntergeladenen Asset
 gebildet und muss identisch sein.

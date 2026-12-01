@@ -150,7 +150,7 @@ pub fn font_panel(app: &mut RunesApp, ui: &mut Ui) {
 
             ui.add_space(theme::space::MD);
             let mut category = rune.category;
-            labelled_icon(ui, Icon::Grid, t("Category"), |ui| {
+            labelled_icon(ui, Icon::Tag, t("Category"), |ui| {
                 egui::ComboBox::from_id_salt("inspector-category")
                     .selected_text(category.label())
                     .width(132.0)
@@ -220,7 +220,7 @@ pub fn font_panel(app: &mut RunesApp, ui: &mut Ui) {
                 .unwrap_or((0, 0, 0));
             info_row_icon(ui, Icon::Node, t("Contours"), &paths.to_string());
             info_row_icon(ui, Icon::Dot, t("Points"), &points.to_string());
-            info_row_icon(ui, Icon::BooleanUnion, t("Components"), &components.to_string());
+            info_row_icon(ui, Icon::Component, t("Components"), &components.to_string());
             if !lite {
                 info_row_icon(ui, Icon::Layers, t("Layers"), &rune.layers.len().to_string());
             }
@@ -900,7 +900,7 @@ pub fn edit_panel(app: &mut RunesApp, ui: &mut Ui) {
                 if active.kind == LayerKind::Color {
                     ui.add_space(theme::space::MD);
                     ui.horizontal(|ui| {
-                        widgets::field_label(ui, t("Fill"));
+                        widgets::field_label_icon(ui, Icon::Palette, t("Fill"));
                         let current = active.color.clone().unwrap_or_default();
                         for color in RuneColor::ALL.into_iter().filter(|c| *c != RuneColor::None) {
                             let Some([r, g, b]) = color.rgb() else {
@@ -2052,6 +2052,9 @@ mod tests {
             assert!(source.contains(&needle), "inspector mapping missing: {needle}");
         }
         assert!(source.contains("layer_kind_icon(layer.kind)"));
+        assert!(source.contains("labelled_icon(ui, Icon::Tag, t(\"Category\")"));
+        assert!(source.contains("info_row_icon(ui, Icon::Component, t(\"Components\")"));
+        assert!(source.contains("field_label_icon(ui, Icon::Palette, t(\"Fill\")"));
         assert!(source.matches("Icon::Node").count() >= 2);
     }
 }

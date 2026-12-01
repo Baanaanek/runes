@@ -534,10 +534,13 @@ pub fn paint(painter: &Painter, rect: Rect, icon: Icon, color: Color32, weight: 
             circle(p(7.2, 12.0), 1.1, true);
         }
         Icon::Kerning => {
-            line(p(5.4, 4.8), p(5.4, 19.2));
-            line(p(18.6, 4.8), p(18.6, 19.2));
-            poly(&[p(9.0, 8.4), p(11.4, 12.0), p(9.0, 15.6)]);
-            poly(&[p(15.0, 8.4), p(12.6, 12.0), p(15.0, 15.6)]);
+            // Two stems with a clear double-headed gap arrow; the old inward
+            // chevrons met at the centre and read as an x at menu sizes.
+            line(p(4.6, 5.2), p(4.6, 18.8));
+            line(p(19.4, 5.2), p(19.4, 18.8));
+            line(p(8.4, 12.0), p(15.6, 12.0));
+            poly(&[p(11.0, 9.6), p(8.4, 12.0), p(11.0, 14.4)]);
+            poly(&[p(13.0, 9.6), p(15.6, 12.0), p(13.0, 14.4)]);
         }
         Icon::Guides => {
             for (a, b) in [(3.2, 8.0), (9.6, 14.4), (16.0, 20.8)] {
@@ -1414,8 +1417,10 @@ mod tests {
             ("Power", "Quit Runes"),
             ("RuneSet", "New from Rune Sets…"),
             ("FontFile", "OpenType Font…"),
+            ("FontFile", "Font Info…\\tCtrl+I"),
             ("Save", "Save\\tCtrl+S"),
             ("Duplicate", "Duplicate"),
+            ("Duplicate", "Add Backup Layer"),
             ("SelectAll", "Select All\\tCtrl+A"),
             ("ZoomIn", "Zoom In\\tCtrl++"),
             ("ZoomOut", "Zoom Out\\tCtrl+-"),

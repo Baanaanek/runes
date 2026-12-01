@@ -363,16 +363,18 @@ seinen Nachbarn. Das Set wird bei 9, 13, 22, 30 und 48 px gerendert und auf
 Clipping geprüft.
 
 - **Menüs:** jede Aktion hat ein eigenes, bedeutungsgleiches Symbol. Save und
-  FontFile trennen Speichern und Import, ZoomIn/ZoomOut/Fit ersetzen die
-  geteilte Lupe, Duplicate ersetzt Plus, SelectAll/Deselect ersetzen Check/X,
-  CorrectDirection trennt die Richtungskorrektur vom Umkehren.
+  FontFile trennen Speichern und Import, Font Info nutzt FontFile statt Info,
+  ZoomIn/ZoomOut/Fit ersetzen die geteilte Lupe, Duplicate ersetzt Plus,
+  SelectAll/Deselect ersetzen Check/X, CorrectDirection trennt die
+  Richtungskorrektur vom Umkehren.
 - **Inspector:** Abschnitts-Icons für Metriken, Auswahl, Pfadoperationen,
   Anker, Ebenen, Konturen, Hinting, Batch-Breite, Glyphen, Hintergrund,
   Metrik-Schlüssel, vertikale Metriken und Guides. Name, Unicode, Breite, LSB,
-  Kerning, Farbe und Kategorie tragen kleine Feld-Icons.
+  Kerning, Farbe, Füllung und Kategorie tragen kleine Feld-Icons; der
+  Komponentenzähler nutzt das Component-Symbol.
 - **Ebenen:** Ebenenart als eigenes Icon (Master, Sicherung, Zwischenebene,
-  Alternative, Farbe, Hintergrund) plus Text; Auge und Maske bleiben getrennt
-  bedienbar.
+  Alternative, Farbe, Hintergrund) plus Text; „Sicherungsebene hinzufügen“
+  nutzt Duplicate, Auge und Maske bleiben getrennt bedienbar.
 - **Start, Status, Dialoge:** Book/Keyboard/Settings/Info in der Infoleiste,
   Check/Dot für gespeichert/ungespeichert, Warning für Dateifehler, Book für
   das Handbuch und Duplicate in der Masterverwaltung.

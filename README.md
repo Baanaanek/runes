@@ -952,8 +952,10 @@ Schritten.
     Ebenenzeilen zeigen Ebenenart als Icon und Text, das Startfenster hat eine
     Icon-Infoleiste, und der Status trennt gespeichert/ungespeichert mit
     Check/Dot. Zusätzlich wurde der falsche Cut-Menüeintrag (er kopierte nur)
-    zu einem echten Ausschneiden korrigiert. Die Release-EXE wurde in allen
-    betroffenen Ansichten gerendert und geprüft; Details, Zuordnung
+    zu einem echten Ausschneiden korrigiert. Die abschließende Sichtprüfung
+    schärfte Kerning, das Kategorie-Feld, den Komponentenzähler, die
+    Füllungszeile, Font Info und die Sicherungsebene nach. Die Release-EXE
+    wurde in allen betroffenen Ansichten gerendert und geprüft; Details, Zuordnung
     Icon → Bedeutung → Fundstelle und offene Fragen stehen in
     [docs/PHASE-13-ICONS.md](docs/PHASE-13-ICONS.md); die Prüfungen in
     [docs/RELEASE-AUDIT-0.8.0.md](docs/RELEASE-AUDIT-0.8.0.md). Das

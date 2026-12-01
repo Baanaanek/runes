@@ -65,7 +65,7 @@ Geprüfte Bereiche und Ergebnis:
 | `Ruler` | Messen / Metriken anzeigen | Werkzeugkapsel, Ansicht-Menü, Metriken |
 | `Undo` | Rückgängig | Kopfleiste, Bearbeiten-Menü, Kerning |
 | `Redo` | Wiederholen | Kopfleiste, Bearbeiten-Menü, Kerning |
-| `Grid` | Font-Ansicht, Raster anzeigen, Kategorie/Glyphen | Ansicht-Menü, Rastertitel, Inspector |
+| `Grid` | Font-Ansicht, Raster anzeigen, Glyphen | Ansicht-Menü, Rastertitel, Inspector |
 | `List` | Listenansicht | Raster-Umschalter |
 | `PanelLeft` | Seitenleiste umschalten | Kopfleiste, Fenster-Menü |
 | `PanelRight` | Inspector umschalten | Kopfleiste, Fenster-Menü |
@@ -78,7 +78,7 @@ Geprüfte Bereiche und Ergebnis:
 | `Home` | Startfenster | Fenster-Menü |
 | `Settings` | Einstellungen (drei Regler) | Runes-/Fenster-Menü, Startfenster |
 | `Power` | Beenden | Runes-Menü |
-| `Info` | Info / Über Runes | Menüs, Startfenster |
+| `Info` | Info / Über Runes | Hilfe-Menü, Startfenster |
 | `Warning` | Dateifehler | Fehlerdialog |
 | `Dot` | Sonstige Kategorie / ungespeichert | Kategorie „Sonstige“, Statusleiste |
 | `ArrowRight` | Weiter / Hover-Pfeil | Startfenster-Infoleiste |
@@ -92,12 +92,12 @@ Geprüfte Bereiche und Ergebnis:
 | --- | --- | --- |
 | `Folder` | Öffnen / Ordner | Datei-Menü |
 | `Document` | Dokument / Notiz | Datei-Menü, Notiz-Abschnitt |
-| `FontFile` | OpenType-/UFO-Import, Outline-Format | Import-Untermenü, Exportdialog |
+| `FontFile` | Font-Info, OpenType-/UFO-Import, Outline-Format | Datei-/Rune-Menü, Import-Untermenü, Exportdialog |
 | `Save` | Speichern / Speichern unter | Datei-Menü |
 | `Import` | Importieren (Pfeil in Ablage) | Datei-Menü, Importkopf |
 | `Export` | Exportieren (Pfeil aus Ablage) | Datei-Menü, Exportdialog |
 | `RuneSet` | Neu aus Runensätzen | Datei-Menü |
-| `Duplicate` | Duplizieren (Rune, Master, Instanz) | Bearbeiten-/Rune-Menü, Werkzeugleiste, Font-Info |
+| `Duplicate` | Duplizieren (Rune, Master, Instanz, Sicherungsebene) | Bearbeiten-/Rune-/Ebenen-Menü, Werkzeugleiste, Font-Info |
 | `SelectAll` | Alles auswählen | Bearbeiten-Menü |
 | `Deselect` | Auswahl aufheben | Bearbeiten-Menü |
 | `Cut` | Ausschneiden | Bearbeiten-Menü |
@@ -117,7 +117,7 @@ Geprüfte Bereiche und Ergebnis:
 | `Anchor` | Anker | Werkzeugkapsel, Anker-Abschnitt |
 | `Guides` | Hilfslinien | Werkzeugkapsel, Guides-Abschnitt |
 | `Mask` | Maske | Ebenenzeile, Ebenenmenü |
-| `Layers` | Ebenen / Pfade & Ebenen | Inspector, Ebenenmenü, Datei-Menü |
+| `Layers` | Ebenen / Pfade & Ebenen | Inspector, Ebenenabschnitt |
 | `Eye` | Sichtbar | Ebenenzeile, Vorschau |
 | `EyeOff` | Unsichtbar | Ebenenzeile |
 | `BooleanUnion` | Vereinigen | Pfad-Menü, Inspector |
@@ -131,7 +131,7 @@ Geprüfte Bereiche und Ergebnis:
 | `ClosePath` | Offene Pfade schließen | Pfad-Menü |
 | `StartNode` | Knoten an den Anfang | Pfad-Menü |
 | `Decompose` | Komponenten auflösen | Pfad-Menü |
-| `Component` | Komponente aus Auswahl / Alternativ-Ebene | Rune-Menü, Ebenenart |
+| `Component` | Komponente aus Auswahl / Alternativ-Ebene / Komponentenzähler | Rune-Menü, Ebenenart, Inspector |
 | `Interpolate` | Zwischenebene / Achsen | Ebenenart, Font-Info |
 | `Master` | Master / Designraum | Sidebar, Ebenenart, Font-Info |
 | `Hinting` | Hinting | Inspector |
@@ -139,10 +139,10 @@ Geprüfte Bereiche und Ergebnis:
 | `VerticalMetrics` | Vertikale Metriken | Inspector |
 | `Width` | Breite | Inspector (Feld und Batch) |
 | `Sidebearing` | LSB / Seitenabstand | Inspector |
-| `Kerning` | Kerning | Kopfleiste, Inspector, Kerning-Ansicht |
-| `Tag` | benannte Instanz | Font-Info |
+| `Kerning` | Kerning (zwei Stämme mit Doppelpfeil) | Kopfleiste, Inspector, Kerning-Ansicht |
+| `Tag` | Kategorie, benannte Instanz | Inspector, Font-Info |
 | `Image` | Hintergrundbild / Hintergrund-Ebene | Inspector, Ebenenart |
-| `Palette` | Farbe / Farbschicht | Inspector, Ebenenmenü, Ebenenart |
+| `Palette` | Farbe / Füllung / Farbschicht | Inspector, Ebenenmenü, Ebenenart |
 
 ### Text, Kategorien und Schriftsysteme
 
@@ -241,7 +241,13 @@ als vollständiges Blatt bei 28 px geprüft.
 Dabei gefunden und behoben: zu kleine Plus/Minus-Symbole in der Lupe,
 Scale ohne lesbare Pfeile, Settings als Sonne, Master als Kettenglied,
 fehlende Ebenen-Beschriftung, zu schwere Boolesche Flächen, Warn-Icon am
-falschen Dialog, Duplicate-Icon in der Masterverwaltung.
+falschen Dialog, Duplicate-Icon in der Masterverwaltung. In der abschließenden
+Sichtprüfung kamen sechs weitere Korrekturen hinzu: Kerning war bei
+Menügröße als `|x|` lesbar, das Kategorie-Feld nutzte das Raster-Symbol,
+der Komponentenzähler nutzte das Vereinigen-Symbol, „Füllung“ hatte kein
+Feld-Icon, Font Info teilte das Info-Symbol mit „Über Runes“, und die
+Sicherungsebene nutzte im Ebenen-Menü das mehrdeutige Ebenen-Symbol statt
+Duplicate.
 
 ## Offene Fragen an den Nutzer
 
