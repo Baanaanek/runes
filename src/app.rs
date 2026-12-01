@@ -234,6 +234,7 @@ pub enum Modal {
     FontInfo(ui::dialogs::FontInfoState),
     ExportFont(ui::dialogs::ExportFontState),
     Preferences,
+    Plugins(crate::plugins::PluginsState),
     Shortcuts,
     About,
     UnsavedChanges,
@@ -266,6 +267,7 @@ pub enum Action {
     ShowKerning,
     FontInfo,
     Preferences,
+    Plugins,
     About,
     Shortcuts,
     NextTab,
@@ -290,6 +292,7 @@ pub enum Action {
     CreateComponent,
     AddRune,
     AddBackupLayer,
+    AddColorLayer,
     RemoveLayer,
     CenterGlyph,
     SaveWindowPreferences,
@@ -415,6 +418,52 @@ impl RunesApp {
                     tab.zoom = 0.0;
                     tab.initialized = false;
                 }
+            }
+        }
+        if view == "hints" || view == "color-layer" {
+            if let Some(index) = self
+                .doc
+                .as_ref()
+                .and_then(|d| d.font.runes.iter().position(|r| r.name == "H"))
+            {
+                let id = self.doc.as_ref().unwrap().font.runes[index].id;
+                self.editor.open_rune(self.doc.as_ref().unwrap(), id);
+                let layer = self.editor.current().unwrap().layer_id;
+                if view == "hints" {
+                    if let Some(doc) = self.doc.as_mut() {
+                        doc.add_hint(
+                            id,
+                            layer,
+                            crate::model::Hint::new(crate::model::HintAxis::Vertical, 50.0, 82.0),
+                        );
+                        doc.add_hint(
+                            id,
+                            layer,
+                            crate::model::Hint::new(crate::model::HintAxis::Horizontal, 309.0, 82.0),
+                        );
+                    }
+                    self.screenshot_scroll_inspector = Some(610.0);
+                } else {
+                    let color = self
+                        .doc
+                        .as_mut()
+                        .and_then(|doc| doc.add_color_layer(id));
+                    if let Some(color) = color {
+                        if let Some(doc) = self.doc.as_mut() {
+                            doc.set_layer_color(id, color, "#e04b4b");
+                        }
+                        if let Some(tab) = self.editor.current_mut() {
+                            tab.layer_id = color;
+                        }
+                    }
+                    self.screenshot_scroll_inspector = Some(270.0);
+                }
+                if let Some(tab) = self.editor.current_mut() {
+                    tab.zoom = 0.8;
+                    tab.initialized = true;
+                    tab.center = crate::model::P::new(290.0, 300.0);
+                }
+                self.mode = Mode::Edit;
             }
         }
         if view == "newdoc" {
@@ -583,7 +632,7 @@ impl RunesApp {
                 if view == "font-info-features" {
                     state.draft.features.push(crate::model::FontFeature {
                         tag: "liga".to_string(),
-                        code: "sub f i by fi;\nsub f l by fl;".to_string(),
+                        code: "feature liga {\n  sub H I by A;\n} liga;".to_string(),
                     });
                 }
                 self.modal = Modal::FontInfo(state);
@@ -1042,6 +1091,18 @@ impl RunesApp {
         }
         if view == "prefs" {
             self.modal = Modal::Preferences;
+        }
+        if view == "plugins" {
+            let dir = crate::store::app_data_dir().join("plugins");
+            let _ = std::fs::create_dir_all(&dir);
+            let sample = dir.join("outline-check.py");
+            if !sample.exists() {
+                let _ = std::fs::write(
+                    &sample,
+                    "import json, sys\nsource, target = sys.argv[1], sys.argv[2]\ndoc = json.load(open(source, encoding='utf-8'))\ndoc['font']['note'] = 'Checked by a Runes plug-in'\njson.dump(doc, open(target, 'w', encoding='utf-8'))\nprint('Outline check complete')\n",
+                );
+            }
+            self.modal = Modal::Plugins(crate::plugins::PluginsState::new());
         }
         if view == "shortcuts" {
             self.modal = Modal::Shortcuts;
@@ -1717,6 +1778,7 @@ impl RunesApp {
                 }
             }
             Action::Preferences => self.modal = Modal::Preferences,
+            Action::Plugins => self.modal = Modal::Plugins(crate::plugins::PluginsState::new()),
             Action::About => self.modal = Modal::About,
             Action::Shortcuts => self.modal = Modal::Shortcuts,
             Action::NextTab => {
@@ -1972,6 +2034,19 @@ impl RunesApp {
                                 tab.layer_id = layer;
                             }
                             self.notify(t("Backup layer added"));
+                        }
+                    }
+                }
+            }
+            Action::AddColorLayer => {
+                if let Some(tab) = self.editor.current().cloned() {
+                    if let Some(doc) = self.doc.as_mut() {
+                        if let Some(layer) = doc.add_color_layer(tab.rune_id) {
+                            if let Some(tab) = self.editor.current_mut() {
+                                tab.layer_id = layer;
+                                tab.selection.clear();
+                            }
+                            self.notify(t("Color layer added"));
                         }
                     }
                 }
@@ -2519,6 +2594,10 @@ impl RunesApp {
                     actions.push(Action::AddBackupLayer);
                     ui.close();
                 }
+                if ui.button(t("Add Color Layer")).clicked() {
+                    actions.push(Action::AddColorLayer);
+                    ui.close();
+                }
                 if ui.button(t("Remove Layer")).clicked() {
                     actions.push(Action::RemoveLayer);
                     ui.close();
@@ -2669,6 +2748,10 @@ impl RunesApp {
                 }
                 if ui.button(t("Preferences…")).clicked() {
                     actions.push(Action::Preferences);
+                    ui.close();
+                }
+                if ui.button(t("Plugins…")).clicked() {
+                    actions.push(Action::Plugins);
                     ui.close();
                 }
             });

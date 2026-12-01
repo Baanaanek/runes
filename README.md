@@ -5,19 +5,14 @@ langfristig plattformübergreifendes Projekt angelegt: Die einzige
 Windows-spezifische Stelle ist das Laden der UI-Schrift und die native
 Dateiauswahl; Grafik, Layout und Geometrie sind plattformneutral.
 
-> **Status: Phase 4 in Arbeit.** Dokumentformat, Font View, Edit View,
-> Zeichenwerkzeuge, Ebenen, Undo, SVG-Export, die professionellen
-> Pfadwerkzeuge sowie Kerning, Metrik-Schlüssel, automatische Ausrichtung und
-> vertikale Metriken sind implementiert und getestet. Font Info verwaltet jetzt
-> auch Exporte, OpenType-Feature-Code und benutzerdefinierte Parameter; die
-> Master-Verwaltung legt Master an, dupliziert, entfernt und sortiert sie und
-> hält für jede Rune die passenden Masterebenen bereit. Die Interpolation
-> verschmilzt zwei kompatible Master zu einem neuen statischen Master. Die
-> Variable-Ansicht definiert Achsen und benannte Instanzen mit Koordinaten;
-> der statische TrueType-Export schreibt eine installierbare `.ttf` für einen
-> Master; der variable OpenType-Export schreibt `fvar`/`gvar`/`HVAR` direkt aus
-> dem Designraum. Der Funktionsumfang
-> wird schrittweise ergänzt — siehe [Roadmap](#roadmap).
+> **Status: Phase 5 — Erweitert umgesetzt.** Zusätzlich zu Dokumentformat,
+> Font View, Edit View, Pfadwerkzeugen, Kerning, Metriken, Mastern und
+> variablen Fonts schreibt Runes jetzt `GSUB`-Substitutionen, manuelle
+> TrueType-Hints sowie `COLR`/`CPAL`-Farbglyphen. Ein lokaler Python-Plugin-
+> Manager führt Skripte mit einem versionierten JSON-Austausch aus; unter
+> Debian bauen ein Skript und eine CI-Matrix ein portables Tarball.
+> Noch offen bleiben CFF-, Masken- und UFO-Export aus Phase 4 — siehe
+> [Roadmap](#roadmap).
 
 ![Startfenster](docs/screenshot-start.png)
 
@@ -25,13 +20,13 @@ Dateiauswahl; Grafik, Layout und Geometrie sind plattformneutral.
 
 ```bash
 cargo run            # startet Runes
-cargo test           # 165 Tests, davon 43 UI-Interaktionstests
+cargo test           # 174 Tests, davon 45 UI-Interaktionstests
 cargo build --release
 ```
 
 Voraussetzung ist eine Rust-Toolchain (stable). Das Projekt baut auf Windows
-mit dem GNU- wie mit dem MSVC-Host; unter Debian genügen die üblichen
-`libx11`/`libxkbcommon`-Pakete, sobald die Plattform freigeschaltet wird.
+mit dem GNU- wie mit dem MSVC-Host und unter Debian/Ubuntu mit den
+GTK-/X11-/Wayland-Entwicklungspaketen aus dem Debian-Abschnitt.
 
 ## Installation (Windows)
 
@@ -46,6 +41,22 @@ cargo build --release
 ```
 
 Das erzeugt `dist/Runes-Setup-<Version>.exe`.
+
+## Installation (Debian/Ubuntu)
+
+```bash
+sudo apt install build-essential pkg-config libgtk-3-dev libxkbcommon-dev \
+  libxcb-render0-dev libxcb-shape0-dev libxcb-xfixes0-dev libx11-dev \
+  libxrandr-dev libxi-dev libwayland-dev libgl1-mesa-dev
+bash installer/build-debian.sh
+```
+
+Das Skript baut `target/release/runes` und packt Binärdatei,
+`installer/runes.desktop`, README und Lizenz als
+`dist/runes-<Version>-linux-x86_64.tar.gz`. Die Desktop-Datei kann nach
+`~/.local/share/applications/` kopiert werden; die Binärdatei gehört nach
+`~/.local/bin/` oder `/usr/local/bin/`. Die CI baut denselben Tarball auf
+Ubuntu 24.04 und führt dort die Tests aus.
 
 Beim ersten Start zeigt Runes das Startfenster mit leerem Verlauf; neue
 Dokumente entstehen über „New Document“, bestehende `.runes`-Dateien über
@@ -271,6 +282,43 @@ Komponenten, Ankern, einer Sicherungsebene und Kerning liegt unter
 
   ![OpenType-Export mit Designraum-Auswahl, Achsen, Instanzen und TTF-Aktion](docs/opentype-export.png)
 
+**Feature-Code, Hinting und Farbe**
+- Der OpenType-Feature-Editor prüft den Code beim Tippen und schreibt
+  `sub`-Regeln als echte `GSUB`-Tabelle: Einzel- und Ligatur-Substitutionen,
+  `feature`-Blöcke und alte, bloße `sub`-Zeilen. Unbekannte Glyphen, doppelte
+  Substitutionen, fehlende Semikolons und nicht unterstützte Positionierungs-
+  regeln erscheinen als konkreter Fehler im Dialog, statt still zu verschwinden.
+- Manuelles Hinting: pro Ebene lassen sich waagerechte und senkrechte Stems
+  mit Position und Breite anlegen, bearbeiten und löschen. Jede Änderung ist
+  Undo-fähig; der TrueType-Export schreibt dafür echte `MDAP`-Instruktionen
+  und trägt die maximale Instruktionslänge in `maxp` ein.
+- Farbschriften: Rune-Farben und eigene Farbebenen werden als `COLR`/`CPAL`
+  exportiert. Farbebenen lassen sich wie normale Ebenen zeichnen, mit acht
+  Palettenfarben füllen und im Canvas in ihrer Farbe prüfen.
+
+  ![Manuelle Stems im Inspector und der daraus erzeugte Hinting-Code](docs/hints.png)
+
+  ![Rote Farbebene auf der H mit Palettenauswahl im Inspector](docs/color-layer.png)
+
+- Python-Plug-ins: Der Manager liest `.py`-Dateien aus `<App-Daten>/plugins`,
+  zeigt sie alphabetisch, erlaubt Reload und führt das ausgewählte Skript mit
+  Eingabe- und Ausgabepfad aus. Skripte erhalten dieselbe versionierte
+  Dokumentstruktur wie `.runes`; Rückgabe, Standardausgabe und Fehler landen
+  im Dialog. Nach dem Lauf wird der Font als ein Undo-Schritt übernommen.
+
+  ![Plugin-Manager mit Skriptliste, Python-Befehl und Reload](docs/plugins.png)
+
+  Ein minimales Skript erhält die Pfade als Argumente und über `RUNES_INPUT` /
+  `RUNES_OUTPUT`:
+
+  ```python
+  import json, sys
+  source, target = sys.argv[1], sys.argv[2]
+  document = json.load(open(source, encoding="utf-8"))
+  document["font"]["note"] = "Checked by a Runes plug-in"
+  json.dump(document, open(target, "w", encoding="utf-8"))
+  ```
+
 **Darstellung**
 - Eine feste, helle Farbpalette ohne Umschalter. Der Akzent ist **#1ab84e**,
   Papier und Karten sind **#faf7ef**, Text und Konturen **#010101**,
@@ -291,9 +339,10 @@ Komponenten, Ankern, einer Sicherungsebene und Kerning liegt unter
   angenähert), aufgelöste Komponenten sowie `cmap`, `hmtx`, `hhea`, `head`,
   `maxp`, `OS/2`, `name` und `post`. Familie und Schnittname kommen aus den
   Exporteinstellungen; Designer, Copyright und Lizenz werden nur bei aktiver
-  Metadatenoption aufgenommen. Der Export ist schreibgeschützt und erzeugt
-  keinen Undo-Schritt. Variationstabellen und Feature-Code sind noch nicht
-  Bestandteil dieses Schritts; maskierte Runen werden mit einer klaren Meldung
+  Metadatenoption aufgenommen. Feature-Code ergänzt `GSUB`, manuelle Hints
+  ergänzen Glyph-Instruktionen, und Farbrunen beziehungsweise Farbebenen
+  ergänzen `COLR`/`CPAL`. Der Export ist schreibgeschützt und erzeugt keinen
+  Undo-Schritt; maskierte Runen werden weiterhin mit einer klaren Meldung
   abgelehnt, statt einen falschen Umriss zu schreiben.
 - Variable TrueType-Schrift (`.ttf`) aus dem Designraum: `fvar` mit allen
   aktiven Achsen (Tag, Min/Default/Max, Namen) und allen benannten Instanzen
@@ -305,8 +354,9 @@ Komponenten, Ankern, einer Sicherungsebene und Kerning liegt unter
   an. Achsen-Tags müssen eindeutig und 1–4 ASCII-Buchstaben/Ziffern sein;
   fehlerhafte Positionen, inkompatible Knoten zwischen Mastern oder fehlende
   Masterebenen brechen den Export mit einer klaren Meldung ab. Der statische
-  Export bleibt über „Single master“ weiterhin erreichbar. Noch offen sind
-  Feature-Code, Maskenauflösung, Farbschriften und UFO.
+  Export bleibt über „Single master“ weiterhin erreichbar. Farbebenen werden
+  nur für Master exportiert, in denen sie tatsächlich vorhanden sind; ein
+  variabler Farbexport braucht deshalb pro Master eine passende Farbebene.
 
 **Bedienung**
 - Menüleiste, kontextsensitive Aktionen, Tastenkürzel (Windows: Ctrl statt Cmd),
@@ -506,6 +556,29 @@ Abgedeckt sind:
   nach Speichern + Undo erscheint die Unsaved-Abfrage, nach Redo auf den
   gespeicherten Stand nicht mehr. Die Abfrage blockiert Klicks auf die
   Oberfläche dahinter und lässt sich mit „Discard“ bestätigen.
+- Hinting und Farbe: Der Inspector legt waagerechte und senkrechte Stems an,
+  löscht sie über den echten Minus-Knopf, Undo stellt den vorherigen Satz
+  wieder her und ein Speichern-/Neuladen-Round-Trip behält die Hinweise. Eine
+  neue Farbebene über das Ebenen-Menü lässt sich über die acht Palettekreise
+  füllen; die Farbe bleibt nach dem Speichern erhalten. Unit-Tests prüfen
+  ungültige Positionen/Breiten, Undo/Redo für Hints und Farbe sowie das
+  sichere Ersetzen eines Plugin-Fonts.
+- OpenType-Feature und FontTools: Unit-Tests kompilieren Einzel- und
+  Ligatur-Substitutionen, prüfen `GSUB`-Header, Lookup-Anzahl, unbekannte
+  Glyphen, fehlende Semikolons und alte bloße `sub`-Regeln. Bei der Abnahme
+  wurde der erzeugte Demo-Font zusätzlich mit fontTools geladen und auf
+  `COLR`/`CPAL`, `GSUB`, `maxp.maxSizeOfInstructions` und Glyph-Instruktionen
+  geprüft.
+  Der reale Export-Dialog bleibt durch die bestehenden TTF-Interaktionstests
+  abgedeckt.
+- Python-Plug-ins: Unit-Tests laden eingebettete und bloße Font-JSON-Ausgaben,
+  lehnen ungültige Ausgaben ab und prüfen die Skript-Erkennung samt
+  Sortierung. Ein UI-Test öffnet den Manager und prüft Reload-/Run-Steuerelemente;
+  der externe Python-Prozess selbst wird nicht in der CI gestartet.
+- Debian: `.github/workflows/build.yml` testet auf Windows und Ubuntu 24.04
+  und baut mit `installer/build-debian.sh` ein portables Tarball. Der
+  Debian-Job kann nur in der CI laufen, weil auf dem Entwicklungsrechner kein
+  Linux-Desktop verfügbar ist.
 
 Dateidialoge laufen in den Tests über `fileio::FileDialogs::Scripted`; die
 Anwendung selbst nutzt weiterhin den nativen Windows-Dialog.
@@ -603,10 +676,17 @@ Schritten.
    **Fertig: variabler TrueType-Export** – `fvar` mit Achsen und Instanzen,
    `gvar` mit Delphis je Designraum-Master und `HVAR` für variable
    Vorschubbreiten; der statische Export bleibt
-   getrennt nutzbar. Als Nächstes offen bleiben Feature-Code, Maskenauflösung
-   und UFO-Import/-Export.
-5. **Phase 5 — Erweitert:** OpenType-Feature-Editor, Hinting, Farbschriften,
-   Python-Skripte, Plugin-Manager, Debian-Build.
+   getrennt nutzbar. Feature-Code wird inzwischen als `GSUB` exportiert. Offen
+   bleiben CFF-, Masken- und UFO-Import/-Export.
+5. **Phase 5 — Erweitert:** **Umgesetzt.** Der OpenType-Feature-Editor
+   validiert `sub`-Regeln und schreibt Einzel- plus Ligatur-Substitutionen als
+   `GSUB`; Fehler erscheinen direkt im Features-Tab. Manuelles Hinting speichert
+   Stems pro Ebene, zeigt sie im Inspector und schreibt `MDAP`-Instruktionen in
+   die exportierte TrueType-Schrift. Rune-Farben und Farbebenen werden als
+   `COLR`/`CPAL` exportiert und im Canvas farbig dargestellt. Der
+   Plugin-Manager lädt lokale Python-Skripte, tauscht das Dokument als JSON aus
+   und übernimmt das Ergebnis als Undo-Schritt. Unter Debian bauen ein
+   Build-Skript und eine CI-Matrix ein portables Tarball mit Desktop-Datei.
 6. **Phase 6 — Runes Lite:** umschaltbare, einfachere Arbeitsumgebung in der
    Anwendung, kein separater Download. **Runes (fortgeschritten) bleibt der
    Standard und behält immer den vollständigen Funktionsumfang.** Lite blendet

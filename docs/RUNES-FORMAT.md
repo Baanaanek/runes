@@ -1,6 +1,6 @@
 # Das `.runes`-Dateiformat
 
-Version 3 · Stand Phase 4
+Version 3 · Stand Phase 5
 
 Eine `.runes`-Datei speichert ein vollständiges Font-Projekt: Metadaten,
 Master, Runen (Glyphen), Ebenen, Konturen, Komponenten, Anker und Kerning. Sie
@@ -64,7 +64,10 @@ diffbar und von Werkzeugen außerhalb von Runes gelesen werden können.
 den Projektnamen, `style_name` den Schnittnamen, `decimals` die
 Koordinatenpräzision (0–4) und `include_metadata` die Aufnahme von Designer,
 Copyright und Lizenz. `features` speichert OpenType-Feature-Code pro Tag; die
-Tag-Prüfung akzeptiert 1–4 ASCII-Buchstaben oder Ziffern.
+Tag-Prüfung akzeptiert 1–4 ASCII-Buchstaben oder Ziffern. Der Export
+unterstützt `sub`-Einzel- und Ligaturregeln, auch als alte bloße Regeln ohne
+`feature`-Block. Positionierungsregeln sind noch nicht Teil des GSUB-Writers
+und werden beim Export mit einer Meldung abgelehnt.
 `custom_parameters` ist eine freie Name/Wert-Liste. Alle drei Bereiche werden
 über Font Info bearbeitet.
 
@@ -233,7 +236,8 @@ Hintergrundbilder und Masken werden nicht in den neuen Master kopiert.
   "visible": true,
   "locked": false,
   "mask": false,
-  "background": null
+  "background": null,
+  "hints": []
 }
 ```
 
@@ -249,7 +253,22 @@ der Inspector zeigt die oberste Ebene zuerst). Eine
 leere Maske blendet alles darunter aus; eine Maske auf der untersten Ebene hat
 nichts zu beschneiden. Das Feld wurde ohne Versionswechsel ergänzt: ältere
 Dateien ohne `mask` laden unverändert als `false`; die aktuelle
-Formatversion ist 2.
+Formatversion ist 3.
+
+`hints` ist optional und enthält manuelle TrueType-Hinweise:
+
+```json
+{ "axis": "vertical", "position": 50, "width": 82 }
+```
+
+`axis` ist `horizontal` (waagerechte Kante, y-Position) oder `vertical`
+(senkrechte Kante, x-Position). Beim TTF-Export wird die nächstgelegene
+Outline-Kante an `position` und `position + width` per `MDAP` auf das
+Pixerraster gezogen. Ältere Dateien ohne `hints` laden mit einer leeren Liste.
+
+Farbebenen (`kind: "color"`) tragen in `color` einen `#RRGGBB`-Wert. Runes
+schreibt sichtbare Farbebenen und Rune-Farben als `COLR`/`CPAL`; die übrigen
+Ebenenarten werden nicht in die Farbtabelle aufgenommen.
 
 #### Hintergrundbild
 

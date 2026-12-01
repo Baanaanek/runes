@@ -12,6 +12,7 @@ pub mod i18n;
 pub mod icons;
 pub mod model;
 pub mod opentype;
+pub mod plugins;
 pub mod render;
 pub mod store;
 pub mod theme;

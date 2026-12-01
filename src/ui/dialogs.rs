@@ -586,6 +586,147 @@ pub fn show(app: &mut RunesApp, ctx: &egui::Context) {
                 app.modal = Modal::Preferences;
             }
         }
+        Modal::Plugins(mut state) => {
+            let mut open = true;
+            let mut run = false;
+            egui::Window::new(t("Plug-ins"))
+                .open(&mut open)
+                .collapsible(false)
+                .resizable(false)
+                .default_width(560.0)
+                .anchor(Align2::CENTER_CENTER, Vec2::ZERO)
+                .frame(window_frame())
+                .show(ctx, |ui| {
+                    ui.label(
+                        egui::RichText::new(t(
+                            "Python scripts can read and rewrite the open font. They receive the input and output paths as arguments.",
+                        ))
+                        .font(theme::font(10.0))
+                        .color(ink::muted()),
+                    );
+                    ui.add_space(7.0);
+                    ui.horizontal(|ui| {
+                        widgets::field_label(ui, t("Python"));
+                        widgets::text_input(ui, &mut state.python, "py", 110.0);
+                        let reload =
+                            widgets::button(ui, t("Reload"), widgets::ButtonKind::Secondary);
+                        crate::ui::hits::record(ui, "plugins.reload", reload.rect);
+                        if reload.clicked() {
+                            state.reload();
+                        }
+                    });
+                    ui.add_space(4.0);
+                    ui.label(
+                        egui::RichText::new(t("Plug-in folder: <app data>/plugins"))
+                            .font(theme::font_mono(9.5))
+                            .color(ink::faint()),
+                    )
+                    .on_hover_text(state.dir.display().to_string());
+                    ui.add_space(7.0);
+                    widgets::hairline(ui);
+                    ui.add_space(5.0);
+                    if state.scripts.is_empty() {
+                        ui.label(
+                            egui::RichText::new(&state.status)
+                                .font(theme::font(10.5))
+                                .color(ink::muted()),
+                        );
+                    } else {
+                        let mut selected = state.selected;
+                        for (index, script) in state.scripts.iter().enumerate() {
+                            let response =
+                                ui.selectable_label(selected == Some(index), &script.name);
+                            crate::ui::hits::record(
+                                ui,
+                                format!("plugins.script.{index}"),
+                                response.rect,
+                            );
+                            if response.clicked() {
+                                selected = Some(index);
+                            }
+                        }
+                        state.selected = selected;
+                    }
+                    ui.add_space(8.0);
+                    ui.horizontal(|ui| {
+                        let enabled = state.selected_script().is_some();
+                        let run_button = widgets::button_enabled(
+                            ui,
+                            t("Run script"),
+                            widgets::ButtonKind::Primary,
+                            enabled,
+                        );
+                        crate::ui::hits::record(ui, "plugins.run", run_button.rect);
+                        if run_button.clicked() {
+                            run = true;
+                        }
+                        let reload = widgets::button(
+                            ui,
+                            t("Reload list"),
+                            widgets::ButtonKind::Secondary,
+                        );
+                        crate::ui::hits::record(ui, "plugins.reload_list", reload.rect);
+                        if reload.clicked() {
+                            state.reload();
+                        }
+                    });
+                    if let Some(error) = &state.error {
+                        ui.add_space(7.0);
+                        ui.label(
+                            egui::RichText::new(error)
+                                .font(theme::font(9.5))
+                                .color(ink::node_corner()),
+                        );
+                    } else if !state.log.is_empty() {
+                        ui.add_space(7.0);
+                        ScrollArea::vertical().max_height(90.0).show(ui, |ui| {
+                            ui.label(
+                                egui::RichText::new(&state.log)
+                                    .font(theme::font_mono(9.0))
+                                    .color(ink::muted()),
+                            );
+                        });
+                    }
+                });
+            if run {
+                state.error = None;
+                state.log.clear();
+                let Some(script) = state.selected_script().cloned() else {
+                    state.error = Some(t("Choose a script first.").to_string());
+                    app.modal = Modal::Plugins(state);
+                    return;
+                };
+                let Some(doc) = app.doc.as_ref() else {
+                    state.error = Some(t("Open a document before running a plug-in.").to_string());
+                    app.modal = Modal::Plugins(state);
+                    return;
+                };
+                match crate::plugins::run_script(&doc.font, &script.path, &state.python) {
+                    Ok(result) => {
+                        let changed = app
+                            .doc
+                            .as_mut()
+                            .map(|doc| doc.replace_font(result.font))
+                            .unwrap_or(false);
+                        app.editor = crate::app::EditorState::default();
+                        app.font_view = crate::app::FontViewState::new();
+                        app.mode = crate::app::Mode::Font;
+                        state.log = if result.log.is_empty() {
+                            t("Script finished and returned the font.").to_string()
+                        } else {
+                            result.log
+                        };
+                        if changed {
+                            app.notify(tr!("Plug-in {} applied", script.name));
+                        }
+                    }
+                    Err(error) => state.error = Some(error),
+                }
+            }
+            if open {
+                app.modal = Modal::Plugins(state);
+            }
+        }
         Modal::Shortcuts => {
             let mut open = true;
             egui::Window::new(t("Keyboard Shortcuts"))
@@ -1995,6 +2136,35 @@ fn features_tab(ui: &mut Ui, font: &mut Font) {
             tag: "liga".to_string(),
             code: String::new(),
         });
+    }
+    ui.add_space(5.0);
+    match crate::opentype::feature_report(font) {
+        Ok(report) if report.features > 0 => {
+            ui.label(
+                egui::RichText::new(tr!(
+                    "GSUB ready: {} single substitutions, {} ligatures ({}).",
+                    report.single_substitutions,
+                    report.ligatures,
+                    report.tags.join(", ")
+                ))
+                .font(theme::font(9.5))
+                .color(ink::accent_deep()),
+            );
+        }
+        Ok(_) => {
+            ui.label(
+                egui::RichText::new(t("Add a feature block to generate GSUB."))
+                    .font(theme::font(9.5))
+                    .color(ink::muted()),
+            );
+        }
+        Err(error) => {
+            ui.label(
+                egui::RichText::new(error)
+                    .font(theme::font(9.5))
+                    .color(ink::node_corner()),
+            );
+        }
     }
 }
 

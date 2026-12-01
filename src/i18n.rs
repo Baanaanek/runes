@@ -791,6 +791,50 @@ const DE: &[(&str, &str)] = &[
     ("Background image loaded", "Hintergrundbild geladen"),
     ("Background image removed", "Hintergrundbild entfernt"),
     ("Image file not found", "Bilddatei nicht gefunden"),
+
+    // Hints, color layers and plug-ins
+    ("Add Color Layer", "Farbebene hinzufügen"),
+    ("Color layer added", "Farbebene hinzugefügt"),
+    ("Fill", "Füllung"),
+    ("Add H stem", "H-Stem"),
+    ("Add V stem", "V-Stem"),
+    ("Remove hint", "Hinweis entfernen"),
+    (
+        "No manual hints. Export snaps the nearest edges to the grid.",
+        "Keine manuellen Hinweise.",
+    ),
+    ("Plugins…", "Plug-ins…"),
+    ("Plug-ins", "Plug-ins"),
+    ("Python", "Python"),
+    ("Reload", "Neu laden"),
+    ("Reload list", "Liste neu laden"),
+    ("Run script", "Skript ausführen"),
+    (
+        "Plug-in folder: <app data>/plugins",
+        "Plugin-Ordner: <App-Daten>/plugins",
+    ),
+    (
+        "Python scripts can read and rewrite the open font. They receive the input and output paths as arguments.",
+        "Python-Skripte können die geöffnete Schrift lesen und neu schreiben. Sie erhalten Eingabe- und Ausgabepfad als Argumente.",
+    ),
+    ("Choose a script first.", "Wähle zuerst ein Skript."),
+    (
+        "Open a document before running a plug-in.",
+        "Öffne ein Dokument, bevor du ein Plug-in ausführst.",
+    ),
+    (
+        "Script finished and returned the font.",
+        "Skript beendet und Schrift zurückgegeben.",
+    ),
+    ("Plug-in {} applied", "Plug-in {} angewendet"),
+    (
+        "GSUB ready: {} single substitutions, {} ligatures ({}).",
+        "GSUB bereit: {} Einzel-Substitutionen, {} Ligaturen ({}).",
+    ),
+    (
+        "Add a feature block to generate GSUB.",
+        "Füge einen Feature-Block hinzu, um GSUB zu erzeugen.",
+    ),
 ];
 
 #[cfg(test)]

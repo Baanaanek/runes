@@ -1848,6 +1848,70 @@ fn reverse_direction_button_keeps_nodes_and_undo_restores_selection() {
 }
 
 #[test]
+fn hints_and_color_layers_are_editable_in_the_inspector() {
+    let mut ui = Ui::new();
+    ui.open_demo();
+    ui.open_edit("H");
+    let rune_id = ui.app.editor.current().unwrap().rune_id;
+    ui.app.screenshot_scroll_inspector = Some(520.0);
+    ui.frame();
+
+    assert!(ui.layer().hints.is_empty());
+    ui.click("inspector.hint.add_v");
+    ui.click("inspector.hint.add_h");
+    assert_eq!(ui.layer().hints.len(), 2);
+    assert_eq!(
+        ui.layer().hints[0].axis,
+        crate::model::HintAxis::Vertical
+    );
+    ui.click("inspector.hint.remove.0");
+    assert_eq!(ui.layer().hints.len(), 1);
+    assert!(ui.app.doc.as_mut().unwrap().undo());
+    assert_eq!(ui.layer().hints.len(), 2);
+
+    ui.app.actions.push(Action::AddColorLayer);
+    ui.frame();
+    let color_layer = ui.layer().id;
+    assert_eq!(ui.layer().kind, crate::model::LayerKind::Color);
+    ui.app.screenshot_scroll_inspector = Some(240.0);
+    ui.frame();
+    ui.click("inspector.color.#e04b4b");
+    assert_eq!(ui.layer().color.as_deref(), Some("#e04b4b"));
+    assert!(ui
+        .app
+        .doc
+        .as_ref()
+        .unwrap()
+        .layer(rune_id, color_layer)
+        .is_some());
+
+    let path = sample_path("hints-and-color.runes");
+    ui.app.doc.as_mut().unwrap().save_as(&path).unwrap();
+    ui.app.open_path(path);
+    ui.frame();
+    let loaded = ui
+        .app
+        .doc
+        .as_ref()
+        .unwrap()
+        .layer(rune_id, color_layer)
+        .expect("color layer survives reload");
+    assert_eq!(loaded.color.as_deref(), Some("#e04b4b"));
+}
+
+#[test]
+fn plugins_dialog_lists_scripts_and_explains_its_folder() {
+    let mut ui = Ui::new();
+    ui.open_demo();
+    ui.app.actions.push(Action::Plugins);
+    ui.frame();
+    ui.frame();
+    assert!(matches!(ui.app.modal, Modal::Plugins(_)));
+    ui.hit("plugins.reload");
+    ui.hit("plugins.run");
+}
+
+#[test]
 fn layer_mask_toggles_clips_undoes_and_survives_reload() {
     let mut ui = Ui::new();
     ui.open_demo();

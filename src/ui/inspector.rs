@@ -9,7 +9,8 @@ use crate::boolean::BooleanOp;
 use crate::i18n::{t, tn};
 use crate::icons::{self, Icon};
 use crate::model::{
-    Guide, GuideAxis, LayerKind, MetricField, MetricKeyError, RuneColor, VerticalMetric,
+    Guide, GuideAxis, Hint, HintAxis, LayerKind, MetricField, MetricKeyError, RuneColor,
+    VerticalMetric,
 };
 use crate::render;
 use crate::theme::{self, ink, surface, Radius};
@@ -725,7 +726,17 @@ pub fn edit_panel(app: &mut RunesApp, ui: &mut Ui) {
                 },
                 1.5,
             );
-            let indent = 6.0;
+            let mut indent = 6.0;
+            if layer.kind == LayerKind::Color {
+                let color = layer
+                    .color
+                    .as_deref()
+                    .and_then(parse_hex_color)
+                    .unwrap_or(ink::faint());
+                ui.painter()
+                    .circle_filled(Pos2::new(rect.left() + 8.0, rect.center().y), 3.5, color);
+                indent = 17.0;
+            }
             let text_color = if active {
                 ink::text_strong()
             } else {
@@ -807,6 +818,44 @@ pub fn edit_panel(app: &mut RunesApp, ui: &mut Ui) {
             }
         }
 
+        if let Some(active) = &layer {
+            if active.kind == LayerKind::Color {
+                ui.add_space(7.0);
+                ui.horizontal(|ui| {
+                    widgets::field_label(ui, t("Fill"));
+                    let current = active.color.clone().unwrap_or_default();
+                    for color in RuneColor::ALL.into_iter().filter(|c| *c != RuneColor::None) {
+                        let Some([r, g, b]) = color.rgb() else {
+                            continue;
+                        };
+                        let hex = format!("#{r:02x}{g:02x}{b:02x}");
+                        let (rect, response) = ui.allocate_exact_size(Vec2::splat(17.0), Sense::click());
+                        let selected = current.eq_ignore_ascii_case(&hex);
+                        ui.painter().circle_filled(
+                            rect.center(),
+                            if selected { 7.0 } else { 6.0 },
+                            Color32::from_rgb(r, g, b),
+                        );
+                        if selected {
+                            ui.painter().circle_stroke(
+                                rect.center(),
+                                8.0,
+                                Stroke::new(1.5_f32, ink::text_strong()),
+                            );
+                        }
+                        let response = response.on_hover_text(&hex);
+                        crate::ui::hits::record(ui, format!("inspector.color.{hex}"), response.rect);
+                        if response.clicked() {
+                            if let Some(doc) = app.doc.as_mut() {
+                                doc.set_layer_color(tab.rune_id, active.id, &hex);
+                            }
+                        }
+                    }
+                });
+            }
+
+        }
+
         ui.add_space(10.0);
         widgets::section_label(ui, t("Contours"));
         if let Some(layer) = &layer {
@@ -852,6 +901,96 @@ pub fn edit_panel(app: &mut RunesApp, ui: &mut Ui) {
                         .color(ink::faint()),
                 );
             }
+        }
+
+        if let Some(active) = &layer {
+            ui.add_space(10.0);
+            widgets::section_label(ui, t("Hinting"));
+            let mut remove = None;
+            if active.hints.is_empty() {
+                ui.label(
+                    egui::RichText::new(t("No manual hints. Export snaps the nearest edges to the grid."))
+                        .font(theme::font(9.5))
+                        .color(ink::muted()),
+                );
+            }
+            for (index, hint) in active.hints.iter().enumerate() {
+                let mut position = hint.position;
+                let mut width = hint.width;
+                let mut changed = false;
+                ui.horizontal(|ui| {
+                    ui.label(
+                        egui::RichText::new(hint.axis.label())
+                            .font(theme::font(9.5))
+                            .color(ink::muted()),
+                    );
+                    if widgets::number_input(ui, &mut position, "", 58.0).changed() {
+                        changed = true;
+                    }
+                    ui.label(
+                        egui::RichText::new(t("width"))
+                            .font(theme::font(9.0))
+                            .color(ink::faint()),
+                    );
+                    if widgets::number_input(ui, &mut width, "", 52.0).changed() {
+                        changed = true;
+                    }
+                    let remove_button =
+                        widgets::icon_button(ui, Icon::Minus, 20.0, t("Remove hint"));
+                    crate::ui::hits::record(
+                        ui,
+                        format!("inspector.hint.remove.{index}"),
+                        remove_button.rect,
+                    );
+                    if remove_button.clicked() {
+                        remove = Some(index);
+                    }
+                });
+                if changed {
+                    if let Some(doc) = app.doc.as_mut() {
+                        doc.update_hint(
+                            tab.rune_id,
+                            active.id,
+                            index,
+                            Hint::new(hint.axis, position, width),
+                        );
+                    }
+                }
+            }
+            if let Some(index) = remove {
+                if let Some(doc) = app.doc.as_mut() {
+                    doc.remove_hint(tab.rune_id, active.id, index);
+                }
+            }
+            let (x, y) = active
+                .bbox()
+                .map(|(min, max)| ((min.x + max.x) * 0.5, (min.y + max.y) * 0.5))
+                .unwrap_or((0.0, 0.0));
+            ui.horizontal(|ui| {
+                let horizontal =
+                    widgets::button(ui, t("Add H stem"), widgets::ButtonKind::Secondary);
+                crate::ui::hits::record(ui, "inspector.hint.add_h", horizontal.rect);
+                if horizontal.clicked() {
+                    if let Some(doc) = app.doc.as_mut() {
+                        doc.add_hint(
+                            tab.rune_id,
+                            active.id,
+                            Hint::new(HintAxis::Horizontal, y, 50.0),
+                        );
+                    }
+                }
+                let vertical = widgets::button(ui, t("Add V stem"), widgets::ButtonKind::Secondary);
+                crate::ui::hits::record(ui, "inspector.hint.add_v", vertical.rect);
+                if vertical.clicked() {
+                    if let Some(doc) = app.doc.as_mut() {
+                        doc.add_hint(
+                            tab.rune_id,
+                            active.id,
+                            Hint::new(HintAxis::Vertical, x, 50.0),
+                        );
+                    }
+                }
+            });
         }
 
         ui.add_space(10.0);
@@ -1679,4 +1818,14 @@ fn hairline_frame() -> egui::Frame {
     egui::Frame::new()
         .inner_margin(Margin::symmetric(0, 0))
         .stroke(Stroke::new(1.0_f32, Color32::TRANSPARENT))
+}
+
+fn parse_hex_color(value: &str) -> Option<Color32> {
+    if value.len() != 7 || !value.starts_with('#') {
+        return None;
+    }
+    let red = u8::from_str_radix(&value[1..3], 16).ok()?;
+    let green = u8::from_str_radix(&value[3..5], 16).ok()?;
+    let blue = u8::from_str_radix(&value[5..7], 16).ok()?;
+    Some(Color32::from_rgb(red, green, blue))
 }

@@ -1,0 +1,10 @@
+[Desktop Entry]
+Type=Application
+Name=Runes
+GenericName=Font Editor
+Comment=Edit outlines, metrics and variable fonts
+Exec=runes %f
+Terminal=false
+Categories=Graphics;2DGraphics;
+MimeType=application/x-runes;
+Keywords=font;typeface;glyph;opentype;

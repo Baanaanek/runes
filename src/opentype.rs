@@ -8,7 +8,7 @@
 
 use std::collections::{BTreeMap, HashSet};
 
-use crate::model::{Affine, Font, Layer, RPath, Shape, P};
+use crate::model::{Affine, Font, Hint, HintAxis, Layer, RPath, Shape, P};
 
 const HEADER_SIZE: usize = 12;
 const TABLE_RECORD_SIZE: usize = 16;
@@ -29,6 +29,10 @@ struct Glyph {
     lsb: i16,
     contours: Vec<Vec<TtfPoint>>,
     bbox: (i16, i16, i16, i16),
+    hints: Vec<Hint>,
+    /// Set on the generated copy that a COLR base glyph paints.
+    color_base: Option<String>,
+    color: Option<[u8; 3]>,
 }
 
 #[derive(Clone, Debug)]
@@ -70,6 +74,9 @@ impl Glyph {
             lsb: 0,
             contours: Vec::new(),
             bbox: (0, 0, 0, 0),
+            hints: Vec::new(),
+            color_base: None,
+            color: None,
         }
     }
 
@@ -120,6 +127,7 @@ fn build_ttf_impl(
 
     let mut max_points = 0u16;
     let mut max_contours = 0u16;
+    let mut max_instructions = 0u16;
     let mut bbox = (0i16, 0i16, 0i16, 0i16);
     let mut first_bbox = true;
     let mut advance_max = 0u16;
@@ -129,6 +137,11 @@ fn build_ttf_impl(
     for glyph in &glyphs {
         max_points = max_points.max(glyph.point_count().min(u16::MAX as usize) as u16);
         max_contours = max_contours.max(glyph.contours.len().min(u16::MAX as usize) as u16);
+        max_instructions = max_instructions.max(
+            hint_instructions(glyph)
+                .map(|instructions| instructions.len().min(u16::MAX as usize) as u16)
+                .unwrap_or(0),
+        );
         advance_max = advance_max.max(glyph.advance);
         if !glyph.contours.is_empty() {
             let (x_min, y_min, x_max, y_max) = glyph.bbox;
@@ -185,7 +198,7 @@ fn build_ttf_impl(
         max_extent,
         glyph_count,
     );
-    let maxp = maxp_table(glyph_count, max_points, max_contours);
+    let maxp = maxp_table(glyph_count, max_points, max_contours, max_instructions);
     let hmtx = hmtx_table(&glyphs);
     let cmap = cmap_table(&cmap_map)?;
     let extra_names = variable.map(|plan| plan.extra_names.as_slice()).unwrap_or(&[]);
@@ -222,6 +235,13 @@ fn build_ttf_impl(
         tables.push((*b"fvar", fvar_table(plan)?));
         tables.push((*b"gvar", gvar_table(&glyph_tuples, plan)?));
         tables.push((*b"HVAR", hvar_table(&glyph_tuples, plan)?));
+    }
+    if let Some(gsub) = gsub_table(font, &glyphs)? {
+        tables.push((*b"GSUB", gsub));
+    }
+    if let Some((colr, cpal)) = colr_table(&glyphs) {
+        tables.push((*b"COLR", colr));
+        tables.push((*b"CPAL", cpal));
     }
     tables.sort_by_key(|(tag, _)| *tag);
     assemble_font(tables)
@@ -267,11 +287,53 @@ fn collect_glyphs(font: &Font, master: usize, units_per_em: u16) -> Result<Vec<G
         let advance = layer.width.round().clamp(0.0, u16::MAX as f64) as u16;
         let mut glyph = Glyph::empty(rune.name.clone(), rune.unicode, advance);
         glyph.contours = contours;
+        glyph.hints = layer.hints.clone();
         if let Some(bbox) = outline_bbox(&glyph.contours) {
             glyph.bbox = bbox;
             glyph.lsb = bbox.0;
         }
+        let base_name = glyph.name.clone();
         glyphs.push(glyph);
+        if rune.color.rgb().is_some() {
+            let mut color = glyphs.last().cloned().expect("base glyph was just pushed");
+            color.name = format!("{base_name}.color");
+            color.unicode = None;
+            color.color_base = Some(base_name.clone());
+            color.color = rune.color.rgb();
+            glyphs.push(color);
+        }
+        for layer in rune
+            .layers
+            .iter()
+            .filter(|layer| layer.kind == crate::model::LayerKind::Color && layer.visible)
+        {
+            if layer.master != master || layer.shapes.is_empty() {
+                continue;
+            }
+            let Some(color) = layer.color.as_deref().and_then(hex_rgb) else {
+                continue;
+            };
+            let mut contours = Vec::new();
+            collect_layer(font, layer, master, Affine::IDENTITY, 0, &mut contours);
+            contours.retain(|points| points.len() >= 2);
+            if contours.is_empty() {
+                continue;
+            }
+            let mut glyph = Glyph::empty(
+                format!("{base_name}.layer.{}", layer.id),
+                None,
+                (layer.width.round().clamp(0.0, u16::MAX as f64)) as u16,
+            );
+            glyph.contours = contours;
+            glyph.hints = layer.hints.clone();
+            if let Some(bbox) = outline_bbox(&glyph.contours) {
+                glyph.bbox = bbox;
+                glyph.lsb = bbox.0;
+            }
+            glyph.color_base = Some(base_name.clone());
+            glyph.color = Some(color);
+            glyphs.push(glyph);
+        }
     }
     Ok(glyphs)
 }
@@ -415,7 +477,9 @@ fn glyph_data(glyph: &Glyph) -> Result<Vec<u8>, String> {
         end = end.saturating_add(contour.len() as u16);
         push_u16(&mut out, end.saturating_sub(1));
     }
-    push_u16(&mut out, 0);
+    let instructions = hint_instructions(glyph)?;
+    push_u16(&mut out, instructions.len() as u16);
+    out.extend_from_slice(&instructions);
     for contour in &glyph.contours {
         for point in contour {
             out.push(if point.on_curve { 0x01 } else { 0x00 });
@@ -439,6 +503,52 @@ fn glyph_data(glyph: &Glyph) -> Result<Vec<u8>, String> {
                 coordinate_delta(point.y, previous.1, &glyph.name)?,
             );
             previous.1 = point.y;
+        }
+    }
+    Ok(out)
+}
+
+/// Builds a small, valid TrueType instruction stream: every manual hint snaps
+/// its two edges to the pixel grid with `MDAP[1]`. The closest outline point to
+/// each edge is used, so hints survive normal outline edits.
+fn hint_instructions(glyph: &Glyph) -> Result<Vec<u8>, String> {
+    if glyph.hints.is_empty() || glyph.contours.is_empty() {
+        return Ok(Vec::new());
+    }
+    let points: Vec<TtfPoint> = glyph.contours.iter().flatten().copied().collect();
+    let mut out = Vec::new();
+    let mut used = HashSet::new();
+    for hint in &glyph.hints {
+        let targets = if hint.width > 0.0 {
+            vec![hint.position, hint.position + hint.width]
+        } else {
+            vec![hint.position]
+        };
+        for target in targets {
+            let mut best: Option<(usize, i32)> = None;
+            for (index, point) in points.iter().enumerate() {
+                let coordinate = match hint.axis {
+                    HintAxis::Horizontal => point.y,
+                    HintAxis::Vertical => point.x,
+                };
+                let distance = (f64::from(coordinate) - target).abs().round() as i32;
+                if best.map(|(_, current)| distance < current).unwrap_or(true) {
+                    best = Some((index, distance));
+                }
+            }
+            let Some((index, _)) = best else {
+                continue;
+            };
+            if !used.insert(index) {
+                continue;
+            }
+            let index = u16::try_from(index)
+                .map_err(|_| format!("Glyph {} has too many points for hints.", glyph.name))?;
+            // PUSHW[0] pushes a 16-bit point index; MDAP[1] aligns it to the grid.
+            out.extend_from_slice(&[0xB8, (index >> 8) as u8, index as u8, 0x2F]);
+            if out.len() > u16::MAX as usize {
+                return Err(format!("Glyph {} has too many hints.", glyph.name));
+            }
         }
     }
     Ok(out)
@@ -511,7 +621,12 @@ fn hhea_table(
     out
 }
 
-fn maxp_table(glyph_count: u16, max_points: u16, max_contours: u16) -> Vec<u8> {
+fn maxp_table(
+    glyph_count: u16,
+    max_points: u16,
+    max_contours: u16,
+    max_instructions: u16,
+) -> Vec<u8> {
     let mut out = Vec::with_capacity(32);
     push_u32(&mut out, 0x0001_0000);
     push_u16(&mut out, glyph_count);
@@ -520,9 +635,13 @@ fn maxp_table(glyph_count: u16, max_points: u16, max_contours: u16) -> Vec<u8> {
     push_u16(&mut out, 0);
     push_u16(&mut out, 0);
     push_u16(&mut out, 2);
-    for _ in 0..8 {
+    for _ in 0..4 {
         push_u16(&mut out, 0);
     }
+    push_u16(&mut out, 8);
+    push_u16(&mut out, max_instructions);
+    push_u16(&mut out, 0);
+    push_u16(&mut out, 0);
     out
 }
 
@@ -1538,6 +1657,496 @@ fn checksum(data: &[u8]) -> u32 {
     sum
 }
 
+/// Human-readable result of compiling the project's OpenType feature code.
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct FeatureReport {
+    pub features: usize,
+    pub single_substitutions: usize,
+    pub ligatures: usize,
+    pub tags: Vec<String>,
+}
+
+/// Validates the feature code without building a font. The Font Info dialog
+/// uses this for its live status line.
+pub fn feature_report(font: &Font) -> Result<FeatureReport, String> {
+    let units_per_em = font.units_per_em.round().clamp(16.0, 16_384.0) as u16;
+    let glyphs = collect_glyphs(font, 0, units_per_em)?;
+    let names = feature_names(&glyphs);
+    let compiled = compile_features(font, &names)?;
+    Ok(FeatureReport {
+        features: compiled.len(),
+        single_substitutions: compiled.iter().map(|f| f.singles.len()).sum(),
+        ligatures: compiled.iter().map(|f| f.ligatures.len()).sum(),
+        tags: compiled.iter().map(|f| f.tag_string()).collect(),
+    })
+}
+
+#[derive(Clone, Debug, Default)]
+struct FeatureRules {
+    tag: [u8; 4],
+    singles: Vec<(u16, u16)>,
+    ligatures: Vec<(Vec<u16>, u16)>,
+}
+
+impl FeatureRules {
+    fn tag_string(&self) -> String {
+        String::from_utf8_lossy(&self.tag).trim_end().to_string()
+    }
+}
+
+fn feature_names(glyphs: &[Glyph]) -> BTreeMap<&str, u16> {
+    glyphs
+        .iter()
+        .enumerate()
+        .map(|(index, glyph)| (glyph.name.as_str(), index as u16))
+        .collect()
+}
+
+fn compile_features(
+    font: &Font,
+    names: &BTreeMap<&str, u16>,
+) -> Result<Vec<FeatureRules>, String> {
+    if font.features.is_empty() {
+        return Ok(Vec::new());
+    }
+    let mut compiled: Vec<FeatureRules> = Vec::new();
+    for feature in &font.features {
+        if !feature.is_valid_tag() {
+            return Err(format!(
+                "Feature tag \"{}\" must be one to four ASCII letters or digits.",
+                feature.tag.trim()
+            ));
+        }
+        let tag = feature_tag_bytes(&feature.tag)?;
+        let mut rules = FeatureRules {
+            tag,
+            ..FeatureRules::default()
+        };
+        let mut tokens = tokenize_feature_code(&feature.code)?;
+        // Early projects stored bare `sub` rules without a feature block. Use
+        // the feature record's tag as the wrapper so those documents keep
+        // exporting unchanged.
+        if !tokens.iter().any(|token| token == "feature") && !tokens.is_empty() {
+            let tag = feature.tag.trim().to_string();
+            tokens.insert(0, tag.clone());
+            tokens.insert(0, "feature".to_string());
+            tokens.insert(2, "{".to_string());
+            tokens.push("}".to_string());
+            tokens.push(tag);
+            tokens.push(";".to_string());
+        }
+        parse_feature_tokens(&tokens, names, &mut rules)?;
+        if let Some(existing) = compiled.iter_mut().find(|item| item.tag == tag) {
+            existing.singles.extend(rules.singles);
+            existing.ligatures.extend(rules.ligatures);
+        } else {
+            compiled.push(rules);
+        }
+    }
+    compiled.retain(|feature| !feature.singles.is_empty() || !feature.ligatures.is_empty());
+    compiled.sort_by_key(|feature| feature.tag);
+    Ok(compiled)
+}
+
+fn feature_tag_bytes(tag: &str) -> Result<[u8; 4], String> {
+    let tag = tag.trim();
+    if !(1..=4).contains(&tag.len()) || !tag.chars().all(|c| c.is_ascii_alphanumeric()) {
+        return Err(format!("Invalid feature tag \"{tag}\"."));
+    }
+    let mut bytes = [b' '; 4];
+    bytes[..tag.len()].copy_from_slice(tag.as_bytes());
+    Ok(bytes)
+}
+
+fn tokenize_feature_code(code: &str) -> Result<Vec<String>, String> {
+    let mut tokens = Vec::new();
+    let mut word = String::new();
+    for line in code.lines() {
+        let line = line.split('#').next().unwrap_or("");
+        for ch in line.chars() {
+            if ch == '{' || ch == '}' || ch == ';' {
+                if !word.is_empty() {
+                    tokens.push(std::mem::take(&mut word));
+                }
+                tokens.push(ch.to_string());
+            } else if ch.is_whitespace() {
+                if !word.is_empty() {
+                    tokens.push(std::mem::take(&mut word));
+                }
+            } else {
+                word.push(ch);
+            }
+        }
+        if !word.is_empty() {
+            tokens.push(std::mem::take(&mut word));
+        }
+    }
+    Ok(tokens)
+}
+
+fn parse_feature_tokens(
+    tokens: &[String],
+    names: &BTreeMap<&str, u16>,
+    rules: &mut FeatureRules,
+) -> Result<(), String> {
+    let mut index = 0usize;
+    while index < tokens.len() {
+        match tokens[index].as_str() {
+            "feature" => {
+                if index + 2 >= tokens.len() || tokens[index + 2] != "{" {
+                    return Err("Expected \"feature tag {\".".to_string());
+                }
+                let block_tag = tokens[index + 1].clone();
+                index += 3;
+                while index < tokens.len() && tokens[index] != "}" {
+                    if tokens[index] != "sub" {
+                        return Err(format!(
+                            "Unsupported feature statement \"{}\". This exporter supports sub rules.",
+                            tokens[index]
+                        ));
+                    }
+                    index += 1;
+                    let start = index;
+                    while index < tokens.len() && tokens[index] != "by" {
+                        index += 1;
+                    }
+                    if index == start || index >= tokens.len() {
+                        return Err("A sub rule needs glyph names before and after \"by\".".into());
+                    }
+                    let left: Vec<u16> = tokens[start..index]
+                        .iter()
+                        .map(|name| glyph_id(name, names))
+                        .collect::<Result<_, _>>()?;
+                    index += 1;
+                    let target_start = index;
+                    while index < tokens.len() && tokens[index] != ";" {
+                        index += 1;
+                    }
+                    if index == target_start || index >= tokens.len() {
+                        return Err("A sub rule must end with a semicolon.".to_string());
+                    }
+                    let right: Vec<u16> = tokens[target_start..index]
+                        .iter()
+                        .map(|name| glyph_id(name, names))
+                        .collect::<Result<_, _>>()?;
+                    index += 1;
+                    if left.len() == 1 && right.len() == 1 {
+                        if rules.singles.iter().any(|(from, _)| *from == left[0]) {
+                            return Err(format!(
+                                "Glyph {} is substituted twice in feature {}.",
+                                tokens[start],
+                                rules.tag_string()
+                            ));
+                        }
+                        rules.singles.push((left[0], right[0]));
+                    } else if left.len() >= 2 && right.len() == 1 {
+                        rules.ligatures.push((left, right[0]));
+                    } else {
+                        return Err(
+                            "Only single substitutions and ligatures are supported in sub rules."
+                                .to_string(),
+                        );
+                    }
+                }
+                if index >= tokens.len() {
+                    return Err("A feature block is missing its closing brace.".to_string());
+                }
+                index += 1;
+                // The closing tag after `}` is optional.
+                if index < tokens.len() && tokens[index] == block_tag {
+                    index += 1;
+                }
+                if index < tokens.len() && tokens[index] == ";" {
+                    index += 1;
+                }
+            }
+            "languagesystem" => {
+                while index < tokens.len() && tokens[index] != ";" {
+                    index += 1;
+                }
+                index += 1;
+            }
+            other => {
+                return Err(format!(
+                    "Unexpected feature code \"{other}\". Wrap rules in feature blocks."
+                ));
+            }
+        }
+    }
+    Ok(())
+}
+
+fn glyph_id(name: &str, names: &BTreeMap<&str, u16>) -> Result<u16, String> {
+    names
+        .get(name)
+        .copied()
+        .ok_or_else(|| format!("Unknown glyph \"{name}\" in feature code."))
+}
+
+fn gsub_table(font: &Font, glyphs: &[Glyph]) -> Result<Option<Vec<u8>>, String> {
+    let names = feature_names(glyphs);
+    let features = compile_features(font, &names)?;
+    if features.is_empty() {
+        return Ok(None);
+    }
+    let mut lookups: Vec<Vec<u8>> = Vec::new();
+    let mut feature_lookups: Vec<Vec<u16>> = Vec::new();
+    for feature in &features {
+        let mut indices = Vec::new();
+        if !feature.singles.is_empty() {
+            indices.push(lookups.len() as u16);
+            lookups.push(lookup_table(1, single_subst_table(&feature.singles)?));
+        }
+        if !feature.ligatures.is_empty() {
+            indices.push(lookups.len() as u16);
+            lookups.push(lookup_table(4, ligature_subst_table(&feature.ligatures)?));
+        }
+        feature_lookups.push(indices);
+    }
+
+    let mut script = Vec::new();
+    push_u16(&mut script, 0); // lookupOrder
+    push_u16(&mut script, 0xFFFF);
+    push_u16(&mut script, features.len() as u16);
+    for index in 0..features.len() {
+        push_u16(&mut script, index as u16);
+    }
+    let mut script_table = Vec::new();
+    push_u16(&mut script_table, 4);
+    push_u16(&mut script_table, 0);
+    script_table.extend_from_slice(&script);
+    let mut script_list = Vec::new();
+    push_u16(&mut script_list, 1);
+    script_list.extend_from_slice(b"DFLT");
+    push_u16(&mut script_list, 8);
+    script_list.extend_from_slice(&script_table);
+
+    let mut feature_tables = Vec::new();
+    for indices in &feature_lookups {
+        let mut table = Vec::new();
+        push_u16(&mut table, 0);
+        push_u16(&mut table, indices.len() as u16);
+        for index in indices {
+            push_u16(&mut table, *index);
+        }
+        feature_tables.push(table);
+    }
+    let mut feature_list = Vec::new();
+    push_u16(&mut feature_list, features.len() as u16);
+    let mut offset = 2 + features.len() * 6;
+    for (feature, table) in features.iter().zip(&feature_tables) {
+        feature_list.extend_from_slice(&feature.tag);
+        push_u16(&mut feature_list, offset as u16);
+        offset += table.len();
+    }
+    for table in feature_tables {
+        feature_list.extend_from_slice(&table);
+    }
+
+    let mut lookup_list = Vec::new();
+    push_u16(&mut lookup_list, lookups.len() as u16);
+    let mut lookup_offset = 2 + lookups.len() * 2;
+    for lookup in &lookups {
+        push_u16(&mut lookup_list, lookup_offset as u16);
+        lookup_offset += lookup.len();
+    }
+    for lookup in &lookups {
+        lookup_list.extend_from_slice(lookup);
+    }
+
+    let mut out = Vec::new();
+    push_u16(&mut out, 1);
+    push_u16(&mut out, 0);
+    let script_offset = 10usize;
+    let feature_offset = script_offset + script_list.len();
+    let lookup_offset = feature_offset + feature_list.len();
+    push_u16(&mut out, script_offset as u16);
+    push_u16(&mut out, feature_offset as u16);
+    push_u16(&mut out, lookup_offset as u16);
+    out.extend_from_slice(&script_list);
+    out.extend_from_slice(&feature_list);
+    out.extend_from_slice(&lookup_list);
+    Ok(Some(out))
+}
+
+fn lookup_table(kind: u16, subtable: Vec<u8>) -> Vec<u8> {
+    let mut out = Vec::new();
+    push_u16(&mut out, kind);
+    push_u16(&mut out, 0);
+    push_u16(&mut out, 1);
+    push_u16(&mut out, 8);
+    out.extend_from_slice(&subtable);
+    out
+}
+
+fn coverage_table(glyphs: &[u16]) -> Vec<u8> {
+    let mut sorted = glyphs.to_vec();
+    sorted.sort_unstable();
+    sorted.dedup();
+    let mut out = Vec::new();
+    push_u16(&mut out, 1);
+    push_u16(&mut out, sorted.len() as u16);
+    for glyph in sorted {
+        push_u16(&mut out, glyph);
+    }
+    out
+}
+
+fn single_subst_table(pairs: &[(u16, u16)]) -> Result<Vec<u8>, String> {
+    let mut pairs = pairs.to_vec();
+    pairs.sort_unstable();
+    pairs.dedup();
+    let coverage = coverage_table(&pairs.iter().map(|(from, _)| *from).collect::<Vec<_>>());
+    let mut out = Vec::new();
+    push_u16(&mut out, 2);
+    push_u16(&mut out, (6 + pairs.len() * 2) as u16);
+    push_u16(&mut out, pairs.len() as u16);
+    for (_, to) in &pairs {
+        push_u16(&mut out, *to);
+    }
+    out.extend_from_slice(&coverage);
+    Ok(out)
+}
+
+fn ligature_subst_table(rules: &[(Vec<u16>, u16)]) -> Result<Vec<u8>, String> {
+    let mut groups: BTreeMap<u16, Vec<(Vec<u16>, u16)>> = BTreeMap::new();
+    for (components, ligature) in rules {
+        if components.len() < 2 {
+            continue;
+        }
+        groups
+            .entry(components[0])
+            .or_default()
+            .push((components[1..].to_vec(), *ligature));
+    }
+    if groups.is_empty() {
+        return Ok(Vec::new());
+    }
+    let coverage = coverage_table(&groups.keys().copied().collect::<Vec<_>>());
+    let header = 6 + groups.len() * 2;
+    let coverage_offset = header;
+    let mut set_data = Vec::new();
+    for (_, ligatures) in &groups {
+        let mut set = Vec::new();
+        push_u16(&mut set, ligatures.len() as u16);
+        let mut ligature_offset = 2 + ligatures.len() * 2;
+        for (components, ligature) in ligatures {
+            push_u16(&mut set, ligature_offset as u16);
+            ligature_offset += 4 + components.len() * 2;
+            push_u16(&mut set, *ligature);
+            push_u16(&mut set, (components.len() + 1) as u16);
+            for component in components {
+                push_u16(&mut set, *component);
+            }
+        }
+        set_data.push(set);
+    }
+    let sets_start = coverage_offset + coverage.len();
+    let mut out = Vec::new();
+    push_u16(&mut out, 1);
+    push_u16(&mut out, coverage_offset as u16);
+    push_u16(&mut out, groups.len() as u16);
+    let mut offset = sets_start;
+    for set in &set_data {
+        push_u16(&mut out, offset as u16);
+        offset += set.len();
+    }
+    out.extend_from_slice(&coverage);
+    for set in set_data {
+        out.extend_from_slice(&set);
+    }
+    Ok(out)
+}
+
+fn hex_rgb(color: &str) -> Option<[u8; 3]> {
+    if color.len() != 7 || !color.starts_with('#') {
+        return None;
+    }
+    Some([
+        u8::from_str_radix(&color[1..3], 16).ok()?,
+        u8::from_str_radix(&color[3..5], 16).ok()?,
+        u8::from_str_radix(&color[5..7], 16).ok()?,
+    ])
+}
+
+fn colr_table(glyphs: &[Glyph]) -> Option<(Vec<u8>, Vec<u8>)> {
+    let ids: BTreeMap<&str, u16> = glyphs
+        .iter()
+        .enumerate()
+        .map(|(index, glyph)| (glyph.name.as_str(), index as u16))
+        .collect();
+    let mut records: Vec<(u16, u16, [u8; 3])> = glyphs
+        .iter()
+        .filter_map(|glyph| {
+            let base = glyph.color_base.as_deref()?;
+            Some((
+                *ids.get(base)?,
+                *ids.get(glyph.name.as_str())?,
+                glyph.color?,
+            ))
+        })
+        .collect();
+    if records.is_empty() {
+        return None;
+    }
+    records.sort_by_key(|record| record.0);
+    let mut colors: Vec<[u8; 3]> = Vec::new();
+    let mut color_indexes: BTreeMap<[u8; 3], u16> = BTreeMap::new();
+    let mut layers = Vec::new();
+    let mut bases = Vec::new();
+    let mut index = 0usize;
+    while index < records.len() {
+        let base = records[index].0;
+        let mut count = 0usize;
+        while index < records.len() && records[index].0 == base {
+            let color = records[index].2;
+            let palette = *color_indexes.entry(color).or_insert_with(|| {
+                colors.push(color);
+                (colors.len() - 1) as u16
+            });
+            layers.push((records[index].1, palette));
+            count += 1;
+            index += 1;
+        }
+        bases.push((base, (layers.len() - count) as u16, count as u16));
+    }
+    let base_offset = 14u32;
+    let layer_offset = base_offset + (bases.len() as u32) * 6;
+    let mut out = Vec::new();
+    push_u16(&mut out, 0);
+    push_u16(&mut out, bases.len() as u16);
+    push_u32(&mut out, base_offset);
+    push_u32(&mut out, layer_offset);
+    push_u16(&mut out, layers.len() as u16);
+    for (glyph, first, count) in bases {
+        push_u16(&mut out, glyph);
+        push_u16(&mut out, first);
+        push_u16(&mut out, count);
+    }
+    for (glyph, palette) in layers {
+        push_u16(&mut out, glyph);
+        push_u16(&mut out, palette);
+    }
+    Some((out, cpal_table(&colors)))
+}
+
+fn cpal_table(colors: &[[u8; 3]]) -> Vec<u8> {
+    let mut out = Vec::new();
+    push_u16(&mut out, 0);
+    push_u16(&mut out, colors.len() as u16);
+    push_u16(&mut out, 1);
+    push_u16(&mut out, colors.len() as u16);
+    push_u32(&mut out, 14);
+    push_u16(&mut out, 0);
+    for &[r, g, b] in colors {
+        out.push(b);
+        out.push(g);
+        out.push(r);
+        out.push(255);
+    }
+    out
+}
+
 fn seconds_since_1904() -> u64 {
     const OFFSET: u64 = 2_082_844_800;
     std::time::SystemTime::now()
@@ -1570,6 +2179,7 @@ fn push_u64(out: &mut Vec<u8>, value: u64) {
 mod tests {
     use super::*;
     use crate::demo::build_demo_font;
+    use crate::model::{FontFeature, LayerKind};
 
     fn table<'a>(font: &'a [u8], tag: &[u8; 4]) -> &'a [u8] {
         let count = u16::from_be_bytes([font[4], font[5]]) as usize;
@@ -1702,6 +2312,124 @@ mod tests {
             }
         }
         None
+    }
+
+    fn glyph_id(font: &[u8], codepoint: u16) -> u16 {
+        cmap_glyph(table(font, b"cmap"), codepoint).expect("encoded glyph")
+    }
+
+    fn glyph_instruction_len(font: &[u8], gid: u16) -> usize {
+        let loca = table(font, b"loca");
+        let glyf = table(font, b"glyf");
+        let at = gid as usize * 4;
+        let start = u32_at(loca, at) as usize;
+        let data = &glyf[start..];
+        let contours = i16::from_be_bytes([data[0], data[1]]);
+        assert!(contours > 0, "simple glyph expected");
+        let at = 10 + contours as usize * 2;
+        u16_at(data, at) as usize
+    }
+
+    #[test]
+    fn advanced_export_writes_gsub_hints_and_color_tables() {
+        let mut font = build_demo_font();
+        font.features.push(FontFeature {
+            tag: "liga".to_string(),
+            code: "feature liga { sub H I by A; sub H by I; } liga;".to_string(),
+        });
+        let h = font.runes.iter().find(|r| r.name == "H").unwrap().id;
+        let h_layer = font
+            .runes
+            .iter()
+            .find(|r| r.id == h)
+            .unwrap()
+            .master_layer(0)
+            .unwrap()
+            .id;
+        font.runes
+            .iter_mut()
+            .find(|r| r.id == h)
+            .unwrap()
+            .layers
+            .iter_mut()
+            .find(|layer| layer.id == h_layer)
+            .unwrap()
+            .hints
+            .push(Hint::new(HintAxis::Vertical, 50.0, 82.0));
+
+        let a = font.runes.iter().find(|r| r.name == "A").unwrap().id;
+        font.runes
+            .iter_mut()
+            .find(|r| r.id == a)
+            .unwrap()
+            .color = crate::model::RuneColor::Red;
+        let layer_id = font.take_id();
+        let mut color_layer = font
+            .runes
+            .iter()
+            .find(|r| r.id == a)
+            .unwrap()
+            .master_layer(0)
+            .unwrap()
+            .clone();
+        color_layer.id = layer_id;
+        color_layer.kind = LayerKind::Color;
+        color_layer.color = Some("#1ab84e".to_string());
+        font.runes
+            .iter_mut()
+            .find(|r| r.id == a)
+            .unwrap()
+            .layers
+            .push(color_layer);
+
+        let bytes = build_ttf(&font, 0).expect("advanced font");
+        let gsub = table(&bytes, b"GSUB");
+        assert_eq!(u16_at(gsub, 0), 1);
+        let feature_list = &gsub[u16_at(gsub, 6) as usize..];
+        assert_eq!(u16_at(feature_list, 0), 1);
+        assert_eq!(&feature_list[2..6], b"liga");
+        let lookup_list = &gsub[u16_at(gsub, 8) as usize..];
+        assert_eq!(u16_at(lookup_list, 0), 2, "single and ligature lookup");
+
+        let h_gid = glyph_id(&bytes, 0x48);
+        assert_eq!(glyph_instruction_len(&bytes, h_gid), 8);
+        assert!(u16_at(table(&bytes, b"maxp"), 26) >= 8);
+
+        let colr = table(&bytes, b"COLR");
+        assert_eq!(u16_at(colr, 0), 0);
+        assert_eq!(u16_at(colr, 2), 1, "one base glyph");
+        let cpal = table(&bytes, b"CPAL");
+        assert_eq!(u16_at(cpal, 2), 2, "rune tint plus color layer");
+        assert_eq!(cpal[17], 255, "CPAL colors must be opaque");
+    }
+
+    #[test]
+    fn feature_compiler_reports_rules_and_rejects_bad_glyphs() {
+        let mut font = build_demo_font();
+        font.features.push(FontFeature {
+            tag: "liga".to_string(),
+            code: "feature liga { sub H I by A; sub H by I; } liga;".to_string(),
+        });
+        let report = feature_report(&font).expect("valid feature code");
+        assert_eq!(report.features, 1);
+        assert_eq!(report.single_substitutions, 1);
+        assert_eq!(report.ligatures, 1);
+        assert_eq!(report.tags, vec!["liga"]);
+
+        font.features[0].code = "sub H I by A; sub H by I;".to_string();
+        let report = feature_report(&font).expect("legacy bare rules");
+        assert_eq!(report.features, 1);
+        assert_eq!(report.single_substitutions, 1);
+        assert_eq!(report.ligatures, 1);
+
+        font.features[0].code = "feature liga { sub Missing by H; } liga;".to_string();
+        let error = feature_report(&font).expect_err("unknown glyph");
+        assert!(error.contains("Unknown glyph"), "{error}");
+        assert!(build_ttf(&font, 0).is_err());
+
+        font.features[0].code = "feature liga { sub H I by A }".to_string();
+        let error = feature_report(&font).expect_err("missing semicolon");
+        assert!(error.contains("semicolon"), "{error}");
     }
 
     #[test]
@@ -1915,6 +2643,7 @@ mod tests {
                 on_curve: true,
             }]],
             bbox: (10, 20, 10, 20),
+            ..Glyph::empty("A", Some(65), 500)
         };
         let other = Glyph {
             advance: 620,

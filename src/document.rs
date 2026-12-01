@@ -4,8 +4,8 @@ use std::path::{Path, PathBuf};
 
 use crate::boolean::BooleanOp;
 use crate::model::{
-    Anchor, Component, DocumentFile, Font, Guide, GuideAxis, KerningPair, Layer, LayerKind, RPath,
-    Rune, Shape, P,
+    Anchor, Component, DocumentFile, Font, Guide, GuideAxis, Hint, KerningPair, Layer, LayerKind,
+    RPath, Rune, Shape, P,
 };
 
 const UNDO_LIMIT: usize = 80;
@@ -1204,6 +1204,133 @@ impl Document {
         self.dirty = true;
         true
     }
+
+    /// Adds a color layer cloned from the active master layer. Color layers are
+    /// exported as COLR/CPAL layers and can carry their own outlines.
+    pub fn add_color_layer(&mut self, rune_id: u64) -> Option<u64> {
+        let master = self.active_master;
+        self.snapshot();
+        let id = self.font.take_id();
+        let rune = self.rune_mut(rune_id)?;
+        let count = rune
+            .layers
+            .iter()
+            .filter(|l| l.kind == LayerKind::Color)
+            .count();
+        let mut layer = Layer::new_master(id, &format!("Color {}", count + 1), master, 500.0);
+        layer.kind = LayerKind::Color;
+        layer.color = Some("#1ab84e".to_string());
+        if let Some(master_layer) = rune.master_layer(master) {
+            layer.width = master_layer.width;
+            layer.lsb = master_layer.lsb;
+            layer.shapes = master_layer.shapes.clone();
+            layer.anchors = master_layer.anchors.clone();
+            layer.hints = master_layer.hints.clone();
+        }
+        rune.layers.push(layer);
+        self.dirty = true;
+        Some(id)
+    }
+
+    /// Sets a color layer's solid fill. Invalid hex strings are rejected so a
+    /// malformed document can never reach the COLR writer.
+    pub fn set_layer_color(&mut self, rune_id: u64, layer_id: u64, color: &str) -> bool {
+        if !valid_hex_color(color) {
+            return false;
+        }
+        let Some(layer) = self.layer(rune_id, layer_id) else {
+            return false;
+        };
+        if layer.kind != LayerKind::Color || layer.color.as_deref() == Some(color) {
+            return false;
+        }
+        self.snapshot();
+        if let Some(layer) = self.layer_mut(rune_id, layer_id) {
+            layer.color = Some(color.to_string());
+        }
+        self.dirty = true;
+        true
+    }
+
+    pub fn add_hint(&mut self, rune_id: u64, layer_id: u64, hint: Hint) -> bool {
+        if !hint.position.is_finite() || !hint.width.is_finite() || hint.width < 0.0 {
+            return false;
+        }
+        let Some(layer) = self.layer(rune_id, layer_id) else {
+            return false;
+        };
+        if layer.locked {
+            return false;
+        }
+        self.snapshot();
+        if let Some(layer) = self.layer_mut(rune_id, layer_id) {
+            layer.hints.push(hint);
+        }
+        self.dirty = true;
+        true
+    }
+
+    pub fn update_hint(
+        &mut self,
+        rune_id: u64,
+        layer_id: u64,
+        index: usize,
+        hint: Hint,
+    ) -> bool {
+        if !hint.position.is_finite() || !hint.width.is_finite() || hint.width < 0.0 {
+            return false;
+        }
+        let Some(layer) = self.layer(rune_id, layer_id) else {
+            return false;
+        };
+        if layer.locked || index >= layer.hints.len() || layer.hints[index] == hint {
+            return false;
+        }
+        self.snapshot();
+        if let Some(layer) = self.layer_mut(rune_id, layer_id) {
+            layer.hints[index] = hint;
+        }
+        self.dirty = true;
+        true
+    }
+
+    pub fn remove_hint(&mut self, rune_id: u64, layer_id: u64, index: usize) -> bool {
+        let Some(layer) = self.layer(rune_id, layer_id) else {
+            return false;
+        };
+        if layer.locked || index >= layer.hints.len() {
+            return false;
+        }
+        self.snapshot();
+        if let Some(layer) = self.layer_mut(rune_id, layer_id) {
+            layer.hints.remove(index);
+        }
+        self.dirty = true;
+        true
+    }
+
+    /// Replaces the whole font after a plugin ran. The caller is responsible
+    /// for closing editor tabs that referenced the previous font.
+    pub fn replace_font(&mut self, font: Font) -> bool {
+        if font.masters.is_empty() {
+            return false;
+        }
+        if self.font == font {
+            return false;
+        }
+        self.snapshot();
+        self.active_master = 0;
+        self.font = font;
+        self.dirty = true;
+        true
+    }
+}
+
+/// `#RRGGBB` only, so COLR colors are deterministic and locale-independent.
+pub fn valid_hex_color(color: &str) -> bool {
+    color.len() == 7
+        && color.starts_with('#')
+        && color[1..].chars().all(|c| c.is_ascii_hexdigit())
 }
 
 /// Appends the paths of `base`'s master layer, transformed into the parent
@@ -1258,7 +1385,73 @@ fn collect_component_paths(
 mod tests {
     use super::*;
     use crate::demo::build_demo_font;
-    use crate::model::{Affine, Component, Node};
+    use crate::model::{Affine, Component, Hint, HintAxis, Node};
+
+    #[test]
+    fn hints_and_color_layers_are_undoable_and_validated() {
+        let mut doc = Document::new(build_demo_font());
+        let rune = doc.rune_by_name_id("H");
+        let layer = doc.active_layer_id(rune).unwrap();
+        assert!(!doc.add_hint(
+            rune,
+            layer,
+            Hint::new(HintAxis::Vertical, f64::NAN, 50.0)
+        ));
+        assert!(!doc.add_hint(
+            rune,
+            layer,
+            Hint {
+                axis: HintAxis::Vertical,
+                position: 50.0,
+                width: -1.0
+            }
+        ));
+        assert!(doc.add_hint(rune, layer, Hint::new(HintAxis::Vertical, 50.0, 82.0)));
+        assert_eq!(doc.layer(rune, layer).unwrap().hints.len(), 1);
+        assert!(doc.update_hint(
+            rune,
+            layer,
+            0,
+            Hint::new(HintAxis::Vertical, 60.0, 82.0)
+        ));
+        assert_eq!(doc.layer(rune, layer).unwrap().hints[0].position, 60.0);
+        assert!(doc.undo());
+        assert_eq!(doc.layer(rune, layer).unwrap().hints[0].position, 50.0);
+        assert!(doc.redo());
+        assert_eq!(doc.layer(rune, layer).unwrap().hints[0].position, 60.0);
+        assert!(doc.remove_hint(rune, layer, 0));
+        assert!(doc.layer(rune, layer).unwrap().hints.is_empty());
+
+        let color = doc.add_color_layer(rune).expect("color layer");
+        assert_eq!(doc.layer(rune, color).unwrap().kind, LayerKind::Color);
+        assert!(!doc.set_layer_color(rune, color, "green"));
+        assert!(doc.set_layer_color(rune, color, "#E04B4B"));
+        assert_eq!(
+            doc.layer(rune, color).unwrap().color.as_deref(),
+            Some("#E04B4B")
+        );
+        assert!(doc.undo());
+        assert_eq!(
+            doc.layer(rune, color).unwrap().color.as_deref(),
+            Some("#1ab84e")
+        );
+    }
+
+    #[test]
+    fn replacing_a_plugin_font_is_safe_and_undoable() {
+        let mut doc = Document::new(build_demo_font());
+        let old = doc.font.clone();
+        let mut empty = old.clone();
+        empty.masters.clear();
+        assert!(!doc.replace_font(empty));
+        let mut changed = old.clone();
+        changed.family_name = "Plugin Sans".to_string();
+        assert!(doc.replace_font(changed.clone()));
+        assert_eq!(doc.font.family_name, "Plugin Sans");
+        assert!(doc.undo());
+        assert_eq!(doc.font, old);
+        assert!(!doc.replace_font(doc.font.clone()));
+    }
 
     #[test]
     fn undo_redo_restores_font() {

@@ -499,7 +499,20 @@ fn canvas(app: &mut RunesApp, ui: &mut Ui) {
             })
             .collect();
         let active = other.id == tab.layer_id;
-        let fill = if active {
+        let fill = if other.kind == crate::model::LayerKind::Color {
+            other
+                .color
+                .as_deref()
+                .and_then(rgb_color)
+                .map(|color| {
+                    if active {
+                        color
+                    } else {
+                        color.gamma_multiply(0.9)
+                    }
+                })
+                .unwrap_or_else(|| ink::text_strong())
+        } else if active {
             ink::text_strong()
         } else {
             ink::text_strong().gamma_multiply(0.82)
@@ -625,6 +638,37 @@ fn canvas(app: &mut RunesApp, ui: &mut Ui) {
                     egui::StrokeKind::Inside,
                 );
                 clip.galley(chip.min + Vec2::new(5.0, 2.0), galley, ink::text());
+            }
+        }
+    }
+
+    // Manual hints stay visible while their layer is edited: two quiet accent
+    // lines mark the stem edges that export snaps to the pixel grid.
+    if let Some(layer) = &layer {
+        let color = Color32::from_rgba_unmultiplied(
+            ink::accent_ink().r(),
+            ink::accent_ink().g(),
+            ink::accent_ink().b(),
+            130,
+        );
+        for hint in &layer.hints {
+            let targets = if hint.width > 0.0 {
+                vec![hint.position, hint.position + hint.width]
+            } else {
+                vec![hint.position]
+            };
+            for target in targets {
+                let (a, b) = match hint.axis {
+                    crate::model::HintAxis::Horizontal => (
+                        view.to_screen(P::new(-100.0, target)),
+                        view.to_screen(P::new(width + 100.0, target)),
+                    ),
+                    crate::model::HintAxis::Vertical => (
+                        view.to_screen(P::new(target, -100.0)),
+                        view.to_screen(P::new(target, m.ascender + 100.0)),
+                    ),
+                };
+                dashed_line(&clip, a, b, Stroke::new(1.0_f32, color), 3.0);
             }
         }
     }
@@ -2193,4 +2237,14 @@ mod tests {
         assert!(path.nodes[0].hin.is_zero());
         assert!(path.nodes[2].hout.is_zero());
     }
+}
+
+fn rgb_color(value: &str) -> Option<egui::Color32> {
+    if value.len() != 7 || !value.starts_with('#') {
+        return None;
+    }
+    let red = u8::from_str_radix(&value[1..3], 16).ok()?;
+    let green = u8::from_str_radix(&value[3..5], 16).ok()?;
+    let blue = u8::from_str_radix(&value[5..7], 16).ok()?;
+    Some(egui::Color32::from_rgb(red, green, blue))
 }

@@ -778,6 +778,44 @@ fn default_true() -> bool {
     true
 }
 
+/// The direction a manual TrueType hint aligns. A horizontal hint snaps an
+/// edge at a y coordinate; a vertical hint snaps an edge at an x coordinate.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub enum HintAxis {
+    Horizontal,
+    Vertical,
+}
+
+impl HintAxis {
+    pub fn label(self) -> &'static str {
+        match self {
+            HintAxis::Horizontal => crate::i18n::t("Horizontal"),
+            HintAxis::Vertical => crate::i18n::t("Vertical"),
+        }
+    }
+}
+
+/// A manual hint stored with a layer. Export snaps the closest outline edge at
+/// `position` and the opposite edge `width` font units away to the pixel grid.
+#[derive(Clone, Copy, Debug, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct Hint {
+    pub axis: HintAxis,
+    pub position: f64,
+    pub width: f64,
+}
+
+impl Hint {
+    pub fn new(axis: HintAxis, position: f64, width: f64) -> Self {
+        Self {
+            axis,
+            position,
+            width: width.max(0.0),
+        }
+    }
+}
+
 impl BackgroundImage {
     pub fn new(path: impl Into<String>) -> Self {
         Self {
@@ -817,6 +855,9 @@ pub struct Layer {
     /// Optional tracing reference drawn behind this layer's outlines.
     #[serde(default)]
     pub background: Option<BackgroundImage>,
+    /// Manual TrueType hints. Older documents simply have none.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub hints: Vec<Hint>,
 }
 
 impl Layer {
@@ -838,6 +879,7 @@ impl Layer {
             locked: false,
             mask: false,
             background: None,
+            hints: Vec::new(),
         }
     }
 
@@ -953,6 +995,35 @@ impl RuneColor {
         RuneColor::Pink,
         RuneColor::Gray,
     ];
+
+    /// Solid sRGB colors used by the COLR/CPAL export. `None` is not painted.
+    pub fn rgb(self) -> Option<[u8; 3]> {
+        match self {
+            RuneColor::None => None,
+            RuneColor::Red => Some([0xE0, 0x4B, 0x4B]),
+            RuneColor::Orange => Some([0xE8, 0x8B, 0x2E]),
+            RuneColor::Yellow => Some([0xE6, 0xC2, 0x2E]),
+            RuneColor::Green => Some([0x1A, 0xB8, 0x4E]),
+            RuneColor::Blue => Some([0x2D, 0x7F, 0xD1]),
+            RuneColor::Purple => Some([0x7C, 0x5C, 0xC6]),
+            RuneColor::Pink => Some([0xD9, 0x5C, 0x9B]),
+            RuneColor::Gray => Some([0x82, 0x82, 0x80]),
+        }
+    }
+
+    pub fn palette_index(self) -> Option<u8> {
+        match self {
+            RuneColor::None => None,
+            RuneColor::Red => Some(0),
+            RuneColor::Orange => Some(1),
+            RuneColor::Yellow => Some(2),
+            RuneColor::Green => Some(3),
+            RuneColor::Blue => Some(4),
+            RuneColor::Purple => Some(5),
+            RuneColor::Pink => Some(6),
+            RuneColor::Gray => Some(7),
+        }
+    }
 }
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
@@ -3292,6 +3363,21 @@ mod tests {
         value.as_object_mut().unwrap().remove("background");
         let old: Layer = serde_json::from_value(value).unwrap();
         assert_eq!(old.background, None);
+    }
+
+    #[test]
+    fn layer_hints_roundtrip_and_old_layers_have_none() {
+        let mut layer = Layer::new_master(11, "Regular", 0, 500.0);
+        assert!(serde_json::to_value(&layer).unwrap().get("hints").is_none());
+        layer
+            .hints
+            .push(Hint::new(HintAxis::Horizontal, 618.0, 82.0));
+        let mut value = serde_json::to_value(&layer).unwrap();
+        let loaded: Layer = serde_json::from_value(value.clone()).unwrap();
+        assert_eq!(loaded.hints, layer.hints);
+        value.as_object_mut().unwrap().remove("hints");
+        let old: Layer = serde_json::from_value(value).unwrap();
+        assert!(old.hints.is_empty());
     }
 
     #[test]
