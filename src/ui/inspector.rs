@@ -8,7 +8,9 @@ use crate::app::{Action, RunesApp, Tool};
 use crate::boolean::BooleanOp;
 use crate::i18n::{t, tn};
 use crate::icons::{self, Icon};
-use crate::model::{Guide, GuideAxis, LayerKind, MetricField, MetricKeyError, RuneColor};
+use crate::model::{
+    Guide, GuideAxis, LayerKind, MetricField, MetricKeyError, RuneColor, VerticalMetric,
+};
 use crate::render;
 use crate::theme::{self, ink, surface, Radius};
 use crate::tr;
@@ -311,6 +313,7 @@ pub fn edit_panel(app: &mut RunesApp, ui: &mut Ui) {
         }
 
         metric_keys_section(app, ui, &rune, master);
+        vertical_metrics_section(app, ui, &font, master);
 
         ui.add_space(8.0);
         widgets::section_label(ui, t("Selection"));
@@ -1185,6 +1188,62 @@ fn metric_keys_section(
                 );
             }
         });
+    }
+}
+
+/// Master-level vertical metrics, editable directly in the edit inspector.
+fn vertical_metrics_section(
+    app: &mut RunesApp,
+    ui: &mut Ui,
+    font: &crate::model::Font,
+    master: usize,
+) {
+    let Some(master_data) = font.masters.get(master) else {
+        return;
+    };
+    if app.vertical_metric_master != Some(master) {
+        app.vertical_metric_master = Some(master);
+        app.vertical_metric_gesture = false;
+    }
+
+    ui.add_space(8.0);
+    widgets::section_label(ui, t("Vertical metrics"));
+    let mut values = VerticalMetric::ALL.map(|metric| metric.value(master_data));
+    let mut changed = None;
+    let mut lost_focus = false;
+    for row in [[0usize, 1usize], [2usize, 3usize]] {
+        ui.horizontal(|ui| {
+            for index in row {
+                let metric = VerticalMetric::ALL[index];
+                widgets::field_label(ui, metric.label());
+                let response = widgets::number_input(ui, &mut values[index], "", 66.0);
+                if response.changed() {
+                    changed = Some((metric, values[index]));
+                }
+                if response.lost_focus() {
+                    lost_focus = true;
+                }
+                ui.add_space(6.0);
+            }
+        });
+    }
+    ui.label(
+        egui::RichText::new(t("Drag a label on the canvas to adjust it."))
+            .font(theme::font(9.0))
+            .color(ink::faint()),
+    );
+
+    if let Some((metric, value)) = changed {
+        if let Some(doc) = app.doc.as_mut() {
+            if !app.vertical_metric_gesture {
+                doc.snapshot();
+                app.vertical_metric_gesture = true;
+            }
+            doc.set_vertical_metric(master, metric, value);
+        }
+    }
+    if lost_focus {
+        app.vertical_metric_gesture = false;
     }
 }
 

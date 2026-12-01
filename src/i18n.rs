@@ -243,6 +243,11 @@ const DE: &[(&str, &str)] = &[
     ("Fit", "Einpassen"),
     ("Metrics", "Metriken"),
     ("Metric keys", "Metrik-Schlüssel"),
+    ("Vertical metrics", "Vertikale Metriken"),
+    (
+        "Drag a label on the canvas to adjust it.",
+        "Beschriftung auf der Zeichenfläche ziehen.",
+    ),
     ("Width key", "Breite"),
     ("LSB key", "LSB"),
     ("Apply metric keys", "Metrik-Schlüssel anwenden"),

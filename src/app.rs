@@ -299,6 +299,8 @@ pub struct RunesApp {
     pub mode: Mode,
     pub font_view: FontViewState,
     pub metric_keys: MetricKeyState,
+    pub vertical_metric_master: Option<usize>,
+    pub vertical_metric_gesture: bool,
     pub kerning: KerningState,
     pub editor: EditorState,
     pub modal: Modal,
@@ -353,6 +355,8 @@ impl RunesApp {
             mode: Mode::Start,
             font_view: FontViewState::new(),
             metric_keys: MetricKeyState::default(),
+            vertical_metric_master: None,
+            vertical_metric_gesture: false,
             kerning: KerningState::default(),
             editor: EditorState::default(),
             modal: Modal::None,
@@ -521,6 +525,23 @@ impl RunesApp {
             if let Some(id) = open_id {
                 self.open_in_editor(id);
             }
+        }
+        if view == "vertical-metrics" {
+            if let Some(id) = self
+                .doc
+                .as_ref()
+                .and_then(|d| d.font.runes.iter().find(|r| r.name == "A").map(|r| r.id))
+            {
+                let doc_ref = self.doc.as_ref().unwrap();
+                self.editor.open_rune(doc_ref, id);
+                if let Some(tab) = self.editor.current_mut() {
+                    tab.zoom = 0.0;
+                    tab.initialized = false;
+                    tab.selection.clear();
+                }
+                self.screenshot_scroll_inspector = Some(210.0);
+            }
+            self.mode = Mode::Edit;
         }
         if view == "kerning" {
             if let Some(doc) = self.doc.as_mut() {
@@ -1271,6 +1292,8 @@ impl RunesApp {
                     self.kerning.group_key = None;
                 }
                 self.metric_keys.rune = None;
+                self.vertical_metric_gesture = false;
+                self.vertical_metric_master = None;
                 if is_edit {
                     self.clamp_editor_selection();
                 }
@@ -1289,6 +1312,8 @@ impl RunesApp {
                     self.kerning.group_key = None;
                 }
                 self.metric_keys.rune = None;
+                self.vertical_metric_gesture = false;
+                self.vertical_metric_master = None;
                 self.clamp_editor_selection();
             }
             Action::Copy => {

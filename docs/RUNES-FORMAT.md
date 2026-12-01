@@ -72,8 +72,10 @@ diffbar und von Werkzeugen außerhalb von Runes gelesen werden können.
 }
 ```
 
-Mehrere Master sind im Modell bereits vorgesehen; Phase 1 bearbeitet den ersten
-Master. Interpolation folgt in Phase 4.
+Ascender, Cap Height, x-Höhe und Descender werden pro Master gespeichert. Sie
+sind im Edit View als vertikale Metriken editierbar und gelten für alle Runen
+des Masters; ihre Werte werden unverändert in der Datei abgelegt. Mehrere
+Master sind im Modell bereits vorgesehen; Interpolation folgt in Phase 4.
 
 ### Rune
 

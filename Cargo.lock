@@ -2320,7 +2320,7 @@ dependencies = [
 
 [[package]]
 name = "runes"
-version = "0.4.0"
+version = "0.5.0"
 dependencies = [
  "eframe",
  "i_overlay",

@@ -1119,6 +1119,59 @@ pub struct Master {
     pub italic_angle: f64,
 }
 
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum VerticalMetric {
+    Ascender,
+    CapHeight,
+    XHeight,
+    Descender,
+}
+
+impl VerticalMetric {
+    pub const ALL: [Self; 4] = [
+        Self::Ascender,
+        Self::CapHeight,
+        Self::XHeight,
+        Self::Descender,
+    ];
+
+    pub fn key(self) -> &'static str {
+        match self {
+            Self::Ascender => "ascender",
+            Self::CapHeight => "cap-height",
+            Self::XHeight => "x-height",
+            Self::Descender => "descender",
+        }
+    }
+
+    pub fn label(self) -> &'static str {
+        match self {
+            Self::Ascender => crate::i18n::t("Ascender"),
+            Self::CapHeight => crate::i18n::t("Cap Height"),
+            Self::XHeight => crate::i18n::t("x-Height"),
+            Self::Descender => crate::i18n::t("Descender"),
+        }
+    }
+
+    pub fn value(self, master: &Master) -> f64 {
+        match self {
+            Self::Ascender => master.ascender,
+            Self::CapHeight => master.cap_height,
+            Self::XHeight => master.x_height,
+            Self::Descender => master.descender,
+        }
+    }
+
+    pub fn set(self, master: &mut Master, value: f64) {
+        match self {
+            Self::Ascender => master.ascender = value,
+            Self::CapHeight => master.cap_height = value,
+            Self::XHeight => master.x_height = value,
+            Self::Descender => master.descender = value,
+        }
+    }
+}
+
 impl Master {
     pub fn regular(id: u64) -> Self {
         Self {
@@ -2090,6 +2143,20 @@ mod tests {
         let json = serde_json::to_value(&glyph).unwrap();
         assert!(json.get("leftIsGroup").is_none());
         assert!(json.get("rightIsGroup").is_none());
+    }
+
+    #[test]
+    fn vertical_metric_accessors_cover_all_master_fields_and_roundtrip() {
+        let mut master = Master::regular(1);
+        for (index, metric) in VerticalMetric::ALL.into_iter().enumerate() {
+            let value = 300.0 + index as f64 * 25.0;
+            metric.set(&mut master, value);
+            assert_eq!(metric.value(&master), value);
+            assert!(!metric.key().is_empty());
+            assert!(!metric.label().is_empty());
+        }
+        let loaded: Master = serde_json::from_value(serde_json::to_value(&master).unwrap()).unwrap();
+        assert_eq!(loaded, master);
     }
 
     #[test]

@@ -8,7 +8,7 @@ use eframe::egui::{
 use crate::app::{Action, RunesApp, Tool};
 use crate::i18n::t;
 use crate::icons::{self, Icon};
-use crate::model::{Font, Guide, GuideAxis, Layer, Master, RPath, Shape, P};
+use crate::model::{Font, Guide, GuideAxis, Layer, Master, RPath, Shape, VerticalMetric, P};
 use crate::render::{self, ViewTransform};
 use crate::theme::{self, ink, surface, Radius};
 use crate::ui::widgets;
@@ -69,6 +69,12 @@ pub enum Drag {
     },
     Guide {
         index: usize,
+        snapshot: bool,
+    },
+    VerticalMetric {
+        metric: VerticalMetric,
+        start: P,
+        start_value: f64,
         snapshot: bool,
     },
 }
@@ -405,6 +411,19 @@ fn canvas(app: &mut RunesApp, ui: &mut Ui) {
                 name,
                 Rect::from_center_size(view.to_screen(P::new(x, 0.0)), Vec2::new(12.0, 18.0)),
             );
+        }
+        for (metric, rect) in vertical_metric_handles(&view, m, width) {
+            crate::ui::hits::record(ui, format!("vmetric.{}", metric.key()), rect);
+        }
+        if app.editor.tool == Tool::Select {
+            if let Some(hover) = ui.ctx().pointer_hover_pos() {
+                if vertical_metric_handles(&view, m, width)
+                    .iter()
+                    .any(|(_, rect)| rect.contains(hover))
+                {
+                    ui.ctx().set_cursor_icon(CursorIcon::ResizeVertical);
+                }
+            }
         }
     }
 
@@ -864,13 +883,8 @@ fn draw_metrics(
         [Pos2::new(left, baseline), Pos2::new(right, baseline)],
         Stroke::new(1.2_f32, metric),
     );
-    for (value, label) in [
-        (m.ascender, t("Ascender")),
-        (m.cap_height, t("Cap Height")),
-        (m.x_height, t("x-Height")),
-        (m.descender, t("Descender")),
-    ] {
-        let y = view.to_screen(P::new(0.0, value)).y;
+    for (metric, rect) in vertical_metric_handles(view, m, width) {
+        let y = rect.center().y;
         dashed_line(
             painter,
             Pos2::new(left, y),
@@ -878,12 +892,19 @@ fn draw_metrics(
             Stroke::new(1.0_f32, faint),
             4.0,
         );
+        painter.rect_filled(rect, Radius::SM, surface::panel_raised());
+        painter.rect_stroke(
+            rect,
+            Radius::SM,
+            Stroke::new(1.0_f32, surface::border_soft()),
+            egui::StrokeKind::Inside,
+        );
         painter.text(
-            Pos2::new(right + 8.0, y),
+            Pos2::new(rect.left() + 7.0, rect.center().y),
             Align2::LEFT_CENTER,
-            label,
+            format!("{} {}", metric.label(), vertical_value(metric.value(m))),
             theme::font(8.5),
-            faint,
+            ink::muted(),
         );
     }
     for (x, label) in [(left, "0"), (right, t("Width"))] {
@@ -901,6 +922,29 @@ fn draw_metrics(
             theme::font(8.5),
             faint,
         );
+    }
+}
+
+fn vertical_metric_handles(
+    view: &ViewTransform,
+    master: &Master,
+    width: f64,
+) -> [(VerticalMetric, Rect); 4] {
+    let right = view.to_screen(P::new(width, 0.0)).x;
+    VerticalMetric::ALL.map(|metric| {
+        let y = view.to_screen(P::new(0.0, metric.value(master))).y;
+        (
+            metric,
+            Rect::from_min_size(Pos2::new(right + 7.0, y - 9.0), Vec2::new(120.0, 18.0)),
+        )
+    })
+}
+
+fn vertical_value(value: f64) -> String {
+    if (value - value.round()).abs() < 0.005 {
+        format!("{}", value.round())
+    } else {
+        format!("{value:.1}")
     }
 }
 
@@ -1274,7 +1318,22 @@ fn handle_input(
         } else {
             None
         };
-        if let Some(edge) = metric_edge {
+        let vertical_hit = if app.editor.tool == Tool::Select {
+            let width = layer.as_ref().map(|layer| layer.width).unwrap_or(500.0);
+            vertical_metric_handles(view, font.master_at(master), width)
+                .into_iter()
+                .find(|(_, rect)| rect.contains(pos))
+        } else {
+            None
+        };
+        if let Some((metric, _)) = vertical_hit {
+            app.editor.drag = Some(Drag::VerticalMetric {
+                metric,
+                start: font_pos,
+                start_value: metric.value(font.master_at(master)),
+                snapshot: false,
+            });
+        } else if let Some(edge) = metric_edge {
             if let Some(layer) = layer {
                 app.editor.drag = Some(Drag::Metric {
                     edge,
@@ -1699,6 +1758,30 @@ fn handle_input(
                         origin.y + (p.y - origin.y) * factor,
                     )
                 });
+                if released {
+                    drag = None;
+                }
+            }
+            Drag::VerticalMetric {
+                metric,
+                start,
+                start_value,
+                snapshot,
+            } => {
+                if ui.input(|i| i.pointer.any_down()) {
+                    let value = *start_value + (font_pos.y - start.y);
+                    if (*start_value - value).abs() > 1e-9 {
+                        if !*snapshot {
+                            if let Some(doc) = app.doc.as_mut() {
+                                doc.snapshot();
+                            }
+                            *snapshot = true;
+                        }
+                        if let Some(doc) = app.doc.as_mut() {
+                            doc.set_vertical_metric(master, *metric, value);
+                        }
+                    }
+                }
                 if released {
                     drag = None;
                 }

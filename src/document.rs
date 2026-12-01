@@ -685,6 +685,25 @@ impl Document {
         report
     }
 
+    /// Updates one vertical master metric. The caller owns the undo snapshot,
+    /// so a canvas drag can keep the whole gesture in one history step.
+    pub fn set_vertical_metric(
+        &mut self,
+        master_index: usize,
+        metric: crate::model::VerticalMetric,
+        value: f64,
+    ) -> bool {
+        let Some(master) = self.font.masters.get_mut(master_index) else {
+            return false;
+        };
+        if (metric.value(master) - value).abs() < 1e-9 {
+            return false;
+        }
+        metric.set(master, value);
+        self.dirty = true;
+        true
+    }
+
     pub fn set_width(&mut self, rune_id: u64, layer_id: u64, width: f64) {
         let Some(lsb) = self.layer(rune_id, layer_id).map(|layer| layer.lsb) else {
             return;
@@ -2056,6 +2075,23 @@ mod tests {
         assert_eq!(a.master_layer(0).unwrap().lsb, 40.0);
 
         assert!(!doc.set_metric_keys(a_id, "=I", "=H"), "unchanged keys are a no-op");
+    }
+
+    #[test]
+    fn vertical_metric_edits_are_dirty_and_one_undo_step() {
+        use crate::model::VerticalMetric;
+        let mut doc = Document::new(build_demo_font());
+        let before = doc.font.masters[0].ascender;
+        doc.snapshot();
+        assert!(doc.set_vertical_metric(0, VerticalMetric::Ascender, before + 42.0));
+        assert_eq!(doc.font.masters[0].ascender, before + 42.0);
+        assert!(doc.dirty);
+        assert!(!doc.set_vertical_metric(0, VerticalMetric::Ascender, before + 42.0));
+
+        assert!(doc.undo());
+        assert_eq!(doc.font.masters[0].ascender, before);
+        assert!(doc.redo());
+        assert_eq!(doc.font.masters[0].ascender, before + 42.0);
     }
 
     #[test]

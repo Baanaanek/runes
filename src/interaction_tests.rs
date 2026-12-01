@@ -1252,7 +1252,7 @@ fn contour_rows_select_paths_in_the_inspector() {
         tab.selection.clear();
     }
     // The contour list sits below the metric-key fields in the inspector.
-    ui.app.screenshot_scroll_inspector = Some(140.0);
+    ui.app.screenshot_scroll_inspector = Some(230.0);
     ui.frame();
     ui.click("contour.1");
     let tab = ui.app.editor.current().unwrap();
@@ -1276,7 +1276,7 @@ fn bundled_example_opens_saves_reloads_and_keeps_contours_selectable() {
     assert!(ui.app.editor.tabs.is_empty(), "opening clears stale tabs");
 
     ui.open_edit("A");
-    ui.app.screenshot_scroll_inspector = Some(140.0);
+    ui.app.screenshot_scroll_inspector = Some(280.0);
     ui.frame();
     ui.click("contour.0");
     let selection = ui.app.editor.current().unwrap().selection.clone();
@@ -1749,6 +1749,8 @@ fn layer_mask_toggles_clips_undoes_and_survives_reload() {
     let tab = ui.app.editor.current().unwrap().clone();
     let rune_id = tab.rune_id;
 
+    ui.app.screenshot_scroll_inspector = Some(300.0);
+    ui.frame();
     ui.click("Sicherungsebene hinzufügen");
     let backup_id = ui
         .app
@@ -1910,7 +1912,7 @@ fn background_image_loads_toggles_removes_and_persists() {
     ui.open_demo();
     ui.open_edit("A");
     // The image controls live at the end of the inspector.
-    ui.app.screenshot_scroll_inspector = Some(200.0);
+    ui.app.screenshot_scroll_inspector = Some(460.0);
     ui.frame();
 
     let stamp = std::time::SystemTime::now()
@@ -2191,6 +2193,56 @@ fn measurement_guides_create_drag_delete_and_persist() {
     ui.click(&format!("{} (V)", crate::i18n::t("Select")));
     ui.key(Key::Delete, Modifiers::default());
     assert_eq!(ui.layer().guides.len(), 2);
+
+    let _ = std::fs::remove_file(&path);
+}
+
+#[test]
+fn vertical_metrics_drag_undo_redo_and_persist() {
+    let mut ui = Ui::new();
+    ui.open_demo();
+    ui.open_edit("A");
+
+    let (_, view) = ui.canvas_view();
+    let before = ui.app.doc.as_ref().unwrap().font.masters[0].ascender;
+    let descender_before = ui.app.doc.as_ref().unwrap().font.masters[0].descender;
+    let handle = ui.hit("vmetric.ascender").center();
+    ui.drag(
+        handle,
+        Pos2::new(handle.x, handle.y - 40.0),
+        Modifiers::default(),
+    );
+    let after = ui.app.doc.as_ref().unwrap().font.masters[0].ascender;
+    assert!(
+        (after - (before + 40.0 / view.scale as f64)).abs() < 2.0,
+        "dragging the ascender label updates the master metric: {before} -> {after}"
+    );
+    assert_eq!(
+        ui.app.doc.as_ref().unwrap().font.masters[0].descender,
+        descender_before,
+        "other vertical metrics stay untouched"
+    );
+
+    ui.key(Key::Z, command());
+    assert_eq!(
+        ui.app.doc.as_ref().unwrap().font.masters[0].ascender,
+        before
+    );
+    ui.key(Key::Z, command_shift());
+    assert_eq!(
+        ui.app.doc.as_ref().unwrap().font.masters[0].ascender,
+        after
+    );
+
+    let path = sample_path("vertical-metrics.runes");
+    ui.app
+        .doc
+        .as_mut()
+        .unwrap()
+        .save_as(&path)
+        .expect("save vertical metrics");
+    let reopened = Document::open(&path).expect("reopen vertical metrics");
+    assert_eq!(reopened.font.masters[0].ascender, after);
 
     let _ = std::fs::remove_file(&path);
 }

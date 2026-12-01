@@ -5,11 +5,12 @@ langfristig plattformübergreifendes Projekt angelegt: Die einzige
 Windows-spezifische Stelle ist das Laden der UI-Schrift und die native
 Dateiauswahl; Grafik, Layout und Geometrie sind plattformneutral.
 
-> **Status: Phase 2 abgeschlossen, Phase 3 in Arbeit.** Dokumentformat, Font
-> View, Edit View, Zeichenwerkzeuge, Ebenen, Undo, SVG-Export und die
-> professionellen Pfadwerkzeuge sind implementiert und getestet; aus Phase 3
-> sind Kerning, Metrik-Schlüssel und automatische Ausrichtung fertig. Der
-> Funktionsumfang wird schrittweise ergänzt — siehe [Roadmap](#roadmap).
+> **Status: Phase 3 abgeschlossen, Phase 4 in Vorbereitung.** Dokumentformat,
+> Font View, Edit View, Zeichenwerkzeuge, Ebenen, Undo, SVG-Export und die
+> professionellen Pfadwerkzeuge sind implementiert und getestet; Kerning,
+> Metrik-Schlüssel, automatische Ausrichtung und vertikale Metriken sind
+> vollständig. Der Funktionsumfang wird schrittweise ergänzt — siehe
+> [Roadmap](#roadmap).
 
 ![Startfenster](docs/screenshot-start.png)
 
@@ -17,7 +18,7 @@ Dateiauswahl; Grafik, Layout und Geometrie sind plattformneutral.
 
 ```bash
 cargo run            # startet Runes
-cargo test           # 140 Tests, davon 35 UI-Interaktionstests
+cargo test           # 143 Tests, davon 36 UI-Interaktionstests
 cargo build --release
 ```
 
@@ -206,6 +207,14 @@ Komponenten, Ankern, einer Sicherungsebene und Kerning liegt unter
   statt eines Ziehpunkts; zum direkten Bearbeiten wird der Schlüssel entfernt.
 
   ![Gebundene Metriken mit Automatik-Kennzeichnung und gesperrten Feldern](docs/auto-alignment.png)
+- Vertikale Metriken: Ascender, Cap Height, x-Höhe und Descender des aktiven
+  Masters stehen im Inspector als Zahlenfelder und auf der Zeichenfläche als
+  beschriftete Metrik-Chips. Ein Zug an einer Beschriftung ändert den Wert
+  direkt; alle vier Werte bleiben pro Master gespeichert und werden beim
+  Wiederöffnen übernommen. Jeder Inspector-Commit und jeder Zug ist genau ein
+  Undo-Schritt.
+
+  ![Vertikale Metriken als ziehbare Chips auf der A und als Inspector-Felder](docs/vertical-metrics.png)
 
 **Darstellung**
 - Vier Farbpaletten in Einstellungen → Darstellung → Farbpalette: **Limette**,
@@ -359,6 +368,11 @@ Abgedeckt sind:
   und alle gebundenen Runen in einem Schritt; Undo und Redo stellen beide Werte
   gemeinsam wieder her. Eine gebundene Metrik-Kante lässt sich nicht ziehen,
   und ein direkter Inspector-Wert bleibt unverändert.
+- Vertikale Metriken: Die Beschriftung der Oberlänge wird auf der Zeichenfläche
+  gezogen, der Masterwert folgt, die übrigen drei Werte bleiben unverändert,
+  Undo und Redo stellen den Zug wieder her, und nach Speichern und Wiederöffnen
+  steht der neue Wert in der Datei. Ein Unit-Test deckt alle vier Metrikfelder
+  und ihre Serialisierung ab.
 - Messhilfslinien: Das Werkzeug legt per Klick eine waagerechte und per
   Umschalt-Klick eine senkrechte Linie an, Ziehen verschiebt sie mit genau
   einem Undo-Schritt, der Inspector wählt und löscht sie, und nach Speichern
@@ -449,10 +463,13 @@ Schritten.
    Angleichen sind je ein Undo-Schritt. **Fertig: Automatische Ausrichtung** –
    Änderungen an Quellmetriken aktualisieren alle gebundenen Runen sofort,
    Canvas-Züge bleiben ein Undo-Schritt, und gebundene Metrik-Kanten sind
-   gesperrt. **Als Nächstes offen: vertikale Metriken.**
+   gesperrt. **Fertig: Vertikale Metriken** – Ascender, Cap Height, x-Höhe und
+   Descender sind pro Master im Inspector und über ziehbare Canvas-Chips
+   editierbar; jede Änderung ist Undo-fähig und wird im Dokument gespeichert.
+   **Phase 3 ist damit vollständig.**
 4. **Phase 4 — Fonts:** Font Info (Exports, Features, Custom Parameters),
    Master-Verwaltung, Interpolation und Variable Fonts, OpenType-Export
-   (CFF/TTF), UFO-Import/-Export.
+   (CFF/TTF), UFO-Import/-Export. **Als Nächstes offen: Font Info.**
 5. **Phase 5 — Erweitert:** OpenType-Feature-Editor, Hinting, Farbschriften,
    Python-Skripte, Plugin-Manager, Debian-Build.
 
