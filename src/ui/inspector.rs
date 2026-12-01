@@ -48,7 +48,9 @@ pub fn font_panel(app: &mut RunesApp, ui: &mut Ui) {
 
     ScrollArea::vertical()
         .auto_shrink([false, false])
+        .scroll_bar_visibility(egui::scroll_area::ScrollBarVisibility::AlwaysVisible)
         .show(ui, |ui| {
+            ui.set_max_width(crate::ui::fontview::content_width(ui.available_width()));
             preview_card(ui, &font, &rune, master, lite);
 
             ui.add_space(theme::space::LG);
@@ -216,11 +218,11 @@ pub fn font_panel(app: &mut RunesApp, ui: &mut Ui) {
                     (l.path_count(), l.point_count(), components)
                 })
                 .unwrap_or((0, 0, 0));
-            info_row(ui, t("Contours"), &paths.to_string());
-            info_row(ui, t("Points"), &points.to_string());
-            info_row(ui, t("Components"), &components.to_string());
+            info_row_icon(ui, Icon::Node, t("Contours"), &paths.to_string());
+            info_row_icon(ui, Icon::Dot, t("Points"), &points.to_string());
+            info_row_icon(ui, Icon::BooleanUnion, t("Components"), &components.to_string());
             if !lite {
-                info_row(ui, t("Layers"), &rune.layers.len().to_string());
+                info_row_icon(ui, Icon::Layers, t("Layers"), &rune.layers.len().to_string());
             }
 
             if !rune.note.is_empty() {
@@ -253,13 +255,16 @@ pub fn edit_panel(app: &mut RunesApp, ui: &mut Ui) {
     let layer_name = layer.as_ref().map(|l| l.name.clone()).unwrap_or_default();
     let layer_kind = layer.as_ref().map(|l| l.kind).unwrap_or(LayerKind::Master);
 
-    let scroll = ScrollArea::vertical().auto_shrink([false, false]);
+    let scroll = ScrollArea::vertical()
+        .auto_shrink([false, false])
+        .scroll_bar_visibility(egui::scroll_area::ScrollBarVisibility::AlwaysVisible);
     let scroll = if let Some(offset) = app.screenshot_scroll_inspector {
         scroll.vertical_scroll_offset(offset)
     } else {
         scroll
     };
     scroll.show(ui, |ui| {
+        ui.set_max_width(crate::ui::fontview::content_width(ui.available_width()));
         preview_card(ui, &font, &rune, master, lite);
         ui.add_space(theme::space::LG);
         ui.horizontal(|ui| {
@@ -684,6 +689,7 @@ pub fn edit_panel(app: &mut RunesApp, ui: &mut Ui) {
     
             let active_layer = tab.layer_id;
             let mut toggle_mask: Option<(u64, bool)> = None;
+            let mut toggle_visible: Option<(u64, bool)> = None;
             // The JSON layer list runs bottom to top; the inspector shows the
             // topmost layer first so masks sit above the rows they clip.
             for layer in rune.layers.iter().rev() {
@@ -692,8 +698,8 @@ pub fn edit_panel(app: &mut RunesApp, ui: &mut Ui) {
                 let (rect, response) =
                     ui.allocate_exact_size(Vec2::new(ui.available_width(), 24.0), Sense::click());
                 let mask_rect = Rect::from_center_size(
-                    Pos2::new(rect.right() - 13.0, rect.center().y),
-                    Vec2::splat(17.0),
+                    Pos2::new(rect.right() - 15.0, rect.center().y),
+                    Vec2::splat(20.0),
                 );
                 let mask_tip = if layer.mask {
                     t("Remove mask")
@@ -708,6 +714,30 @@ pub fn edit_panel(app: &mut RunesApp, ui: &mut Ui) {
                     )
                     .on_hover_text(mask_tip);
                 crate::ui::hits::record(ui, format!("layer.mask.{}", layer.id), mask_rect);
+                let eye_rect = Rect::from_center_size(
+                    Pos2::new(rect.left() + 11.0, rect.center().y),
+                    Vec2::splat(18.0),
+                );
+                let eye_tip = if layer.visible {
+                    t("Hide layer")
+                } else {
+                    t("Show layer")
+                };
+                let eye_response = ui
+                    .interact(
+                        eye_rect,
+                        egui::Id::new(("layer-visible", layer.id)),
+                        Sense::click(),
+                    )
+                    .on_hover_text(eye_tip);
+                crate::ui::hits::record(ui, format!("layer.visible.{}", layer.id), eye_rect);
+                if eye_response.clicked() {
+                    toggle_visible = Some((layer.id, !layer.visible));
+                }
+                if eye_response.hovered() {
+                    ui.painter()
+                        .rect_filled(eye_rect.shrink(1.0), Radius::SM, surface::hover());
+                }
                 if active || response.has_focus() {
                     ui.painter()
                         .rect_filled(rect, Radius::SM, surface::selected());
@@ -718,20 +748,35 @@ pub fn edit_panel(app: &mut RunesApp, ui: &mut Ui) {
                     ui.painter()
                         .rect_filled(mask_rect.shrink(1.0), Radius::SM, surface::selected());
                 }
+                if layer.mask || mask_response.hovered() || response.hovered() {
+                    icons::paint(
+                        ui.painter(),
+                        mask_rect.shrink(3.4),
+                        Icon::Mask,
+                        if layer.mask {
+                            ink::accent_ink()
+                        } else {
+                            ink::icon_muted()
+                        },
+                        1.5,
+                    );
+                }
                 icons::paint(
                     ui.painter(),
-                    mask_rect.shrink(2.6),
-                    Icon::Mask,
-                    if layer.mask {
-                        ink::accent_ink()
-                    } else if mask_response.hovered() {
-                        ink::text()
+                    eye_rect.shrink(2.8),
+                    if layer.visible {
+                        Icon::Eye
                     } else {
-                        ink::icon_muted()
+                        Icon::EyeOff
                     },
-                    1.5,
+                    if layer.visible {
+                        ink::text_strong()
+                    } else {
+                        ink::faint()
+                    },
+                    1.45,
                 );
-                let mut indent = 6.0;
+                let mut indent = 28.0;
                 if layer.kind == LayerKind::Color {
                     let color = layer
                         .color
@@ -739,8 +784,8 @@ pub fn edit_panel(app: &mut RunesApp, ui: &mut Ui) {
                         .and_then(parse_hex_color)
                         .unwrap_or(ink::faint());
                     ui.painter()
-                        .circle_filled(Pos2::new(rect.left() + 8.0, rect.center().y), 3.5, color);
-                    indent = 17.0;
+                        .circle_filled(Pos2::new(rect.left() + 26.0, rect.center().y), 3.5, color);
+                    indent = 36.0;
                 }
                 let text_color = if active {
                     ink::text_strong()
@@ -760,7 +805,7 @@ pub fn edit_panel(app: &mut RunesApp, ui: &mut Ui) {
                 );
                 if layer.mask {
                     ui.painter().text(
-                        Pos2::new(rect.right() - 28.0, rect.center().y),
+                        Pos2::new(rect.right() - 34.0, rect.center().y),
                         Align2::RIGHT_CENTER,
                         t("Mask"),
                         theme::font(theme::type_scale::TINY),
@@ -768,7 +813,7 @@ pub fn edit_panel(app: &mut RunesApp, ui: &mut Ui) {
                     );
                 } else if layer.kind != LayerKind::Master {
                     ui.painter().text(
-                        Pos2::new(rect.right() - 28.0, rect.center().y),
+                        Pos2::new(rect.right() - 34.0, rect.center().y),
                         Align2::RIGHT_CENTER,
                         layer.kind.label(),
                         theme::font(theme::type_scale::TINY),
@@ -782,6 +827,10 @@ pub fn edit_panel(app: &mut RunesApp, ui: &mut Ui) {
                         .unwrap_or(false);
                     if on_mask {
                         toggle_mask = Some((layer.id, !layer.mask));
+                    } else if eye_rect.contains(
+                        response.interact_pointer_pos().unwrap_or(Pos2::ZERO),
+                    ) {
+                        toggle_visible = Some((layer.id, !layer.visible));
                     } else if let Some(tab) = app.editor.current_mut() {
                         tab.layer_id = layer.id;
                         tab.selection.clear();
@@ -793,6 +842,11 @@ pub fn edit_panel(app: &mut RunesApp, ui: &mut Ui) {
             if let Some((layer_id, mask)) = toggle_mask {
                 if let Some(doc) = app.doc.as_mut() {
                     doc.set_layer_mask(tab.rune_id, layer_id, mask);
+                }
+            }
+            if let Some((layer_id, visible)) = toggle_visible {
+                if let Some(doc) = app.doc.as_mut() {
+                    doc.set_layer_visible(tab.rune_id, layer_id, visible);
                 }
             }
             if let Some(active) = &layer {
@@ -1045,7 +1099,9 @@ pub fn edit_panel(app: &mut RunesApp, ui: &mut Ui) {
 fn multi_selection(app: &mut RunesApp, ui: &mut Ui, ids: &[u64]) {
     ScrollArea::vertical()
         .auto_shrink([false, false])
+        .scroll_bar_visibility(egui::scroll_area::ScrollBarVisibility::AlwaysVisible)
         .show(ui, |ui| {
+            ui.set_max_width(crate::ui::fontview::content_width(ui.available_width()));
             ui.label(
                 egui::RichText::new(tr!("{} runes selected", ids.len()))
                     .font(theme::font_bold(theme::type_scale::HEADING))
@@ -1807,10 +1863,32 @@ fn contour_row(ui: &mut Ui, label: &str, value: &str, selected: bool, index: usi
 }
 
 fn info_row(ui: &mut Ui, label: &str, value: &str) {
+    info_row_opt(ui, None, label, value);
+}
+
+fn info_row_icon(ui: &mut Ui, icon: Icon, label: &str, value: &str) {
+    info_row_opt(ui, Some(icon), label, value);
+}
+
+fn info_row_opt(ui: &mut Ui, icon: Option<Icon>, label: &str, value: &str) {
     let (rect, _) = ui.allocate_exact_size(Vec2::new(ui.available_width(), 20.0), Sense::hover());
     let painter = ui.painter();
+    let mut text_x = rect.left();
+    if let Some(icon) = icon {
+        icons::paint(
+            painter,
+            Rect::from_center_size(
+                Pos2::new(rect.left() + 6.0, rect.center().y),
+                Vec2::splat(11.0),
+            ),
+            icon,
+            ink::icon_muted(),
+            1.4,
+        );
+        text_x = rect.left() + 16.0;
+    }
     painter.text(
-        Pos2::new(rect.left(), rect.center().y),
+        Pos2::new(text_x, rect.center().y),
         Align2::LEFT_CENTER,
         label,
         theme::font(theme::type_scale::CAPTION),

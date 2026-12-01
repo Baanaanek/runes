@@ -967,6 +967,19 @@ impl Category {
             Category::Other => crate::i18n::t("Other"),
         }
     }
+
+    /// Stable ASCII identifier for widget keys and persistence.
+    pub fn key(self) -> &'static str {
+        match self {
+            Category::Letter => "letter",
+            Category::Number => "number",
+            Category::Separator => "separator",
+            Category::Punctuation => "punctuation",
+            Category::Symbol => "symbol",
+            Category::Mark => "mark",
+            Category::Other => "other",
+        }
+    }
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]

@@ -5,7 +5,7 @@ langfristig plattformübergreifendes Projekt angelegt: Windows-spezifisch sind
 nur Plattformpfade und die native Dateiauswahl; Grafik, Layout, Geometrie und
 die gebündelte UI-Schrift Inter sind plattformneutral.
 
-> **Status: Phasen 1–10 umgesetzt; die Roadmap ist abgeschlossen.**
+> **Status: Phasen 1–12 umgesetzt; die Roadmap ist abgeschlossen.**
 > Runes schreibt statische TrueType- und CFF-OpenType-Schriften, löst Masken in
 > Binärformaten auf und liest/schreibt UFO-3-Pakete sowie bestehende
 > OpenType-Schriften ein. Dazu kommen `GSUB`-Substitutionen, manuelle
@@ -18,8 +18,13 @@ die gebündelte UI-Schrift Inter sind plattformneutral.
 > umgesetzt; die vollständigen Projektdaten bleiben dabei erhalten. Das
 > Handbuch (Phase 9) ist als Hilfe-Dialog mit getrennten Anleitungen für Runes
 > und Runes Lite verfügbar. Das gelieferte Runes-Logo und App-Icon sind als
-> beschnittene Marken, Fenstericon und Installer-Icon eingebunden. Siehe
-> [Roadmap](#roadmap).
+> beschnittene Marken, Fenstericon und Installer-Icon eingebunden. Phase 11
+> hat den Release-Build im vollständigen Anwenderweg auditiert und vier
+> Datenverlust-/Rundlaufdefekte behoben. Phase 12 gleicht die Oberfläche an die
+> vertraute Anmutung von Glyphs 4 an: verschachtelte Kategorien und
+> Schriftsysteme in der Seitenleiste, ein Buchstabenraster mit Geisterglyphen,
+> ein Ebenenbereich mit Sichtbarkeitsschalter und ein ruhigerer Inspector.
+> Siehe [Roadmap](#roadmap).
 
 ![Startfenster im neuen UI-Redesign](docs/screenshot-start.png)
 
@@ -27,7 +32,7 @@ die gebündelte UI-Schrift Inter sind plattformneutral.
 
 ```bash
 cargo run            # startet Runes
-cargo test           # 217 Tests, davon 58 UI-Interaktionstests
+cargo test           # vollständige Suite inklusive UI-Interaktionstests
 cargo build --release
 ```
 
@@ -908,7 +913,27 @@ Schritten.
 
 11. **Phase 11 — Release-Audit & Datenverlustschutz: Umgesetzt und abgeschlossen.** Der ausgelieferte Release-Build wurde im vollständigen Anwenderweg geprüft: neues Projekt aus dem Startfenster, Rune anlegen, Rechteck zeichnen, Knoten bearbeiten, Undo/Redo, Speichern als `.runes`, zweite App-Sitzung, Laden, Modellvergleich und TTF-Export. Der Test `release_audit_full_journey_survives_restart_and_exports` prüft den Rundlauf inklusive unabhängigem Parsen mit `ttf-parser`. Vier Defekte wurden dabei behoben: Neu/Neu aus Runensätzen/Schließen/Importe verwarfen geänderte Dokumente ohne Rückfrage; `serde_json` verlor beim Laden ein Bit pro Koordinate (jetzt `float_roundtrip`); und `Entf`/`Strg+A/C/V/Z` griffen in fokussierte Textfelder ein; der Startfenster-Hilfetext fiel wegen eines veralteten Übersetzungsschlüssels auf Englisch zurück. Die Befunde und Prüfschritte stehen in `docs/RELEASE-AUDIT-0.6.1.md`; die Regressionstests laufen über echte egui-Eingabeereignisse.
 
-**Kein weiterer offener Roadmap-Punkt: Alle Phasen 1–11 sind abgeschlossen.**
+12. **Phase 12 — Glyphs-4-Anmutung: Umgesetzt und abgeschlossen.** Die
+    Referenzbilder wurden in Struktur, nicht in Assets übernommen. Die linke
+    Seitenleiste hat jetzt die vertraute zweistufige Gliederung: Suche,
+    Kategorien mit eigenen Monoline-Zeichen und aufklappbaren Schriftsystemen,
+    darunter Sprachen mit aufklappbaren Kategorien und Zählern. Jede Zeile
+    filtert das Raster; die Auswahl bleibt grün. Das Buchstabenraster zeigt
+    ungezeichnete Runen als helle Geisterbuchstaben der gebündelten
+    serifenlosen Inter (Latein, Griechisch, Kyrillisch), zeichnet gezeichnete
+    Runen schwarz auf ruhigen Kacheln und schließt mit einer kompakten
+    Fußzeile aus Auswahl, Glyphenzahl und eigenem Zoomregler. Der
+    Inspector reserviert Platz für seine Scrollleiste, sodass Zähler und
+    Beschriftungen nicht mehr angeschnitten werden; der Ebenenbereich zeigt
+    Auge, Name und Maskenschalter auf einer Zeile, und Sichtbarkeit ist
+    undo-fähig. Kategorie-Icons, Dreh- und Hand-Werkzeug wurden neu gezeichnet.
+    Das Startfenster rückt Leerhinweis und Dateihinweis an ihren Platz.
+    Details und die Zuordnung der Referenzbilder stehen in
+    [docs/PHASE-12-GLYPHS-UI.md](docs/PHASE-12-GLYPHS-UI.md); die
+    Prüfungen in [docs/RELEASE-AUDIT-0.7.0.md](docs/RELEASE-AUDIT-0.7.0.md).
+    Das `.runes`-Format bleibt bei Version 4.
+
+**Kein weiterer offener Roadmap-Punkt: Alle Phasen 1–12 sind abgeschlossen.**
 
 ## Lizenz
 

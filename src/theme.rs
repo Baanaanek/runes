@@ -62,6 +62,11 @@ pub struct Colors {
     pub rune_purple: Color32,
     pub rune_pink: Color32,
     pub rune_gray: Color32,
+    /// Very light glyph preview drawn in an empty grid cell.
+    pub grid_ghost: Color32,
+    /// Resting tile behind a glyph in the font grid.
+    pub grid_tile: Color32,
+    pub grid_tile_hover: Color32,
 }
 
 impl Colors {
@@ -109,6 +114,9 @@ impl Colors {
             rune_purple: color(0x8E_74_BE),
             rune_pink: color(0xCD_76_9C),
             rune_gray: color(0x96_92_8A),
+            grid_ghost: color(0xC9_C9_C5),
+            grid_tile: color(0xED_ED_EA),
+            grid_tile_hover: color(0xE4_E4_E0),
         }
     }
 }
@@ -257,6 +265,10 @@ pub mod ink {
         colors().rune_gray
     }
 
+    pub fn grid_ghost() -> Color32 {
+        colors().grid_ghost
+    }
+
     /// Premultiplied shadow in the palette's dark tone.
     pub fn shadow(alpha: u8) -> Color32 {
         let c = colors();
@@ -319,6 +331,14 @@ pub mod surface {
 
     pub fn selected() -> Color32 {
         colors().selected
+    }
+
+    pub fn grid_tile() -> Color32 {
+        colors().grid_tile
+    }
+
+    pub fn grid_tile_hover() -> Color32 {
+        colors().grid_tile_hover
     }
 
     /// Full-width bands (toolbars, status bars) carry a trace of the accent.
@@ -407,7 +427,7 @@ impl Default for Theme {
         Self {
             row_height: 28.0,
             sidebar_width: 248.0,
-            inspector_width: 292.0,
+            inspector_width: 304.0,
             toolbar_height: 46.0,
             menubar_height: 36.0,
             statusbar_height: 28.0,
@@ -415,7 +435,7 @@ impl Default for Theme {
             fontview_footer: 32.0,
             grid_cell: 88.0,
             grid_gap: 8.0,
-            edit_sidebar: 288.0,
+            edit_sidebar: 312.0,
             kerning_pairs: 248.0,
             kerning_controls: 304.0,
             edit_toolbar: 46.0,
@@ -726,6 +746,9 @@ mod tests {
         assert_eq!(c.on_accent, c.icon_light);
         assert_eq!(c.multi_select, rgb(0xCC_F0A7));
         assert_eq!(c.multi_select_dot, rgb(0x0E_7A32));
+        assert_eq!(c.grid_ghost, rgb(0xC9_C9_C5));
+        assert_eq!(c.grid_tile, rgb(0xED_ED_EA));
+        assert_eq!(c.grid_tile_hover, rgb(0xE4_E4_E0));
     }
 
     #[test]
@@ -743,7 +766,7 @@ mod tests {
     fn design_tokens_are_shared_by_the_views() {
         let metrics = Theme::default();
         assert_eq!(metrics.sidebar_width, 248.0);
-        assert_eq!(metrics.inspector_width, 292.0);
+        assert_eq!(metrics.inspector_width, 304.0);
         assert_eq!(metrics.fontview_header, 62.0);
         assert_eq!(metrics.fontview_footer, 32.0);
         assert_eq!(metrics.grid_cell, 88.0);

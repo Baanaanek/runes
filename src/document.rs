@@ -1130,6 +1130,23 @@ impl Document {
         true
     }
 
+    /// Shows or hides a layer. Visibility is a document property and is part of
+    /// the undo history, exactly like masks and colours.
+    pub fn set_layer_visible(&mut self, rune_id: u64, layer_id: u64, visible: bool) -> bool {
+        let Some(layer) = self.layer(rune_id, layer_id) else {
+            return false;
+        };
+        if layer.visible == visible {
+            return false;
+        }
+        self.snapshot();
+        if let Some(layer) = self.layer_mut(rune_id, layer_id) {
+            layer.visible = visible;
+        }
+        self.dirty = true;
+        true
+    }
+
     /// Replaces the given closed paths with the result of a boolean operation.
     /// Returns the result path indices, or `None` when the input is not valid.
     pub fn boolean_paths(

@@ -101,21 +101,17 @@ pub fn show(app: &mut RunesApp, ui: &mut Ui) {
                         });
 
                     if recent.is_empty() {
-                        ui.add_space(theme::space::XXL);
-                        ui.vertical_centered(|ui| {
-                            let empty = ui.label(
-                                egui::RichText::new(t("Nothing here yet — start with a new document."))
-                                    .font(theme::font(theme::type_scale::LABEL))
-                                    .color(ink::faint()),
-                            );
-                            crate::ui::hits::record(ui, "start.empty", empty.rect);
-                        });
+                        ui.add_space(theme::space::LG);
+                        let empty = ui.label(
+                            egui::RichText::new(t("No recently used documents"))
+                                .font(theme::font(theme::type_scale::LABEL))
+                                .color(ink::faint()),
+                        );
+                        crate::ui::hits::record(ui, "start.empty", empty.rect);
                     }
-                    ui.add_space(theme::space::XXL);
+                    ui.add_space(theme::space::MD);
                     ui.label(
-                        egui::RichText::new(
-                            t(START_HINT),
-                        )
+                        egui::RichText::new(t(START_HINT))
                         .font(theme::font(theme::type_scale::CAPTION))
                         .color(ink::faint()),
                     );

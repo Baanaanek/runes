@@ -439,7 +439,7 @@ fn font_view_selects_filters_switches_views_and_zooms() {
 
     ui.app.font_view.search.clear();
     ui.frame();
-    ui.click("Buchstaben");
+    ui.click("sidebar.category.letter");
     assert_eq!(
         ui.app.font_view.category,
         Some(crate::model::Category::Letter)
@@ -449,7 +449,7 @@ fn font_view_selects_filters_switches_views_and_zooms() {
         hits::get("rune.period").is_none(),
         "punctuation is filtered out"
     );
-    ui.click("Alle");
+    ui.click("sidebar.all");
     assert!(ui.app.font_view.category.is_none());
 
     ui.click("Listenansicht");
@@ -460,6 +460,63 @@ fn font_view_selects_filters_switches_views_and_zooms() {
     let zoom = ui.app.font_view.zoom;
     ui.click("Vergrößern");
     assert!(ui.app.font_view.zoom > zoom);
+}
+
+#[test]
+fn sidebar_outline_nests_categories_and_scripts() {
+    let mut ui = Ui::new();
+    ui.open_demo();
+
+    ui.click("sidebar.category.letter.expand");
+    assert!(ui.app.font_view.expanded.contains(&"category.letter".to_string()));
+    assert!(
+        hits::get("sidebar.category.letter.Latin").is_some(),
+        "an open category lists its scripts"
+    );
+    ui.click("sidebar.category.letter.Latin");
+    assert_eq!(
+        ui.app.font_view.category,
+        Some(crate::model::Category::Letter)
+    );
+    assert_eq!(ui.app.font_view.script.as_deref(), Some("Latin"));
+    assert!(hits::get("rune.A").is_some());
+    assert!(hits::get("rune.period").is_none());
+
+    ui.click("sidebar.all");
+    assert!(ui.app.font_view.category.is_none());
+    assert!(ui.app.font_view.script.is_none());
+
+    ui.click("sidebar.script.Latin.expand");
+    assert!(ui.app.font_view.expanded.contains(&"script.Latin".to_string()));
+    assert!(
+        hits::get("sidebar.script.Latin.letter").is_some(),
+        "an open writing system lists its categories"
+    );
+    ui.click("sidebar.script.Latin.letter");
+    assert_eq!(ui.app.font_view.script.as_deref(), Some("Latin"));
+    assert_eq!(
+        ui.app.font_view.category,
+        Some(crate::model::Category::Letter)
+    );
+}
+
+#[test]
+fn layer_eye_toggles_visibility_and_is_undoable() {
+    let mut ui = Ui::new();
+    ui.open_demo();
+    ui.double_click("rune.A");
+    assert_eq!(ui.app.mode, Mode::Edit);
+    let layer_id = ui.layer().id;
+    assert!(ui.layer().visible);
+    ui.app.screenshot_scroll_inspector = Some(300.0);
+    ui.frame();
+
+    ui.click(&format!("layer.visible.{layer_id}"));
+    assert!(!ui.layer().visible, "the eye hides the layer");
+    assert!(ui.layer().visible == false);
+
+    ui.click(&format!("layer.visible.{layer_id}"));
+    assert!(ui.layer().visible, "the eye shows the layer again");
 }
 
 #[test]

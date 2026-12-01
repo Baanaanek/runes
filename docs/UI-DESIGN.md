@@ -1,6 +1,6 @@
 # Runes — UI-Designsystem v2
 
-Status: **Phase 11 abgeschlossen — Release-Audit, Datenverlustschutz und exakter Projekt-Rundlauf sind geprüft.**
+Status: **Phase 12 abgeschlossen — Sidebar, Buchstabenraster, Ebenenbereich und Inspector folgen der Glyphs-4-Anmutung.**
 Grundlage ist das separat gelieferte Dokument „Runes – UI-Designsystem (v2)“.
 Die dortigen Maße sind ungefähre Referenzwerte aus einem etwa 850 × 705 px
 großen Testfenster; sie werden auf die tatsächliche Fenstergröße und die
@@ -40,6 +40,10 @@ Visualisierung und wird nicht in die Anwendung übernommen.
 ![Font View mit grüner Einzelauswahl](font-view-v2.png)
 
 ![Mehrfachauswahl im bestätigten hellen Grün #ccf0a7](font-view-multi-v2.png)
+
+![Buchstabenraster mit Geisterglyphen und kompakter Fußzeile](font-grid-v3.png)
+
+![Ebenenbereich mit Sichtbarkeitsschalter](layers-v3.png)
 
 ![Startfenster mit Inter und neuen Kapsel-Aktionen](screenshot-start.png)
 
@@ -92,7 +96,7 @@ Visualisierung und wird nicht in die Anwendung übernommen.
 
 ![Plug-in-Manager im neuen Dialogstil](dialogs-plugins-v2.png)
 
-![Über Runes mit Phase 11](dialogs-about-v2.png)
+![Über Runes mit Phase 12](dialogs-about-v2.png)
 
 ![Tastenkürzel-Übersicht](dialogs-shortcuts-v2.png)
 
@@ -259,8 +263,8 @@ Visualisierung und wird nicht in die Anwendung übernommen.
   die deutsche Übersetzung; ein veralteter Schlüssel ließ ihn zuvor englisch
   erscheinen.
 
-**Abgeschlossen:** Phase 11. **Kein weiterer offener Roadmap-Punkt:** Alle
-Phasen 1–11 sind abgeschlossen. Version 0.6.1 ist als Windows-Release mit
+**Abgeschlossen:** Phase 12. **Kein weiterer offener Roadmap-Punkt:** Alle
+Phasen 1–12 sind abgeschlossen. Version 0.7.0 ist als Windows-Release mit
 Installer veröffentlicht.
 
 ## Leitentscheidungen
@@ -301,13 +305,20 @@ Installer veröffentlicht.
 - **Kopfleiste:** Sidebar-/Inspector-Schalter, Master-Umschalter (nur in
   Runes), Arbeitsumgebungs-Chips „Runes | Runes Lite“, Titel,
   kontextsensitive Werkzeug-Kapsel und Ansichtsschalter.
-- **Sidebar:** Suche, Kategorien, Sprachen, Filter und Runendaten; der
-  Masters-Bereich erscheint nur in Runes. Zeilen mit Chevron, Monoline-Icon,
-  Name und Zähler; Auswahl als volle grüne Fläche.
-- **Runenraster:** große Runen, dezente Namen, klare Auswahl, heller
-  Mehrfachauswahl-Zustand, leere Platzhalter und ruhige Statusmarken.
+- **Sidebar:** Suche, Kategorien und Sprachen als zweistufige Gliederung; der
+  Masters-Bereich erscheint nur in Runes. Jede Zeile trägt Chevron,
+  Monoline-Kategoriezeichen, Namen und Zähler; ein Chevron öffnet die jeweils
+  andere Achse (Kategorie → Schriftsysteme, Sprache → Kategorien). Auswahl als
+  volle grüne Fläche, offene Zeilen mit ruhigem Chevron.
+- **Runenraster:** Kacheln mit 10-px-Radius und sehr hellem Grau; gezeichnete
+  Runen schwarz, ungezeichnete als Geisterbuchstaben der gebündelten
+  serifenlosen Inter. Darunter der Runenname in 10,5 px, oben die Unicode-
+  Kennung. Auswahl grün, Mehrfachauswahl hellgrün, Hover eine Spur dunkler.
 - **Inspector:** ausklappbare Sektionen für Maße, Pfade, Ebenen,
-  Transformationen, Anker und Metriken; Zahlenfelder als weiche Flächen.
+  Transformationen, Anker und Metriken; Zahlenfelder als weiche Flächen. Jede
+  scrollende Spalte reserviert 14 px für die Scrollleiste, damit rechts
+  stehende Zähler nie angeschnitten werden. Ebenenzeilen zeigen Auge, Name und
+  Maskenschalter; das Auge schaltet die Sichtbarkeit undo-fähig.
 - **Edit View:** Lineal, Metriken, Knoten, Griffe, Anker und Guides folgen
   derselben Radien-, Farb- und Icon-Sprache.
 - **Kerning und Gruppen:** schwebende Kopfkapseln, weiße Gruppenfläche,
@@ -325,7 +336,18 @@ Ansichten definiert und über die zentralen Tokens verdrahtet. Die Ansichten
 des ersten und zweiten Inkrements sind neu fotografiert und gegen diese Regeln
 sowie die feste Palette geprüft. Die Zustandsmatrix, der Projektdatei-Fehler-
 dialog, die Markenassets und die UI-Interaktionstests sind umgesetzt; alle
-Phasen 1–10 sind abgeschlossen. Es gibt keinen weiteren offenen Roadmap-Punkt.
+Phasen 1–12 sind abgeschlossen. Es gibt keinen weiteren offenen Roadmap-Punkt.
+
+## Phase 12 — Glyphs-4-Anmutung
+
+Die Referenzbilder lieferten Struktur und Gewohnheit, keine Assets. Übernommen
+wurden die zweistufige Sidebar, das Buchstabenraster mit Geisterglyphen, die
+Zeile „Auge · Name · Schalter“ im Ebenenbereich und die kompakte Raster-Fußzeile
+mit Auswahl, Glyphenzahl und Zoomregler. Nicht übernommen wurden Logos,
+Schriftarten, textexakte Kopien oder geschützte Icons; alle Zeichen sind eigene
+Monoline-Vektoren, die Geisterglyphen stammen aus der bereits gebündelten
+Inter. Schriftsysteme bleiben auf das beschränkt, was Runes wirklich schreiben
+kann: Latein, Griechisch, Kyrillisch und gemeinsame Zeichen.
 
 ## Begriff „Rune“ und „Glyph“
 

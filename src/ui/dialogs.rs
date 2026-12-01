@@ -137,7 +137,7 @@ const RUNES_HANDBOOK: &[HandbookStep] = &[
     },
     HandbookStep {
         title: "Draw and edit runes",
-        body: "Double-click a rune in Font View to open it in Edit View. The tool capsule holds Select, Pen, Pencil, Rectangle, Ellipse, Rotate, Scale, Anchor, Guides, Measure, Zoom and Hand. Path operations and components live in the Path and Rune menus.",
+        body: "The Font View sidebar groups runes by category and writing system. Open a chevron to narrow the grid; undrawn runes appear as light ghost letters. Double-click a rune to open it in Edit View, where the tool capsule holds Select, Pen, Pencil, Rectangle, Ellipse, Rotate, Scale, Anchor, Guides, Measure, Zoom and Hand.",
         shortcut: Some("V P B R O T S A G M Z H"),
     },
     HandbookStep {
@@ -1201,7 +1201,7 @@ pub fn show(app: &mut RunesApp, ctx: &egui::Context) {
                                 .color(ink::text_strong()),
                         );
                         ui.label(
-                            egui::RichText::new(tr!("Version {} · Phase 11", env!("CARGO_PKG_VERSION")))
+                            egui::RichText::new(tr!("Version {} · Phase 12", env!("CARGO_PKG_VERSION")))
                                 .font(theme::font(theme::type_scale::CAPTION))
                                 .color(ink::faint()),
                         );

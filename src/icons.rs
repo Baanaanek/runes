@@ -7,7 +7,7 @@ use eframe::egui::{self, Color32, Painter, Pos2, Rect, Stroke, Vec2};
 
 use crate::theme::surface;
 
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub enum Icon {
     Cursor,
     Pen,
@@ -38,6 +38,7 @@ pub enum Icon {
     Close,
     Check,
     Eye,
+    EyeOff,
     Lock,
     Layers,
     Info,
@@ -65,6 +66,12 @@ pub enum Icon {
     Cut,
     Copy,
     Paste,
+    CategoryLetter,
+    CategoryFigures,
+    CategorySeparator,
+    CategoryPunctuation,
+    CategorySymbol,
+    CategoryMark,
 }
 
 impl Icon {
@@ -99,6 +106,7 @@ impl Icon {
         Icon::Close,
         Icon::Check,
         Icon::Eye,
+        Icon::EyeOff,
         Icon::Lock,
         Icon::Layers,
         Icon::Info,
@@ -126,6 +134,12 @@ impl Icon {
         Icon::Cut,
         Icon::Copy,
         Icon::Paste,
+        Icon::CategoryLetter,
+        Icon::CategoryFigures,
+        Icon::CategorySeparator,
+        Icon::CategoryPunctuation,
+        Icon::CategorySymbol,
+        Icon::CategoryMark,
     ];
 
     /// Icon tone while its control is filled with the accent. Secondary and
@@ -170,6 +184,7 @@ impl Icon {
             Icon::Close => "Close",
             Icon::Check => "Check",
             Icon::Eye => "Eye",
+            Icon::EyeOff => "EyeOff",
             Icon::Lock => "Lock",
             Icon::Layers => "Layers",
             Icon::Info => "Info",
@@ -197,6 +212,12 @@ impl Icon {
             Icon::Cut => "Cut",
             Icon::Copy => "Copy",
             Icon::Paste => "Paste",
+            Icon::CategoryLetter => "CategoryLetter",
+            Icon::CategoryFigures => "CategoryFigures",
+            Icon::CategorySeparator => "CategorySeparator",
+            Icon::CategoryPunctuation => "CategoryPunctuation",
+            Icon::CategorySymbol => "CategorySymbol",
+            Icon::CategoryMark => "CategoryMark",
         }
     }
 }
@@ -376,28 +397,29 @@ pub fn paint(painter: &Painter, rect: Rect, icon: Icon, color: Color32, weight: 
         }
         Icon::Rotate => {
             let center = p(12.0, 12.2);
-            let radius = 6.4;
-            let start = 0.9_f32;
-            let end = 5.3_f32;
+            let radius = 6.2;
+            let start = 0.55_f32;
+            let end = 5.05_f32;
             let mut arc = Vec::new();
-            for i in 0..=30 {
-                let t = i as f32 / 30.0;
+            for i in 0..=36 {
+                let t = i as f32 / 36.0;
                 let a = start + (end - start) * t;
                 arc.push(p(center.x + radius * a.cos(), center.y + radius * a.sin()));
             }
             poly(&arc);
-            let tip = p(
-                center.x + (radius + 1.6) * end.cos(),
-                center.y + (radius + 1.6) * end.sin(),
-            );
             let tangent = Vec2::new(-end.sin(), end.cos());
             let normal = Vec2::new(-tangent.y, tangent.x);
-            let back = tip - tangent * 4.6;
+            let tip = p(
+                center.x + radius * end.cos(),
+                center.y + radius * end.sin(),
+            );
+            let back = tip - tangent * 4.2;
             painter.add(egui::Shape::convex_polygon(
-                vec![to(tip), to(back + normal * 2.6), to(back - normal * 2.6)],
+                vec![to(tip), to(back + normal * 2.4), to(back - normal * 2.4)],
                 color,
                 Stroke::NONE,
             ));
+            circle(center, 1.15, true);
         }
         Icon::Scale => {
             rounded(
@@ -418,26 +440,33 @@ pub fn paint(painter: &Painter, rect: Rect, icon: Icon, color: Color32, weight: 
         }
         Icon::Hand => {
             poly(&[
-                p(7.4, 20.2),
-                p(5.0, 16.4),
-                p(4.8, 14.2),
-                p(6.2, 13.6),
-                p(6.2, 4.8),
-                p(8.2, 4.8),
-                p(8.2, 11.4),
-                p(8.2, 3.2),
-                p(10.2, 3.2),
-                p(10.2, 11.4),
-                p(10.2, 4.0),
-                p(12.2, 4.0),
-                p(12.2, 11.4),
-                p(12.2, 6.4),
-                p(14.2, 6.4),
-                p(14.2, 13.4),
-                p(15.4, 16.2),
-                p(14.4, 18.6),
-                p(12.6, 20.2),
-                p(7.4, 20.2),
+                p(7.2, 19.8),
+                p(5.4, 16.2),
+                p(5.0, 14.6),
+                p(5.9, 13.9),
+                p(6.9, 14.2),
+                p(7.0, 7.2),
+                p(7.2, 6.2),
+                p(8.4, 6.2),
+                p(8.6, 7.2),
+                p(8.6, 11.6),
+                p(9.7, 11.6),
+                p(9.7, 5.0),
+                p(10.9, 5.0),
+                p(10.9, 11.6),
+                p(12.0, 11.6),
+                p(12.0, 5.8),
+                p(13.2, 5.8),
+                p(13.2, 11.6),
+                p(14.3, 11.6),
+                p(14.3, 7.8),
+                p(15.5, 7.8),
+                p(15.8, 12.7),
+                p(16.6, 15.2),
+                p(15.5, 18.0),
+                p(13.4, 20.0),
+                p(9.4, 20.2),
+                p(7.2, 19.8),
             ]);
         }
         Icon::Zoom => {
@@ -579,6 +608,13 @@ pub fn paint(painter: &Painter, rect: Rect, icon: Icon, color: Color32, weight: 
             lid.extend(quad_curve(p(21.2, 12.0), p(12.0, 20.2), p(2.8, 12.0), 16));
             poly(&lid);
             circle(p(12.0, 12.0), 2.3, true);
+        }
+        Icon::EyeOff => {
+            let mut lid = quad_curve(p(2.8, 12.0), p(12.0, 3.8), p(21.2, 12.0), 16);
+            lid.extend(quad_curve(p(21.2, 12.0), p(12.0, 20.2), p(2.8, 12.0), 16));
+            poly(&lid);
+            circle(p(12.0, 12.0), 2.3, false);
+            line(p(4.6, 4.6), p(19.4, 19.4));
         }
         Icon::Lock => {
             rounded(
@@ -833,6 +869,48 @@ pub fn paint(painter: &Painter, rect: Rect, icon: Icon, color: Color32, weight: 
             line(p(9.0, 11.0), p(15.0, 11.0));
             line(p(9.0, 15.0), p(15.0, 15.0));
         }
+        Icon::CategoryLetter => {
+            poly(&[p(5.4, 19.4), p(12.0, 4.6), p(18.6, 19.4)]);
+            line(p(8.2, 14.2), p(15.8, 14.2));
+        }
+        Icon::CategoryFigures => {
+            circle(p(11.6, 8.4), 3.6, false);
+            poly(&quad_curve(p(15.2, 9.0), p(15.6, 16.4), p(11.8, 20.0), 12));
+        }
+        Icon::CategorySeparator => {
+            circle(p(6.0, 15.4), 1.35, true);
+            circle(p(12.0, 15.4), 1.35, true);
+            circle(p(18.0, 15.4), 1.35, true);
+            line(p(4.8, 9.4), p(19.2, 9.4));
+        }
+        Icon::CategoryPunctuation => {
+            let mut hook = quad_curve(p(8.0, 9.6), p(8.0, 4.4), p(12.0, 4.4), 10);
+            hook.extend(quad_curve(p(12.0, 4.4), p(16.0, 4.4), p(16.0, 8.6), 10));
+            hook.extend(quad_curve(p(16.0, 8.6), p(16.0, 11.4), p(12.2, 12.6), 8));
+            hook.push(p(12.0, 15.2));
+            poly(&hook);
+            circle(p(12.0, 19.2), 1.15, true);
+        }
+        Icon::CategorySymbol => {
+            line(p(15.2, 3.6), p(15.2, 20.4));
+            poly(&[
+                p(15.2, 5.6),
+                p(9.4, 5.6),
+                p(9.4, 13.2),
+                p(15.2, 13.2),
+            ]);
+            line(p(11.4, 13.2), p(11.4, 20.4));
+        }
+        Icon::CategoryMark => {
+            for step in 0..8 {
+                let angle = step as f32 * std::f32::consts::TAU / 8.0;
+                circle(
+                    p(12.0 + 6.2 * angle.cos(), 12.0 + 6.2 * angle.sin()),
+                    1.15,
+                    true,
+                );
+            }
+        }
     }
 }
 
@@ -850,7 +928,7 @@ mod tests {
 
     #[test]
     fn icon_set_is_complete_unique_and_text_free() {
-        assert_eq!(Icon::ALL.len(), 56);
+        assert_eq!(Icon::ALL.len(), 63);
         let mut names = std::collections::HashSet::new();
         for icon in Icon::ALL {
             assert!(names.insert(icon.name()), "duplicate icon {}", icon.name());
@@ -859,6 +937,25 @@ mod tests {
                 "icon names stay ASCII"
             );
         }
+    }
+
+    #[test]
+    fn every_category_has_its_own_icon() {
+        let categories = [
+            Icon::CategoryLetter,
+            Icon::CategoryFigures,
+            Icon::CategorySeparator,
+            Icon::CategoryPunctuation,
+            Icon::CategorySymbol,
+            Icon::CategoryMark,
+        ];
+        let mut names = std::collections::HashSet::new();
+        for icon in categories {
+            assert!(names.insert(icon.name()), "duplicate category icon");
+        }
+        assert_eq!(names.len(), 6);
+        assert!(Icon::ALL.contains(&Icon::Rotate));
+        assert!(Icon::ALL.contains(&Icon::Hand));
     }
 
     #[test]

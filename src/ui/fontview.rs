@@ -1,18 +1,35 @@
 //! Font View: overview of all runes with filtering and selection.
+//!
+//! The sidebar follows the familiar two-level outline of professional font
+//! editors: categories first, writing systems second. Each row opens to show
+//! the other axis, so a category can be narrowed to one script and the other
+//! way round. The grid draws undrawn runes as ghost letters from the bundled
+//! sans-serif UI face.
 
 use eframe::egui::{
     self, Align, Align2, Color32, CornerRadius, Layout, Margin, Pos2, Rect, ScrollArea, Sense,
     Stroke, Ui, Vec2,
 };
 
+use eframe::egui::scroll_area::ScrollBarVisibility;
+
 use crate::app::{Action, FontViewState, RunesApp};
-use crate::i18n::{t, tn};
+use crate::i18n::{script_label, t, tn};
 use crate::icons::{self, Icon};
 use crate::model::{Category, Font, Rune};
 use crate::render;
 use crate::theme::{self, ink, surface, Radius};
 use crate::tr;
 use crate::ui::widgets;
+
+/// Space kept clear on the right of a scrolling inspector/sidebar so the bar
+/// never paints over counts or labels.
+pub const SCROLLBAR_RESERVE: f32 = 14.0;
+
+/// Width available to content inside a scrolling column.
+pub fn content_width(available: f32) -> f32 {
+    (available - SCROLLBAR_RESERVE).max(80.0)
+}
 
 pub fn show(app: &mut RunesApp, ui: &mut Ui) {
     if app.doc.is_none() {
@@ -194,105 +211,216 @@ fn toolbar(app: &mut RunesApp, ui: &mut Ui) {
     });
 }
 
+// ---------------------------------------------------------------------------
+// Sidebar
+
 fn sidebar(app: &mut RunesApp, ui: &mut Ui) {
     let Some(doc) = &app.doc else { return };
     let font = doc.font.clone();
     let active_master = doc.active_master;
     let width = ui.available_width();
     widgets::search_input(ui, &mut app.font_view.search, t("Search runes"), width);
-    ui.add_space(theme::space::LG);
+    ui.add_space(theme::space::MD);
 
     ScrollArea::vertical()
         .auto_shrink([false, false])
+        .scroll_bar_visibility(ScrollBarVisibility::AlwaysVisible)
         .show(ui, |ui| {
+            ui.set_max_width(content_width(ui.available_width()));
             ui.spacing_mut().item_spacing.y = theme::space::XXS;
             let total = font.runes.len();
+            let all_active =
+                app.font_view.category.is_none() && app.font_view.script.is_none();
+            section_header(ui, t("Categories"));
             if side_row(
                 ui,
-                t("All"),
-                None,
-                total,
-                app.font_view.category.is_none() && app.font_view.script.is_none(),
-            ) {
+                "sidebar.all",
+                t("All runes"),
+                RowStyle {
+                    active: all_active,
+                    count: Some(total),
+                    ..RowStyle::default()
+                },
+            )
+            .0
+            {
                 app.font_view.category = None;
                 app.font_view.script = None;
             }
+
             for category in Category::ALL {
                 let count = font.count_category(category);
-                if count == 0 {
-                    continue;
-                }
-                let active =
-                    app.font_view.category == Some(category) && app.font_view.script.is_none();
-                if side_row(
+                let key = format!("category.{}", category.key());
+                let open = app.font_view.expanded.contains(&key);
+                let active = app.font_view.category == Some(category)
+                    && app.font_view.script.is_none();
+                let (clicked, chevron) = side_row(
                     ui,
+                    &format!("sidebar.category.{}", category.key()),
                     category.plural(),
-                    Some(category_icon(category)),
-                    count,
-                    active,
-                ) {
+                    RowStyle {
+                        icon: Some(category_icon(category)),
+                        count: Some(count),
+                        active,
+                        expandable: Some(open),
+                        ..RowStyle::default()
+                    },
+                );
+                if chevron {
+                    toggle_expanded(app, &key);
+                }
+                if clicked {
                     app.font_view.category = Some(category);
                     app.font_view.script = None;
                 }
+                if open {
+                    let mut scripts: Vec<(String, usize)> = font
+                        .sorted_scripts()
+                        .into_iter()
+                        .map(|script| {
+                            let count = font
+                                .runes
+                                .iter()
+                                .filter(|r| r.script == script && r.category == category)
+                                .count();
+                            (script, count)
+                        })
+                        .filter(|(_, count)| *count > 0)
+                        .collect();
+                    scripts.sort_by(|a, b| a.0.cmp(&b.0));
+                    for (script, count) in scripts {
+                        let active = app.font_view.category == Some(category)
+                            && app.font_view.script.as_deref() == Some(script.as_str());
+                        if side_row(
+                            ui,
+                            &format!("sidebar.category.{}.{}", category.key(), script),
+                            &script_label(&script),
+                            RowStyle {
+                                indent: true,
+                                count: Some(count),
+                                active,
+                                ..RowStyle::default()
+                            },
+                        )
+                        .0
+                        {
+                            app.font_view.category = Some(category);
+                            app.font_view.script = Some(script);
+                        }
+                    }
+                }
             }
 
-            ui.add_space(theme::space::XL);
-            widgets::section_label(ui, t("Scripts"));
+            ui.add_space(theme::space::LG);
+            section_header(ui, t("Languages"));
             let mut scripts = font.sorted_scripts();
-            scripts.sort();
+            scripts.sort_by_key(|script| script_label(script).to_lowercase());
             for script in scripts {
                 let count = font.runes.iter().filter(|r| r.script == script).count();
+                let key = format!("script.{script}");
+                let open = app.font_view.expanded.contains(&key);
                 let active = app.font_view.script.as_deref() == Some(script.as_str());
-                if side_row(ui, &script, None, count, active) {
+                let glyph = script_glyph(&script);
+                let (clicked, chevron) = side_row(
+                    ui,
+                    &format!("sidebar.script.{script}"),
+                    &script_label(&script),
+                    RowStyle {
+                        glyph: Some(glyph),
+                        count: Some(count),
+                        active,
+                        expandable: Some(open),
+                        ..RowStyle::default()
+                    },
+                );
+                if chevron {
+                    toggle_expanded(app, &key);
+                }
+                if clicked {
                     app.font_view.script = Some(script.clone());
-                    app.font_view.category = None;
+                }
+                if open {
+                    let mut categories: Vec<(Category, usize)> = Category::ALL
+                        .iter()
+                        .map(|category| {
+                            (
+                                *category,
+                                font.runes
+                                    .iter()
+                                    .filter(|r| r.script == script && r.category == *category)
+                                    .count(),
+                            )
+                        })
+                        .filter(|(_, count)| *count > 0)
+                        .collect();
+                    categories.sort_by_key(|(category, _)| *category as usize);
+                    for (category, count) in categories {
+                        let active = app.font_view.script.as_deref() == Some(script.as_str())
+                            && app.font_view.category == Some(category);
+                        if side_row(
+                            ui,
+                            &format!("sidebar.script.{}.{}", script, category.key()),
+                            category.plural(),
+                            RowStyle {
+                                indent: true,
+                                count: Some(count),
+                                active,
+                                icon: Some(category_icon(category)),
+                                ..RowStyle::default()
+                            },
+                        )
+                        .0
+                        {
+                            app.font_view.script = Some(script.clone());
+                            app.font_view.category = Some(category);
+                        }
+                    }
                 }
             }
 
             if !app.workspace_lite() {
-                ui.add_space(theme::space::XL);
-                widgets::section_label(ui, t("Masters"));
+                ui.add_space(theme::space::LG);
+                section_header(ui, t("Masters"));
                 for (index, master) in font.masters.iter().enumerate() {
-                let active = active_master == index;
-                let (rect, response) = ui.allocate_exact_size(
-                    Vec2::new(ui.available_width(), theme::Theme::default().row_height),
-                    Sense::click(),
-                );
-                if active {
-                    ui.painter()
-                        .rect_filled(rect, Radius::MD, ink::accent_dark());
-                } else if response.has_focus() {
-                    ui.painter()
-                        .rect_filled(rect, Radius::MD, surface::selected());
-                } else if response.hovered() {
-                    ui.painter().rect_filled(rect, Radius::MD, surface::hover());
-                }
-                let color = if active {
-                    ink::on_accent()
-                } else if response.has_focus() {
-                    ink::text_strong()
-                } else {
-                    ink::muted()
-                };
-                ui.painter().text(
-                    Pos2::new(rect.left() + theme::space::MD, rect.center().y),
-                    Align2::LEFT_CENTER,
-                    &master.name,
-                    theme::font_medium(theme::type_scale::LABEL),
-                    color,
-                );
-                ui.painter().circle_stroke(
-                    Pos2::new(rect.right() - theme::space::LG, rect.center().y),
-                    4.5,
-                    Stroke::new(
-                        1.2_f32,
-                        if active {
-                            ink::icon_light()
-                        } else {
-                            surface::border()
-                        },
-                    ),
-                );
+                    let active = active_master == index;
+                    let (rect, response) = ui.allocate_exact_size(
+                        Vec2::new(ui.available_width(), theme::Theme::default().row_height),
+                        Sense::click(),
+                    );
+                    crate::ui::hits::record(ui, format!("sidebar.master.{}", master.name), rect);
+                    if active {
+                        ui.painter().rect_filled(rect, Radius::MD, ink::accent_dark());
+                    } else if response.has_focus() {
+                        ui.painter().rect_filled(rect, Radius::MD, surface::selected());
+                    } else if response.hovered() {
+                        ui.painter().rect_filled(rect, Radius::MD, surface::hover());
+                    }
+                    let color = if active {
+                        ink::on_accent()
+                    } else if response.has_focus() {
+                        ink::text_strong()
+                    } else {
+                        ink::muted()
+                    };
+                    ui.painter().text(
+                        Pos2::new(rect.left() + theme::space::LG, rect.center().y),
+                        Align2::LEFT_CENTER,
+                        &master.name,
+                        theme::font_medium(theme::type_scale::LABEL),
+                        color,
+                    );
+                    ui.painter().circle_stroke(
+                        Pos2::new(rect.right() - theme::space::LG, rect.center().y),
+                        4.5,
+                        Stroke::new(
+                            1.2_f32,
+                            if active {
+                                ink::icon_light()
+                            } else {
+                                surface::border()
+                            },
+                        ),
+                    );
                     if response.clicked() {
                         if let Some(doc) = app.doc.as_mut() {
                             doc.active_master = index;
@@ -300,28 +428,71 @@ fn sidebar(app: &mut RunesApp, ui: &mut Ui) {
                     }
                 }
             }
+            ui.add_space(theme::space::MD);
         });
+}
+
+fn toggle_expanded(app: &mut RunesApp, key: &str) {
+    if let Some(index) = app.font_view.expanded.iter().position(|k| k == key) {
+        app.font_view.expanded.remove(index);
+    } else {
+        app.font_view.expanded.push(key.to_string());
+    }
+}
+
+fn section_header(ui: &mut Ui, label: &str) {
+    ui.add_space(theme::space::MD);
+    ui.label(
+        egui::RichText::new(label)
+            .font(theme::font_bold(theme::type_scale::CAPTION))
+            .color(ink::section()),
+    );
+    ui.add_space(theme::space::XS);
 }
 
 fn category_icon(category: Category) -> Icon {
     match category {
-        Category::Letter => Icon::Text,
-        Category::Number => Icon::Dot,
-        Category::Punctuation => Icon::Dot,
-        Category::Symbol => Icon::Sparkle,
-        Category::Separator => Icon::Minus,
-        Category::Mark => Icon::Anchor,
-        Category::Other => Icon::Circle,
+        Category::Letter => Icon::CategoryLetter,
+        Category::Number => Icon::CategoryFigures,
+        Category::Separator => Icon::CategorySeparator,
+        Category::Punctuation => Icon::CategoryPunctuation,
+        Category::Symbol => Icon::CategorySymbol,
+        Category::Mark => Icon::CategoryMark,
+        Category::Other => Icon::Dot,
     }
 }
 
-fn side_row(ui: &mut Ui, label: &str, icon: Option<Icon>, count: usize, active: bool) -> bool {
+/// A small representative character for the script, matching the way font
+/// editors label writing systems with one of their own letters.
+fn script_glyph(script: &str) -> char {
+    match script {
+        "Latin" => 'A',
+        "Greek" => 'Ω',
+        "Cyrillic" => 'Я',
+        "Common" => '¶',
+        _ => script.chars().next().unwrap_or('•'),
+    }
+}
+
+#[derive(Default, Clone, Copy)]
+struct RowStyle {
+    active: bool,
+    indent: bool,
+    icon: Option<Icon>,
+    glyph: Option<char>,
+    count: Option<usize>,
+    expandable: Option<bool>,
+}
+
+/// Draws one sidebar row. Returns `(row clicked, chevron clicked)`.
+fn side_row(ui: &mut Ui, hit: &str, label: &str, style: RowStyle) -> (bool, bool) {
+    let height = theme::Theme::default().row_height;
     let (rect, response) = ui.allocate_exact_size(
-        Vec2::new(ui.available_width(), theme::Theme::default().row_height),
+        Vec2::new(ui.available_width(), height),
         Sense::click(),
     );
-    crate::ui::hits::record(ui, label, rect);
-    let fill = if active {
+    crate::ui::hits::record(ui, hit, rect);
+    let fill = if style.active {
         ink::accent_dark()
     } else if response.has_focus() {
         surface::selected()
@@ -331,70 +502,156 @@ fn side_row(ui: &mut Ui, label: &str, icon: Option<Icon>, count: usize, active: 
         Color32::TRANSPARENT
     };
     if fill != Color32::TRANSPARENT {
-        ui.painter().rect_filled(rect, Radius::MD, fill);
+        ui.painter().rect_filled(rect, Radius::SM, fill);
     }
-    let mut text_x = rect.left() + theme::space::MD;
-    if let Some(icon) = icon {
+    let foreground = if style.active {
+        ink::on_accent()
+    } else if response.has_focus() || response.hovered() {
+        ink::text_strong()
+    } else {
+        ink::muted()
+    };
+
+    let mut chevron_clicked = false;
+    if let Some(open) = style.expandable {
+        let chevron_rect = Rect::from_center_size(
+            Pos2::new(rect.left() + 10.0, rect.center().y),
+            Vec2::splat(18.0),
+        );
+        let chevron = ui.interact(
+            chevron_rect,
+            egui::Id::new(("sidebar-expand", hit)),
+            Sense::click(),
+        );
+        crate::ui::hits::record(ui, &format!("{hit}.expand"), chevron_rect);
         icons::paint(
             ui.painter(),
-            Rect::from_center_size(
-                Pos2::new(rect.left() + theme::space::LG, rect.center().y),
-                Vec2::splat(14.0),
-            ),
-            icon,
-            if active {
+            chevron_rect.shrink(4.0),
+            if open {
+                Icon::ChevronDown
+            } else {
+                Icon::ChevronRight
+            },
+            if style.active {
                 ink::on_accent()
-            } else if response.has_focus() || response.hovered() {
+            } else if chevron.hovered() {
                 ink::text_strong()
             } else {
-                ink::icon_muted()
+                ink::faint()
             },
             1.5,
         );
-        text_x += 20.0;
+        chevron_clicked = chevron.clicked();
     }
-    ui.painter().text(
-        Pos2::new(text_x, rect.center().y),
-        Align2::LEFT_CENTER,
-        label,
+
+    let base = if style.indent {
+        rect.left() + 36.0
+    } else {
+        rect.left() + 22.0
+    };
+    let mut text_x = base;
+    if let Some(icon) = style.icon {
+        icons::paint(
+            ui.painter(),
+            Rect::from_center_size(
+                Pos2::new(base + 7.0, rect.center().y),
+                Vec2::splat(13.0),
+            ),
+            icon,
+            foreground,
+            1.4,
+        );
+        text_x = base + 19.0;
+    } else if let Some(glyph) = style.glyph {
+        ui.painter().text(
+            Pos2::new(base + 7.0, rect.center().y),
+            Align2::CENTER_CENTER,
+            glyph.to_string(),
+            theme::font_bold(theme::type_scale::SMALL),
+            foreground,
+        );
+        text_x = base + 19.0;
+    }
+
+    let count_space = if style.count.is_some() { 34.0 } else { 0.0 };
+    let available = (rect.right() - theme::space::MD - count_space - text_x).max(10.0);
+    let galley = ui.painter().layout(
+        label.to_string(),
         theme::font_medium(theme::type_scale::LABEL),
-        if active {
-            ink::on_accent()
-        } else if response.has_focus() {
-            ink::text_strong()
-        } else {
-            ink::muted()
-        },
-    );
-    let count_galley = ui.painter().layout_no_wrap(
-        count.to_string(),
-        theme::font(theme::type_scale::MICRO),
-        if active { ink::on_accent() } else { ink::faint() },
-    );
-    let capsule = Rect::from_center_size(
-        Pos2::new(rect.right() - theme::space::MD - 12.0, rect.center().y),
-        Vec2::new(24.0, 16.0),
-    );
-    ui.painter().rect_filled(
-        capsule,
-        Radius::FULL,
-        if active {
-            surface::overlay(30)
-        } else {
-            surface::field()
-        },
+        foreground,
+        available,
     );
     ui.painter().galley(
-        Pos2::new(
-            capsule.center().x - count_galley.size().x / 2.0,
-            capsule.center().y - count_galley.size().y / 2.0,
-        ),
-        count_galley,
-        if active { ink::on_accent() } else { ink::faint() },
+        Pos2::new(text_x, rect.center().y - galley.size().y * 0.5),
+        galley,
+        foreground,
     );
-    response
+
+    if let Some(count) = style.count.filter(|_| !style.active) {
+        let text = count.to_string();
+        let galley = ui.painter().layout_no_wrap(
+            text,
+            theme::font(theme::type_scale::MICRO),
+            if style.active {
+                ink::on_accent()
+            } else {
+                ink::faint()
+            },
+        );
+        let width = (galley.size().x + 14.0).max(22.0);
+        let capsule = Rect::from_center_size(
+            Pos2::new(rect.right() - theme::space::MD - width * 0.5, rect.center().y),
+            Vec2::new(width, 16.0),
+        );
+        ui.painter().rect_filled(
+            capsule,
+            Radius::FULL,
+            if style.active {
+                surface::overlay(34)
+            } else {
+                surface::field()
+            },
+        );
+        ui.painter().galley(
+            Pos2::new(
+                capsule.center().x - galley.size().x * 0.5,
+                capsule.center().y - galley.size().y * 0.5,
+            ),
+            galley,
+            if style.active {
+                ink::on_accent()
+            } else {
+                ink::faint()
+            },
+        );
+    }
+
+    let row_clicked = response
         .on_hover_cursor(egui::CursorIcon::PointingHand)
-        .clicked()
+        .clicked();
+    (row_clicked, chevron_clicked)
+}
+
+// ---------------------------------------------------------------------------
+// Filtering
+
+/// Title of the current grid filter, e.g. `Letter, Latin`.
+pub fn filter_title(category: Option<Category>, script: Option<&str>) -> String {
+    match (category, script) {
+        (Some(category), Some(script)) => {
+            format!("{}, {}", category.plural(), script_label(script))
+        }
+        (Some(category), None) => category.plural().to_string(),
+        (None, Some(script)) => script_label(script),
+        (None, None) => t("All runes").to_string(),
+    }
+}
+
+/// The character drawn in an empty cell as a ghost preview.
+pub fn ghost_char(name: &str, unicode: Option<u32>) -> Option<char> {
+    unicode
+        .and_then(char::from_u32)
+        .or_else(|| name.chars().find(|c| !c.is_whitespace()))
 }
 
 /// Filtered and ordered rune ids for the current view.
@@ -441,6 +698,9 @@ fn visible_runes(font: &Font, view: &FontViewState) -> Vec<u64> {
         .collect()
 }
 
+// ---------------------------------------------------------------------------
+// Grid
+
 fn grid(app: &mut RunesApp, ui: &mut Ui) {
     let Some(doc) = &app.doc else { return };
     let font = doc.font.clone();
@@ -450,16 +710,18 @@ fn grid(app: &mut RunesApp, ui: &mut Ui) {
 
     ui.horizontal(|ui| {
         ui.label(
-            egui::RichText::new(match (&app.font_view.search, &app.font_view.script) {
-                (q, _) if !q.is_empty() => tr!("{} results", visible.len()),
-                (_, Some(script)) => format!("{} · {}", script, visible.len()),
-                _ => tr!("{} runes", visible.len()),
-            })
-            .font(theme::font(theme::type_scale::CAPTION))
-            .color(ink::faint()),
+            egui::RichText::new(filter_title(app.font_view.category, app.font_view.script.as_deref()))
+                .font(theme::font_bold(theme::type_scale::HEADING))
+                .color(ink::text_strong()),
+        );
+        ui.add_space(theme::space::SM);
+        ui.label(
+            egui::RichText::new(visible.len().to_string())
+                .font(theme::font(theme::type_scale::CAPTION))
+                .color(ink::faint()),
         );
     });
-    ui.add_space(theme::space::SM);
+    ui.add_space(theme::space::MD);
 
     if visible.is_empty() {
         ui.vertical_centered(|ui| {
@@ -479,7 +741,9 @@ fn grid(app: &mut RunesApp, ui: &mut Ui) {
     let gap = metrics.grid_gap;
     ScrollArea::vertical()
         .auto_shrink([false, false])
+        .scroll_bar_visibility(ScrollBarVisibility::AlwaysVisible)
         .show(ui, |ui| {
+            ui.set_max_width(content_width(ui.available_width()) - 6.0);
             // Group by script when unfiltered to keep the overview readable.
             let mut groups: Vec<(String, Vec<u64>)> = Vec::new();
             for id in &visible {
@@ -489,7 +753,7 @@ fn grid(app: &mut RunesApp, ui: &mut Ui) {
                 let label = if app.font_view.script.is_some() || rune.script.is_empty() {
                     String::new()
                 } else {
-                    rune.script.clone()
+                    script_label(&rune.script)
                 };
                 match groups.last_mut() {
                     Some((name, ids)) if *name == label => ids.push(*id),
@@ -514,9 +778,9 @@ fn grid(app: &mut RunesApp, ui: &mut Ui) {
                                 .color(ink::faint()),
                         );
                     });
-                    ui.add_space(theme::space::MD);
+                    ui.add_space(theme::space::SM);
                 }
-                let columns = ((ui.available_width() - 4.0 + gap) / (cell + gap))
+                let columns = ((ui.available_width() + gap) / (cell + gap))
                     .floor()
                     .max(1.0) as usize;
                 egui::Grid::new(("rune_grid", &group_label))
@@ -538,7 +802,6 @@ fn grid(app: &mut RunesApp, ui: &mut Ui) {
                                 Vec2::splat(cell),
                                 selected.contains(id),
                                 multi && selected.contains(id),
-                                app.font_view.show_empty_cells,
                                 app.workspace_lite(),
                             );
                             if response.double_clicked() {
@@ -580,7 +843,6 @@ fn cell_widget(
     size: Vec2,
     selected: bool,
     multi: bool,
-    show_empty: bool,
     lite: bool,
 ) -> egui::Response {
     let (rect, response) = ui.allocate_exact_size(size, Sense::click());
@@ -594,27 +856,19 @@ fn cell_widget(
         ink::multi_select()
     } else if selected {
         ink::accent_dark()
-    } else if response.has_focus() {
-        surface::selected()
-    } else if hovered {
-        surface::hover()
-    } else if !has_shapes && show_empty {
-        surface::field()
+    } else if response.has_focus() || hovered {
+        surface::grid_tile_hover()
     } else {
-        Color32::TRANSPARENT
+        surface::grid_tile()
     };
-    if fill != Color32::TRANSPARENT {
-        ui.painter().rect_filled(rect, Radius::MD, fill);
-    }
+    ui.painter().rect_filled(rect, Radius::MD, fill);
 
     let on_fill = if selected && multi {
         ink::text_strong()
     } else if selected {
         ink::on_accent()
-    } else if response.has_focus() {
-        ink::text_strong()
     } else {
-        ink::text()
+        ink::text_strong()
     };
     if let Some(color) = (!matches!(rune.color, crate::model::RuneColor::None))
         .then(|| widgets::rune_color(rune.color))
@@ -643,42 +897,38 @@ fn cell_widget(
     }
 
     let glyph_area = Rect::from_min_max(
-        Pos2::new(rect.left() + theme::space::SM, rect.top() + theme::space::LG),
+        Pos2::new(rect.left() + theme::space::XS, rect.top() + theme::space::MD),
         Pos2::new(
-            rect.right() - theme::space::SM,
+            rect.right() - theme::space::XS,
             rect.bottom() - theme::space::XXL,
         ),
     );
-    let upem = font.units_per_em as f32;
-    let view = render::em_transform(font, master, glyph_area, 2.0);
     if has_shapes {
+        let view = render::em_transform(font, master, glyph_area, 3.0);
         if lite {
             render::draw_rune_master(ui.painter(), font, rune, master, &view, on_fill);
         } else {
             render::draw_rune(ui.painter(), font, rune, master, &view, on_fill);
         }
-    } else if show_empty {
-        let baseline_y = view.to_screen(crate::model::P::new(0.0, 0.0)).y;
-        ui.painter().line_segment(
-            [
-                Pos2::new(glyph_area.left() + 8.0, baseline_y),
-                Pos2::new(glyph_area.right() - 8.0, baseline_y),
-            ],
-            Stroke::new(1.0_f32, surface::border()),
+    } else if let Some(ghost) = ghost_char(&rune.name, rune.unicode) {
+        // Undrawn runes show the letter from the bundled sans-serif UI face,
+        // very light, so the grid still reads as an alphabet.
+        let ghost_size = (size.y * 0.42).clamp(14.0, 42.0);
+        ui.painter().text(
+            glyph_area.center() + Vec2::new(0.0, 2.0),
+            Align2::CENTER_CENTER,
+            ghost.to_string(),
+            theme::font(ghost_size),
+            if selected {
+                surface::overlay(120)
+            } else {
+                ink::grid_ghost()
+            },
         );
-        let _ = upem;
     }
 
-    let label = rune.unicode_string();
     ui.painter().text(
-        Pos2::new(rect.left() + theme::space::MD, rect.top() + theme::space::SM + 2.0),
-        Align2::LEFT_CENTER,
-        label,
-        theme::font(theme::type_scale::MICRO),
-        if selected { on_fill } else { ink::faint() },
-    );
-    ui.painter().text(
-        Pos2::new(rect.center().x, rect.bottom() - theme::space::LG),
+        Pos2::new(rect.center().x, rect.bottom() - theme::space::MD),
         Align2::CENTER_CENTER,
         &rune.name,
         theme::font_medium(theme::type_scale::CAPTION),
@@ -693,6 +943,13 @@ fn cell_widget(
                 rune.name,
                 rune.unicode_string()
             )));
+            if !has_shapes {
+                ui.label(
+                    egui::RichText::new(t("Draw a rune to fill this cell"))
+                        .font(theme::font(theme::type_scale::CAPTION))
+                        .color(ink::muted()),
+                );
+            }
             let size = rune.master_layer(master).map(|l| l.width).unwrap_or(0.0);
             let points = rune
                 .master_layer(master)
@@ -712,6 +969,9 @@ fn cell_widget(
         })
 }
 
+// ---------------------------------------------------------------------------
+// List view
+
 fn list(app: &mut RunesApp, ui: &mut Ui) {
     let Some(doc) = &app.doc else { return };
     let font = doc.font.clone();
@@ -720,13 +980,6 @@ fn list(app: &mut RunesApp, ui: &mut Ui) {
     let selected: std::collections::HashSet<u64> = app.font_view.selected.iter().copied().collect();
 
     let (header, _) = ui.allocate_exact_size(Vec2::new(ui.available_width(), 28.0), Sense::hover());
-    let columns = [
-        (0.0, 46.0),
-        (46.0, 0.36),
-        (0.42, 0.18),
-        (0.62, 0.14),
-        (0.78, 0.2),
-    ];
     let x_of = |frac: f32| header.left() + header.width() * frac;
     let painter = ui.painter();
     for (label, x) in [
@@ -744,11 +997,12 @@ fn list(app: &mut RunesApp, ui: &mut Ui) {
             ink::faint(),
         );
     }
-    let _ = columns;
 
     ScrollArea::vertical()
         .auto_shrink([false, false])
+        .scroll_bar_visibility(ScrollBarVisibility::AlwaysVisible)
         .show(ui, |ui| {
+            ui.set_max_width(content_width(ui.available_width()));
             let multi = app.font_view.selected.len() > 1;
             for id in visible {
                 let Some(rune) = font.runes.iter().find(|r| r.id == id) else {
@@ -785,11 +1039,23 @@ fn list(app: &mut RunesApp, ui: &mut Ui) {
                     Pos2::new(rect.left() + 24.0, rect.center().y),
                     Vec2::splat(22.0),
                 );
-                let view = render::em_transform(&font, master, glyph_rect, 1.0);
-                if app.workspace_lite() {
-                    render::draw_rune_master(ui.painter(), &font, rune, master, &view, muted);
+                if rune.master_layer(master).map(|l| l.shapes.is_empty()).unwrap_or(true) {
+                    if let Some(ghost) = ghost_char(&rune.name, rune.unicode) {
+                        ui.painter().text(
+                            glyph_rect.center(),
+                            Align2::CENTER_CENTER,
+                            ghost.to_string(),
+                            theme::font(14.0),
+                            if is_selected { muted } else { ink::grid_ghost() },
+                        );
+                    }
                 } else {
-                    render::draw_rune(ui.painter(), &font, rune, master, &view, muted);
+                    let view = render::em_transform(&font, master, glyph_rect, 1.0);
+                    if app.workspace_lite() {
+                        render::draw_rune_master(ui.painter(), &font, rune, master, &view, muted);
+                    } else {
+                        render::draw_rune(ui.painter(), &font, rune, master, &view, muted);
+                    }
                 }
                 let painter = ui.painter();
                 painter.text(
@@ -847,18 +1113,28 @@ fn list(app: &mut RunesApp, ui: &mut Ui) {
         });
 }
 
+// ---------------------------------------------------------------------------
+// Footer
+
 fn status_bar(app: &mut RunesApp, ui: &mut Ui) {
     let Some(doc) = &app.doc else { return };
     let total = doc.font.runes.len();
+    let visible = visible_runes(&doc.font, &app.font_view).len();
     let dirty = doc.dirty;
     let selected = app.font_view.selected.len();
     ui.horizontal_centered(|ui| {
+        ui.spacing_mut().item_spacing.x = theme::space::XXS;
+        if widgets::icon_button(ui, Icon::Minus, 22.0, t("Zoom out")).clicked() {
+            app.font_view.zoom = (app.font_view.zoom / 1.15).max(0.7);
+        }
+        if widgets::icon_button(ui, Icon::Plus, 22.0, t("Zoom in")).clicked() {
+            app.font_view.zoom = (app.font_view.zoom * 1.15).min(1.7);
+        }
+        ui.add_space(theme::space::SM);
         ui.label(
             egui::RichText::new(tr!(
-                "{} of {} {} selected",
-                selected,
-                total,
-                t(tn(total, "rune", "runes"))
+                "{} selected",
+                selected
             ))
             .font(theme::font(theme::type_scale::CAPTION))
             .color(if selected > 0 {
@@ -868,16 +1144,18 @@ fn status_bar(app: &mut RunesApp, ui: &mut Ui) {
             }),
         );
         ui.label(
-            egui::RichText::new(tr!("Double-click a rune to edit"))
+            egui::RichText::new("·")
                 .font(theme::font(theme::type_scale::CAPTION))
                 .color(ink::faint()),
         );
+        ui.label(
+            egui::RichText::new(tr!("{} of {} glyphs", visible, total))
+                .font(theme::font(theme::type_scale::CAPTION))
+                .color(ink::faint()),
+        );
+
         ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
-            match widgets::zoom_control(ui, app.font_view.zoom) {
-                1 => app.font_view.zoom = (app.font_view.zoom * 1.15).min(1.7),
-                -1 => app.font_view.zoom = (app.font_view.zoom / 1.15).max(0.7),
-                _ => {}
-            }
+            zoom_slider(ui, &mut app.font_view.zoom);
             ui.add_space(theme::space::LG);
             let modified = if dirty {
                 t("Unsaved changes")
@@ -898,7 +1176,79 @@ fn status_bar(app: &mut RunesApp, ui: &mut Ui) {
     });
 }
 
+/// Compact glyph-grid zoom slider: a hairline track and a small knob, without
+/// the large recessed field of egui's default slider.
+fn zoom_slider(ui: &mut Ui, zoom: &mut f32) {
+    let (rect, mut response) =
+        ui.allocate_exact_size(Vec2::new(112.0, 20.0), Sense::click_and_drag());
+    crate::ui::hits::record(ui, "fontview.zoom_slider", rect);
+    let track = Rect::from_center_size(rect.center(), Vec2::new(rect.width() - 12.0, 3.0));
+    ui.painter().rect_filled(track, Radius::FULL, surface::field());
+    let t = ((*zoom - 0.7) / 1.0).clamp(0.0, 1.0);
+    let knob = Pos2::new(track.left() + track.width() * t, track.center().y);
+    ui.painter().rect_filled(
+        Rect::from_min_max(track.min, Pos2::new(knob.x, track.bottom())),
+        Radius::FULL,
+        ink::accent_dark(),
+    );
+    ui.painter().circle_filled(knob, 6.5, Color32::WHITE);
+    ui.painter().circle_stroke(
+        knob,
+        6.5,
+        Stroke::new(1.0_f32, if response.hovered() { ink::text() } else { surface::border() }),
+    );
+    if let Some(pos) = response.interact_pointer_pos() {
+        if response.clicked() || response.dragged() {
+            let t = ((pos.x - track.left()) / track.width()).clamp(0.0, 1.0);
+            *zoom = 0.7 + t;
+            response.mark_changed();
+        }
+    }
+}
+
 #[allow(dead_code)]
 fn corner_radius(value: f32) -> CornerRadius {
     CornerRadius::same(value as u8)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn filter_titles_name_both_axes() {
+        assert_eq!(
+            filter_title(Some(Category::Letter), Some("Latin")),
+            format!("{}, {}", Category::Letter.plural(), script_label("Latin"))
+        );
+        assert_eq!(
+            filter_title(Some(Category::Number), None),
+            Category::Number.plural()
+        );
+        assert_eq!(filter_title(None, None), t("All runes"));
+    }
+
+    #[test]
+    fn ghost_glyphs_prefer_the_encoded_character() {
+        assert_eq!(ghost_char("A", Some(0x41)), Some('A'));
+        assert_eq!(ghost_char("Omega", Some(0x03A9)), Some('Ω'));
+        assert_eq!(ghost_char("A.sc", None), Some('A'));
+        assert_eq!(ghost_char("", None), None);
+    }
+
+    #[test]
+    fn scrolling_content_keeps_clear_of_the_bar() {
+        assert_eq!(content_width(248.0), 248.0 - SCROLLBAR_RESERVE);
+        assert_eq!(content_width(40.0), 80.0);
+    }
+
+    #[test]
+    fn every_category_uses_a_distinct_row_icon() {
+        let mut icons = std::collections::HashSet::new();
+        for category in Category::ALL {
+            icons.insert(category_icon(category).name());
+        }
+        assert_eq!(icons.len(), Category::ALL.len());
+        assert_ne!(category_icon(Category::Letter), Icon::Text);
+    }
 }

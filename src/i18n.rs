@@ -62,6 +62,18 @@ pub fn tn(n: usize, one: &'static str, many: &'static str) -> &'static str {
     }
 }
 
+/// Display name for a Runes script. Unknown scripts pass through unchanged.
+pub fn script_label(script: &str) -> String {
+    let key = match script {
+        "Latin" => "Latin",
+        "Greek" => "Greek",
+        "Cyrillic" => "Cyrillic",
+        "Common" => "Common",
+        other => return other.to_string(),
+    };
+    t(key).to_string()
+}
+
 /// Fills a translated template with positional `{}` arguments.
 pub fn tf(key: &'static str, args: &[String]) -> String {
     let mut out = String::new();
@@ -154,8 +166,8 @@ const DE: &[(&str, &str)] = &[
     ),
     ("Draw and edit runes", "Runen zeichnen und bearbeiten"),
     (
-        "Double-click a rune in Font View to open it in Edit View. The tool capsule holds Select, Pen, Pencil, Rectangle, Ellipse, Rotate, Scale, Anchor, Guides, Measure, Zoom and Hand. Path operations and components live in the Path and Rune menus.",
-        "Doppelklicke eine Rune in der Font-Ansicht, um sie in der Edit-Ansicht zu öffnen. Die Werkzeugkapsel enthält Auswahl, Stift, Bleistift, Rechteck, Ellipse, Drehen, Skalieren, Anker, Hilfslinien, Messen, Zoom und Hand. Pfadoperationen und Komponenten liegen in den Menüs Pfad und Rune.",
+        "The Font View sidebar groups runes by category and writing system. Open a chevron to narrow the grid; undrawn runes appear as light ghost letters. Double-click a rune to open it in Edit View, where the tool capsule holds Select, Pen, Pencil, Rectangle, Ellipse, Rotate, Scale, Anchor, Guides, Measure, Zoom and Hand.",
+        "Die Seitenleiste der Font-Ansicht gruppiert Runen nach Kategorie und Schriftsystem. Öffne einen Pfeil, um das Raster einzugrenzen; ungezeichnete Runen erscheinen als helle Geisterbuchstaben. Doppelklicke eine Rune, um sie in der Edit-Ansicht zu öffnen; die Werkzeugkapsel enthält Auswahl, Stift, Bleistift, Rechteck, Ellipse, Drehen, Skalieren, Anker, Hilfslinien, Messen, Zoom und Hand.",
     ),
     ("Work with masters and layers", "Mit Mastern und Ebenen arbeiten"),
     (
@@ -458,6 +470,27 @@ const DE: &[(&str, &str)] = &[
     ("Add rune", "Rune hinzufügen"),
     ("Search runes", "Runen suchen"),
     ("All", "Alle"),
+    ("All runes", "Alle Runen"),
+    ("Categories", "Kategorien"),
+    ("Languages", "Sprachen"),
+    ("Latin", "Lateinisch"),
+    ("Greek", "Griechisch"),
+    ("Cyrillic", "Kyrillisch"),
+    ("Common", "Gemeinsam"),
+    ("Show all runes", "Alle Runen anzeigen"),
+    ("Expand", "Ausklappen"),
+    ("Collapse", "Einklappen"),
+    ("{} selected", "{} ausgewählt"),
+    ("{} of {} glyphs", "{} von {} Glyphen"),
+    ("Draw a rune to fill this cell", "Zeichne eine Rune, um diese Zelle zu füllen"),
+    ("No recently used documents", "Noch keine zuletzt verwendeten Dokumente"),
+    ("Scripts in this category", "Schriftsysteme dieser Kategorie"),
+    ("Categories in this script", "Kategorien dieses Schriftsystems"),
+    ("Show layer", "Ebene anzeigen"),
+    ("Hide layer", "Ebene ausblenden"),
+    ("Add layer", "Ebene hinzufügen"),
+    ("Layer options", "Ebenenoptionen"),
+    ("Layer filters", "Ebenenfilter"),
     ("Scripts", "Schriftsysteme"),
     ("Masters", "Master"),
     ("{} results", "{} Treffer"),
@@ -919,7 +952,7 @@ const DE: &[(&str, &str)] = &[
     ("Font", "Schrift"),
     ("document", "Dokument"),
     ("documents", "Dokumente"),
-    ("Version {} · Phase 11", "Version {} · Phase 11"),
+    ("Version {} · Phase 12", "Version {} · Phase 12"),
     ("{} {} · {} sets", "{} {} · {} Sätze"),
     ("Ctrl+N", "Strg+N"),
     ("Ctrl+O", "Strg+O"),

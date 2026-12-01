@@ -88,6 +88,8 @@ pub struct FontViewState {
     pub zoom: f32,
     pub show_empty_cells: bool,
     pub scroll_to: Option<u64>,
+    /// Sidebar outline keys that are currently open (categories and scripts).
+    pub expanded: Vec<String>,
 }
 
 impl FontViewState {
@@ -461,6 +463,13 @@ impl RunesApp {
         }
         if view == "icons" {
             self.icon_gallery = true;
+            return;
+        }
+        if view == "empty-font" {
+            let mut font = crate::model::Font::new("Runes Test");
+            crate::glyphsets::apply_sets(&mut font, &["basic-latin".to_string()]);
+            self.doc = Some(Document::new(font));
+            self.mode = Mode::Font;
             return;
         }
         if view == "file-error" {
