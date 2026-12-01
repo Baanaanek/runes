@@ -721,7 +721,7 @@ pub fn edit_panel(app: &mut RunesApp, ui: &mut Ui) {
                 } else if mask_response.hovered() {
                     ink::text()
                 } else {
-                    ink::faint()
+                    ink::icon_muted()
                 },
                 1.5,
             );

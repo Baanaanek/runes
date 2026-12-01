@@ -326,7 +326,7 @@ pub struct RunesApp {
 impl RunesApp {
     pub fn new(cc: &CreationContext<'_>) -> Self {
         let prefs = Preferences::load();
-        theme::install(&cc.egui_ctx, prefs.palette);
+        theme::install(&cc.egui_ctx);
         let screenshot_path = std::env::var("RUNES_SCREENSHOT").ok().map(PathBuf::from);
         let mut app = Self::build(prefs, screenshot_path);
         if app.screenshot_path.is_some() {
@@ -341,7 +341,7 @@ impl RunesApp {
     /// Editor state for tests and tools: no preferences are read from disk and
     /// file dialogs are scripted.
     pub fn headless(ctx: &egui::Context, mut prefs: Preferences) -> Self {
-        theme::install(ctx, prefs.palette);
+        theme::install(ctx);
         prefs.persist = false;
         let mut app = Self::build(prefs, None);
         app.dialogs = crate::fileio::FileDialogs::scripted();
@@ -350,7 +350,6 @@ impl RunesApp {
 
     fn build(prefs: Preferences, screenshot_path: Option<PathBuf>) -> Self {
         crate::i18n::set_lang(prefs.language);
-        theme::set_palette(prefs.palette);
         Self {
             prefs,
             doc: None,
@@ -1084,19 +1083,6 @@ impl RunesApp {
         self.prefs.language = language;
         crate::i18n::set_lang(language);
         self.prefs.save();
-    }
-
-    /// Switches the whole interface to another palette and rebuilds the egui
-    /// style immediately. The caller persists the preference.
-    pub fn set_palette(&mut self, palette: theme::Palette, ctx: &egui::Context) {
-        if self.prefs.palette == palette {
-            return;
-        }
-        self.prefs.palette = palette;
-        self.prefs.palette_selected = true;
-        theme::set_palette(palette);
-        theme::apply_style(ctx);
-        ctx.request_repaint();
     }
 
     pub fn open_path(&mut self, path: PathBuf) {
@@ -2955,10 +2941,7 @@ fn with_extension(path: PathBuf, extension: &str) -> PathBuf {
 }
 
 pub fn run() -> eframe::Result<()> {
-    // The taskbar icon uses the saved palette; the window rebuilds the same
-    // colors after loading preferences.
-    let prefs = Preferences::load();
-    theme::set_palette(prefs.palette);
+    // The taskbar icon uses the same fixed light palette as the window.
     let icon = egui::IconData {
         rgba: theme::app_icon_rgba(),
         width: 64,

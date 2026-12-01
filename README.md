@@ -25,7 +25,7 @@ Dateiauswahl; Grafik, Layout und Geometrie sind plattformneutral.
 
 ```bash
 cargo run            # startet Runes
-cargo test           # 164 Tests, davon 43 UI-Interaktionstests
+cargo test           # 165 Tests, davon 43 UI-Interaktionstests
 cargo build --release
 ```
 
@@ -187,7 +187,7 @@ Komponenten, Ankern, einer Sicherungsebene und Kerning liegt unter
   einer exakten Position, das Löschen und das Anlegen über den Inspector.
   Anlegen,
   Ziehen und Löschen sind Undo-Schritte, die ausgewählte Linie zeigt ihren Wert
-  direkt auf der Zeichenfläche, und alle Linien passen sich der Palette an.
+  direkt auf der Zeichenfläche, und alle Linien passen sich der Akzentfarbe an.
 
   ![Messhilfslinien auf der A-Kontur, ausgewählt mit Wert-Chip und Inspector-Liste](docs/guides.png)
 - Kerning-Fenster (Strg+K, Toolbar-Symbol in der Font-Ansicht): zwei Glyphen
@@ -272,22 +272,17 @@ Komponenten, Ankern, einer Sicherungsebene und Kerning liegt unter
   ![OpenType-Export mit Designraum-Auswahl, Achsen, Instanzen und TTF-Aktion](docs/opentype-export.png)
 
 **Darstellung**
-- Vier Farbpaletten in Einstellungen → Darstellung → Farbpalette: **Limette**,
-  **Magenta**, **Cyan** und **Orange**; **Limette ist der Standard**. Jede
-  Palette setzt ihren Akzent für Chrome, Auswahl und Bedienelemente ein; Text
-  und Konturen bleiben palettenunabhängig graphitfarben, und die Papierflächen
-  bleiben neutral. So erbt weder Cyan einen Mintstich noch Limette grüne
-  Beschriftungen oder einen grünlichen Arbeitsbereich.
-  Die kräftige Akzentfarbe prägt sichtbar die Oberfläche: Marken an
-  Abschnittsüberschriften, aktive Werkzeuge und Ansichten, Reiter, Auswahl-
-  flächen, Kartenkanten und die Linie unter der Menüleiste. Wo Text auf Farbe
-  liegt, werden kontraststarke Akzentvarianten verwendet. Hilfstexte erreichen
-  mindestens 4,5:1 auf Papier, Panels und Karten, während Sekundärtext deutlich
-  dunkler bleibt und die ruhige Hierarchie erhält. Der Wechsel wirkt sofort und
-  wird in den Benutzereinstellungen gespeichert. Auch Fenster-/Taskbar-Icon und
-  Logo übernehmen die gewählte Palette beim nächsten Start.
-
-  ![Vier Farbpaletten in den Einstellungen](docs/preferences-palettes.png)
+- Eine feste, helle Farbpalette ohne Umschalter. Der Akzent ist **#1ab84e**,
+  Papier und Karten sind **#faf7ef**, Text und Konturen **#010101**,
+  Seitenleisten **#f6f6f6**, Eingabefelder und ruhige Icon-Unterlagen
+  **#e2e2e2**, Auswahlflächen und Ebenen-Highlights **#dedede**,
+  Sektionsüberschriften **#828280** und sekundäre Icons **#9b9b9b**.
+- Aktive Icon-Knöpfe liegen auf dem Akzentton; ihre Symbole wechseln zu
+  **#eae9e7** beziehungsweise **#60ce80**. Auge, Schloss und ähnliche
+  Zustands-Icons bleiben im Ruhezustand bewusst ruhig und ohne Untergrund.
+- Die Palette gilt für Startfenster, Font View, Edit View, Kerning, Dialoge,
+  Canvas und App-Icon. Ein dunkler Modus ist noch nicht Teil der Anwendung;
+  seine Farben müssen später separat definiert werden.
 
 **Export**
 - Glyphen als SVG mit echter Kurvengeometrie (`fill-rule="evenodd"`).
@@ -316,7 +311,7 @@ Komponenten, Ankern, einer Sicherungsebene und Kerning liegt unter
 **Bedienung**
 - Menüleiste, kontextsensitive Aktionen, Tastenkürzel (Windows: Ctrl statt Cmd),
   Tooltips, eigene Vektor-Icons und ein ruhiges, reduziertes Erscheinungsbild
-  mit vier wählbaren Farbpaletten.
+  mit einer festen hellen Farbpalette.
 
 ## Tastenkürzel (Auswahl)
 
@@ -422,14 +417,12 @@ Abgedeckt sind:
   Befehl, ein Klick darauf ändert nichts. Dokumenttests prüfen Außenkontur
   plus Zähler, offene/geschlossene Pfade, Richtungssignatur, Auswahl-Mapping
   und No-op ohne Historie.
-- Farbpaletten: die Einstellungen zeigen alle vier Paletten als klickbare
-  Vorschau; ein Klick stellt das egui-Theme sofort um, die Präferenz wird
-  gespeichert. Alte Einstellungsdateien ohne ausdrückliche Palettenwahl werden
-  einmalig auf Limette migriert; eine bewusst gewählte Palette bleibt erhalten.
-  Unit-Tests prüfen für jede Palette Text-, Akzent-, Button- und
-  Hinweis-Kontrast (Hinweise ≥ 4,5:1 auf Papier, Panel und Karte), den Abstand
-  zwischen Sekundärtext und Hinweisen, die Lesbarkeit von Text auf
-  Auswahlflächen und dass Auswahlflächen den Farbton der Palette tragen.
+- Feste Light-Palette: Unit-Tests prüfen die exakten Farbwerte für Akzent,
+  Papier, Seitenleisten, Eingabefelder, Auswahl, Sektionsüberschriften und
+  Icons sowie Textkontrast auf Papier, Feld und Auswahl. Ein UI-Test stellt
+  sicher, dass die Palette vor dem ersten Frame installiert ist; alte
+  Einstellungsdateien mit Palettenfeldern laden weiterhin und ignorieren diese
+  Felder.
 - Kerning-Fenster: Ein Paar wird aus der Liste geladen, der Wert über die
   Plus-/Minus-Schaltflächen geändert und mit einem Undo zurückgesetzt; im
   Gruppenmodus entsteht ein Gruppenpaar und die Glyph-Ausnahme gewinnt weiter.
@@ -614,6 +607,22 @@ Schritten.
    und UFO-Import/-Export.
 5. **Phase 5 — Erweitert:** OpenType-Feature-Editor, Hinting, Farbschriften,
    Python-Skripte, Plugin-Manager, Debian-Build.
+6. **Phase 6 — Runes Lite:** umschaltbare, einfachere Arbeitsumgebung in der
+   Anwendung, kein separater Download. **Runes (fortgeschritten) bleibt der
+   Standard und behält immer den vollständigen Funktionsumfang.** Lite blendet
+   Multiple-Master- und Variable-Fonts, Ebenen, Plug-ins/Skripte/Python,
+   eigenen Feature-Code und benutzerdefinierte Font-Parameter, manuelles und
+   TrueType-Hinting, Farbschriften, Smart Components und Pinsel, den
+   Ebenen-Bereich, die Masterverwaltung, Kerning-Modi, UFO-/Feature-/Hinting-
+   Import sowie TTF-, EOT- und UFO-Export aus; Runen-Tags bleiben als reine
+   Farbmarkierungen. Alle gemeinsamen Funktionen – darunter Pixel-Werkzeug,
+   Eck- und Kappen-Komponenten, automatische Ausrichtung sowie OTF- und
+   WOFF-Export – verhalten sich unverändert; Lite kann zusätzlich WOFF2
+   schreiben. Die übrigen im Lite-Dokument mit „Entscheide du“ markierten
+   Bereiche werden in dieser Phase bewertet.
+7. **Phase 7 — Gebrauchsanweisung:** Hilfe → Handbuch mit zwei getrennten,
+   knappen Anleitungen für Runes Lite und Runes (fortgeschritten). Nur reale
+   Bedienabläufe und Einschränkungen, keine erfundenen Funktionen.
 
 ## Lizenz
 

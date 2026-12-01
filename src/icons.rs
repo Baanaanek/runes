@@ -116,6 +116,17 @@ impl Icon {
         Icon::Node,
     ];
 
+    /// Icon tone while its control is filled with the accent. Secondary and
+    /// toggle icons keep a lighter green; primary actions use the light tone.
+    pub fn on_accent(self) -> Color32 {
+        match self {
+            Icon::Eye | Icon::Lock | Icon::Info | Icon::Dot => {
+                crate::theme::ink::icon_muted_active()
+            }
+            _ => crate::theme::ink::icon_light(),
+        }
+    }
+
     pub fn name(self) -> &'static str {
         match self {
             Icon::Cursor => "Cursor",
@@ -690,6 +701,23 @@ pub fn paint(painter: &Painter, rect: Rect, icon: Icon, color: Color32, weight: 
     }
 }
 
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn active_icons_use_the_two_palette_tones() {
+        assert_eq!(
+            Icon::Eye.on_accent(),
+            Color32::from_rgb(0x60, 0xCE, 0x80)
+        );
+        assert_eq!(
+            Icon::Cursor.on_accent(),
+            Color32::from_rgb(0xEA, 0xE9, 0xE7)
+        );
+    }
+}
+
 /// Icon button: square, quiet by default, with accent tint when active.
 pub fn icon_button(
     ui: &mut egui::Ui,
@@ -700,32 +728,21 @@ pub fn icon_button(
 ) -> egui::Response {
     let (rect, response) = ui.allocate_exact_size(egui::vec2(size, size), egui::Sense::click());
     let bg = if active {
-        surface::selected()
+        crate::theme::ink::accent()
     } else if response.hovered() {
-        surface::hover()
+        surface::field()
     } else {
         Color32::TRANSPARENT
     };
     if bg != Color32::TRANSPARENT {
         ui.painter().rect_filled(rect, crate::theme::Radius::SM, bg);
     }
-    if active {
-        // A short vivid rule keeps the active state readable at a glance.
-        ui.painter().rect_filled(
-            egui::Rect::from_min_size(
-                egui::pos2(rect.left() + size * 0.28, rect.bottom() - 4.0),
-                egui::vec2(size * 0.44, 2.0),
-            ),
-            crate::theme::Radius::FULL,
-            crate::theme::ink::accent_dark(),
-        );
-    }
     let color = if active {
-        crate::theme::ink::accent_ink()
+        icon.on_accent()
     } else if response.hovered() {
         crate::theme::ink::text_strong()
     } else {
-        crate::theme::ink::text()
+        crate::theme::ink::icon_muted()
     };
     paint(ui.painter(), rect.shrink(size * 0.22), icon, color, 1.45);
     crate::ui::hits::record(ui, tooltip, rect);

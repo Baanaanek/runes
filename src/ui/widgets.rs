@@ -116,7 +116,7 @@ pub fn section_label(ui: &mut Ui, text: &str) {
         ui.label(
             egui::RichText::new(text.to_uppercase())
                 .font(crate::theme::font(9.5))
-                .color(ink::muted()),
+                .color(ink::section()),
         );
     });
     ui.add_space(2.0);
@@ -168,7 +168,7 @@ pub fn hairline(ui: &mut Ui) {
 /// A framed single-line text input.
 pub fn text_input(ui: &mut Ui, value: &mut String, hint: &str, width: f32) -> Response {
     let frame = egui::Frame::new()
-        .fill(surface::panel_raised())
+        .fill(surface::field())
         .stroke(Stroke::new(1.0_f32, surface::border()))
         .corner_radius(Radius::SM)
         .inner_margin(Margin::symmetric(8, 5));
@@ -195,7 +195,7 @@ pub fn text_input_with_id(
     id: Id,
 ) -> Response {
     let frame = egui::Frame::new()
-        .fill(surface::panel_raised())
+        .fill(surface::field())
         .stroke(Stroke::new(1.0_f32, surface::border()))
         .corner_radius(Radius::SM)
         .inner_margin(Margin::symmetric(8, 5));
@@ -218,7 +218,7 @@ pub fn text_input_with_id(
 /// Text input with a leading icon (search fields).
 pub fn search_input(ui: &mut Ui, value: &mut String, hint: &str, width: f32) -> Response {
     let frame = egui::Frame::new()
-        .fill(surface::panel_raised())
+        .fill(surface::field())
         .stroke(Stroke::new(1.0_f32, surface::border()))
         .corner_radius(Radius::SM)
         .inner_margin(Margin {
@@ -249,7 +249,7 @@ pub fn search_input(ui: &mut Ui, value: &mut String, hint: &str, width: f32) -> 
             Vec2::splat(13.0),
         ),
         Icon::Search,
-        ink::muted(),
+        ink::icon_muted(),
         1.5,
     );
     // Clear button when there is text.
@@ -266,7 +266,7 @@ pub fn search_input(ui: &mut Ui, value: &mut String, hint: &str, width: f32) -> 
             if response.hovered() {
                 ink::text()
             } else {
-                ink::faint()
+                ink::icon_muted()
             },
             1.6,
         );
@@ -280,7 +280,7 @@ pub fn search_input(ui: &mut Ui, value: &mut String, hint: &str, width: f32) -> 
 /// Numeric input with a suffix, drawn as a compact field.
 pub fn number_input(ui: &mut Ui, value: &mut f64, suffix: &str, width: f32) -> Response {
     let frame = egui::Frame::new()
-        .fill(surface::panel_raised())
+        .fill(surface::field())
         .stroke(Stroke::new(1.0_f32, surface::border()))
         .corner_radius(Radius::SM)
         .inner_margin(Margin::symmetric(7, 4));
@@ -337,10 +337,8 @@ pub fn checkbox(ui: &mut Ui, value: &mut bool, label: &str) -> Response {
     );
     let fill = if *value {
         ink::accent_dark()
-    } else if response.hovered() {
-        surface::hover()
     } else {
-        surface::panel_raised()
+        surface::field()
     };
     let stroke = if *value {
         Stroke::NONE
@@ -380,7 +378,7 @@ pub fn segmented_icons(ui: &mut Ui, icons_list: &[(Icon, &str)], selected: &mut 
     ui.painter().rect(
         rect,
         Radius::SM,
-        surface::hover(),
+        surface::field(),
         Stroke::NONE,
         egui::StrokeKind::Inside,
     );
@@ -392,30 +390,16 @@ pub fn segmented_icons(ui: &mut Ui, icons_list: &[(Icon, &str)], selected: &mut 
         let response = ui.interact(cell, Id::new(("seg", index, tooltip)), Sense::click());
         crate::ui::hits::record(ui, *tooltip, cell);
         if *selected == index {
-            ui.painter().rect(
-                cell.shrink(1.0),
-                Radius::SM,
-                surface::selected(),
-                Stroke::new(1.0_f32, ink::accent_ink()),
-                egui::StrokeKind::Inside,
-            );
-            ui.painter().rect_filled(
-                Rect::from_min_size(
-                    Pos2::new(cell.left() + 8.0, cell.bottom() - 4.0),
-                    Vec2::new(cell.width() - 16.0, 2.0),
-                ),
-                Radius::FULL,
-                ink::accent_dark(),
-            );
+            ui.painter().rect_filled(cell.shrink(1.0), Radius::SM, ink::accent());
         }
         icons::paint(
             ui.painter(),
             cell.shrink(7.0),
             *icon,
             if *selected == index {
-                ink::accent_ink()
+                icon.on_accent()
             } else {
-                ink::muted()
+                ink::icon_muted()
             },
             1.5,
         );

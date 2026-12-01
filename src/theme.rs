@@ -1,73 +1,10 @@
-//! Visual language of Runes: tinted paper surfaces, graphite ink and a vivid
-//! accent. Four palettes are available; every role is derived from the three
-//! supplied colors so panels, text and controls stay consistent.
-
-use std::cell::Cell;
-use std::sync::OnceLock;
+//! Visual language of Runes: warm paper, near-black ink and a single green
+//! accent. Runes has one light appearance; every role below is part of that
+//! palette so panels, fields, controls and text stay consistent.
 
 use eframe::egui::{self, Color32, CornerRadius, FontFamily, FontId, Stroke, TextStyle};
-use serde::{Deserialize, Serialize};
 
-/// Neutral paper base shared by every palette, so a cyan, magenta or orange
-/// interface no longer inherits a green cast.
-const PAPER: Color32 = Color32::from_rgb(0xF2, 0xF1, 0xEE);
-/// Shared graphite ink for text and outlines. Palette dark tones stay reserved
-/// for accent mixes, so no palette turns the whole interface navy or green.
-const INK: Color32 = Color32::from_rgb(0x20, 0x23, 0x21);
-const WHITE: Color32 = Color32::from_rgb(255, 255, 255);
-const BLACK: Color32 = Color32::from_rgb(0, 0, 0);
-
-/// A selectable appearance palette. The three source colors are the vivid
-/// accent, the dark tone and the light tone, in that order.
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
-#[serde(rename_all = "kebab-case")]
-#[repr(u8)]
-pub enum Palette {
-    #[default]
-    Lime = 0,
-    Magenta = 1,
-    Cyan = 2,
-    Orange = 3,
-}
-
-impl Palette {
-    pub const ALL: [Self; 4] = [Self::Lime, Self::Magenta, Self::Cyan, Self::Orange];
-
-    pub fn key(self) -> &'static str {
-        match self {
-            Self::Lime => "lime",
-            Self::Magenta => "magenta",
-            Self::Cyan => "cyan",
-            Self::Orange => "orange",
-        }
-    }
-
-    /// Translation key for the palette name.
-    pub fn label_key(self) -> &'static str {
-        match self {
-            Self::Lime => "Lime",
-            Self::Magenta => "Magenta",
-            Self::Cyan => "Cyan",
-            Self::Orange => "Orange",
-        }
-    }
-
-    pub fn swatches(self) -> [Color32; 3] {
-        let c = self.colors();
-        [c.accent, c.text, c.paper]
-    }
-
-    pub fn colors(self) -> Colors {
-        match self {
-            Self::Lime => Colors::new(0x88E000, 0x1A2618),
-            Self::Magenta => Colors::new(0xF53D83, 0x3A2125),
-            Self::Cyan => Colors::new(0x0EB6E5, 0x1C333B),
-            Self::Orange => Colors::new(0xFF6300, 0x452818),
-        }
-    }
-}
-
-/// Complete set of roles derived from one palette.
+/// Complete set of roles in the Runes light palette.
 #[derive(Clone, Copy, Debug)]
 pub struct Colors {
     pub accent: Color32,
@@ -86,49 +23,64 @@ pub struct Colors {
     pub text_strong: Color32,
     pub muted: Color32,
     pub faint: Color32,
+    /// Section labels such as Ebenen, Kontur and Metriken.
+    pub section: Color32,
     pub paper: Color32,
     pub panel: Color32,
     pub panel_raised: Color32,
     pub canvas: Color32,
+    /// Input fields and the surface beneath quiet icon buttons.
+    pub field: Color32,
+    /// Selected layer rows and other neutral highlights.
+    pub highlight: Color32,
     pub border: Color32,
     pub border_soft: Color32,
     pub hover: Color32,
     pub selected: Color32,
+    /// Resting tone for secondary vector icons such as the layer eye.
+    pub icon_muted: Color32,
+    /// The light icon tone used on accent-filled controls.
+    pub icon_light: Color32,
+    /// The green icon tone used on accent-filled controls.
+    pub icon_muted_active: Color32,
     pub node_smooth: Color32,
     pub node_corner: Color32,
     pub node_selected: Color32,
 }
 
 impl Colors {
-    fn new(accent: u32, dark: u32) -> Self {
-        let accent = color(accent);
-        let dark = color(dark);
-        // Keep paper neutral for every palette; only chrome and controls carry
-        // the accent, so no palette leaves a green cast on the workspace.
-        let paper = PAPER;
+    const fn runes() -> Self {
         Self {
-            accent,
-            accent_ink: mix(accent, dark, 0.62),
-            accent_dark: mix(accent, dark, 0.55),
-            accent_deep: mix(accent, dark, 0.72),
-            accent_soft: mix(paper, accent, 0.30),
-            accent_wash: mix(mix(paper, WHITE, 0.54), accent, 0.10),
-            on_accent: mix(WHITE, paper, 0.12),
-            text: INK,
-            text_strong: mix(INK, BLACK, 0.14),
-            muted: mix(INK, paper, 0.15),
-            faint: mix(INK, paper, 0.27),
-            paper,
-            panel: mix(paper, WHITE, 0.54),
-            panel_raised: mix(paper, WHITE, 0.84),
-            canvas: mix(paper, WHITE, 0.35),
-            border: mix(paper, INK, 0.17),
-            border_soft: mix(paper, INK, 0.09),
-            hover: mix(paper, accent, 0.09),
-            selected: mix(paper, accent, 0.38),
-            node_smooth: mix(accent, dark, 0.62),
-            node_corner: mix(INK, accent, 0.22),
-            node_selected: mix(accent, dark, 0.55),
+            accent: color(0x1A_B84E),
+            // Small accent text and primary fills use a deeper green so warm
+            // paper and light icon strokes keep AA contrast.
+            accent_ink: color(0x0E_7A32),
+            accent_dark: color(0x0D_7530),
+            accent_deep: color(0x0A_6E2D),
+            accent_soft: color(0xDD_F3E5),
+            accent_wash: color(0xF6_F6F6),
+            on_accent: color(0xEA_E9E7),
+            text: color(0x01_0101),
+            text_strong: color(0x01_0101),
+            muted: color(0x4F_4F4C),
+            faint: color(0x60_605D),
+            section: color(0x82_8280),
+            paper: color(0xFA_F7EF),
+            panel: color(0xF6_F6F6),
+            panel_raised: color(0xFA_F7EF),
+            canvas: color(0xF6_F6F6),
+            field: color(0xE2_E2E2),
+            highlight: color(0xDE_DEDE),
+            border: color(0xDE_DEDE),
+            border_soft: color(0xE2_E2E2),
+            hover: color(0xE2_E2E2),
+            selected: color(0xDE_DEDE),
+            icon_muted: color(0x9B_9B9B),
+            icon_light: color(0xEA_E9E7),
+            icon_muted_active: color(0x60_CE80),
+            node_smooth: color(0x0E_7A32),
+            node_corner: color(0x01_0101),
+            node_selected: color(0x1A_B84E),
         }
     }
 }
@@ -141,48 +93,10 @@ const fn color(hex: u32) -> Color32 {
     )
 }
 
-fn mix(from: Color32, to: Color32, t: f32) -> Color32 {
-    let blend = |a: u8, b: u8| (a as f32 + (b as f32 - a as f32) * t).round() as u8;
-    Color32::from_rgb(
-        blend(from.r(), to.r()),
-        blend(from.g(), to.g()),
-        blend(from.b(), to.b()),
-    )
-}
-
-// The editor draws on one thread; a thread-local palette also keeps parallel
-// interaction tests from changing each other's appearance.
-thread_local! {
-    static CURRENT: Cell<u8> = const { Cell::new(Palette::Lime as u8) };
-}
-static PALETTE_COLORS: OnceLock<[Colors; 4]> = OnceLock::new();
-
-fn palette_table() -> &'static [Colors; 4] {
-    PALETTE_COLORS.get_or_init(|| {
-        [
-            Palette::Lime.colors(),
-            Palette::Magenta.colors(),
-            Palette::Cyan.colors(),
-            Palette::Orange.colors(),
-        ]
-    })
-}
-
-pub fn palette() -> Palette {
-    match CURRENT.with(|current| current.get()) {
-        0 => Palette::Lime,
-        1 => Palette::Magenta,
-        2 => Palette::Cyan,
-        _ => Palette::Lime,
-    }
-}
-
-pub fn set_palette(palette: Palette) {
-    CURRENT.with(|current| current.set(palette as u8));
-}
+const RUNES_COLORS: Colors = Colors::runes();
 
 pub fn colors() -> &'static Colors {
-    &palette_table()[CURRENT.with(|current| current.get()) as usize]
+    &RUNES_COLORS
 }
 
 pub mod ink {
@@ -204,6 +118,10 @@ pub mod ink {
 
     pub fn faint() -> Color32 {
         colors().faint
+    }
+
+    pub fn section() -> Color32 {
+        colors().section
     }
 
     pub fn accent() -> Color32 {
@@ -246,6 +164,18 @@ pub mod ink {
         colors().node_selected
     }
 
+    pub fn icon_muted() -> Color32 {
+        colors().icon_muted
+    }
+
+    pub fn icon_light() -> Color32 {
+        colors().icon_light
+    }
+
+    pub fn icon_muted_active() -> Color32 {
+        colors().icon_muted_active
+    }
+
     /// Premultiplied shadow in the palette's dark tone.
     pub fn shadow(alpha: u8) -> Color32 {
         let c = colors();
@@ -284,6 +214,14 @@ pub mod surface {
 
     pub fn canvas() -> Color32 {
         colors().canvas
+    }
+
+    pub fn field() -> Color32 {
+        colors().field
+    }
+
+    pub fn highlight() -> Color32 {
+        colors().highlight
     }
 
     pub fn border() -> Color32 {
@@ -371,10 +309,9 @@ fn load_font(data: Vec<u8>) -> Option<egui::FontData> {
     Some(egui::FontData::from_owned(data))
 }
 
-/// Installs fonts and style with the requested palette. Uses the Windows UI
-/// font when available and falls back to egui's bundled fonts elsewhere.
-pub fn install(ctx: &egui::Context, palette: Palette) {
-    set_palette(palette);
+/// Installs fonts and the fixed light style. Uses the Windows UI font when
+/// available and falls back to egui's bundled fonts elsewhere.
+pub fn install(ctx: &egui::Context) {
     install_fonts(ctx);
     apply_style(ctx);
 }
@@ -431,7 +368,7 @@ fn install_fonts(ctx: &egui::Context) {
     ctx.set_fonts(fonts);
 }
 
-/// Rebuilds the egui style for the current palette without reloading fonts.
+/// Rebuilds the egui style without reloading fonts.
 pub fn apply_style(ctx: &egui::Context) {
     let mut style = (*ctx.style()).clone();
     style.text_styles = [
@@ -451,8 +388,8 @@ pub fn apply_style(ctx: &egui::Context) {
     visuals.override_text_color = Some(ink::text());
     visuals.panel_fill = surface::paper();
     visuals.window_fill = surface::panel_raised();
-    visuals.extreme_bg_color = surface::panel_raised();
-    visuals.faint_bg_color = surface::paper();
+    visuals.extreme_bg_color = surface::field();
+    visuals.faint_bg_color = surface::panel();
     visuals.window_stroke = Stroke::new(1.0_f32, surface::border());
     visuals.selection.bg_fill = ink::accent_soft();
     visuals.selection.stroke = Stroke::new(1.0_f32, ink::accent_ink());
@@ -629,88 +566,42 @@ mod tests {
         (light + 0.05) / (dark + 0.05)
     }
 
-    #[test]
-    fn every_palette_is_readable() {
-        for palette in Palette::ALL {
-            let c = palette.colors();
-            assert!(
-                contrast(c.text, c.paper) >= 7.0,
-                "{} body text must stay strong",
-                palette.key()
-            );
-            assert!(
-                contrast(c.accent_ink, c.paper) >= 4.5,
-                "{} accent text needs AA contrast",
-                palette.key()
-            );
-            assert!(
-                contrast(c.on_accent, c.accent_dark) >= 4.5,
-                "{} primary buttons need AA contrast",
-                palette.key()
-            );
-            assert!(
-                contrast(c.muted, c.paper) >= 6.5,
-                "{} secondary text must remain legible",
-                palette.key()
-            );
-            // Hints sit on paper, panels and raised cards; the palest surface
-            // is the worst case, and it must still reach AA.
-            for surface in [c.paper, c.panel, c.panel_raised] {
-                assert!(
-                    contrast(c.faint, surface) >= 4.5,
-                    "{} hints need AA contrast on every surface",
-                    palette.key()
-                );
-            }
-            // Text is shared graphite across palettes; only accents may carry
-            // the palette. This keeps cyan from looking navy and lime from
-            // tinting every label green.
-            for other in Palette::ALL {
-                assert_eq!(
-                    palette.colors().text,
-                    other.colors().text,
-                    "body ink must stay neutral"
-                );
-            }
-            // Keep a visible hierarchy: secondary text is clearly darker than
-            // the hints, so raising hint contrast does not flatten the UI.
-            assert!(
-                contrast(c.muted, c.paper) >= contrast(c.faint, c.paper) + 1.5,
-                "{} muted text must stay distinct from hints",
-                palette.key()
-            );
-            let selected = c.selected;
-            let spread = selected.r().max(selected.g()).max(selected.b())
-                - selected.r().min(selected.g()).min(selected.b());
-            assert!(
-                spread >= 28,
-                "{} selections should show the accent hue",
-                palette.key()
-            );
-            assert!(
-                contrast(c.text, selected) >= 7.0,
-                "{} text on selections must stay readable",
-                palette.key()
-            );
-        }
+    fn rgb(hex: u32) -> Color32 {
+        color(hex)
     }
 
     #[test]
-    fn palettes_are_distinct_and_default_is_lime() {
-        assert_eq!(Palette::default(), Palette::Lime);
-        assert_eq!(palette(), Palette::Lime);
-        let accents: Vec<Color32> = Palette::ALL.iter().map(|p| p.colors().accent).collect();
-        for (index, accent) in accents.iter().enumerate() {
-            assert!(!accents[..index].contains(accent), "accents must differ");
+    fn light_palette_uses_the_runes_colors() {
+        let c = colors();
+        assert_eq!(c.accent, rgb(0x1A_B84E));
+        assert_eq!(c.paper, rgb(0xFA_F7EF));
+        assert_eq!(c.text, rgb(0x01_0101));
+        assert_eq!(c.panel, rgb(0xF6_F6F6));
+        assert_eq!(c.field, rgb(0xE2_E2E2));
+        assert_eq!(c.highlight, rgb(0xDE_DEDE));
+        assert_eq!(c.selected, c.highlight);
+        assert_eq!(c.section, rgb(0x82_8280));
+        assert_eq!(c.icon_muted, rgb(0x9B_9B9B));
+        assert_eq!(c.icon_light, rgb(0xEA_E9E7));
+        assert_eq!(c.icon_muted_active, rgb(0x60_CE80));
+        assert_eq!(c.on_accent, c.icon_light);
+    }
+
+    #[test]
+    fn light_palette_keeps_text_readable() {
+        let c = colors();
+        assert!(contrast(c.text, c.paper) >= 7.0);
+        assert!(contrast(c.text, c.field) >= 7.0);
+        assert!(contrast(c.text, c.selected) >= 7.0);
+        assert!(contrast(c.accent_ink, c.paper) >= 4.5);
+        assert!(contrast(c.on_accent, c.accent_dark) >= 4.5);
+        assert!(contrast(c.muted, c.paper) >= 6.5);
+        for surface in [c.paper, c.panel, c.panel_raised, c.field, c.selected] {
+            assert!(contrast(c.faint, surface) >= 4.5);
         }
-        let cyan = Palette::Cyan.colors();
-        assert_eq!(cyan.accent, Color32::from_rgb(0x0E, 0xB6, 0xE5));
-        assert!(cyan.paper.r() >= cyan.paper.g());
-        assert!(
-            cyan.paper.r().max(cyan.paper.g()).max(cyan.paper.b())
-                - cyan.paper.r().min(cyan.paper.g()).min(cyan.paper.b())
-                <= 8,
-            "cyan paper must stay neutral, not mint"
-        );
+        // Section labels and secondary icons are deliberately quiet; their
+        // exact tones come from the design brief rather than the text ramp.
+        assert_eq!(c.section, rgb(0x82_8280));
+        assert_eq!(c.icon_muted, rgb(0x9B_9B9B));
     }
 }

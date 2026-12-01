@@ -1954,39 +1954,18 @@ fn layer_mask_toggles_clips_undoes_and_survives_reload() {
 }
 
 #[test]
-fn appearance_palette_switches_live_and_returns_to_default() {
+fn preferences_use_the_fixed_light_palette() {
     let mut ui = Ui::new();
     ui.app.modal = Modal::Preferences;
     // The auto-sized preferences window settles over a few frames.
     ui.frame();
     ui.frame();
-    assert_eq!(ui.app.prefs.palette, crate::theme::Palette::Lime);
-
-    ui.click("prefs.palette.magenta");
-    assert_eq!(ui.app.prefs.palette, crate::theme::Palette::Magenta);
     assert_eq!(
         ui.ctx.style().visuals.panel_fill,
-        crate::theme::Palette::Magenta.colors().paper,
-        "egui's style is rebuilt for the new palette"
+        crate::theme::surface::paper(),
+        "the fixed light palette is installed before the first frame"
     );
-
-    ui.click("prefs.palette.orange");
-    assert_eq!(ui.app.prefs.palette, crate::theme::Palette::Orange);
-    ui.click("prefs.palette.cyan");
-    assert_eq!(ui.app.prefs.palette, crate::theme::Palette::Cyan);
-
-    // A saved palette is applied during startup, before the first frame.
-    let ctx = egui::Context::default();
-    let prefs = Preferences {
-        palette: crate::theme::Palette::Orange,
-        ..Preferences::default()
-    };
-    let restored = RunesApp::headless(&ctx, prefs);
-    assert_eq!(restored.prefs.palette, crate::theme::Palette::Orange);
-    assert_eq!(
-        ctx.style().visuals.panel_fill,
-        crate::theme::Palette::Orange.colors().paper
-    );
+    assert_eq!(ui.ctx.style().visuals.dark_mode, false);
 }
 
 #[test]

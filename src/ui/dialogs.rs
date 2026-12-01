@@ -13,7 +13,7 @@ use crate::glyphsets;
 use crate::i18n::{t, tn};
 use crate::icons::{self, Icon};
 use crate::model::{CustomParameter, Font, FontFeature};
-use crate::theme::{self, ink, surface, Palette, Radius};
+use crate::theme::{self, ink, surface, Radius};
 use crate::tr;
 use crate::ui::widgets;
 
@@ -499,27 +499,6 @@ pub fn show(app: &mut RunesApp, ctx: &egui::Context) {
                         changed = true;
                     }
                     ui.add_space(10.0);
-                    widgets::field_label(ui, t("Color palette"));
-                    ui.add_space(3.0);
-                    ui.horizontal(|ui| {
-                        ui.spacing_mut().item_spacing.x = 6.0;
-                        for palette in Palette::ALL {
-                            let selected = app.prefs.palette == palette;
-                            if palette_tile(ui, palette, selected).clicked() && !selected {
-                                app.set_palette(palette, ctx);
-                                changed = true;
-                            }
-                        }
-                    });
-                    ui.add_space(3.0);
-                    ui.label(
-                        egui::RichText::new(t(
-                            "Palette changes apply immediately to the whole interface.",
-                        ))
-                        .font(theme::font(10.0))
-                        .color(ink::faint()),
-                    );
-                    ui.add_space(6.0);
                     ui.horizontal(|ui| {
                         widgets::field_label(ui, t("Node size"));
                         let mut size = app.prefs.node_size;
@@ -748,7 +727,7 @@ pub fn show(app: &mut RunesApp, ctx: &egui::Context) {
                                 .color(ink::text_strong()),
                         );
                         ui.label(
-                            egui::RichText::new(tr!("Version {} · Phase 3", env!("CARGO_PKG_VERSION")))
+                            egui::RichText::new(tr!("Version {} · Phase 4", env!("CARGO_PKG_VERSION")))
                                 .font(theme::font(10.5))
                                 .color(ink::faint()),
                         );
@@ -2097,67 +2076,6 @@ fn notes_tab(ui: &mut Ui, font: &mut Font) {
             .hint_text(t("Notes are stored in the document and never exported.")),
     );
     crate::ui::hits::record(ui, "fontinfo.notes", response.rect);
-}
-
-fn palette_tile(ui: &mut Ui, palette: Palette, selected: bool) -> egui::Response {
-    let (rect, response) = ui.allocate_exact_size(Vec2::new(86.0, 58.0), Sense::click());
-    crate::ui::hits::record(ui, format!("prefs.palette.{}", palette.key()), rect);
-    let colors = palette.colors();
-    let fill = if selected {
-        colors.accent_soft
-    } else if response.hovered() {
-        surface::hover()
-    } else {
-        surface::panel_raised()
-    };
-    let stroke = if selected {
-        Stroke::new(1.5_f32, ink::accent_ink())
-    } else {
-        Stroke::new(1.0_f32, surface::border())
-    };
-    ui.painter()
-        .rect(rect, Radius::MD, fill, stroke, egui::StrokeKind::Inside);
-    if selected {
-        ui.painter().rect_filled(
-            Rect::from_min_size(
-                Pos2::new(rect.left() + 10.0, rect.top() + 1.0),
-                Vec2::new(rect.width() - 20.0, 2.5),
-            ),
-            Radius::FULL,
-            colors.accent,
-        );
-    }
-
-    let dots_y = rect.top() + 20.0;
-    for (index, swatch) in palette.swatches().iter().enumerate() {
-        let center = Pos2::new(rect.left() + 20.0 + index as f32 * 17.0, dots_y);
-        ui.painter().circle_filled(center, 5.5, *swatch);
-        ui.painter()
-            .circle_stroke(center, 5.5, Stroke::new(1.0_f32, surface::border()));
-    }
-    if selected {
-        let check = Pos2::new(rect.right() - 12.0, rect.top() + 12.0);
-        ui.painter().circle_filled(check, 7.0, ink::accent_dark());
-        icons::paint(
-            ui.painter(),
-            Rect::from_center_size(check, Vec2::splat(10.0)),
-            Icon::Check,
-            ink::on_accent(),
-            1.8,
-        );
-    }
-    ui.painter().text(
-        Pos2::new(rect.center().x, rect.bottom() - 13.0),
-        Align2::CENTER_CENTER,
-        t(palette.label_key()),
-        theme::font(10.5),
-        if selected {
-            ink::text_strong()
-        } else {
-            ink::muted()
-        },
-    );
-    response.on_hover_cursor(egui::CursorIcon::PointingHand)
 }
 
 fn window_frame() -> egui::Frame {

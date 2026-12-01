@@ -140,7 +140,7 @@ pub fn show(app: &mut RunesApp, ui: &mut Ui) {
                     );
                     ui.add_space(2.0);
                     ui.label(
-                        egui::RichText::new(tr!("Version {} · Phase 3", env!("CARGO_PKG_VERSION")))
+                        egui::RichText::new(tr!("Version {} · Phase 4", env!("CARGO_PKG_VERSION")))
                             .font(theme::font(10.5))
                             .color(ink::faint()),
                     );
