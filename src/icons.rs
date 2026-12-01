@@ -205,6 +205,28 @@ fn p(x: f32, y: f32) -> Vec2 {
     Vec2::new(x, y)
 }
 
+/// Samples a circular arc. Angles are in radians, growing clockwise on screen.
+fn arc(center: Vec2, radius: f32, start: f32, end: f32) -> Vec<Vec2> {
+    let steps = (((end - start).abs() * 8.0).ceil() as usize).max(8);
+    (0..=steps)
+        .map(|i| {
+            let a = start + (end - start) * (i as f32 / steps as f32);
+            center + Vec2::new(radius * a.cos(), radius * a.sin())
+        })
+        .collect()
+}
+
+/// Samples a quadratic Bézier curve between `a` and `b`.
+fn quad_curve(a: Vec2, control: Vec2, b: Vec2, steps: usize) -> Vec<Vec2> {
+    (0..=steps)
+        .map(|i| {
+            let t = i as f32 / steps as f32;
+            let mt = 1.0 - t;
+            a * (mt * mt) + control * (2.0 * mt * t) + b * (t * t)
+        })
+        .collect()
+}
+
 /// Paints an icon centered in `rect`, using a 24×24 design space.
 pub fn paint(painter: &Painter, rect: Rect, icon: Icon, color: Color32, weight: f32) {
     let size = rect.width().min(rect.height());
@@ -231,17 +253,59 @@ pub fn paint(painter: &Painter, rect: Rect, icon: Icon, color: Color32, weight: 
     };
     let rounded = |r: Rect, radius: f32, filled: bool| {
         let r = Rect::from_min_max(to(r.min.to_vec2()), to(r.max.to_vec2()));
+        let corner = egui::CornerRadius::same((radius * scale).round().max(1.0) as u8);
         if filled {
-            let _ = painter.rect_filled(r, radius, color);
+            let _ = painter.rect_filled(r, corner, color);
         } else {
-            painter.rect_stroke(
-                r,
-                egui::CornerRadius::same((radius * scale).round().max(1.0) as u8),
-                stroke,
-                egui::StrokeKind::Middle,
-            );
+            painter.rect_stroke(r, corner, stroke, egui::StrokeKind::Middle);
         }
-        let _ = &painter;
+    };
+    // Rounded rectangle with a separate radius per corner (NW, NE, SW, SE).
+    let shaped = |r: Rect, radii: [f32; 4], filled: bool| {
+        let screen = Rect::from_min_max(to(r.min.to_vec2()), to(r.max.to_vec2()));
+        let px = |v: f32| (v * scale).round().max(0.0) as u8;
+        let corner = egui::CornerRadius {
+            nw: px(radii[0]),
+            ne: px(radii[1]),
+            sw: px(radii[2]),
+            se: px(radii[3]),
+        };
+        if filled {
+            let _ = painter.rect_filled(screen, corner, color);
+        } else {
+            painter.rect_stroke(screen, corner, stroke, egui::StrokeKind::Middle);
+        }
+    };
+
+    // Shared geometry for the four boolean operators: two rounded squares and
+    // the area they share. The halves of each square outside the shared area
+    // are split into convex parts so they can be filled one by one.
+    let a = Rect::from_min_max(Pos2::new(3.4, 9.0), Pos2::new(13.8, 19.4));
+    let b = Rect::from_min_max(Pos2::new(8.6, 3.8), Pos2::new(19.0, 14.2));
+    let lens = Rect::from_min_max(Pos2::new(8.6, 9.0), Pos2::new(13.8, 14.2));
+    let lobe_a = || {
+        [
+            (
+                Rect::from_min_max(Pos2::new(3.4, 9.0), Pos2::new(8.6, 14.2)),
+                [1.8, 0.0, 0.0, 0.0],
+            ),
+            (
+                Rect::from_min_max(Pos2::new(3.4, 14.2), Pos2::new(13.8, 19.4)),
+                [0.0, 0.0, 1.8, 1.8],
+            ),
+        ]
+    };
+    let lobe_b = || {
+        [
+            (
+                Rect::from_min_max(Pos2::new(8.6, 3.8), Pos2::new(13.8, 9.0)),
+                [1.8, 0.0, 0.0, 0.0],
+            ),
+            (
+                Rect::from_min_max(Pos2::new(13.8, 3.8), Pos2::new(19.0, 14.2)),
+                [0.0, 1.8, 0.0, 1.8],
+            ),
+        ]
     };
 
     match icon {
@@ -258,26 +322,30 @@ pub fn paint(painter: &Painter, rect: Rect, icon: Icon, color: Color32, weight: 
             ]);
         }
         Icon::Pen => {
+            // Fountain-pen nib, tilted like a drawing tool: tapered body,
+            // vent hole and slit keep it apart from the pencil.
             poly(&[
-                p(5.0, 19.0),
-                p(5.6, 12.6),
-                p(15.4, 2.8),
-                p(21.2, 8.6),
-                p(11.4, 18.4),
-                p(5.0, 19.0),
+                p(5.37, 18.63),
+                p(8.9, 7.46),
+                p(13.0, 5.34),
+                p(18.66, 11.0),
+                p(16.54, 15.1),
+                p(5.37, 18.63),
             ]);
-            line(p(13.6, 4.6), p(19.4, 10.4));
+            circle(p(13.0, 11.0), 1.5, false);
+            line(p(11.9, 12.1), p(6.3, 17.7));
         }
         Icon::Pencil => {
+            // Sharpened pencil: wooden tip split from the lacquered body.
             poly(&[
-                p(4.4, 19.6),
-                p(5.8, 14.4),
-                p(15.2, 5.0),
-                p(19.0, 8.8),
-                p(9.6, 18.2),
-                p(4.4, 19.6),
+                p(5.8, 18.2),
+                p(9.97, 10.49),
+                p(14.5, 5.96),
+                p(18.04, 9.5),
+                p(13.51, 14.03),
+                p(5.8, 18.2),
             ]);
-            circle(p(17.1, 6.9), 0.9, true);
+            line(p(9.97, 10.49), p(13.51, 14.03));
         }
         Icon::Square => rounded(
             Rect::from_min_max(Pos2::new(4.5, 5.5), Pos2::new(19.5, 18.5)),
@@ -286,15 +354,25 @@ pub fn paint(painter: &Painter, rect: Rect, icon: Icon, color: Color32, weight: 
         ),
         Icon::Circle => circle(p(12.0, 12.0), 7.0, false),
         Icon::Eraser => {
-            poly(&[
-                p(3.6, 16.4),
-                p(11.6, 8.4),
-                p(17.6, 14.4),
-                p(13.6, 18.4),
-                p(6.6, 18.4),
-                p(3.6, 16.4),
-            ]);
-            line(p(9.6, 6.4), p(19.4, 16.2));
+            // Tilted rubber block with a sleeve band, resting on the surface.
+            // The rubber half is solid so it reads as an eraser and not as a
+            // loose diamond outline at 24 px.
+            let (a, b, c, d) = (
+                p(4.6, 14.4),
+                p(11.67, 7.33),
+                p(15.21, 10.87),
+                p(8.14, 17.94),
+            );
+            let band_a = p(9.2, 9.8);
+            let band_b = p(12.7, 13.3);
+            painter.add(egui::Shape::convex_polygon(
+                vec![to(a), to(band_a), to(band_b), to(d)],
+                color,
+                Stroke::NONE,
+            ));
+            poly(&[a, b, c, d, a]);
+            line(band_a, band_b);
+            line(p(3.6, 20.4), p(20.4, 20.4));
         }
         Icon::Rotate => {
             let center = p(12.0, 12.2);
@@ -363,8 +441,10 @@ pub fn paint(painter: &Painter, rect: Rect, icon: Icon, color: Color32, weight: 
             ]);
         }
         Icon::Zoom => {
-            circle(p(10.6, 10.6), 6.2, false);
-            line(p(15.2, 15.2), p(20.4, 20.4));
+            circle(p(10.4, 10.4), 6.0, false);
+            line(p(10.4, 7.4), p(10.4, 13.4));
+            line(p(7.4, 10.4), p(13.4, 10.4));
+            line(p(14.9, 14.9), p(20.2, 20.2));
         }
         Icon::Ruler => {
             rounded(
@@ -428,8 +508,9 @@ pub fn paint(painter: &Painter, rect: Rect, icon: Icon, color: Color32, weight: 
             }
         }
         Icon::List => {
-            for y in [6.0, 12.0, 18.0] {
-                line(p(4.0, y), p(20.0, y));
+            for y in [7.0, 12.0, 17.0] {
+                circle(p(5.0, y), 1.1, true);
+                line(p(8.8, y), p(20.0, y));
             }
         }
         Icon::PanelLeft => {
@@ -468,13 +549,13 @@ pub fn paint(painter: &Painter, rect: Rect, icon: Icon, color: Color32, weight: 
         }
         Icon::Folder => {
             poly(&[
-                p(3.4, 7.4),
-                p(9.6, 7.4),
-                p(11.6, 9.6),
-                p(20.6, 9.6),
-                p(20.6, 18.4),
-                p(3.4, 18.4),
-                p(3.4, 7.4),
+                p(3.6, 18.8),
+                p(3.6, 6.4),
+                p(9.4, 6.4),
+                p(11.7, 9.4),
+                p(20.4, 9.4),
+                p(20.4, 18.8),
+                p(3.6, 18.8),
             ]);
         }
         Icon::Document => {
@@ -494,30 +575,25 @@ pub fn paint(painter: &Painter, rect: Rect, icon: Icon, color: Color32, weight: 
         }
         Icon::Check => poly(&[p(5.0, 12.6), p(9.8, 17.2), p(19.0, 6.8)]),
         Icon::Eye => {
-            poly(&[
-                p(3.0, 12.0),
-                p(7.2, 6.6),
-                p(16.8, 6.6),
-                p(21.0, 12.0),
-                p(16.8, 17.4),
-                p(7.2, 17.4),
-                p(3.0, 12.0),
-            ]);
-            circle(p(12.0, 12.0), 2.8, false);
+            let mut lid = quad_curve(p(2.8, 12.0), p(12.0, 3.8), p(21.2, 12.0), 16);
+            lid.extend(quad_curve(p(21.2, 12.0), p(12.0, 20.2), p(2.8, 12.0), 16));
+            poly(&lid);
+            circle(p(12.0, 12.0), 2.3, true);
         }
         Icon::Lock => {
             rounded(
-                Rect::from_min_max(Pos2::new(5.6, 10.6), Pos2::new(18.4, 20.0)),
-                2.0,
+                Rect::from_min_max(Pos2::new(5.6, 10.8), Pos2::new(18.4, 20.0)),
+                2.2,
                 false,
             );
-            poly(&[
-                p(8.4, 10.4),
-                p(8.4, 8.0),
-                p(12.0, 5.2),
-                p(15.6, 8.0),
-                p(15.6, 10.4),
-            ]);
+            poly(&arc(
+                p(12.0, 10.8),
+                3.5,
+                std::f32::consts::PI,
+                std::f32::consts::TAU,
+            ));
+            circle(p(12.0, 14.8), 1.05, true);
+            line(p(12.0, 15.6), p(12.0, 17.6));
         }
         Icon::Layers => {
             poly(&[
@@ -550,68 +626,40 @@ pub fn paint(painter: &Painter, rect: Rect, icon: Icon, color: Color32, weight: 
             ]);
         }
         Icon::BooleanUnion => {
-            rounded(
-                Rect::from_min_max(Pos2::new(3.4, 8.0), Pos2::new(13.4, 18.0)),
-                1.5,
-                false,
-            );
-            rounded(
-                Rect::from_min_max(Pos2::new(10.0, 5.0), Pos2::new(20.0, 15.0)),
-                1.5,
-                false,
-            );
-            circle(p(11.7, 11.5), 2.3, true);
+            // Both shapes stay: the merged area is solid.
+            shaped(a, [1.8; 4], true);
+            shaped(b, [1.8; 4], true);
+            shaped(a, [1.8; 4], false);
+            shaped(b, [1.8; 4], false);
         }
         Icon::BooleanSubtract => {
-            rounded(
-                Rect::from_min_max(Pos2::new(3.4, 8.0), Pos2::new(13.4, 18.0)),
-                1.5,
-                false,
-            );
-            rounded(
-                Rect::from_min_max(Pos2::new(10.0, 5.0), Pos2::new(20.0, 15.0)),
-                1.5,
-                false,
-            );
-            line(p(7.8, 11.5), p(15.6, 11.5));
+            // The first path keeps everything but the second one.
+            for (part, corners) in lobe_a() {
+                shaped(part, corners, true);
+            }
+            shaped(a, [1.8; 4], false);
+            shaped(b, [1.8; 4], false);
         }
         Icon::BooleanIntersect => {
-            rounded(
-                Rect::from_min_max(Pos2::new(3.4, 8.0), Pos2::new(13.4, 18.0)),
-                1.5,
-                false,
-            );
-            rounded(
-                Rect::from_min_max(Pos2::new(10.0, 5.0), Pos2::new(20.0, 15.0)),
-                1.5,
-                false,
-            );
-            rounded(
-                Rect::from_min_max(Pos2::new(9.4, 9.4), Pos2::new(14.0, 14.0)),
-                0.6,
-                true,
-            );
+            shaped(a, [1.8; 4], false);
+            shaped(b, [1.8; 4], false);
+            // Only the shared area is kept.
+            shaped(lens, [0.0, 1.8, 1.8, 0.0], true);
         }
         Icon::BooleanExclude => {
-            rounded(
-                Rect::from_min_max(Pos2::new(3.4, 8.0), Pos2::new(13.4, 18.0)),
-                1.5,
-                false,
-            );
-            rounded(
-                Rect::from_min_max(Pos2::new(10.0, 5.0), Pos2::new(20.0, 15.0)),
-                1.5,
-                false,
-            );
-            line(p(8.8, 9.0), p(14.6, 14.8));
-            line(p(14.6, 9.0), p(8.8, 14.8));
+            // Both lobes stay, the shared area drops out.
+            for (part, corners) in lobe_a().into_iter().chain(lobe_b()) {
+                shaped(part, corners, true);
+            }
+            shaped(a, [1.8; 4], false);
+            shaped(b, [1.8; 4], false);
         }
         Icon::RemoveOverlap => {
             // Two overlapping outlines with a cleanup sparkle: one clean shape.
             circle(p(9.2, 13.0), 5.2, false);
             circle(p(14.8, 11.0), 5.2, false);
-            line(p(19.0, 3.2), p(19.0, 7.6));
-            line(p(16.8, 5.4), p(21.2, 5.4));
+            line(p(19.8, 1.9), p(19.8, 5.7));
+            line(p(17.9, 3.8), p(21.7, 3.8));
         }
         Icon::FitCurve => {
             let (p0, p1, p2, p3) = (p(4.0, 19.0), p(12.5, 19.0), p(11.5, 5.0), p(20.0, 5.0));
@@ -670,17 +718,18 @@ pub fn paint(painter: &Painter, rect: Rect, icon: Icon, color: Color32, weight: 
         }
         Icon::Mask => {
             rounded(
-                Rect::from_min_max(Pos2::new(3.4, 4.6), Pos2::new(17.0, 18.2)),
-                2.2,
+                Rect::from_min_max(Pos2::new(3.8, 4.8), Pos2::new(18.8, 19.2)),
+                2.4,
                 false,
             );
-            circle(p(16.2, 15.4), 4.2, true);
+            circle(p(11.3, 12.0), 4.2, false);
         }
         Icon::Dot => circle(p(12.0, 12.0), 2.4, true),
         Icon::Align => {
-            line(p(12.0, 3.4), p(12.0, 20.6));
-            line(p(6.4, 8.0), p(17.6, 8.0));
-            line(p(8.2, 16.0), p(15.8, 16.0));
+            line(p(4.6, 3.4), p(4.6, 20.6));
+            line(p(4.6, 7.2), p(19.2, 7.2));
+            line(p(4.6, 12.0), p(14.2, 12.0));
+            line(p(4.6, 16.8), p(17.2, 16.8));
         }
         Icon::ArrowRight => {
             line(p(4.4, 12.0), p(19.0, 12.0));
@@ -697,10 +746,10 @@ pub fn paint(painter: &Painter, rect: Rect, icon: Icon, color: Color32, weight: 
             poly(&[p(4.4, 13.4), p(4.4, 20.4), p(19.6, 20.4), p(19.6, 13.4)]);
         }
         Icon::Interpolate => {
-            circle(p(12.0, 5.0), 2.2, false);
-            circle(p(12.0, 19.0), 2.2, false);
-            line(p(12.0, 7.4), p(12.0, 16.6));
-            line(p(8.4, 12.0), p(15.6, 12.0));
+            circle(p(12.0, 5.2), 2.1, false);
+            circle(p(12.0, 18.4), 3.3, false);
+            line(p(12.0, 7.3), p(12.0, 15.1));
+            circle(p(12.0, 11.2), 1.15, true);
         }
         Icon::Sparkle => {
             poly(&[
