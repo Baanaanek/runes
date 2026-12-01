@@ -50,6 +50,7 @@ pub enum Icon {
     Mask,
     Guides,
     Kerning,
+    MetricKey,
     Dot,
     Align,
     ArrowRight,
@@ -104,6 +105,7 @@ impl Icon {
         Icon::Mask,
         Icon::Guides,
         Icon::Kerning,
+        Icon::MetricKey,
         Icon::Dot,
         Icon::Align,
         Icon::ArrowRight,
@@ -157,6 +159,7 @@ impl Icon {
             Icon::Mask => "Mask",
             Icon::Guides => "Guides",
             Icon::Kerning => "Kerning",
+            Icon::MetricKey => "MetricKey",
             Icon::Dot => "Dot",
             Icon::Align => "Align",
             Icon::ArrowRight => "ArrowRight",
@@ -344,6 +347,13 @@ pub fn paint(painter: &Painter, rect: Rect, icon: Icon, color: Color32, weight: 
                 let depth = if i % 2 == 0 { 4.0 } else { 2.4 };
                 line(p(*x, 8.6), p(*x, 8.6 + depth));
             }
+        }
+        Icon::MetricKey => {
+            circle(p(7.2, 12.0), 3.2, false);
+            line(p(10.4, 12.0), p(20.0, 12.0));
+            line(p(16.2, 12.0), p(16.2, 16.4));
+            line(p(19.2, 12.0), p(19.2, 15.2));
+            circle(p(7.2, 12.0), 1.1, true);
         }
         Icon::Kerning => {
             line(p(5.4, 4.8), p(5.4, 19.2));

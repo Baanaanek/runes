@@ -84,14 +84,16 @@ Master. Interpolation folgt in Phase 4.
   "unicode": 65,
   "category": "letter",
   "script": "Latin",
-  "subCategory": "",
+  "sub_category": "",
   "export": true,
   "color": "none",
   "tags": [],
   "note": "",
-  "productionName": "",
-  "leftGroup": "",
-  "rightGroup": "",
+  "production_name": "",
+  "left_group": "",
+  "right_group": "",
+  "width_key": "=H",
+  "lsb_key": "=H+20",
   "locked": false,
   "layers": []
 }
@@ -103,6 +105,14 @@ Master. Interpolation folgt in Phase 4.
   `other`.
 - `color`: `none`, `red`, `orange`, `yellow`, `green`, `blue`, `purple`, `pink`,
   `gray`.
+- `width_key` und `lsb_key` sind optionale Metrik-Schlüssel. Sie werden beim
+  Speichern weggelassen, solange sie leer sind; alte Dateien ohne diese Felder
+  laden mit leeren Schlüsseln. Die Syntax ist `=Name`, `=Name+20` oder
+  `=Name-20`: Der Wert der Zielrune im selben Master wird übernommen und der
+  Offset addiert. Ketten werden rekursiv aufgelöst, Zyklen und unbekannte Ziele
+  verändern keinen Wert. Schlüssel werden beim Setzen im Editor und über die
+  Anwenden-Aktion ausgewertet; das Öffnen einer Datei zeigt die gespeicherten
+  Metriken unverändert. Die Formatversion bleibt deshalb 1.
 
 ### Layer
 

@@ -16,7 +16,7 @@ Dateiauswahl; Grafik, Layout und Geometrie sind plattformneutral.
 
 ```bash
 cargo run            # startet Runes
-cargo test           # 131 Tests, davon 33 UI-Interaktionstests
+cargo test           # 138 Tests, davon 34 UI-Interaktionstests
 cargo build --release
 ```
 
@@ -190,6 +190,14 @@ Komponenten, Ankern, einer Sicherungsebene und Kerning liegt unter
   und Löschen sind Undo-Schritte.
 
   ![Kerning-Fenster mit Ausnahme T/o, Gruppenpaar und Vorschau](docs/kerning.png)
+- Metrik-Schlüssel: Im Inspector koppeln `=H`, `=H+20` und `=H-20` Breite oder
+  LSB einer Rune an eine andere Rune desselben Masters. Ketten werden rekursiv
+  aufgelöst, Änderungen sofort angewendet; der Schlüssel-Button gleicht nach
+  einer Quelländerung erneut an. Unbekannte, fehlerhafte und zyklische
+  Schlüssel bleiben sichtbar gespeichert, verändern aber keine Werte. Setzen,
+  Angleichen und Undo/Redo fassen jeweils genau einen Schritt zusammen.
+
+  ![Metrik-Schlüssel für die A: Breite und LSB folgen der H](docs/metric-keys.png)
 
 **Darstellung**
 - Vier Farbpaletten in Einstellungen → Darstellung → Farbpalette: **Limette**,
@@ -330,6 +338,11 @@ Abgedeckt sind:
   Gruppennamen lassen sich im Feld bearbeiten (mit Undo), das Löschen der
   Ausnahme fällt auf die Gruppe zurück, und nach Speichern und Wiederöffnen
   stehen Ausnahme, Gruppenpaar und Gruppenzuordnung unverändert im Dokument.
+- Metrik-Schlüssel: Breiten- und LSB-Schlüssel werden über die Inspector-Felder
+  getippt und mit Tab übernommen; die Werte folgen sofort, beide Commits lassen
+  sich einzeln rückgängig machen und wiederherstellen. Der Anwenden-Button
+  übernimmt eine geänderte Quelle als einen Undo-Schritt, und nach Speichern
+  und Wiederöffnen stehen Schlüssel und aufgelöste Metriken im Dokument.
 - Messhilfslinien: Das Werkzeug legt per Klick eine waagerechte und per
   Umschalt-Klick eine senkrechte Linie an, Ziehen verschiebt sie mit genau
   einem Undo-Schritt, der Inspector wählt und löscht sie, und nach Speichern
@@ -413,8 +426,12 @@ Schritten.
    Metrik-Schlüssel, automatische Ausrichtung, vertikale Metriken. **Fertig:
    Kerning-Fenster** – Paarliste mit Suche, Glyphenauswahl, Vorschau in echter
    Größe, Ausnahmen und Gruppenpaare mit Nachvollziehen der Priorität sowie
-   bearbeitbaren Gruppen; jede Änderung ist Undo-fähig. **Als Nächstes offen:
-   Metrik-Schlüssel.**
+   bearbeitbaren Gruppen; jede Änderung ist Undo-fähig. **Fertig:
+   Metrik-Schlüssel** – Breite und LSB folgen optional einer anderen Rune
+   (`=H`, `=H+20`, `=H-20`), Ketten werden rekursiv aufgelöst, Fehler und
+   Zyklen bleiben ohne Wertänderung sichtbar, und Setzen wie erneutes
+   Angleichen sind je ein Undo-Schritt. **Als Nächstes offen: automatische
+   Ausrichtung.**
 4. **Phase 4 — Fonts:** Font Info (Exports, Features, Custom Parameters),
    Master-Verwaltung, Interpolation und Variable Fonts, OpenType-Export
    (CFF/TTF), UFO-Import/-Export.

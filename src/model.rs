@@ -970,8 +970,81 @@ pub struct Rune {
     pub production_name: String,
     pub left_group: String,
     pub right_group: String,
+    /// Optional metric keys (`=A` or `=A+20`). Empty means the stored value is
+    /// independent.
+    #[serde(default, skip_serializing_if = "String::is_empty")]
+    pub width_key: String,
+    #[serde(default, skip_serializing_if = "String::is_empty")]
+    pub lsb_key: String,
     pub locked: bool,
     pub layers: Vec<Layer>,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum MetricField {
+    Width,
+    Lsb,
+}
+
+impl MetricField {
+    fn value(self, layer: &Layer) -> f64 {
+        match self {
+            MetricField::Width => layer.width,
+            MetricField::Lsb => layer.lsb,
+        }
+    }
+}
+
+#[derive(Clone, Debug, PartialEq)]
+pub struct MetricKey {
+    pub target: String,
+    pub offset: f64,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum MetricKeyError {
+    Syntax,
+    UnknownTarget,
+    Cycle,
+}
+
+impl MetricKey {
+    /// Parses `=A` and `=A+20` / `=A-20`.
+    pub fn parse(text: &str) -> Result<Self, MetricKeyError> {
+        let body = text
+            .trim()
+            .strip_prefix('=')
+            .ok_or(MetricKeyError::Syntax)?
+            .trim();
+        if body.is_empty() {
+            return Err(MetricKeyError::Syntax);
+        }
+        if let Some((index, _)) = body
+            .char_indices()
+            .rev()
+            .find(|(index, ch)| *index > 0 && (*ch == '+' || *ch == '-'))
+        {
+            if let Ok(offset) = body[index..].parse::<f64>() {
+                let target = body[..index].trim();
+                if !target.is_empty() && offset.is_finite() {
+                    return Ok(Self {
+                        target: target.to_string(),
+                        offset,
+                    });
+                }
+            }
+        }
+        Ok(Self {
+            target: body.to_string(),
+            offset: 0.0,
+        })
+    }
+}
+
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub struct MetricKeyReport {
+    pub changed: usize,
+    pub unresolved: usize,
 }
 
 impl Rune {
@@ -990,6 +1063,8 @@ impl Rune {
             production_name: String::new(),
             left_group: String::new(),
             right_group: String::new(),
+            width_key: String::new(),
+            lsb_key: String::new(),
             locked: false,
             layers: Vec::new(),
         }
@@ -1398,6 +1473,106 @@ impl Font {
 
     pub fn set_kerning(&mut self, left: &str, right: &str, value: f64) {
         self.set_kerning_entry(KerningPair::glyph(left, right, value));
+    }
+
+    fn resolve_metric_key(
+        &self,
+        rune_id: u64,
+        master: usize,
+        field: MetricField,
+        stack: &mut Vec<u64>,
+    ) -> Result<f64, MetricKeyError> {
+        if stack.contains(&rune_id) {
+            return Err(MetricKeyError::Cycle);
+        }
+        let rune = self
+            .runes
+            .iter()
+            .find(|rune| rune.id == rune_id)
+            .ok_or(MetricKeyError::UnknownTarget)?;
+        let layer = rune
+            .master_layer(master)
+            .ok_or(MetricKeyError::UnknownTarget)?;
+        let key = match field {
+            MetricField::Width => rune.width_key.trim(),
+            MetricField::Lsb => rune.lsb_key.trim(),
+        };
+        if key.is_empty() {
+            return Ok(field.value(layer));
+        }
+        let key = MetricKey::parse(key)?;
+        let target = self
+            .rune_by_name(&key.target)
+            .ok_or(MetricKeyError::UnknownTarget)?;
+        stack.push(rune_id);
+        let resolved = self.resolve_metric_key(target.id, master, field, stack);
+        stack.pop();
+        Ok(resolved? + key.offset)
+    }
+
+    /// Resolves a metric key for display: the value it produces, or why it
+    /// cannot be resolved.
+    pub fn metric_key_state(
+        &self,
+        rune_id: u64,
+        master: usize,
+        field: MetricField,
+    ) -> Result<f64, MetricKeyError> {
+        self.resolve_metric_key(rune_id, master, field, &mut Vec::new())
+    }
+
+    /// Applies all width and LSB keys of every master layer. Values are resolved
+    /// from the state before any write, so chains do not depend on rune order.
+    /// Invalid, unknown or cyclic keys are left untouched and reported.
+    pub fn apply_metric_keys(&mut self) -> MetricKeyReport {
+        let mut updates = Vec::new();
+        let mut unresolved = 0;
+        for rune in &self.runes {
+            let masters: Vec<usize> = rune
+                .layers
+                .iter()
+                .filter(|layer| layer.kind == LayerKind::Master)
+                .map(|layer| layer.master)
+                .collect();
+            for master in masters {
+                for field in [MetricField::Width, MetricField::Lsb] {
+                    match self.metric_key_state(rune.id, master, field) {
+                        Ok(value) => {
+                            let value = if field == MetricField::Width {
+                                value.max(0.0)
+                            } else {
+                                value
+                            };
+                            let current = rune
+                                .master_layer(master)
+                                .map(|layer| field.value(layer))
+                                .unwrap_or(value);
+                            if (current - value).abs() > 1e-9 {
+                                updates.push((rune.id, master, field, value));
+                            }
+                        }
+                        Err(_) => unresolved += 1,
+                    }
+                }
+            }
+        }
+        for (rune_id, master, field, value) in &updates {
+            if let Some(layer) = self
+                .runes
+                .iter_mut()
+                .find(|rune| rune.id == *rune_id)
+                .and_then(|rune| rune.master_layer_mut(*master))
+            {
+                match field {
+                    MetricField::Width => layer.width = *value,
+                    MetricField::Lsb => layer.lsb = *value,
+                }
+            }
+        }
+        MetricKeyReport {
+            changed: updates.len(),
+            unresolved,
+        }
     }
 
     /// All layers of a rune that belong to the given master (master layer first,
@@ -1983,5 +2158,152 @@ mod tests {
         let image: BackgroundImage = serde_json::from_value(minimal.take()).unwrap();
         assert_eq!(image.opacity, 0.4);
         assert!(image.visible);
+    }
+
+    #[test]
+    fn metric_keys_parse_targets_offsets_and_reject_bad_syntax() {
+        assert_eq!(
+            MetricKey::parse("=H").unwrap(),
+            MetricKey {
+                target: "H".into(),
+                offset: 0.0
+            }
+        );
+        assert_eq!(
+            MetricKey::parse(" =H+20 ").unwrap(),
+            MetricKey {
+                target: "H".into(),
+                offset: 20.0
+            }
+        );
+        assert_eq!(
+            MetricKey::parse("=H-12.5").unwrap(),
+            MetricKey {
+                target: "H".into(),
+                offset: -12.5
+            }
+        );
+        assert_eq!(MetricKey::parse("H"), Err(MetricKeyError::Syntax));
+        assert_eq!(MetricKey::parse("="), Err(MetricKeyError::Syntax));
+        assert_eq!(MetricKey::parse(" = "), Err(MetricKeyError::Syntax));
+    }
+
+    fn metric_font() -> Font {
+        let mut font = crate::demo::build_demo_font();
+        let h = font.rune_by_name("H").unwrap().id;
+        for layer in &mut font
+            .runes
+            .iter_mut()
+            .find(|rune| rune.id == h)
+            .unwrap()
+            .layers
+        {
+            if layer.kind == LayerKind::Master {
+                layer.lsb = 40.0;
+            }
+        }
+        font
+    }
+
+    fn metric(font: &Font, name: &str, field: MetricField) -> f64 {
+        let rune = font.rune_by_name(name).unwrap();
+        let layer = rune.master_layer(0).unwrap();
+        match field {
+            MetricField::Width => layer.width,
+            MetricField::Lsb => layer.lsb,
+        }
+    }
+
+    #[test]
+    fn metric_keys_apply_offsets_and_follow_chains() {
+        let mut font = metric_font();
+        font.runes
+            .iter_mut()
+            .find(|rune| rune.name == "A")
+            .unwrap()
+            .width_key = "=I+20".into();
+        let report = font.apply_metric_keys();
+        assert_eq!(report.changed, 1);
+        assert_eq!(report.unresolved, 0);
+        assert_eq!(metric(&font, "A", MetricField::Width), 202.0);
+
+        // H now follows I; A follows H and keeps its offset.
+        font.runes
+            .iter_mut()
+            .find(|rune| rune.name == "H")
+            .unwrap()
+            .width_key = "=I".into();
+        let report = font.apply_metric_keys();
+        assert_eq!(report.changed, 1, "only H changes; A already resolves to 202");
+        assert_eq!(metric(&font, "H", MetricField::Width), 182.0);
+        assert_eq!(metric(&font, "A", MetricField::Width), 202.0);
+    }
+
+    #[test]
+    fn metric_keys_apply_lsb_and_report_unknown_or_cyclic_keys() {
+        let mut font = metric_font();
+        {
+            let a = font.runes.iter_mut().find(|rune| rune.name == "A").unwrap();
+            a.lsb_key = "=H".into();
+        }
+        assert_eq!(font.apply_metric_keys().changed, 1);
+        assert_eq!(metric(&font, "A", MetricField::Lsb), 40.0);
+
+        // A cycle and an unknown target are reported and leave values alone.
+        let mut before = font.clone();
+        {
+            let a = font.runes.iter_mut().find(|rune| rune.name == "A").unwrap();
+            a.width_key = "=H".into();
+            a.lsb_key = "nonsense".into();
+            let h = font.runes.iter_mut().find(|rune| rune.name == "H").unwrap();
+            h.width_key = "=A".into();
+        }
+        let report = font.apply_metric_keys();
+        assert_eq!(report.changed, 0);
+        assert_eq!(report.unresolved, 3, "cycle on A, cycle on H, bad syntax on A");
+        assert_eq!(metric(&font, "A", MetricField::Width), 600.0);
+        assert_eq!(metric(&font, "H", MetricField::Width), 580.0);
+        assert_eq!(metric(&font, "A", MetricField::Lsb), 40.0);
+        assert_eq!(
+            font.runes
+                .iter()
+                .find(|rune| rune.name == "A")
+                .unwrap()
+                .lsb_key,
+            "nonsense"
+        );
+        assert_eq!(before.apply_metric_keys().changed, 0);
+    }
+
+    #[test]
+    fn metric_keys_roundtrip_and_old_files_load_with_empty_keys() {
+        let mut font = metric_font();
+        {
+            let a = font.runes.iter_mut().find(|rune| rune.name == "A").unwrap();
+            a.width_key = "=H+20".into();
+            a.lsb_key = "=H".into();
+        }
+        let json = serde_json::to_value(&font).unwrap();
+        let loaded: Font = serde_json::from_value(json.clone()).unwrap();
+        let a = loaded.rune_by_name("A").unwrap();
+        assert_eq!(a.width_key, "=H+20");
+        assert_eq!(a.lsb_key, "=H");
+        let record = json["runes"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .find(|rune| rune["name"] == "A")
+            .expect("A in JSON");
+        assert_eq!(record["width_key"], "=H+20");
+        assert_eq!(record["lsb_key"], "=H");
+
+        // Older files have no key fields at all.
+        let mut old = serde_json::to_value(&metric_font().runes[0]).unwrap();
+        let object = old.as_object_mut().unwrap();
+        object.remove("width_key");
+        object.remove("lsb_key");
+        let rune: Rune = serde_json::from_value(old).unwrap();
+        assert!(rune.width_key.is_empty());
+        assert!(rune.lsb_key.is_empty());
     }
 }

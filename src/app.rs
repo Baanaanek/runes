@@ -104,6 +104,13 @@ impl FontViewState {
     }
 }
 
+#[derive(Clone, Debug, Default)]
+pub struct MetricKeyState {
+    pub rune: Option<u64>,
+    pub width: String,
+    pub lsb: String,
+}
+
 #[derive(Clone, Debug)]
 pub struct KerningState {
     pub left: Option<u64>,
@@ -291,6 +298,7 @@ pub struct RunesApp {
     pub doc: Option<Document>,
     pub mode: Mode,
     pub font_view: FontViewState,
+    pub metric_keys: MetricKeyState,
     pub kerning: KerningState,
     pub editor: EditorState,
     pub modal: Modal,
@@ -344,6 +352,7 @@ impl RunesApp {
             doc: None,
             mode: Mode::Start,
             font_view: FontViewState::new(),
+            metric_keys: MetricKeyState::default(),
             kerning: KerningState::default(),
             editor: EditorState::default(),
             modal: Modal::None,
@@ -483,6 +492,32 @@ impl RunesApp {
                 self.screenshot_scroll_inspector = Some(560.0);
             }
             self.mode = Mode::Edit;
+        }
+        if view == "metrics" {
+            let mut open_id = None;
+            if let Some(doc) = self.doc.as_mut() {
+                let a_id = doc.font.rune_by_name("A").map(|rune| rune.id);
+                let h_id = doc.font.rune_by_name("H").map(|rune| rune.id);
+                if let (Some(a_id), Some(h_id)) = (a_id, h_id) {
+                    if let Some(h) = doc.font.runes.iter_mut().find(|rune| rune.id == h_id) {
+                        for layer in &mut h.layers {
+                            if layer.kind == crate::model::LayerKind::Master {
+                                layer.lsb = 40.0;
+                            }
+                        }
+                    }
+                    if let Some(a) = doc.font.runes.iter_mut().find(|rune| rune.id == a_id) {
+                        a.width_key = "=H".to_string();
+                        a.lsb_key = "=H".to_string();
+                    }
+                    doc.font.apply_metric_keys();
+                    self.font_view.selected = vec![a_id];
+                    open_id = Some(a_id);
+                }
+            }
+            if let Some(id) = open_id {
+                self.open_in_editor(id);
+            }
         }
         if view == "kerning" {
             if let Some(doc) = self.doc.as_mut() {
@@ -1231,6 +1266,7 @@ impl RunesApp {
                 if self.mode == Mode::Kerning {
                     self.kerning.group_key = None;
                 }
+                self.metric_keys.rune = None;
                 if is_edit {
                     self.clamp_editor_selection();
                 }
@@ -1248,6 +1284,7 @@ impl RunesApp {
                 if self.mode == Mode::Kerning {
                     self.kerning.group_key = None;
                 }
+                self.metric_keys.rune = None;
                 self.clamp_editor_selection();
             }
             Action::Copy => {

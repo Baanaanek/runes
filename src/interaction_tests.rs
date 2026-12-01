@@ -1251,6 +1251,8 @@ fn contour_rows_select_paths_in_the_inspector() {
     if let Some(tab) = ui.app.editor.current_mut() {
         tab.selection.clear();
     }
+    // The contour list sits below the metric-key fields in the inspector.
+    ui.app.screenshot_scroll_inspector = Some(140.0);
     ui.frame();
     ui.click("contour.1");
     let tab = ui.app.editor.current().unwrap();
@@ -1274,6 +1276,8 @@ fn bundled_example_opens_saves_reloads_and_keeps_contours_selectable() {
     assert!(ui.app.editor.tabs.is_empty(), "opening clears stale tabs");
 
     ui.open_edit("A");
+    ui.app.screenshot_scroll_inspector = Some(140.0);
+    ui.frame();
     ui.click("contour.0");
     let selection = ui.app.editor.current().unwrap().selection.clone();
     assert!(!selection.is_empty());
@@ -2187,6 +2191,100 @@ fn measurement_guides_create_drag_delete_and_persist() {
     ui.click(&format!("{} (V)", crate::i18n::t("Select")));
     ui.key(Key::Delete, Modifiers::default());
     assert_eq!(ui.layer().guides.len(), 2);
+
+    let _ = std::fs::remove_file(&path);
+}
+
+#[test]
+fn metric_keys_edit_apply_undo_and_persist_through_the_ui() {
+    let mut ui = Ui::new();
+    ui.open_demo();
+    let h_id = ui.app.doc.as_ref().unwrap().font.rune_by_name("H").unwrap().id;
+    {
+        let doc = ui.app.doc.as_mut().unwrap();
+        for layer in &mut doc
+            .font
+            .runes
+            .iter_mut()
+            .find(|rune| rune.id == h_id)
+            .unwrap()
+            .layers
+        {
+            if layer.kind == crate::model::LayerKind::Master {
+                layer.lsb = 40.0;
+            }
+        }
+        doc.dirty = false;
+    }
+    ui.frame();
+    ui.open_edit("A");
+
+    // Width key with an offset: A follows I's 182 plus 20.
+    ui.click("metric.width_key");
+    ui.type_text("=I+20");
+    ui.key(Key::Tab, Modifiers::default());
+    {
+        let doc = ui.app.doc.as_ref().unwrap();
+        let a = doc.font.rune_by_name("A").unwrap();
+        assert_eq!(a.width_key, "=I+20");
+        assert_eq!(a.master_layer(0).unwrap().width, 202.0);
+        assert!(doc.dirty);
+    }
+
+    // LSB key: A copies H's 40.
+    ui.click("metric.lsb_key");
+    ui.type_text("=H");
+    ui.key(Key::Tab, Modifiers::default());
+    {
+        let doc = ui.app.doc.as_ref().unwrap();
+        let a = doc.font.rune_by_name("A").unwrap();
+        assert_eq!(a.lsb_key, "=H");
+        assert_eq!(a.master_layer(0).unwrap().lsb, 40.0);
+    }
+
+    // Each commit is one undo step; redo puts keys and values back.
+    ui.key(Key::Z, command());
+    assert_eq!(ui.app.doc.as_ref().unwrap().font.rune_by_name("A").unwrap().lsb_key, "");
+    assert_eq!(ui.app.doc.as_ref().unwrap().font.rune_by_name("A").unwrap().master_layer(0).unwrap().lsb, 0.0);
+    ui.key(Key::Z, command());
+    assert_eq!(ui.app.doc.as_ref().unwrap().font.rune_by_name("A").unwrap().master_layer(0).unwrap().width, 600.0);
+    ui.key(Key::Z, command_shift());
+    ui.key(Key::Z, command_shift());
+    assert_eq!(ui.app.doc.as_ref().unwrap().font.rune_by_name("A").unwrap().master_layer(0).unwrap().width, 202.0);
+    assert_eq!(ui.app.doc.as_ref().unwrap().font.rune_by_name("A").unwrap().master_layer(0).unwrap().lsb, 40.0);
+
+    // A source edit is picked up by the explicit apply button, as one undo step.
+    {
+        let doc = ui.app.doc.as_mut().unwrap();
+        let i_id = doc.font.rune_by_name("I").unwrap().id;
+        doc.font
+            .runes
+            .iter_mut()
+            .find(|rune| rune.id == i_id)
+            .unwrap()
+            .master_layer_mut(0)
+            .unwrap()
+            .width = 500.0;
+    }
+    ui.click(crate::i18n::t("Apply metric keys"));
+    assert_eq!(ui.app.doc.as_ref().unwrap().font.rune_by_name("A").unwrap().master_layer(0).unwrap().width, 520.0);
+    ui.key(Key::Z, command());
+    assert_eq!(ui.app.doc.as_ref().unwrap().font.rune_by_name("A").unwrap().master_layer(0).unwrap().width, 202.0);
+    ui.key(Key::Z, command_shift());
+
+    // Saving and reopening keeps keys and resolved metrics.
+    let path = sample_path("metric-keys.runes");
+    ui.app.dialogs.set_save(&path);
+    ui.key(Key::S, command_shift());
+    assert!(path.exists(), "Save As writes the document");
+    ui.app.dialogs.set_open(path.clone());
+    ui.key(Key::O, command());
+    let doc = ui.app.doc.as_ref().unwrap();
+    let a = doc.font.rune_by_name("A").unwrap();
+    assert_eq!(a.width_key, "=I+20");
+    assert_eq!(a.lsb_key, "=H");
+    assert_eq!(a.master_layer(0).unwrap().width, 520.0);
+    assert_eq!(a.master_layer(0).unwrap().lsb, 40.0);
 
     let _ = std::fs::remove_file(&path);
 }

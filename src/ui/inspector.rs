@@ -8,7 +8,7 @@ use crate::app::{Action, RunesApp, Tool};
 use crate::boolean::BooleanOp;
 use crate::i18n::{t, tn};
 use crate::icons::{self, Icon};
-use crate::model::{Guide, GuideAxis, LayerKind, RuneColor};
+use crate::model::{Guide, GuideAxis, LayerKind, MetricField, MetricKeyError, RuneColor};
 use crate::render;
 use crate::theme::{self, ink, surface, Radius};
 use crate::tr;
@@ -276,6 +276,8 @@ pub fn edit_panel(app: &mut RunesApp, ui: &mut Ui) {
                 }
             }
         }
+
+        metric_keys_section(app, ui, &rune, master);
 
         ui.add_space(8.0);
         widgets::section_label(ui, t("Selection"));
@@ -1043,6 +1045,163 @@ fn background_section(
             }
         }
     });
+}
+
+/// Width and LSB keys of the selected rune, plus a manual re-apply action.
+fn metric_keys_section(
+    app: &mut RunesApp,
+    ui: &mut Ui,
+    rune: &crate::model::Rune,
+    master: usize,
+) {
+    let mut apply = false;
+    ui.horizontal(|ui| {
+        widgets::section_label(ui, t("Metric keys"));
+        ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
+            if widgets::icon_button(ui, Icon::MetricKey, 22.0, t("Apply metric keys"))
+                .clicked()
+            {
+                apply = true;
+            }
+        });
+    });
+    if apply {
+        let report = app
+            .doc
+            .as_mut()
+            .map(|doc| doc.apply_metric_keys())
+            .unwrap_or_default();
+        if report.unresolved > 0 {
+            app.notify(tr!("{} keys unresolved", report.unresolved));
+        } else if report.changed > 0 {
+            app.notify(tr!("{} metrics aligned", report.changed));
+        } else {
+            app.notify(t("Metrics are already aligned"));
+        }
+    }
+
+    if app.metric_keys.rune != Some(rune.id) {
+        app.metric_keys.rune = Some(rune.id);
+        app.metric_keys.width = rune.width_key.clone();
+        app.metric_keys.lsb = rune.lsb_key.clone();
+    }
+    metric_key_row(
+        app,
+        ui,
+        rune,
+        MetricField::Width,
+        t("Width key"),
+        "metric.width_key",
+    );
+    metric_key_row(
+        app,
+        ui,
+        rune,
+        MetricField::Lsb,
+        t("LSB key"),
+        "metric.lsb_key",
+    );
+
+    let statuses: Vec<(String, bool)> = {
+        let Some(font) = app.doc.as_ref().map(|doc| &doc.font) else {
+            return;
+        };
+        let Some(current) = font.runes.iter().find(|current| current.id == rune.id) else {
+            return;
+        };
+        [MetricField::Width, MetricField::Lsb]
+            .into_iter()
+            .filter_map(|field| {
+                let key = match field {
+                    MetricField::Width => current.width_key.trim(),
+                    MetricField::Lsb => current.lsb_key.trim(),
+                };
+                if key.is_empty() {
+                    return None;
+                }
+                let label = t(if field == MetricField::Width {
+                    "Width"
+                } else {
+                    "LSB"
+                });
+                Some(match font.metric_key_state(current.id, master, field) {
+                    Ok(value) => (format!("{label} → {}", metric_value(value)), false),
+                    Err(MetricKeyError::Syntax) => {
+                        (format!("{label}: {}", t("=A or =A+20")), true)
+                    }
+                    Err(MetricKeyError::UnknownTarget) => {
+                        (format!("{label}: {}", t("Unknown target")), true)
+                    }
+                    Err(MetricKeyError::Cycle) => {
+                        (format!("{label}: {}", t("Cyclic key")), true)
+                    }
+                })
+            })
+            .collect()
+    };
+    if !statuses.is_empty() {
+        ui.add_space(2.0);
+        ui.horizontal_wrapped(|ui| {
+            ui.spacing_mut().item_spacing.x = 10.0;
+            for (text, error) in statuses {
+                ui.label(
+                    egui::RichText::new(text)
+                        .font(theme::font(9.0))
+                        .color(if error { ink::accent_ink() } else { ink::faint() }),
+                );
+            }
+        });
+    }
+}
+
+fn metric_key_row(
+    app: &mut RunesApp,
+    ui: &mut Ui,
+    rune: &crate::model::Rune,
+    field: MetricField,
+    label: &str,
+    hit: &str,
+) {
+    let stored = match field {
+        MetricField::Width => rune.width_key.clone(),
+        MetricField::Lsb => rune.lsb_key.clone(),
+    };
+    let id = ui.make_persistent_id(("metric-key", rune.id, field == MetricField::Width));
+    let focused = ui.ctx().memory(|memory| memory.has_focus(id));
+    let mut text = if focused {
+        match field {
+            MetricField::Width => app.metric_keys.width.clone(),
+            MetricField::Lsb => app.metric_keys.lsb.clone(),
+        }
+    } else {
+        stored
+    };
+    let response = ui
+        .horizontal(|ui| {
+            widgets::field_label(ui, label);
+            widgets::text_input_with_id(ui, &mut text, "=A", 92.0, id)
+        })
+        .inner;
+    crate::ui::hits::record(ui, hit, response.rect);
+    match field {
+        MetricField::Width => app.metric_keys.width = text.clone(),
+        MetricField::Lsb => app.metric_keys.lsb = text.clone(),
+    }
+    if response.lost_focus() {
+        let width_key = app.metric_keys.width.trim().to_string();
+        let lsb_key = app.metric_keys.lsb.trim().to_string();
+        if let Some(doc) = app.doc.as_mut() {
+            doc.set_metric_keys(rune.id, &width_key, &lsb_key);
+        }
+    }
+}
+
+fn metric_value(value: f64) -> String {
+    if (value - value.round()).abs() < 0.005 {
+        format!("{}", value.round())
+    } else {
+        format!("{value:.1}")
+    }
 }
 
 /// Measurement guides for the active layer: create, select, edit and delete.

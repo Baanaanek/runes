@@ -812,6 +812,41 @@ impl Document {
         true
     }
 
+    /// Stores both metric keys of a rune and applies them immediately, all as
+    /// one undo step. Invalid keys are kept so the UI can explain them.
+    pub fn set_metric_keys(&mut self, rune_id: u64, width_key: &str, lsb_key: &str) -> bool {
+        let Some(rune) = self.font.runes.iter().find(|rune| rune.id == rune_id) else {
+            return false;
+        };
+        let width_key = width_key.trim();
+        let lsb_key = lsb_key.trim();
+        if rune.width_key == width_key && rune.lsb_key == lsb_key {
+            return false;
+        }
+        self.snapshot();
+        if let Some(rune) = self.rune_mut(rune_id) {
+            rune.width_key = width_key.to_string();
+            rune.lsb_key = lsb_key.to_string();
+        }
+        self.font.apply_metric_keys();
+        self.dirty = true;
+        true
+    }
+
+    /// Re-applies every metric key after source metrics changed, as one undo
+    /// step. Returns the report without creating history when nothing changed.
+    pub fn apply_metric_keys(&mut self) -> crate::model::MetricKeyReport {
+        let mut font = self.font.clone();
+        let report = font.apply_metric_keys();
+        if report.changed == 0 {
+            return report;
+        }
+        self.snapshot();
+        self.font = font;
+        self.dirty = true;
+        report
+    }
+
     /// Adds, updates or removes a kerning entry as one undo step. A glyph pair
     /// that overrides a group pair is the exception; flags mark group names.
     pub fn set_kerning_entry(&mut self, entry: KerningPair) -> bool {
@@ -1960,6 +1995,68 @@ mod tests {
         assert_eq!(layer.guides.len(), 1);
         assert_eq!(layer.guides[0].axis, GuideAxis::Horizontal);
         assert_eq!(layer.guides[0].pos.y, 540.0);
+    }
+
+    #[test]
+    fn metric_keys_apply_immediately_as_one_undo_step() {
+        let mut doc = Document::new(build_demo_font());
+        let a_id = doc.rune_by_name_id("A");
+        let h_id = doc.rune_by_name_id("H");
+        if let Some(h) = doc.rune_mut(h_id) {
+            for layer in &mut h.layers {
+                if layer.kind == LayerKind::Master {
+                    layer.lsb = 40.0;
+                }
+            }
+        }
+        assert!(doc.set_metric_keys(a_id, "=I", "=H"));
+        let a = doc.rune(a_id).unwrap();
+        assert_eq!(a.master_layer(0).unwrap().width, 182.0);
+        assert_eq!(a.master_layer(0).unwrap().lsb, 40.0);
+        assert_eq!(a.width_key, "=I");
+        assert_eq!(a.lsb_key, "=H");
+        assert!(doc.dirty);
+
+        assert!(doc.undo());
+        let a = doc.rune(a_id).unwrap();
+        assert_eq!(a.master_layer(0).unwrap().width, 600.0);
+        assert_eq!(a.master_layer(0).unwrap().lsb, 0.0);
+        assert!(a.width_key.is_empty() && a.lsb_key.is_empty());
+
+        assert!(doc.redo());
+        let a = doc.rune(a_id).unwrap();
+        assert_eq!(a.master_layer(0).unwrap().width, 182.0);
+        assert_eq!(a.master_layer(0).unwrap().lsb, 40.0);
+
+        assert!(!doc.set_metric_keys(a_id, "=I", "=H"), "unchanged keys are a no-op");
+    }
+
+    #[test]
+    fn reapplying_metric_keys_uses_one_undo_step_and_notifies_changes() {
+        let mut doc = Document::new(build_demo_font());
+        let a_id = doc.rune_by_name_id("A");
+        let h_id = doc.rune_by_name_id("H");
+        assert!(doc.set_metric_keys(a_id, "=H", ""));
+        let a = doc.rune(a_id).unwrap();
+        assert_eq!(a.master_layer(0).unwrap().width, 580.0);
+
+        // Editing the source directly, as another action would, leaves A stale.
+        if let Some(h) = doc.rune_mut(h_id) {
+            h.master_layer_mut(0).unwrap().width = 500.0;
+        }
+        let report = doc.apply_metric_keys();
+        assert_eq!(report.changed, 1);
+        assert_eq!(doc.rune(a_id).unwrap().master_layer(0).unwrap().width, 500.0);
+
+        assert_eq!(doc.apply_metric_keys().changed, 0, "already aligned");
+        assert!(doc.undo());
+        assert_eq!(
+            doc.rune(a_id).unwrap().master_layer(0).unwrap().width,
+            580.0,
+            "the no-op apply added no history of its own"
+        );
+        assert!(doc.undo());
+        assert_eq!(doc.rune(a_id).unwrap().master_layer(0).unwrap().width, 600.0);
     }
 }
 
