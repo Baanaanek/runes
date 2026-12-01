@@ -7,7 +7,7 @@ use eframe::egui::{
     Ui, Vec2,
 };
 
-use crate::app::{Modal, RunesApp};
+use crate::app::{Modal, PendingAction, RunesApp};
 use crate::document::Document;
 use crate::glyphsets;
 use crate::i18n::{t, tn};
@@ -251,7 +251,7 @@ pub fn show(app: &mut RunesApp, ctx: &egui::Context) {
                 ui.allocate_response(rect.size(), egui::Sense::click_and_drag());
             });
         if ctx.input(|i| i.key_pressed(egui::Key::Escape)) {
-            app.pending_open = None;
+            app.pending_action = None;
             app.modal = Modal::None;
             return;
         }
@@ -1014,9 +1014,9 @@ pub fn show(app: &mut RunesApp, ctx: &egui::Context) {
             }
         }
         Modal::UnsavedChanges => {
-            let opening = app.pending_open.is_some();
+            let opening = matches!(app.pending_action, Some(PendingAction::Open(_)));
+            let quitting = matches!(app.pending_action, Some(PendingAction::Quit));
             let mut window_open = true;
-            let mut close_after = false;
             let mut save_first = false;
             let mut discard = false;
             let mut cancel = false;
@@ -1031,8 +1031,10 @@ pub fn show(app: &mut RunesApp, ctx: &egui::Context) {
                     ui.label(
                         egui::RichText::new(if opening {
                             t("Save the changes to your font before opening another document?")
-                        } else {
+                        } else if quitting {
                             t("Save the changes to your font before closing?")
+                        } else {
+                            t("Save the changes to your font before continuing?")
                         })
                         .font(theme::font(theme::type_scale::SMALL))
                         .color(ink::text()),
@@ -1041,8 +1043,10 @@ pub fn show(app: &mut RunesApp, ctx: &egui::Context) {
                     ui.label(
                         egui::RichText::new(if opening {
                             t("Your document has unsaved edits. Opening another document discards them.")
-                        } else {
+                        } else if quitting {
                             t("Your document has unsaved edits. Closing without saving discards them.")
+                        } else {
+                            t("Your document has unsaved edits. Continuing without saving discards them.")
                         })
                         .font(theme::font(theme::type_scale::CAPTION))
                         .color(ink::faint()),
@@ -1051,7 +1055,13 @@ pub fn show(app: &mut RunesApp, ctx: &egui::Context) {
                     ui.horizontal(|ui| {
                         if widgets::button(
                             ui,
-                            if opening { t("Save and Open") } else { t("Save and Quit") },
+                            if opening {
+                                t("Save and Open")
+                            } else if quitting {
+                                t("Save and Quit")
+                            } else {
+                                t("Save and Continue")
+                            },
                             widgets::ButtonKind::Primary,
                         )
                         .clicked()
@@ -1080,28 +1090,17 @@ pub fn show(app: &mut RunesApp, ctx: &egui::Context) {
                     app.modal = Modal::UnsavedChanges;
                     return;
                 }
-                if let Some(path) = app.pending_open.take() {
-                    app.open_path(path);
-                    return;
-                }
-                close_after = true;
+                app.complete_pending(ctx);
+                return;
             }
             if discard {
-                if let Some(path) = app.pending_open.take() {
-                    app.open_path(path);
-                    return;
-                }
-                close_after = true;
-            }
-            if close_after {
-                app.forced_quit = true;
-                ctx.send_viewport_cmd(egui::ViewportCommand::Close);
+                app.complete_pending(ctx);
                 return;
             }
             if window_open && !cancel {
                 app.modal = Modal::UnsavedChanges;
             } else {
-                app.pending_open = None;
+                app.pending_action = None;
             }
         }
         Modal::FileError(error) => {
@@ -1202,7 +1201,7 @@ pub fn show(app: &mut RunesApp, ctx: &egui::Context) {
                                 .color(ink::text_strong()),
                         );
                         ui.label(
-                            egui::RichText::new(tr!("Version {} · Phase 10", env!("CARGO_PKG_VERSION")))
+                            egui::RichText::new(tr!("Version {} · Phase 11", env!("CARGO_PKG_VERSION")))
                                 .font(theme::font(theme::type_scale::CAPTION))
                                 .color(ink::faint()),
                         );

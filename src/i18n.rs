@@ -886,6 +886,15 @@ const DE: &[(&str, &str)] = &[
         "Das Dokument enthält ungespeicherte Änderungen. Das Öffnen eines anderen Dokuments verwirft sie.",
     ),
     ("Save and Open", "Speichern und öffnen"),
+    ("Save and Continue", "Speichern und fortfahren"),
+    (
+        "Save the changes to your font before continuing?",
+        "Die Änderungen an der Schrift vor dem Fortfahren speichern?",
+    ),
+    (
+        "Your document has unsaved edits. Continuing without saving discards them.",
+        "Das Dokument enthält ungespeicherte Änderungen. Fortfahren ohne Speichern verwirft sie.",
+    ),
     ("OK", "OK"),
     (
         "This document was created with a newer version of Runes (file format {}).",
@@ -910,7 +919,7 @@ const DE: &[(&str, &str)] = &[
     ("Font", "Schrift"),
     ("document", "Dokument"),
     ("documents", "Dokumente"),
-    ("Version {} · Phase 10", "Version {} · Phase 10"),
+    ("Version {} · Phase 11", "Version {} · Phase 11"),
     ("{} {} · {} sets", "{} {} · {} Sätze"),
     ("Ctrl+N", "Strg+N"),
     ("Ctrl+O", "Strg+O"),
@@ -1040,6 +1049,10 @@ mod tests {
         set_lang(Lang::De);
         assert_eq!(t("File"), "Datei");
         assert_eq!(t("Save and Quit"), "Speichern und beenden");
+        assert_eq!(
+            t(crate::ui::start::START_HINT),
+            "Runes speichert Projekte als .runes-Dateien. Font-Info verwaltet Master, Metriken, Exporte und Feature-Code."
+        );
         set_lang(Lang::En);
         assert_eq!(t("File"), "File");
         set_lang(Lang::De);

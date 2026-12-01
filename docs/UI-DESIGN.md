@@ -1,6 +1,6 @@
 # Runes — UI-Designsystem v2
 
-Status: **Phase 10 abgeschlossen — Marke und App-Icon sind eingebunden; alle geplanten Phasen sind abgeschlossen.**
+Status: **Phase 11 abgeschlossen — Release-Audit, Datenverlustschutz und exakter Projekt-Rundlauf sind geprüft.**
 Grundlage ist das separat gelieferte Dokument „Runes – UI-Designsystem (v2)“.
 Die dortigen Maße sind ungefähre Referenzwerte aus einem etwa 850 × 705 px
 großen Testfenster; sie werden auf die tatsächliche Fenstergröße und die
@@ -92,7 +92,7 @@ Visualisierung und wird nicht in die Anwendung übernommen.
 
 ![Plug-in-Manager im neuen Dialogstil](dialogs-plugins-v2.png)
 
-![Über Runes mit Phase 10](dialogs-about-v2.png)
+![Über Runes mit Phase 11](dialogs-about-v2.png)
 
 ![Tastenkürzel-Übersicht](dialogs-shortcuts-v2.png)
 
@@ -238,8 +238,29 @@ Visualisierung und wird nicht in die Anwendung übernommen.
 
 ![Runes-App-Icon](../assets/brand/runes-icon.png)
 
-**Abgeschlossen:** Phase 10. **Kein weiterer offener Roadmap-Punkt:** Alle
-Phasen 1–10 sind abgeschlossen. Version 0.6.0 ist als Windows-Release mit
+### Release-Audit und Datenverlustschutz (Phase 11, umgesetzt)
+
+- **Ungespeicherte Änderungen:** Neu, Neu aus Runensätzen, Dokument
+  schließen und beide Importpfade fragen jetzt vor dem Verwerfen. Der Dialog
+  nennt die ausstehende Aktion und bietet Speichern und fortfahren, Verwerfen
+  und Abbrechen; Escape lässt das Dokument unverändert.
+- **Exakter Rundlauf:** `.runes` parst Fließkommazahlen mit
+  `serde_json/float_roundtrip`. Ein UI-Test zeichnet in einem neuen Projekt,
+  bearbeitet, macht Undo/Redo, speichert, startet eine zweite App-Sitzung,
+  lädt, vergleicht das vollständige Font-Modell und exportiert TTF; `ttf-parser`
+  prüft Units per Em und die A-Advance unabhängig.
+- **Tastaturfokus:** Solange ein Textfeld den Fokus hat, erreichen `Entf`,
+  `Strg+A`, `Strg+C`, `Strg+V`, `Strg+Z` und `Strg+Umschalt+Z` nicht mehr die
+  Zeichenfläche oder das Dokument. Der Regressionstest prüft dies am
+  Runennamen-Feld.
+- **Prüfprotokoll:** `docs/RELEASE-AUDIT-0.6.1.md` hält ausgeführte Schritte,
+  Befunde und die Grenzen der Automatisierung fest.
+- **Lokalisierung:** Der Startfenster-Hilfetext nutzt denselben Schlüssel wie
+  die deutsche Übersetzung; ein veralteter Schlüssel ließ ihn zuvor englisch
+  erscheinen.
+
+**Abgeschlossen:** Phase 11. **Kein weiterer offener Roadmap-Punkt:** Alle
+Phasen 1–11 sind abgeschlossen. Version 0.6.1 ist als Windows-Release mit
 Installer veröffentlicht.
 
 ## Leitentscheidungen

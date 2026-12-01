@@ -774,6 +774,143 @@ fn project_file_roundtrip_through_the_app_restores_complete_state() {
 }
 
 #[test]
+fn focused_text_fields_keep_editing_shortcuts_from_reaching_the_canvas() {
+    let mut ui = Ui::new();
+    ui.open_demo();
+    ui.click("rune.A");
+
+    ui.click("inspector.rune_name");
+    ui.frame();
+    assert!(
+        ui.ctx.wants_keyboard_input(),
+        "the name field owns the keyboard"
+    );
+
+    let runes = ui.app.doc.as_ref().unwrap().font.runes.len();
+    let selected = ui.app.font_view.selected.len();
+    let font = ui.app.doc.as_ref().unwrap().font.clone();
+
+    ui.key(Key::A, command());
+    ui.key(Key::Delete, Modifiers::default());
+    ui.key(Key::Z, command());
+
+    assert_eq!(
+        ui.app.doc.as_ref().unwrap().font.runes.len(),
+        runes,
+        "Delete edits the text, not the glyph"
+    );
+    assert_eq!(
+        ui.app.font_view.selected.len(),
+        selected,
+        "Ctrl+A stays inside the text field"
+    );
+    assert_eq!(
+        ui.app.doc.as_ref().unwrap().font,
+        font,
+        "Ctrl+Z stays inside the text field"
+    );
+}
+
+#[test]
+fn new_and_close_commands_guard_unsaved_changes() {
+    let mut ui = Ui::new();
+    ui.open_demo();
+    ui.open_edit("A");
+    ui.app.doc.as_mut().unwrap().font.note = "unsaved new guard".to_string();
+    ui.app.doc.as_mut().unwrap().touch();
+
+    ui.key(Key::N, command());
+    assert!(matches!(ui.app.modal, Modal::UnsavedChanges));
+    assert!(matches!(
+        ui.app.pending_action,
+        Some(crate::app::PendingAction::NewAscii)
+    ));
+    assert_eq!(
+        ui.app.doc.as_ref().unwrap().font.note,
+        "unsaved new guard",
+        "New must not replace the dirty document before a decision"
+    );
+    ui.click("Abbrechen");
+    assert!(matches!(ui.app.modal, Modal::None));
+    assert!(ui.app.pending_action.is_none());
+    assert_eq!(ui.app.doc.as_ref().unwrap().font.note, "unsaved new guard");
+
+    ui.key(Key::N, command());
+    ui.click("Verwerfen");
+    let created = ui.app.doc.as_ref().expect("new document after discarding");
+    assert_eq!(created.font.family_name, "Unbenannt");
+    assert!(created.font.note.is_empty());
+    assert_eq!(ui.app.mode, Mode::Font);
+
+    let doc = ui.app.doc.as_mut().unwrap();
+    doc.font.note = "unsaved close guard".to_string();
+    doc.touch();
+    ui.key(Key::W, command_shift());
+    assert!(matches!(ui.app.modal, Modal::UnsavedChanges));
+    assert!(matches!(
+        ui.app.pending_action,
+        Some(crate::app::PendingAction::CloseDocument)
+    ));
+    assert!(ui.app.doc.is_some(), "Close must wait for the decision");
+    ui.click("Verwerfen");
+    assert!(ui.app.doc.is_none());
+    assert_eq!(ui.app.mode, Mode::Start);
+}
+
+#[test]
+fn new_from_sets_guards_unsaved_changes_before_opening_the_dialog() {
+    let mut ui = Ui::new();
+    ui.open_demo();
+    ui.app.doc.as_mut().unwrap().font.note = "unsaved sets guard".to_string();
+    ui.app.doc.as_mut().unwrap().touch();
+
+    ui.app.actions.push(Action::NewFromSets);
+    ui.frame();
+    assert!(matches!(ui.app.modal, Modal::UnsavedChanges));
+    assert!(matches!(
+        ui.app.pending_action,
+        Some(crate::app::PendingAction::NewFromSets)
+    ));
+    ui.frame();
+    ui.click("Verwerfen");
+    assert!(matches!(ui.app.modal, Modal::NewDocument(_)));
+    assert_eq!(
+        ui.app.doc.as_ref().unwrap().font.note,
+        "unsaved sets guard",
+        "the old document stays intact until the new one is created"
+    );
+}
+
+#[test]
+fn import_commands_guard_unsaved_changes() {
+    let mut ui = Ui::new();
+    ui.open_demo();
+    ui.app.doc.as_mut().unwrap().font.note = "unsaved import guard".to_string();
+    ui.app.doc.as_mut().unwrap().touch();
+
+    for (action, pending) in [
+        (Action::ImportOpenType, "ImportOpenType"),
+        (Action::ImportUfo, "ImportUfo"),
+    ] {
+        ui.app.actions.push(action);
+        ui.frame();
+        ui.frame();
+        assert!(matches!(ui.app.modal, Modal::UnsavedChanges));
+        assert_eq!(format!("{:?}", ui.app.pending_action), format!("Some({pending})"));
+        assert_eq!(
+            ui.app.doc.as_ref().unwrap().font.note,
+            "unsaved import guard"
+        );
+        ui.click("Abbrechen");
+        assert!(ui.app.pending_action.is_none());
+        assert_eq!(
+            ui.app.doc.as_ref().unwrap().font.note,
+            "unsaved import guard"
+        );
+    }
+}
+
+#[test]
 fn unsaved_changes_guard_blocks_the_ui_until_a_choice_is_made() {
     let mut ui = Ui::new();
     ui.open_demo();
@@ -1420,6 +1557,154 @@ fn contour_rows_select_paths_in_the_inspector() {
     };
     assert_eq!(tab.selection, (0..nodes).map(|node| (1, node)).collect::<Vec<_>>());
     assert!(!ui.app.doc.as_ref().unwrap().dirty, "selection is not an edit");
+}
+
+#[test]
+fn release_audit_full_journey_survives_restart_and_exports() {
+    use ttf_parser::Face;
+
+    fn collect_diffs(a: &serde_json::Value, b: &serde_json::Value, path: &str, out: &mut Vec<String>) {
+        if out.len() >= 6 || a == b {
+            return;
+        }
+        match (a, b) {
+            (serde_json::Value::Object(a), serde_json::Value::Object(b)) => {
+                for (key, value) in a {
+                    match b.get(key) {
+                        Some(other) => collect_diffs(value, other, &format!("{path}.{key}"), out),
+                        None => out.push(format!("{path}.{key}: only in saved model")),
+                    }
+                }
+                for key in b.keys() {
+                    if !a.contains_key(key) {
+                        out.push(format!("{path}.{key}: only in reopened model"));
+                    }
+                }
+            }
+            (serde_json::Value::Array(a), serde_json::Value::Array(b)) => {
+                if a.len() != b.len() {
+                    out.push(format!("{path}: lengths {} != {}", a.len(), b.len()));
+                }
+                for (index, (value, other)) in a.iter().zip(b).enumerate() {
+                    collect_diffs(value, other, &format!("{path}[{index}]"), out);
+                }
+            }
+            _ => out.push(format!("{path}: {a} != {b}")),
+        }
+    }
+
+    let project = sample_path("release-audit.runes");
+    let exported = sample_path("release-audit.ttf");
+
+    // First session: create from the start window, add a rune, edit geometry,
+    // undo/redo, and save through the real shortcuts.
+    let mut first = Ui::new();
+    first.click("Erste Schritte");
+    assert!(matches!(first.app.modal, Modal::NewDocument(_)));
+    first.click("Dokument erstellen");
+    assert_eq!(first.app.mode, Mode::Font);
+    let initial_count = first.app.doc.as_ref().unwrap().font.runes.len();
+
+    first.click("menu.rune");
+    first.click("Rune hinzufügen");
+    first.frame();
+    assert_eq!(
+        first.app.doc.as_ref().unwrap().font.runes.len(),
+        initial_count + 1,
+        "the Rune menu adds a glyph"
+    );
+
+    first.double_click("rune.period");
+    first.key(Key::R, Modifiers::default());
+    let (_, view) = first.canvas_view();
+    first.drag(
+        view.to_screen(P::new(80.0, 0.0)),
+        view.to_screen(P::new(400.0, 560.0)),
+        Modifiers::default(),
+    );
+    first.key(Key::V, Modifiers::default());
+    let before = first.node_pos(0, 0);
+    let from = view.to_screen(before);
+    first.drag(
+        from,
+        Pos2::new(from.x + 24.0, from.y - 18.0),
+        Modifiers::default(),
+    );
+    let edited = first.node_pos(0, 0);
+    assert!((edited.x - before.x).abs() > 1.0, "the node moved");
+
+    first.key(Key::Z, command());
+    assert!((first.node_pos(0, 0).x - before.x).abs() < 1e-9);
+    first.key(Key::Z, command_shift());
+    assert!((first.node_pos(0, 0).x - edited.x).abs() < 1e-9);
+
+    first.app.dialogs.set_save(&project);
+    first.key(Key::S, command_shift());
+    assert!(project.exists(), "Save As writes the project");
+    assert!(!first.app.doc.as_ref().unwrap().dirty);
+    let expected_font = first.app.doc.as_ref().unwrap().font.clone();
+    drop(first);
+
+    // Second session: the application is gone. Open the project again through
+    // the real Ctrl+O path and verify that every persisted field comes back.
+    let mut second = Ui::new();
+    second.app.dialogs.set_open(&project);
+    second.key(Key::O, command());
+    assert_eq!(second.app.mode, Mode::Font);
+    let reopened = second.app.doc.as_ref().unwrap();
+    if reopened.font != expected_font {
+        let mut diffs = Vec::new();
+        collect_diffs(
+            &serde_json::to_value(&expected_font).unwrap(),
+            &serde_json::to_value(&reopened.font).unwrap(),
+            "font",
+            &mut diffs,
+        );
+        panic!("reopened font differs: {diffs:#?}");
+    }
+    assert_eq!(reopened.path.as_deref(), Some(project.as_path()));
+    assert!(!reopened.dirty);
+    assert!(second.app.editor.tabs.is_empty(), "stale tabs were cleared");
+    assert!(second.app.font_view.selected.is_empty(), "old selection was cleared");
+
+    second.open_edit("period");
+    assert!((second.node_pos(0, 0).x - edited.x).abs() < 1e-9);
+    assert!((second.node_pos(0, 0).y - edited.y).abs() < 1e-9);
+
+    // Export the restored project through the real export dialog.
+    second.app.actions.push(Action::ExportFont);
+    second.frame();
+    second.frame();
+    second.app.dialogs.set_save(&exported);
+    second.click("export.ttf");
+    assert!(matches!(second.app.modal, Modal::None));
+    let bytes = std::fs::read(&exported).expect("exported TTF exists");
+    let face = Face::parse(&bytes, 0).expect("ttf-parser reads the export");
+    assert_eq!(
+        face.units_per_em() as f64,
+        expected_font.units_per_em.round()
+    );
+    let gid = face.glyph_index('A').expect("A is in cmap");
+    let width = second
+        .app
+        .doc
+        .as_ref()
+        .unwrap()
+        .font
+        .rune_by_name("A")
+        .unwrap()
+        .master_layer(0)
+        .expect("A master layer")
+        .width;
+    assert_eq!(
+        face.glyph_hor_advance(gid).unwrap() as f64,
+        width.round(),
+        "exported advance matches the restored layer width"
+    );
+    assert!(!second.app.doc.as_ref().unwrap().dirty, "export is read-only");
+
+    let _ = std::fs::remove_file(project);
+    let _ = std::fs::remove_file(exported);
 }
 
 #[test]
@@ -2257,6 +2542,8 @@ fn kerning_window_edits_groups_exceptions_and_persists() {
         .left_group
         .clone();
     assert_eq!(left_group, "Top");
+    // Leave the text field so Ctrl+Z targets the document, not the field.
+    ui.click(&format!("kerning.entry.{index}"));
     ui.key(Key::Z, command());
     assert_eq!(
         ui.app
@@ -2645,9 +2932,12 @@ fn file_menu_save_uses_the_existing_path_and_asks_before_replacing_edits() {
     ui.app.dialogs.set_open(&replacement);
     ui.key(Key::O, command());
     assert!(matches!(ui.app.modal, Modal::UnsavedChanges));
-    assert_eq!(
-        ui.app.pending_open.as_deref(),
-        Some(replacement.as_path()),
+    assert!(
+        matches!(
+            ui.app.pending_action,
+            Some(crate::app::PendingAction::Open(ref path))
+                if path == replacement.as_path()
+        ),
         "opening waits for the unsaved-changes decision"
     );
     assert_eq!(
@@ -3595,6 +3885,9 @@ fn metric_keys_edit_apply_undo_and_persist_through_the_ui() {
     }
 
     // Each commit is one undo step; redo puts keys and values back.
+    // Tab committed the field but may have focused the next text input, so
+    // explicitly return to the canvas before testing document undo.
+    ui.click("Auswahl (V)");
     ui.key(Key::Z, command());
     assert_eq!(ui.app.doc.as_ref().unwrap().font.rune_by_name("A").unwrap().lsb_key, "");
     assert_eq!(ui.app.doc.as_ref().unwrap().font.rune_by_name("A").unwrap().master_layer(0).unwrap().lsb, 0.0);

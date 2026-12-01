@@ -1,6 +1,6 @@
 # Das `.runes`-Dateiformat
 
-Version 4 · Stand Phase 10
+Version 4 · Stand Phase 11
 
 Eine `.runes`-Datei speichert ein vollständiges Font-Projekt: Metadaten,
 Master, Runen (Glyphen), Ebenen, Konturen, Komponenten, Anker und Kerning. Sie

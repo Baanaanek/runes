@@ -77,7 +77,9 @@ pub fn font_panel(app: &mut RunesApp, ui: &mut Ui) {
             let mut mutation = false;
 
             labelled(ui, t("Name"), |ui| {
-                if widgets::text_input(ui, &mut name, t("Rune name"), 170.0).lost_focus() {
+                let response = widgets::text_input(ui, &mut name, t("Rune name"), 170.0);
+                crate::ui::hits::record(ui, "inspector.rune_name", response.rect);
+                if response.lost_focus() {
                     mutation = true;
                 }
             });

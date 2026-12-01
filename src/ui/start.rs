@@ -17,6 +17,9 @@ use crate::ui::widgets;
 const GAP: f32 = 16.0;
 const SIDE_WIDTH: f32 = 300.0;
 
+pub const START_HINT: &str =
+    "Runes saves projects as .runes files. Use Font Info to configure masters, metrics, exports and feature code.";
+
 pub fn show(app: &mut RunesApp, ui: &mut Ui) {
     let rect = ui.max_rect();
     ui.painter()
@@ -111,7 +114,7 @@ pub fn show(app: &mut RunesApp, ui: &mut Ui) {
                     ui.add_space(theme::space::XXL);
                     ui.label(
                         egui::RichText::new(
-                            t("Runes saves projects as .runes files. Use Font Info to configure masters, metrics and feature code."),
+                            t(START_HINT),
                         )
                         .font(theme::font(theme::type_scale::CAPTION))
                         .color(ink::faint()),

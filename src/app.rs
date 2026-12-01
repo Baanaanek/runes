@@ -242,6 +242,18 @@ pub enum Modal {
     FileError(FileError),
 }
 
+/// A document-changing command that waits until unsaved edits are handled.
+#[derive(Clone, Debug)]
+pub enum PendingAction {
+    Open(PathBuf),
+    NewAscii,
+    NewFromSets,
+    CloseDocument,
+    ImportOpenType,
+    ImportUfo,
+    Quit,
+}
+
 #[derive(Clone, Debug)]
 pub enum Action {
     NewAscii,
@@ -321,8 +333,8 @@ pub struct RunesApp {
     pub actions: Vec<Action>,
     pub show_sidebar: bool,
     pub show_inspector: bool,
-    /// File chosen while a dirty document still needs a save/discard decision.
-    pub pending_open: Option<PathBuf>,
+    /// Command waiting while a dirty document still needs a save/discard decision.
+    pub pending_action: Option<PendingAction>,
     /// Documentation captures scroll the inspector so the selected contours are visible.
     pub screenshot_scroll_inspector: Option<f32>,
     screenshot_path: Option<PathBuf>,
@@ -428,7 +440,7 @@ impl RunesApp {
             actions: Vec::new(),
             show_sidebar: true,
             show_inspector: true,
-            pending_open: None,
+            pending_action: None,
             screenshot_scroll_inspector: None,
             screenshot_path,
             screenshot_frames: 0,
@@ -1304,7 +1316,7 @@ impl RunesApp {
                         doc.active_master = 0;
                     }
                 }
-                self.pending_open = None;
+                self.pending_action = None;
                 self.modal = Modal::None;
                 self.notify(tr!("{} opened", name));
             }
@@ -1313,17 +1325,49 @@ impl RunesApp {
     }
 
     /// Opens a file without silently discarding edits in the current project.
-    pub fn request_open(&mut self, path: PathBuf) {
+    pub fn request_open(&mut self, path: PathBuf, ctx: &egui::Context) {
+        self.request_pending(PendingAction::Open(path), ctx);
+    }
+
+    fn request_pending(&mut self, action: PendingAction, ctx: &egui::Context) {
         if self.doc.as_ref().is_some_and(|doc| doc.dirty) {
-            self.pending_open = Some(path);
+            self.pending_action = Some(action);
             self.modal = Modal::UnsavedChanges;
         } else {
-            self.open_path(path);
+            self.pending_action = Some(action);
+            self.complete_pending(ctx);
+        }
+    }
+
+    /// Applies the command that was waiting on the unsaved-changes decision.
+    pub fn complete_pending(&mut self, ctx: &egui::Context) {
+        let Some(action) = self.pending_action.take() else {
+            return;
+        };
+        match action {
+            PendingAction::Open(path) => self.open_path(path),
+            PendingAction::NewAscii => self.new_ascii_document(),
+            PendingAction::NewFromSets => {
+                self.modal = Modal::NewDocument(ui::dialogs::NewDocumentState::new())
+            }
+            PendingAction::CloseDocument => {
+                self.doc = None;
+                self.editor = EditorState::default();
+                self.font_view = FontViewState::new();
+                self.mode = Mode::Start;
+                self.modal = Modal::None;
+            }
+            PendingAction::ImportOpenType => self.import_open_type(),
+            PendingAction::ImportUfo => self.import_ufo(),
+            PendingAction::Quit => {
+                self.forced_quit = true;
+                ctx.send_viewport_cmd(egui::ViewportCommand::Close);
+            }
         }
     }
 
     pub fn show_file_error(&mut self, error: FileError) {
-        self.pending_open = None;
+        self.pending_action = None;
         self.modal = Modal::FileError(error);
     }
 
@@ -1694,16 +1738,21 @@ impl RunesApp {
         }
         use egui::Key;
         let mut actions = Vec::new();
+        // Text fields own the standard editing chords and Delete while they
+        // have focus. Consuming them here would undo the document or remove
+        // selected geometry instead of editing the text.
+        let typing = ctx.wants_keyboard_input();
         ctx.input_mut(|input| {
             use egui::Modifiers;
             // Check the chorded variants first: `consume_key` treats extra
             // Shift as a match for the plain command chord, so Ctrl+Z would
             // otherwise swallow Ctrl+Shift+Z.
-            if input.consume_key(Modifiers::COMMAND | Modifiers::SHIFT, Key::Z)
-                || input.consume_key(Modifiers::COMMAND, Key::Y)
+            if !typing
+                && (input.consume_key(Modifiers::COMMAND | Modifiers::SHIFT, Key::Z)
+                    || input.consume_key(Modifiers::COMMAND, Key::Y))
             {
                 actions.push(Action::Redo);
-            } else if input.consume_key(Modifiers::COMMAND, Key::Z) {
+            } else if !typing && input.consume_key(Modifiers::COMMAND, Key::Z) {
                 actions.push(Action::Undo);
             }
             if input.consume_key(Modifiers::COMMAND | Modifiers::SHIFT, Key::S) {
@@ -1717,13 +1766,13 @@ impl RunesApp {
             if input.consume_key(Modifiers::COMMAND, Key::N) {
                 actions.push(Action::NewAscii);
             }
-            if input.consume_key(Modifiers::COMMAND, Key::A) {
+            if !typing && input.consume_key(Modifiers::COMMAND, Key::A) {
                 actions.push(Action::SelectAll);
             }
-            if input.consume_key(Modifiers::COMMAND, Key::C) {
+            if !typing && input.consume_key(Modifiers::COMMAND, Key::C) {
                 actions.push(Action::Copy);
             }
-            if input.consume_key(Modifiers::COMMAND, Key::V) {
+            if !typing && input.consume_key(Modifiers::COMMAND, Key::V) {
                 actions.push(Action::Paste);
             }
             if input.consume_key(Modifiers::COMMAND, Key::I) {
@@ -1754,7 +1803,7 @@ impl RunesApp {
             if input.consume_key(Modifiers::COMMAND, Key::Num0) {
                 actions.push(Action::ZoomFit);
             }
-            if input.consume_key(Modifiers::NONE, Key::Delete) {
+            if !typing && input.consume_key(Modifiers::NONE, Key::Delete) {
                 actions.push(Action::Delete);
             }
         });
@@ -1794,36 +1843,28 @@ impl RunesApp {
 
     pub fn handle(&mut self, action: Action, ctx: &egui::Context) {
         match action {
-            Action::NewAscii => self.new_ascii_document(),
+            Action::NewAscii => self.request_pending(PendingAction::NewAscii, ctx),
             Action::NewFromSets => {
-                self.modal = Modal::NewDocument(ui::dialogs::NewDocumentState::new())
+                self.request_pending(PendingAction::NewFromSets, ctx)
             }
             Action::OpenDialog => {
                 if let Some(path) = self.dialogs.pick_open() {
-                    self.request_open(path);
+                    self.request_open(path, ctx);
                 }
             }
-            Action::OpenPath(path) => self.request_open(path),
+            Action::OpenPath(path) => self.request_open(path, ctx),
             Action::Save => self.save(),
             Action::SaveAs => self.save_as(),
             Action::CloseDocument => {
-                self.doc = None;
-                self.editor = EditorState::default();
-                self.font_view = FontViewState::new();
-                self.mode = Mode::Start;
+                self.request_pending(PendingAction::CloseDocument, ctx)
             }
             Action::Quit => {
-                if self.doc.as_ref().map(|d| d.dirty).unwrap_or(false) {
-                    self.modal = Modal::UnsavedChanges;
-                } else {
-                    self.forced_quit = true;
-                    ctx.send_viewport_cmd(egui::ViewportCommand::Close);
-                }
+                self.request_pending(PendingAction::Quit, ctx)
             }
             Action::ExportSvg => self.export_svg(),
             Action::ExportUfo => self.export_ufo(),
-            Action::ImportOpenType => self.import_open_type(),
-            Action::ImportUfo => self.import_ufo(),
+            Action::ImportOpenType => self.request_pending(PendingAction::ImportOpenType, ctx),
+            Action::ImportUfo => self.request_pending(PendingAction::ImportUfo, ctx),
             Action::ExportFont => {
                 if let Some(doc) = &self.doc {
                     let mut state = ui::dialogs::ExportFontState::new(
@@ -3367,6 +3408,7 @@ impl RunesApp {
         if ctx.input(|i| i.viewport().close_requested()) && !self.forced_quit {
             if self.doc.as_ref().map(|d| d.dirty).unwrap_or(false) {
                 ctx.send_viewport_cmd(egui::ViewportCommand::CancelClose);
+                self.pending_action = Some(PendingAction::Quit);
                 self.modal = Modal::UnsavedChanges;
             } else {
                 self.forced_quit = true;

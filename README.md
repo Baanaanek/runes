@@ -904,9 +904,11 @@ Schritten.
     Der Test „brand_assets_are_trimmed_to_visible_pixels“ prüft, dass alle vier
     Außenkanten sichtbare Pixel enthalten; ein zweiter Test prüft das
     transparente 64-px-Fenstericon. Phase 10 führt keinen Dokumentzustand ein.
-    Die Windows-Version 0.6.0 ist als Release mit Installer veröffentlicht.
+    Die Windows-Version 0.6.1 ist als Release mit Installer veröffentlicht.
 
-**Kein weiterer offener Roadmap-Punkt: Alle Phasen 1–10 sind abgeschlossen.**
+11. **Phase 11 — Release-Audit & Datenverlustschutz: Umgesetzt und abgeschlossen.** Der ausgelieferte Release-Build wurde im vollständigen Anwenderweg geprüft: neues Projekt aus dem Startfenster, Rune anlegen, Rechteck zeichnen, Knoten bearbeiten, Undo/Redo, Speichern als `.runes`, zweite App-Sitzung, Laden, Modellvergleich und TTF-Export. Der Test `release_audit_full_journey_survives_restart_and_exports` prüft den Rundlauf inklusive unabhängigem Parsen mit `ttf-parser`. Vier Defekte wurden dabei behoben: Neu/Neu aus Runensätzen/Schließen/Importe verwarfen geänderte Dokumente ohne Rückfrage; `serde_json` verlor beim Laden ein Bit pro Koordinate (jetzt `float_roundtrip`); und `Entf`/`Strg+A/C/V/Z` griffen in fokussierte Textfelder ein; der Startfenster-Hilfetext fiel wegen eines veralteten Übersetzungsschlüssels auf Englisch zurück. Die Befunde und Prüfschritte stehen in `docs/RELEASE-AUDIT-0.6.1.md`; die Regressionstests laufen über echte egui-Eingabeereignisse.
+
+**Kein weiterer offener Roadmap-Punkt: Alle Phasen 1–11 sind abgeschlossen.**
 
 ## Lizenz
 
