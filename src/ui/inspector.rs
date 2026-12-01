@@ -1323,9 +1323,9 @@ fn metric_keys_section(
         widgets::section_label_icon(ui, Icon::MetricKey, t("Metric keys"));
         widgets::badge(ui, t("Automatic"), ink::muted());
         ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
-            if widgets::icon_button(ui, Icon::MetricKey, 22.0, t("Apply metric keys"))
-                .clicked()
-            {
+            // A labelled action instead of a 22 px key glyph: the old icon
+            // was both hard to recognise and the smallest target in the row.
+            if widgets::button(ui, t("Align keys"), widgets::ButtonKind::Secondary).clicked() {
                 apply = true;
             }
         });

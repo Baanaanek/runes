@@ -42,12 +42,17 @@ pub fn set_lang(lang: Lang) {
     );
 }
 
+mod handbook_de;
+
 /// Returns the display text for a stable English key.
 pub fn t(key: &'static str) -> &'static str {
     if lang() == Lang::En {
         return key;
     }
-    match DE.iter().find(|(english, _)| *english == key) {
+    if let Some((_, german)) = DE.iter().find(|(english, _)| *english == key) {
+        return german;
+    }
+    match handbook_de::DE.iter().find(|(english, _)| *english == key) {
         Some((_, german)) => german,
         None => key,
     }
@@ -347,6 +352,8 @@ const DE: &[(&str, &str)] = &[
     ("Anchor name", "Anker-Name"),
     ("Delete anchor", "Anker löschen"),
     ("Anchor deleted", "Anker gelöscht"),
+    ("Nodes deleted", "Knoten gelöscht"),
+    ("Alternative tools", "Alternative Werkzeuge"),
     (
         "No anchors. Pick the anchor tool (A) and click the canvas.",
         "Noch keine Anker. Wähle das Anker-Werkzeug (A) und klicke auf die Zeichenfläche.",
@@ -422,6 +429,7 @@ const DE: &[(&str, &str)] = &[
     ("Width key", "Breite"),
     ("LSB key", "LSB"),
     ("Apply metric keys", "Metrik-Schlüssel anwenden"),
+    ("Align keys", "Angleichen"),
     ("Automatic", "Automatisch"),
     ("Set by a metric key", "Wird durch einen Metrik-Schlüssel gesetzt"),
     ("=A or =A+20", "=A oder =A+20"),
@@ -1105,9 +1113,10 @@ mod tests {
 
         for guide in [HandbookGuide::Runes, HandbookGuide::Lite] {
             for step in guide.steps() {
-                for key in [step.title, step.body] {
+                for key in [step.section, step.title, step.body] {
                     assert!(
-                        DE.iter().any(|(english, _)| *english == key),
+                        DE.iter().any(|(english, _)| *english == key)
+                            || handbook_de::DE.iter().any(|(english, _)| *english == key),
                         "missing German handbook translation for {key:?}"
                     );
                 }

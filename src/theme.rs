@@ -12,6 +12,9 @@ pub struct Colors {
     pub accent_ink: Color32,
     /// Accessible accent fill for primary buttons and selected chips.
     pub accent_dark: Color32,
+    /// Lighter accent used for selection highlights, so active rows and
+    /// glyph tiles stay clearly green without the heavier button tone.
+    pub accent_highlight: Color32,
     /// Darkest accent, used for pressed states.
     pub accent_deep: Color32,
     pub accent_soft: Color32,
@@ -77,6 +80,7 @@ impl Colors {
             // paper and light icon strokes keep AA contrast.
             accent_ink: color(0x0E_7A32),
             accent_dark: color(0x0D_7530),
+            accent_highlight: color(0x0B_A04A),
             accent_deep: color(0x0A_6E2D),
             accent_soft: color(0xDD_F3E5),
             accent_wash: color(0xF6_F6F6),
@@ -174,6 +178,10 @@ pub mod ink {
 
     pub fn accent_dark() -> Color32 {
         colors().accent_dark
+    }
+
+    pub fn accent_highlight() -> Color32 {
+        colors().accent_highlight
     }
 
     pub fn accent_deep() -> Color32 {
@@ -733,6 +741,7 @@ mod tests {
     fn light_palette_uses_the_runes_colors() {
         let c = colors();
         assert_eq!(c.accent, rgb(0x1A_B84E));
+        assert_eq!(c.accent_highlight, rgb(0x0B_A04A));
         assert_eq!(c.paper, rgb(0xFA_F7EF));
         assert_eq!(c.text, rgb(0x01_0101));
         assert_eq!(c.panel, rgb(0xF6_F6F6));

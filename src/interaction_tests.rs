@@ -129,6 +129,28 @@ impl Ui {
         self.frame();
     }
 
+    fn pointer_button_secondary(&mut self, pos: Pos2, pressed: bool) {
+        self.frame_with(
+            vec![Event::PointerButton {
+                pos,
+                button: PointerButton::Secondary,
+                pressed,
+                modifiers: Modifiers::default(),
+            }],
+            Modifiers::default(),
+            false,
+        );
+    }
+
+    fn secondary_click(&mut self, name: &str) {
+        let pos = self.settled_hit(name).center();
+        self.time += 0.5;
+        self.pointer_moved(pos);
+        self.pointer_button_secondary(pos, true);
+        self.pointer_button_secondary(pos, false);
+        self.frame();
+    }
+
     fn drag(&mut self, from: Pos2, to: Pos2, modifiers: Modifiers) {
         self.pointer_moved(from);
         self.pointer_button(from, true, modifiers);
@@ -517,6 +539,84 @@ fn layer_eye_toggles_visibility_and_is_undoable() {
 
     ui.click(&format!("layer.visible.{layer_id}"));
     assert!(ui.layer().visible, "the eye shows the layer again");
+}
+
+#[test]
+fn right_click_on_a_tool_opens_and_applies_its_alternatives() {
+    let mut ui = Ui::new();
+    ui.open_demo();
+    ui.open_edit("A");
+
+    ui.click("Stift (P)");
+    assert_eq!(ui.app.editor.tool, Tool::Pen);
+    ui.secondary_click("Stift (P)");
+    let pencil = format!(
+        "tool.alternative.{}",
+        crate::i18n::t("Pencil")
+    );
+    assert!(
+        hits::get(&pencil).is_some(),
+        "the pen's secondary click offers the pencil: {:?}",
+        hits::keys()
+    );
+    ui.click(&pencil);
+    assert_eq!(
+        ui.app.editor.tool,
+        Tool::Pencil,
+        "choosing the alternative switches the active tool"
+    );
+
+    // The same path works for a shape tool.
+    ui.secondary_click("Ellipse (O)");
+    let rectangle = format!(
+        "tool.alternative.{}",
+        crate::i18n::t("Rectangle")
+    );
+    assert!(
+        hits::get(&rectangle).is_some(),
+        "the ellipse's secondary click offers the rectangle"
+    );
+    ui.click(&rectangle);
+    assert_eq!(ui.app.editor.tool, Tool::Rectangle);
+}
+
+#[test]
+fn pencil_draws_a_live_preview_and_commits_on_release() {
+    let mut ui = Ui::new();
+    ui.open_demo();
+    ui.open_edit("A");
+    ui.click("Bleistift (B)");
+    let (_, view) = ui.canvas_view();
+    let before = ui.layer().shapes.len();
+    let start = view.to_screen(P::new(250.0, 250.0));
+    ui.pointer_moved(start);
+    ui.pointer_button(start, true, Modifiers::default());
+    ui.pointer_moved(start + Vec2::new(24.0, 6.0));
+    ui.pointer_moved(start + Vec2::new(48.0, 18.0));
+
+    let preview = ui.app.editor.pencil.clone().expect("live pencil stroke");
+    assert!(
+        preview.len() >= 3,
+        "the stroke collects nodes while the pointer is down"
+    );
+    assert_eq!(
+        ui.layer().shapes.len(),
+        before,
+        "the live stroke must not commit a path before release"
+    );
+
+    ui.pointer_button(
+        start + Vec2::new(48.0, 18.0),
+        false,
+        Modifiers::default(),
+    );
+    ui.frame();
+    assert!(ui.app.editor.pencil.is_none());
+    assert_eq!(
+        ui.layer().shapes.len(),
+        before + 1,
+        "release turns the preview into one editable path"
+    );
 }
 
 #[test]
@@ -1579,6 +1679,27 @@ fn anchor_editor_places_moves_deletes_and_persists_anchors() {
     // Delete removes the selected anchor; undo brings it back.
     ui.key(Key::Delete, Modifiers::default());
     assert!(ui.layer().anchors.is_empty());
+    ui.key(Key::Z, command());
+    assert_eq!(ui.layer().anchors.len(), 1);
+
+    // Backspace and Ctrl+X must remove an anchor just like Delete. These
+    // shortcuts were dead in Edit View before Phase 14.
+    ui.click_at(
+        view.to_screen(ui.layer().anchors[0].pos),
+        Modifiers::default(),
+    );
+    ui.frame();
+    ui.key(Key::Backspace, Modifiers::default());
+    assert!(ui.layer().anchors.is_empty(), "Backspace removes the anchor");
+    ui.key(Key::Z, command());
+    assert_eq!(ui.layer().anchors.len(), 1);
+    ui.click_at(
+        view.to_screen(ui.layer().anchors[0].pos),
+        Modifiers::default(),
+    );
+    ui.frame();
+    ui.key(Key::X, command());
+    assert!(ui.layer().anchors.is_empty(), "Ctrl+X removes the anchor");
     ui.key(Key::Z, command());
     assert_eq!(ui.layer().anchors.len(), 1);
 
@@ -3072,8 +3193,16 @@ fn runes_lite_switches_the_workspace_and_preserves_every_hidden_document_field()
         doc.save_as(&path).expect("write project");
     }
 
-    ui.click("workspace.lite");
+    ui.click("menu.window");
+    ui.click(crate::i18n::t("Preferences…"));
+    ui.frame();
+    ui.click("prefs.workspace.lite");
+    ui.key(Key::Escape, Modifiers::default());
     assert!(ui.app.workspace_lite());
+    assert!(
+        hits::get("workspace.lite").is_none(),
+        "the workspace switch must not return to the title bar"
+    );
     assert_eq!(
         ui.app.prefs.workspace,
         crate::store::WorkspaceMode::Lite,
@@ -3130,7 +3259,11 @@ fn runes_lite_switches_the_workspace_and_preserves_every_hidden_document_field()
     assert!(hits::get("kerning.mode.pair").is_some());
     ui.key(Key::Num1, command());
 
-    ui.click("workspace.runes");
+    ui.click("menu.window");
+    ui.click(crate::i18n::t("Preferences…"));
+    ui.frame();
+    ui.click("prefs.workspace.runes");
+    ui.key(Key::Escape, Modifiers::default());
     assert!(!ui.app.workspace_lite());
     assert!(hits::get("menu.layer").is_some(), "Runes restores layers");
     assert_eq!(ui.app.doc.as_ref().unwrap().font.masters.len(), 2);
@@ -3144,7 +3277,11 @@ fn runes_lite_switches_the_workspace_and_preserves_every_hidden_document_field()
 
     // A full project keeps every hidden field while Lite is active, and a
     // reopen clamps the active master without dropping any of them.
-    ui.click("workspace.lite");
+    ui.click("menu.window");
+    ui.click(crate::i18n::t("Preferences…"));
+    ui.frame();
+    ui.click("prefs.workspace.lite");
+    ui.key(Key::Escape, Modifiers::default());
     ui.app.open_path(path.clone());
     ui.frame();
     let doc = ui.app.doc.as_ref().unwrap();
@@ -3968,7 +4105,7 @@ fn metric_keys_edit_apply_undo_and_persist_through_the_ui() {
             .unwrap()
             .width = 500.0;
     }
-    ui.click(crate::i18n::t("Apply metric keys"));
+    ui.click(crate::i18n::t("Align keys"));
     assert_eq!(ui.app.doc.as_ref().unwrap().font.rune_by_name("A").unwrap().master_layer(0).unwrap().width, 520.0);
     ui.key(Key::Z, command());
     assert_eq!(ui.app.doc.as_ref().unwrap().font.rune_by_name("A").unwrap().master_layer(0).unwrap().width, 202.0);
@@ -4091,7 +4228,13 @@ fn handbook_opens_contextual_guides_and_switches_between_them() {
 
     let runes = HandbookGuide::Runes.steps();
     let lite = HandbookGuide::Lite.steps();
-    assert!(runes.len() >= 6 && lite.len() >= 5);
+    assert!(runes.len() >= 50 && lite.len() >= 12);
+    assert!(
+        runes.iter().any(|step| step.section == "First steps")
+            && runes.iter().any(|step| step.section == "Production")
+            && runes.iter().any(|step| step.section == "Reference"),
+        "the Runes handbook is grouped into readable chapters"
+    );
     assert!(runes.iter().all(|step| {
         !crate::i18n::t(step.title).is_empty() && !crate::i18n::t(step.body).is_empty()
     }));
@@ -4100,12 +4243,18 @@ fn handbook_opens_contextual_guides_and_switches_between_them() {
     }));
     assert_ne!(runes[0].body, lite[0].body);
     assert!(runes.iter().any(|step| step.title.contains("masters")));
-    assert!(lite.iter().any(|step| step.title == "Return to Runes"));
+    assert!(lite
+        .iter()
+        .any(|step| step.title == "Return to the complete editor"));
 
     ui.click("handbook.close");
     assert!(matches!(ui.app.modal, Modal::None));
 
-    ui.click("workspace.lite");
+    ui.click("menu.window");
+    ui.click(crate::i18n::t("Preferences…"));
+    ui.frame();
+    ui.click("prefs.workspace.lite");
+    ui.key(Key::Escape, Modifiers::default());
     ui.click("menu.help");
     ui.click(crate::i18n::t("Handbook"));
     ui.frame();

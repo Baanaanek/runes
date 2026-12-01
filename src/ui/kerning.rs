@@ -246,7 +246,7 @@ fn pairs_panel(app: &mut RunesApp, ui: &mut Ui) {
                 crate::ui::hits::record(ui, format!("kerning.entry.{index}"), rect);
                 if active {
                     ui.painter()
-                        .rect_filled(rect, Radius::MD, ink::accent_dark());
+                        .rect_filled(rect, Radius::MD, ink::accent_highlight());
                 } else if response.has_focus() {
                     ui.painter().rect_filled(rect, Radius::SM, surface::selected());
                 } else if response.hovered() {

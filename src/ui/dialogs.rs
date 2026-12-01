@@ -76,129 +76,7 @@ impl ExportFontState {
     }
 }
 
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum HandbookGuide {
-    Runes,
-    Lite,
-}
-
-pub struct HandbookStep {
-    pub title: &'static str,
-    pub body: &'static str,
-    pub shortcut: Option<&'static str>,
-}
-
-impl HandbookGuide {
-    pub fn label(self) -> &'static str {
-        match self {
-            Self::Runes => t("Runes"),
-            Self::Lite => t("Runes Lite"),
-        }
-    }
-
-    fn key(self) -> &'static str {
-        match self {
-            Self::Runes => "runes",
-            Self::Lite => "lite",
-        }
-    }
-
-    fn headline(self) -> &'static str {
-        match self {
-            Self::Runes => t("The complete editor"),
-            Self::Lite => t("The focused workspace"),
-        }
-    }
-
-    fn intro(self) -> &'static str {
-        match self {
-            Self::Runes => t(
-                "Masters, layers, features, hinting, color and plug-ins. Everything stays in one project.",
-            ),
-            Self::Lite => t(
-                "One master, the same drawing tools, and only the controls needed to finish a static font.",
-            ),
-        }
-    }
-
-    pub fn steps(self) -> &'static [HandbookStep] {
-        match self {
-            Self::Runes => RUNES_HANDBOOK,
-            Self::Lite => LITE_HANDBOOK,
-        }
-    }
-}
-
-const RUNES_HANDBOOK: &[HandbookStep] = &[
-    HandbookStep {
-        title: "Open or create a project",
-        body: "Use New, New from Rune Sets…, or Open. Projects are saved as .runes files. Ctrl+S saves to the current path; Ctrl+Shift+S chooses a new one.",
-        shortcut: Some("Ctrl+N · Ctrl+O · Ctrl+S · Ctrl+Shift+S"),
-    },
-    HandbookStep {
-        title: "Draw and edit runes",
-        body: "The Font View sidebar groups runes by category and writing system. Open a chevron to narrow the grid; undrawn runes appear as light ghost letters. Double-click a rune to open it in Edit View, where the tool capsule holds Select, Pen, Pencil, Rectangle, Ellipse, Rotate, Scale, Anchor, Guides, Measure, Zoom and Hand. Every tool, layer kind and Inspector section now has its own monoline icon.",
-        shortcut: Some("V P B R O T S A G M Z H"),
-    },
-    HandbookStep {
-        title: "Work with masters and layers",
-        body: "Font Info → Masters creates, duplicates, reorders and edits masters. Layer adds backup and color layers; the Inspector switches the active layer. Switching never changes outlines in the other layers.",
-        shortcut: Some("Ctrl+I"),
-    },
-    HandbookStep {
-        title: "Set metrics and kerning",
-        body: "Edit width, LSB and metric keys in the Inspector. Ctrl+K opens Kerning with pair and group kerning plus exceptions. The preview uses the active master, and every change can be undone.",
-        shortcut: Some("Ctrl+K"),
-    },
-    HandbookStep {
-        title: "Finish features and variants",
-        body: "In Font Info, Features edits GSUB code, Interpolation blends two masters, Variable defines axes and named instances, and Parameters stores custom values. Font Info applies the draft only when you press Done.",
-        shortcut: Some("Ctrl+I"),
-    },
-    HandbookStep {
-        title: "Export the font",
-        body: "File → Export as OpenType… writes one master as TrueType or CFF, or the variable design space as TrueType. Export as SVG… and Export UFO… cover vector and interchange output. Save the .runes project separately.",
-        shortcut: Some("Ctrl+Shift+S"),
-    },
-    HandbookStep {
-        title: "Choose the workspace",
-        body: "The Runes | Runes Lite switch in the title bar changes the visible tools. Both workspaces open the same project; switching back to Runes restores masters, layers, features, hints and color layers.",
-        shortcut: None,
-    },
-];
-
-const LITE_HANDBOOK: &[HandbookStep] = &[
-    HandbookStep {
-        title: "Open or create a project",
-        body: "The start window and File menu work as in Runes. Lite saves the same .runes file with the complete project, even though it shows only the first master.",
-        shortcut: Some("Ctrl+N · Ctrl+O · Ctrl+S"),
-    },
-    HandbookStep {
-        title: "Draw and edit runes",
-        body: "Double-click a rune in Font View. Lite edits the first master layer with the same drawing tools, path operations and undo history. The Layers and Hinting sections stay hidden.",
-        shortcut: Some("V P B R O T S A G M Z H"),
-    },
-    HandbookStep {
-        title: "Set metrics and pair kerning",
-        body: "Width, LSB and metric keys stay in the Inspector. Ctrl+K opens Kerning for individual pairs and exceptions; group kerning and group mode are hidden. The preview draws only the first master.",
-        shortcut: Some("Ctrl+K"),
-    },
-    HandbookStep {
-        title: "Finish the font",
-        body: "Font Info shows Font, Exports and Notes. There are no master, interpolation, variable, feature or parameter tabs. OpenType export is always a static single-master CFF font.",
-        shortcut: Some("Ctrl+I"),
-    },
-    HandbookStep {
-        title: "Know the limits",
-        body: "Lite hides multiple masters, variable fonts, layers, plug-ins and Python, feature code, custom parameters, manual hints, color layers, master management and group kerning. TTF and UFO export, UFO import and feature import are unavailable.",
-        shortcut: None,
-    },
-    HandbookStep {
-        title: "Return to Runes",
-        body: "Choose Runes in the title bar or under Settings → Workspace. The full editor returns, including every hidden layer and master. Lite never deletes project data; it only changes what is visible.",
-        shortcut: None,
-    },
-];
+pub use super::handbook::{HandbookGuide, HandbookStep};
 
 #[derive(Clone, Debug)]
 pub struct InterpolationState {
@@ -1053,6 +931,7 @@ pub fn show(app: &mut RunesApp, ctx: &egui::Context) {
                     );
                     ui.add_space(theme::space::XL);
                     ui.horizontal(|ui| {
+                        ui.spacing_mut().item_spacing.x = theme::space::SM;
                         if widgets::button(
                             ui,
                             if opening {
@@ -1073,6 +952,7 @@ pub fn show(app: &mut RunesApp, ctx: &egui::Context) {
                             discard = true;
                         }
                         ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
+                            ui.add_space(theme::space::SM);
                             if widgets::button(ui, t("Cancel"), widgets::ButtonKind::Ghost).clicked()
                             {
                                 cancel = true;
@@ -1233,8 +1113,10 @@ fn handbook_window(ctx: &egui::Context, guide: &mut HandbookGuide, modal: &mut M
         .id(Id::new("handbook"))
         .open(&mut open)
         .collapsible(false)
-        .resizable(false)
-        .default_width(720.0)
+        .resizable(true)
+        .default_width(880.0)
+        .default_height(720.0)
+        .min_width(560.0)
         .anchor(Align2::CENTER_CENTER, Vec2::ZERO)
         .frame(window_frame())
         .show(ctx, |ui| {
@@ -1288,7 +1170,7 @@ fn handbook_window(ctx: &egui::Context, guide: &mut HandbookGuide, modal: &mut M
                             ui.add(
                                 egui::Label::new(
                                     egui::RichText::new(guide.intro())
-                                        .font(theme::font(theme::type_scale::CAPTION))
+                                        .font(theme::font(theme::type_scale::LABEL))
                                         .color(ink::muted()),
                                 )
                                 .wrap(),
@@ -1301,10 +1183,16 @@ fn handbook_window(ctx: &egui::Context, guide: &mut HandbookGuide, modal: &mut M
             let guide_key = guide.key();
             ScrollArea::vertical()
                 .id_salt(("handbook-steps", guide_key))
-                .max_height(430.0)
+                .max_height(540.0)
                 .auto_shrink([false, false])
+                .scroll_bar_visibility(egui::scroll_area::ScrollBarVisibility::AlwaysVisible)
                 .show(ui, |ui| {
+                    let mut section = "";
                     for (index, step) in steps.iter().enumerate() {
+                        if step.section != section {
+                            section = step.section;
+                            handbook_chapter(ui, section, index == 0);
+                        }
                         handbook_step(ui, guide_key, index, step, steps.len());
                     }
                 });
@@ -1323,6 +1211,18 @@ fn handbook_window(ctx: &egui::Context, guide: &mut HandbookGuide, modal: &mut M
         return;
     }
     *modal = Modal::Handbook(*guide);
+}
+
+fn handbook_chapter(ui: &mut Ui, section: &'static str, first: bool) {
+    if !first {
+        ui.add_space(theme::space::LG);
+    }
+    ui.label(
+        egui::RichText::new(t(section).to_uppercase())
+            .font(theme::font_bold(theme::type_scale::CAPTION))
+            .color(ink::section()),
+    );
+    ui.add_space(theme::space::XS);
 }
 
 fn handbook_step(
@@ -1359,7 +1259,7 @@ fn handbook_step(
             ui.add(
                 egui::Label::new(
                     egui::RichText::new(t(step.body))
-                        .font(theme::font(theme::type_scale::LABEL))
+                        .font(theme::font(theme::type_scale::SMALL))
                         .color(ink::muted()),
                 )
                 .wrap(),

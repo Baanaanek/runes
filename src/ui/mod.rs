@@ -3,6 +3,7 @@
 pub mod dialogs;
 pub mod editview;
 pub mod fontview;
+pub mod handbook;
 pub mod hits;
 pub mod inspector;
 pub mod kerning;

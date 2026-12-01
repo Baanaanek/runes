@@ -389,7 +389,8 @@ fn sidebar(app: &mut RunesApp, ui: &mut Ui) {
                     );
                     crate::ui::hits::record(ui, format!("sidebar.master.{}", master.name), rect);
                     if active {
-                        ui.painter().rect_filled(rect, Radius::MD, ink::accent_dark());
+                        ui.painter()
+                            .rect_filled(rect, Radius::MD, ink::accent_highlight());
                     } else if response.has_focus() {
                         ui.painter().rect_filled(rect, Radius::MD, surface::selected());
                     } else if response.hovered() {
@@ -503,7 +504,7 @@ fn side_row(ui: &mut Ui, hit: &str, label: &str, style: RowStyle) -> (bool, bool
     );
     crate::ui::hits::record(ui, hit, rect);
     let fill = if style.active {
-        ink::accent_dark()
+        ink::accent_highlight()
     } else if response.has_focus() {
         surface::selected()
     } else if response.hovered() {
@@ -561,17 +562,19 @@ fn side_row(ui: &mut Ui, hit: &str, label: &str, style: RowStyle) -> (bool, bool
     };
     let mut text_x = base;
     if let Some(icon) = style.icon {
+        // Category marks carry the row, so they are drawn one step larger and
+        // heavier than a decorative icon.
         icons::paint(
             ui.painter(),
             Rect::from_center_size(
-                Pos2::new(base + 7.0, rect.center().y),
-                Vec2::splat(13.0),
+                Pos2::new(base + 8.0, rect.center().y),
+                Vec2::splat(16.0),
             ),
             icon,
             foreground,
-            1.4,
+            2.0,
         );
-        text_x = base + 19.0;
+        text_x = base + 21.0;
     } else if let Some(glyph) = style.glyph {
         ui.painter().text(
             Pos2::new(base + 7.0, rect.center().y),
@@ -585,12 +588,12 @@ fn side_row(ui: &mut Ui, hit: &str, label: &str, style: RowStyle) -> (bool, bool
 
     let count_space = if style.count.is_some() { 34.0 } else { 0.0 };
     let available = (rect.right() - theme::space::MD - count_space - text_x).max(10.0);
-    let galley = ui.painter().layout(
-        label.to_string(),
-        theme::font_medium(theme::type_scale::LABEL),
-        foreground,
-        available,
-    );
+    let font = if style.indent {
+        theme::font_medium(theme::type_scale::LABEL)
+    } else {
+        theme::font_bold(theme::type_scale::BODY)
+    };
+    let galley = ui.painter().layout(label.to_string(), font, foreground, available);
     ui.painter().galley(
         Pos2::new(text_x, rect.center().y - galley.size().y * 0.5),
         galley,
@@ -903,7 +906,7 @@ fn cell_widget(
     let fill = if selected && multi {
         ink::multi_select()
     } else if selected {
-        ink::accent_dark()
+        ink::accent_highlight()
     } else if response.has_focus() || hovered {
         surface::grid_tile_hover()
     } else {
@@ -1075,7 +1078,7 @@ fn list(app: &mut RunesApp, ui: &mut Ui) {
                         if multi {
                             ink::multi_select()
                         } else {
-                            ink::accent_dark()
+                            ink::accent_highlight()
                         },
                     );
                 } else if response.has_focus() {

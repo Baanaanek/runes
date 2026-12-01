@@ -148,6 +148,74 @@ pub fn show(app: &mut RunesApp, ui: &mut Ui) {
         .show_inside(ui, |ui| canvas(app, ui));
 }
 
+fn activate_editor_tool(editor: &mut crate::app::EditorState, tool: Tool) {
+    editor.tool = tool;
+    if let Some(tab) = editor.current_mut() {
+        if tool != Tool::Anchor {
+            tab.anchor = None;
+        }
+        if tool != Tool::Guides {
+            tab.guide = None;
+        }
+    }
+}
+
+fn activate_tool(app: &mut RunesApp, tool: Tool) {
+    activate_editor_tool(&mut app.editor, tool);
+}
+
+/// Applies a choice from the toolbar's secondary-click menu. The choice is
+/// rejected unless it is one of the alternatives advertised for the current
+/// tool, so the menu can never silently switch to an unrelated tool.
+fn activate_alternative(
+    editor: &mut crate::app::EditorState,
+    source: Tool,
+    alternative: Tool,
+) -> bool {
+    // The menu belongs to the tool that was right-clicked, which need not be
+    // the tool that is currently active. Validate against the source tool.
+    if !tool_alternatives(source).contains(&alternative) {
+        return false;
+    }
+    activate_editor_tool(editor, alternative);
+    true
+}
+
+fn tool_shortcut(tool: Tool) -> &'static str {
+    match tool {
+        Tool::Select => "V",
+        Tool::Pen => "P",
+        Tool::Pencil => "B",
+        Tool::Rectangle => "R",
+        Tool::Ellipse => "O",
+        Tool::Rotate => "T",
+        Tool::Scale => "S",
+        Tool::Anchor => "A",
+        Tool::Guides => "G",
+        Tool::Measure => "M",
+        Tool::Zoom => "Z",
+        Tool::Hand => "H",
+    }
+}
+
+/// Related tools offered by a secondary click on a toolbar button.
+fn tool_alternatives(tool: Tool) -> &'static [Tool] {
+    match tool {
+        Tool::Select => &[Tool::Measure, Tool::Rotate, Tool::Scale],
+        Tool::Pen => &[Tool::Pencil, Tool::Select],
+        Tool::Pencil => &[Tool::Pen, Tool::Select],
+        Tool::Rectangle => &[Tool::Ellipse, Tool::Pen],
+        Tool::Ellipse => &[Tool::Rectangle, Tool::Pen],
+        Tool::Rotate => &[Tool::Scale, Tool::Select],
+        Tool::Scale => &[Tool::Rotate, Tool::Select],
+        Tool::Anchor => &[Tool::Guides, Tool::Measure],
+        Tool::Guides => &[Tool::Anchor, Tool::Measure],
+        Tool::Measure => &[Tool::Select, Tool::Guides],
+        Tool::Zoom => &[Tool::Hand, Tool::Select],
+        Tool::Hand => &[Tool::Zoom, Tool::Select],
+    }
+}
+
 fn toolbar(app: &mut RunesApp, ui: &mut Ui) {
     ui.horizontal_centered(|ui| {
         if widgets::icon_button(ui, Icon::ChevronLeft, 30.0, t("Back to Font View")).clicked() {
@@ -192,20 +260,7 @@ fn toolbar(app: &mut RunesApp, ui: &mut Ui) {
                     ui.spacing_mut().item_spacing.x = theme::space::XXS;
                     for tool in tools {
                         let active = app.editor.tool == tool;
-                        let shortcut = match tool {
-                            Tool::Select => "V",
-                            Tool::Pen => "P",
-                            Tool::Pencil => "B",
-                            Tool::Rectangle => "R",
-                            Tool::Ellipse => "O",
-                            Tool::Rotate => "T",
-                            Tool::Scale => "S",
-                            Tool::Anchor => "A",
-                            Tool::Guides => "G",
-                            Tool::Measure => "M",
-                            Tool::Zoom => "Z",
-                            Tool::Hand => "H",
-                        };
+                        let shortcut = tool_shortcut(tool);
                         let response = icons::icon_button(
                             ui,
                             tool.icon(),
@@ -214,16 +269,40 @@ fn toolbar(app: &mut RunesApp, ui: &mut Ui) {
                             &format!("{} ({})", tool.label(), shortcut),
                         );
                         if response.clicked() {
-                            app.editor.tool = tool;
-                            if let Some(tab) = app.editor.current_mut() {
-                                if tool != Tool::Anchor {
-                                    tab.anchor = None;
-                                }
-                                if tool != Tool::Guides {
-                                    tab.guide = None;
+                            activate_tool(app, tool);
+                        }
+                        // A secondary click offers the related tools that
+                        // professionals expect behind the same button.
+                        let alternatives = tool_alternatives(tool);
+                        response.context_menu(|ui| {
+                            ui.label(
+                                egui::RichText::new(t("Alternative tools"))
+                                    .font(theme::font_bold(theme::type_scale::CAPTION))
+                                    .color(ink::section()),
+                            );
+                            for alternative in alternatives {
+                                let shortcut = tool_shortcut(*alternative);
+                                let response = ui.button(format!(
+                                    "{}   {}",
+                                    alternative.label(),
+                                    shortcut
+                                ));
+                                crate::ui::hits::record(
+                                    ui,
+                                    format!("tool.alternative.{}", alternative.label()),
+                                    response.rect,
+                                );
+                                if response.clicked()
+                                    && activate_alternative(
+                                        &mut app.editor,
+                                        tool,
+                                        *alternative,
+                                    )
+                                {
+                                    ui.close();
                                 }
                             }
-                        }
+                        });
                     }
                 });
             });
@@ -317,7 +396,7 @@ fn tab_strip(app: &mut RunesApp, ui: &mut Ui) {
             let focused = response.has_focus();
             if is_active {
                 ui.painter()
-                    .rect_filled(rect, Radius::MD, ink::accent_dark());
+                    .rect_filled(rect, Radius::MD, ink::accent_highlight());
             } else if focused {
                 ui.painter()
                     .rect_filled(rect, Radius::MD, surface::selected());
@@ -607,6 +686,26 @@ fn canvas(app: &mut RunesApp, ui: &mut Ui) {
     if app.editor.show_nodes {
         if let Some(layer) = &layer {
             draw_nodes(&clip, &view, layer, &tab.selection, tab.anchor);
+        }
+    }
+
+    // The freehand stroke exists only in the pointer state until release, so
+    // draw its live line and nodes here instead of waiting for the finished
+    // path. Without this the pencil looks like it does nothing while drawing.
+    if let Some(points) = &app.editor.pencil {
+        let screen: Vec<Pos2> = points.iter().map(|point| view.to_screen(*point)).collect();
+        if screen.len() >= 2 {
+            clip.add(egui::Shape::line(
+                screen.clone(),
+                Stroke::new(1.6_f32, ink::accent_ink()),
+            ));
+        }
+        for point in &screen {
+            clip.circle_filled(*point, 3.2, surface::panel_raised());
+            clip.circle_stroke(*point, 3.2, Stroke::new(1.4_f32, ink::accent_ink()));
+        }
+        if let Some(last) = screen.last() {
+            clip.circle_filled(*last, 2.2, ink::accent_ink());
         }
     }
 
@@ -2234,6 +2333,48 @@ mod tests {
         }
         let handle = hit_handle(&layer, &view, P::new(40.0, 0.0), &[(0, 0)]);
         assert_eq!(handle, Some((0, 0, true)));
+    }
+
+    #[test]
+    fn context_menu_alternatives_switch_the_active_tool() {
+        let tools = [
+            Tool::Select,
+            Tool::Pen,
+            Tool::Pencil,
+            Tool::Rectangle,
+            Tool::Ellipse,
+            Tool::Rotate,
+            Tool::Scale,
+            Tool::Anchor,
+            Tool::Guides,
+            Tool::Measure,
+            Tool::Zoom,
+            Tool::Hand,
+        ];
+        let mut editor = crate::app::EditorState::default();
+        for tool in tools {
+            let alternatives = tool_alternatives(tool).to_vec();
+            assert!(!alternatives.is_empty(), "{tool:?} needs alternatives");
+            assert!(!alternatives.contains(&tool), "{tool:?} lists itself");
+            for alternative in alternatives {
+                // The menu can be opened on a tool that is not active.
+                editor.tool = Tool::Select;
+                assert!(
+                    activate_alternative(&mut editor, tool, alternative),
+                    "{alternative:?} is offered for {tool:?}"
+                );
+                assert_eq!(
+                    editor.tool, alternative,
+                    "the context-menu choice changes the active tool"
+                );
+            }
+        }
+        // A tool that is not in the source list must not be accepted.
+        editor.tool = Tool::Pen;
+        assert!(!activate_alternative(&mut editor, Tool::Pen, Tool::Hand));
+        assert_eq!(editor.tool, Tool::Pen);
+        assert!(!activate_alternative(&mut editor, Tool::Pen, Tool::Pen));
+        assert_eq!(editor.tool, Tool::Pen);
     }
 
     #[test]

@@ -527,11 +527,13 @@ pub fn paint(painter: &Painter, rect: Rect, icon: Icon, color: Color32, weight: 
             }
         }
         Icon::MetricKey => {
-            circle(p(7.2, 12.0), 3.2, false);
-            line(p(10.4, 12.0), p(20.0, 12.0));
-            line(p(16.2, 12.0), p(16.2, 16.4));
-            line(p(19.2, 12.0), p(19.2, 15.2));
-            circle(p(7.2, 12.0), 1.1, true);
+            // A compact key with a solid bow and two teeth. The previous
+            // geometry collapsed into a hairline at toolbar size.
+            circle(p(7.0, 12.0), 3.9, false);
+            circle(p(7.0, 12.0), 1.5, true);
+            line(p(10.9, 12.0), p(20.6, 12.0));
+            line(p(15.6, 12.0), p(15.6, 16.8));
+            line(p(19.4, 12.0), p(19.4, 15.2));
         }
         Icon::Kerning => {
             // Two stems with a clear double-headed gap arrow; the old inward
@@ -916,13 +918,15 @@ pub fn paint(painter: &Painter, rect: Rect, icon: Icon, color: Color32, weight: 
             line(p(8.2, 14.2), p(15.8, 14.2));
         }
         Icon::CategoryFigures => {
-            circle(p(11.6, 8.4), 3.6, false);
-            poly(&quad_curve(p(15.2, 9.0), p(15.6, 16.4), p(11.8, 20.0), 12));
+            circle(p(11.6, 8.0), 3.7, false);
+            // A nine with a full, open tail: the old curve stopped short and
+            // read like a zero with a nick at small sizes.
+            poly(&quad_curve(p(15.3, 8.6), p(15.8, 16.8), p(10.4, 21.0), 14));
         }
         Icon::CategorySeparator => {
-            circle(p(6.0, 15.4), 1.35, true);
-            circle(p(12.0, 15.4), 1.35, true);
-            circle(p(18.0, 15.4), 1.35, true);
+            circle(p(6.0, 15.4), 1.7, true);
+            circle(p(12.0, 15.4), 1.7, true);
+            circle(p(18.0, 15.4), 1.7, true);
             line(p(4.8, 9.4), p(19.2, 9.4));
         }
         Icon::CategoryPunctuation => {
@@ -934,24 +938,29 @@ pub fn paint(painter: &Painter, rect: Rect, icon: Icon, color: Color32, weight: 
             circle(p(12.0, 19.2), 1.15, true);
         }
         Icon::CategorySymbol => {
-            line(p(15.2, 3.6), p(15.2, 20.4));
-            poly(&[
-                p(15.2, 5.6),
-                p(9.4, 5.6),
-                p(9.4, 13.2),
-                p(15.2, 13.2),
-            ]);
-            line(p(11.4, 13.2), p(11.4, 20.4));
+            // A six-spoke asterisk reads unmistakably as "symbol"; the old
+            // pilcrow looked like an unexplained paragraph mark.
+            for step in 0..3 {
+                let angle = step as f32 * std::f32::consts::PI / 3.0;
+                line(
+                    p(12.0 - 6.4 * angle.cos(), 12.0 - 6.4 * angle.sin()),
+                    p(12.0 + 6.4 * angle.cos(), 12.0 + 6.4 * angle.sin()),
+                );
+            }
+            circle(p(12.0, 12.0), 1.2, true);
         }
         Icon::CategoryMark => {
             for step in 0..8 {
                 let angle = step as f32 * std::f32::consts::TAU / 8.0;
                 circle(
-                    p(12.0 + 6.2 * angle.cos(), 12.0 + 6.2 * angle.sin()),
-                    1.15,
+                    p(12.0 + 6.0 * angle.cos(), 13.8 + 6.0 * angle.sin()),
+                    1.7,
                     true,
                 );
             }
+            // The diacritic above the dotted ring is what distinguishes a
+            // combining mark from a plain ring of dots.
+            poly(&[p(15.0, 1.6), p(17.0, 4.4)]);
         }
         Icon::Home => {
             poly(&[p(3.4, 11.2), p(12.0, 4.2), p(20.6, 11.2)]);

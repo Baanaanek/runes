@@ -1813,8 +1813,14 @@ impl RunesApp {
             if input.consume_key(Modifiers::COMMAND, Key::Num0) {
                 actions.push(Action::ZoomFit);
             }
-            if !typing && input.consume_key(Modifiers::NONE, Key::Delete) {
+            if !typing
+                && (input.consume_key(Modifiers::NONE, Key::Delete)
+                    || input.consume_key(Modifiers::NONE, Key::Backspace))
+            {
                 actions.push(Action::Delete);
+            }
+            if !typing && input.consume_key(Modifiers::COMMAND, Key::X) {
+                actions.push(Action::Cut);
             }
         });
         // Single-letter tool shortcuts only apply while drawing and never
@@ -1993,6 +1999,37 @@ impl RunesApp {
                 }
             }
             Action::Cut => {
+                // In Edit View Cut removes the selected anchor or nodes; the
+                // drawing clipboard is the project-level rune clipboard, so
+                // there is no partial outline to paste back.
+                if self.mode == Mode::Edit {
+                    if let Some(tab) = self.editor.current().cloned() {
+                        if let Some(index) = tab.anchor {
+                            let removed = self
+                                .doc
+                                .as_mut()
+                                .map(|doc| doc.remove_anchor(tab.rune_id, tab.layer_id, index))
+                                .unwrap_or(false);
+                            if removed {
+                                if let Some(tab) = self.editor.current_mut() {
+                                    tab.anchor = None;
+                                }
+                                self.notify(t("Anchor deleted"));
+                            }
+                            return;
+                        }
+                        if !tab.selection.is_empty() {
+                            if let Some(doc) = self.doc.as_mut() {
+                                doc.delete_nodes(tab.rune_id, tab.layer_id, &tab.selection);
+                            }
+                            if let Some(tab) = self.editor.current_mut() {
+                                tab.selection.clear();
+                            }
+                            self.notify(t("Nodes deleted"));
+                            return;
+                        }
+                    }
+                }
                 let selected = self.font_view.selected.clone();
                 let copied = self
                     .doc
@@ -3330,8 +3367,6 @@ impl RunesApp {
                             .color(ink::muted()),
                     );
                 }
-                ui.add_space(theme::space::LG);
-                workspace_switch(self, ui);
             });
         });
         self.actions.extend(actions);
@@ -3595,43 +3630,6 @@ fn maybe_open_screenshot_menu(
 fn menu_begin(ui: &mut egui::Ui) {
     ui.set_width(theme::menu_width());
     ui.spacing_mut().item_spacing.y = theme::space::XXS;
-}
-
-/// Quiet two-state switcher in the chrome. It mirrors the setting in
-/// Preferences and changes only the visible workspace, never the document.
-fn workspace_switch(app: &mut RunesApp, ui: &mut egui::Ui) {
-    egui::Frame::new()
-        .fill(surface::field())
-        .corner_radius(Radius::FULL)
-        .inner_margin(egui::Margin::same(theme::space::XXS as i8))
-        .show(ui, |ui| {
-            ui.spacing_mut().item_spacing.x = theme::space::XXS;
-            // The chrome lays this out right-to-left; iterate in reverse so
-            // the visible order stays Runes | Runes Lite.
-            for workspace in [WorkspaceMode::Lite, WorkspaceMode::Runes] {
-                let selected = app.prefs.workspace == workspace;
-                let response = ui
-                    .scope(|ui| {
-                        ui.spacing_mut().button_padding =
-                            Vec2::new(theme::space::SM, theme::space::XXS);
-                        crate::ui::widgets::chip(ui, workspace.label(), selected)
-                    })
-                    .inner;
-                let hit = match workspace {
-                    WorkspaceMode::Runes => "workspace.runes",
-                    WorkspaceMode::Lite => "workspace.lite",
-                };
-                crate::ui::hits::record(ui, hit, response.rect);
-                if response.clicked() && !selected {
-                    app.set_workspace(workspace);
-                }
-                response.on_hover_text(if workspace.is_lite() {
-                    t("A simpler drawing workspace. Advanced font production is hidden.")
-                } else {
-                    t("The complete editor with masters, layers, plug-ins and font production.")
-                });
-            }
-        });
 }
 
 fn menu_icon_item(
