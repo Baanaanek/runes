@@ -1,6 +1,7 @@
 //! Runes — a font editor written in Rust.
 
 pub mod app;
+pub mod background;
 pub mod boolean;
 pub mod demo;
 pub mod document;

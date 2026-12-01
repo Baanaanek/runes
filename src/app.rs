@@ -206,6 +206,8 @@ pub enum Action {
     CloseDocument,
     Quit,
     ExportSvg,
+    LoadBackgroundImage,
+    RemoveBackgroundImage,
     Undo,
     Redo,
     Copy,
@@ -256,11 +258,12 @@ pub struct RunesApp {
     pub modal: Modal,
     pub toast: Option<(String, f64)>,
     pub recent_fonts: HashMap<PathBuf, Option<Font>>,
+    pub background_images: crate::background::ImageCache,
     pub actions: Vec<Action>,
     pub show_sidebar: bool,
     pub show_inspector: bool,
     /// Documentation captures scroll the inspector so the selected contours are visible.
-    pub screenshot_scroll_inspector: bool,
+    pub screenshot_scroll_inspector: Option<f32>,
     screenshot_path: Option<PathBuf>,
     screenshot_frames: u32,
     screenshot_requested: bool,
@@ -307,10 +310,11 @@ impl RunesApp {
             modal: Modal::None,
             toast: None,
             recent_fonts: HashMap::new(),
+            background_images: crate::background::ImageCache::default(),
             actions: Vec::new(),
             show_sidebar: true,
             show_inspector: true,
-            screenshot_scroll_inspector: false,
+            screenshot_scroll_inspector: None,
             screenshot_path,
             screenshot_frames: 0,
             screenshot_requested: false,
@@ -369,6 +373,47 @@ impl RunesApp {
         }
         if view == "list" {
             self.font_view.grid_mode = 1;
+        }
+        if view == "background" {
+            if let Some(id) = self
+                .doc
+                .as_ref()
+                .and_then(|d| d.font.runes.iter().find(|r| r.name == "A").map(|r| r.id))
+            {
+                let dir = std::env::var_os("RUNES_DATA_DIR")
+                    .map(PathBuf::from)
+                    .unwrap_or_else(std::env::temp_dir);
+                let path = dir.join("reference-scan.png");
+                if crate::demo::write_reference_scan(&path).is_ok() {
+                    let layer_id = self
+                        .doc
+                        .as_ref()
+                        .and_then(|d| d.active_layer_id(id))
+                        .unwrap_or(0);
+                    if let Some(doc) = self.doc.as_mut() {
+                        if let Some(layer) = doc.layer_mut(id, layer_id) {
+                            let mut image = crate::model::BackgroundImage::new(
+                                path.to_string_lossy().to_string(),
+                            );
+                            // The generated reference is drawn to line up with
+                            // the demo glyph, like a traced scan.
+                            image.x = -87.0;
+                            image.y = 828.0;
+                            image.scale = 1.2;
+                            image.opacity = 0.5;
+                            layer.background = Some(image);
+                        }
+                    }
+                    self.editor.open_rune(self.doc.as_ref().unwrap(), id);
+                    if let Some(tab) = self.editor.current_mut() {
+                        tab.zoom = 0.0;
+                        tab.initialized = false;
+                    }
+                    // The image controls sit at the end of the inspector.
+                    self.screenshot_scroll_inspector = Some(260.0);
+                }
+            }
+            self.mode = Mode::Edit;
         }
         if view == "anchors" {
             if let Some(id) = self
@@ -448,7 +493,7 @@ impl RunesApp {
             self.mode = Mode::Edit;
         }
         if view.starts_with("boolean-") {
-            self.screenshot_scroll_inspector = true;
+            self.screenshot_scroll_inspector = Some(250.0);
             if let Some(id) = self
                 .doc
                 .as_ref()
@@ -520,7 +565,7 @@ impl RunesApp {
             self.mode = Mode::Edit;
         }
         if view == "remove-overlap" {
-            self.screenshot_scroll_inspector = true;
+            self.screenshot_scroll_inspector = Some(250.0);
             if let Some(id) = self
                 .doc
                 .as_ref()
@@ -583,7 +628,7 @@ impl RunesApp {
             self.mode = Mode::Edit;
         }
         if view == "fit-curve" {
-            self.screenshot_scroll_inspector = true;
+            self.screenshot_scroll_inspector = Some(250.0);
             if let Some(id) = self
                 .doc
                 .as_ref()
@@ -642,7 +687,7 @@ impl RunesApp {
             self.mode = Mode::Edit;
         }
         if view == "path-direction" {
-            self.screenshot_scroll_inspector = true;
+            self.screenshot_scroll_inspector = Some(250.0);
             if let Some(id) = self
                 .doc
                 .as_ref()
@@ -993,6 +1038,48 @@ impl RunesApp {
                 }
             }
             Action::ExportSvg => self.export_svg(),
+            Action::LoadBackgroundImage => {
+                let Some(tab) = self.editor.current().cloned() else {
+                    return;
+                };
+                let Some(path) = self.dialogs.pick_image() else {
+                    return;
+                };
+                let path = path.to_string_lossy().to_string();
+                if let Err(error) = self.background_images.get(ctx, &path) {
+                    self.notify(error);
+                    return;
+                }
+                let top = self
+                    .doc
+                    .as_ref()
+                    .map(|doc| doc.font.master_at(doc.active_master).ascender)
+                    .unwrap_or(0.0);
+                let mut image = crate::model::BackgroundImage::new(path);
+                image.y = top;
+                if let Some(doc) = self.doc.as_mut() {
+                    doc.set_background_image(tab.rune_id, tab.layer_id, Some(image));
+                }
+                self.notify(t("Background image loaded"));
+            }
+            Action::RemoveBackgroundImage => {
+                let Some(tab) = self.editor.current().cloned() else {
+                    return;
+                };
+                let path = self.doc.as_ref().and_then(|doc| {
+                    doc.layer(tab.rune_id, tab.layer_id)
+                        .and_then(|layer| layer.background.as_ref())
+                        .map(|image| image.path.clone())
+                });
+                if let Some(doc) = self.doc.as_mut() {
+                    if doc.set_background_image(tab.rune_id, tab.layer_id, None) {
+                        if let Some(path) = path {
+                            self.background_images.forget(std::path::Path::new(&path));
+                        }
+                        self.notify(t("Background image removed"));
+                    }
+                }
+            }
             Action::Undo => {
                 let is_edit = self.mode == Mode::Edit;
                 let ctx = ctx.clone();

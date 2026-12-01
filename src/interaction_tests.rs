@@ -1897,3 +1897,61 @@ fn select_tool_clears_the_anchor_selection_before_deleting() {
         "Delete with the select tool must not remove anchors"
     );
 }
+
+#[test]
+fn background_image_loads_toggles_removes_and_persists() {
+    let mut ui = Ui::new();
+    ui.open_demo();
+    ui.open_edit("A");
+    // The image controls live at the end of the inspector.
+    ui.app.screenshot_scroll_inspector = Some(200.0);
+    ui.frame();
+
+    let stamp = std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .unwrap()
+        .as_nanos();
+    let image_path = std::env::temp_dir().join(format!("runes-bg-{stamp}.png"));
+    image::RgbaImage::from_pixel(64, 48, image::Rgba([40, 90, 120, 255]))
+        .save(&image_path)
+        .expect("write reference image");
+
+    ui.app.dialogs.set_image(&image_path);
+    ui.click(crate::i18n::t("Load image…"));
+    let image = ui.layer().background.clone().expect("image is loaded");
+    assert_eq!(image.path, image_path.to_string_lossy());
+    assert_eq!(image.opacity, 0.4);
+    assert!(ui.app.doc.as_ref().unwrap().dirty);
+    assert!(ui.app.background_images.get(&ui.ctx, &image.path).is_ok());
+
+    ui.click(crate::i18n::t("Show image"));
+    assert!(!ui.layer().background.as_ref().unwrap().visible);
+
+    // Saving keeps the path and placement; reopening restores them.
+    let document_path = sample_path("background.runes");
+    ui.app
+        .doc
+        .as_mut()
+        .unwrap()
+        .save_as(&document_path)
+        .expect("save background document");
+    let reopened = Document::open(&document_path).expect("reopen background document");
+    let tab = ui.app.editor.current().unwrap().clone();
+    let layer = reopened.layer(tab.rune_id, tab.layer_id).expect("layer");
+    let stored = layer.background.as_ref().expect("stored image");
+    assert_eq!(stored.path, image_path.to_string_lossy());
+    assert_eq!(stored.scale, image.scale);
+    assert!(!stored.visible);
+
+    ui.click(crate::i18n::t("Remove image"));
+    assert!(ui.layer().background.is_none());
+    assert!(ui.app.background_images.get(&ui.ctx, &image.path).is_ok());
+    ui.key(Key::Z, command());
+    assert!(
+        ui.layer().background.is_some(),
+        "undo restores the removed image"
+    );
+
+    let _ = std::fs::remove_file(&image_path);
+    let _ = std::fs::remove_file(&document_path);
+}

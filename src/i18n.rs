@@ -579,6 +579,23 @@ const DE: &[(&str, &str)] = &[
     ("Zoom Out\tCtrl+-", "Verkleinern\tStrg+-"),
     ("Zoom to Fit\tCtrl+0", "Auf Fenster einpassen\tStrg+0"),
     ("24 px grid · drawn at 34 px for inspection", "24-px-Raster · zur Kontrolle bei 34 px gezeichnet"),
+
+    // Background images
+    ("Background image", "Hintergrundbild"),
+    (
+        "Place a scan or sketch behind the outlines.",
+        "Lege einen Scan oder eine Skizze hinter die Konturen.",
+    ),
+    ("Load image…", "Bild laden…"),
+    ("Replace image", "Bild ersetzen"),
+    ("Remove image", "Bild entfernen"),
+    ("Show image", "Bild anzeigen"),
+    ("Opacity", "Deckkraft"),
+    ("Image scale", "Bildskalierung"),
+    ("Fit to em", "Auf Geviert einpassen"),
+    ("Background image loaded", "Hintergrundbild geladen"),
+    ("Background image removed", "Hintergrundbild entfernt"),
+    ("Image file not found", "Bilddatei nicht gefunden"),
 ];
 
 #[cfg(test)]

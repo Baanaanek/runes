@@ -276,6 +276,48 @@ impl Document {
         Some(layer.id)
     }
 
+    // -- background images -------------------------------------------------
+
+    /// Replaces or removes the tracing image of one layer. Changing the image
+    /// is one undo step; placing an identical image again is a no-op.
+    pub fn set_background_image(
+        &mut self,
+        rune_id: u64,
+        layer_id: u64,
+        image: Option<crate::model::BackgroundImage>,
+    ) -> bool {
+        match self.layer(rune_id, layer_id) {
+            Some(layer) if layer.background == image => return false,
+            Some(_) => {}
+            None => return false,
+        }
+        self.snapshot();
+        if let Some(layer) = self.layer_mut(rune_id, layer_id) {
+            layer.background = image;
+        }
+        self.touch();
+        true
+    }
+
+    /// Moves, scales or fades the existing image. Inline adjustments stay out
+    /// of the undo history, matching the other numeric inspector fields.
+    pub fn update_background_image(
+        &mut self,
+        rune_id: u64,
+        layer_id: u64,
+        update: impl FnOnce(&mut crate::model::BackgroundImage),
+    ) -> bool {
+        let Some(layer) = self.layer_mut(rune_id, layer_id) else {
+            return false;
+        };
+        let Some(image) = layer.background.as_mut() else {
+            return false;
+        };
+        update(image);
+        self.touch();
+        true
+    }
+
     // -- path operations ---------------------------------------------------
 
     /// Reverses the travel direction of every selected contour. Node positions

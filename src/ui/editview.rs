@@ -413,6 +413,30 @@ fn canvas(app: &mut RunesApp, ui: &mut Ui) {
 
     let clip = painter.with_clip_rect(artboard.intersect(rect));
 
+    // Reference images sit behind grids, guides and outlines.
+    if let Some(image) = layer.as_ref().and_then(|layer| layer.background.clone()) {
+        if image.visible {
+            if let Ok(texture) = app.background_images.get(ui.ctx(), &image.path) {
+                let size = Vec2::new(
+                    texture.size[0] as f32 * image.scale as f32 * view.scale,
+                    texture.size[1] as f32 * image.scale as f32 * view.scale,
+                );
+                if size.x >= 1.0 && size.y >= 1.0 {
+                    let dest = Rect::from_min_size(view.to_screen(P::new(image.x, image.y)), size);
+                    let tint = Color32::from_white_alpha(
+                        (image.opacity.clamp(0.0, 1.0) * 255.0).round() as u8,
+                    );
+                    clip.image(
+                        texture.id,
+                        dest,
+                        Rect::from_min_max(Pos2::ZERO, Pos2::new(1.0, 1.0)),
+                        tint,
+                    );
+                }
+            }
+        }
+    }
+
     if app.editor.show_grid {
         draw_grid(&clip, &view, m, width);
     }

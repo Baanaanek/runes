@@ -11,6 +11,7 @@ pub struct DialogPaths {
     pub open: Option<PathBuf>,
     pub save: Option<PathBuf>,
     pub folder: Option<PathBuf>,
+    pub image: Option<PathBuf>,
 }
 
 pub enum FileDialogs {
@@ -49,6 +50,13 @@ impl FileDialogs {
         }
     }
 
+    /// Queue the result of the next image dialog.
+    pub fn set_image(&mut self, path: impl Into<PathBuf>) {
+        if let Self::Scripted(paths) = self {
+            paths.image = Some(path.into());
+        }
+    }
+
     pub fn pick_open(&mut self) -> Option<PathBuf> {
         match self {
             Self::Native => rfd::FileDialog::new()
@@ -77,6 +85,16 @@ impl FileDialogs {
         match self {
             Self::Native => rfd::FileDialog::new().pick_folder(),
             Self::Scripted(paths) => paths.folder.take(),
+        }
+    }
+
+    /// Picks a reference image for the background of the active layer.
+    pub fn pick_image(&mut self) -> Option<PathBuf> {
+        match self {
+            Self::Native => rfd::FileDialog::new()
+                .add_filter("Image", &["png", "jpg", "jpeg", "bmp", "webp"])
+                .pick_file(),
+            Self::Scripted(paths) => paths.image.take(),
         }
     }
 }

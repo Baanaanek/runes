@@ -328,3 +328,71 @@ mod shape_structure {
         );
     }
 }
+
+/// Writes a blueprint-like reference scan used by documentation captures. It
+/// is generated on demand and never committed, so the repository carries no
+/// demo image.
+pub fn write_reference_scan(path: &std::path::Path) -> std::io::Result<()> {
+    const W: u32 = 640;
+    const H: u32 = 800;
+    let mut image = image::RgbImage::from_pixel(W, H, image::Rgb([247, 244, 238]));
+    for x in (0..W).step_by(40) {
+        for y in 0..H {
+            image.put_pixel(x, y, image::Rgb([227, 234, 232]));
+        }
+    }
+    for y in (0..H).step_by(40) {
+        for x in 0..W {
+            image.put_pixel(x, y, image::Rgb([227, 234, 232]));
+        }
+    }
+    let ink = image::Rgb([74, 88, 96]);
+    for points in [
+        [
+            (322.0, 108.0),
+            (298.0, 108.0),
+            (212.0, 690.0),
+            (270.0, 690.0),
+        ],
+        [
+            (322.0, 108.0),
+            (346.0, 108.0),
+            (432.0, 690.0),
+            (374.0, 690.0),
+        ],
+        [
+            (252.0, 462.0),
+            (388.0, 462.0),
+            (388.0, 510.0),
+            (252.0, 510.0),
+        ],
+    ] {
+        fill_polygon(&mut image, &points, ink);
+    }
+    image
+        .save(path)
+        .map_err(|error| std::io::Error::other(error.to_string()))
+}
+
+fn fill_polygon(image: &mut image::RgbImage, points: &[(f64, f64)], color: image::Rgb<u8>) {
+    let (width, height) = image.dimensions();
+    for y in 0..height {
+        for x in 0..width {
+            let px = x as f64 + 0.5;
+            let py = y as f64 + 0.5;
+            let mut inside = false;
+            let mut j = points.len() - 1;
+            for i in 0..points.len() {
+                let (xi, yi) = points[i];
+                let (xj, yj) = points[j];
+                if (yi > py) != (yj > py) && px < (xj - xi) * (py - yi) / (yj - yi) + xi {
+                    inside = !inside;
+                }
+                j = i;
+            }
+            if inside {
+                image.put_pixel(x, y, color);
+            }
+        }
+    }
+}

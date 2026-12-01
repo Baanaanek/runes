@@ -740,6 +740,46 @@ impl LayerKind {
     }
 }
 
+/// A reference image placed behind a layer's outlines. Positions and sizes use
+/// font units; the source file stays outside the document.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct BackgroundImage {
+    /// Absolute path to the image file. Missing files are reported by the
+    /// inspector instead of being dropped from the document.
+    pub path: String,
+    /// Font-unit position of the image's top-left corner.
+    pub x: f64,
+    pub y: f64,
+    /// Font units per image pixel.
+    pub scale: f64,
+    #[serde(default = "default_background_opacity")]
+    pub opacity: f32,
+    #[serde(default = "default_true")]
+    pub visible: bool,
+}
+
+fn default_background_opacity() -> f32 {
+    0.4
+}
+
+fn default_true() -> bool {
+    true
+}
+
+impl BackgroundImage {
+    pub fn new(path: impl Into<String>) -> Self {
+        Self {
+            path: path.into(),
+            x: 0.0,
+            y: 0.0,
+            scale: 1.0,
+            opacity: default_background_opacity(),
+            visible: true,
+        }
+    }
+}
+
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 pub struct Layer {
     pub id: u64,
@@ -763,6 +803,9 @@ pub struct Layer {
     /// layer below it in the rune's layer list.
     #[serde(default)]
     pub mask: bool,
+    /// Optional tracing reference drawn behind this layer's outlines.
+    #[serde(default)]
+    pub background: Option<BackgroundImage>,
 }
 
 impl Layer {
@@ -783,6 +826,7 @@ impl Layer {
             visible: true,
             locked: false,
             mask: false,
+            background: None,
         }
     }
 
@@ -1695,4 +1739,40 @@ mod tests {
         assert!(!old.mask);
     }
 
+    #[test]
+    fn layers_without_a_background_load_as_plain_layers() {
+        let layer = Layer::new_master(8, "Regular", 0, 500.0);
+        let mut value = serde_json::to_value(&layer).unwrap();
+        assert!(value.get("background").is_some());
+        value.as_object_mut().unwrap().remove("background");
+        let old: Layer = serde_json::from_value(value).unwrap();
+        assert_eq!(old.background, None);
+    }
+
+    #[test]
+    fn background_images_roundtrip_and_default_their_optional_fields() {
+        let mut image = BackgroundImage::new("C:/scans/reference.png");
+        image.x = 24.0;
+        image.y = 760.0;
+        image.scale = 0.75;
+        image.opacity = 0.55;
+        let layer = Layer {
+            background: Some(image.clone()),
+            ..Layer::new_master(9, "Regular", 0, 500.0)
+        };
+        let json = serde_json::to_value(&layer).unwrap();
+        let loaded: Layer = serde_json::from_value(json).unwrap();
+        assert_eq!(loaded.background, Some(image));
+
+        // Fields added later keep loading old image records.
+        let mut minimal = serde_json::json!({
+            "path": "C:/scans/reference.png",
+            "x": 0.0,
+            "y": 0.0,
+            "scale": 1.0
+        });
+        let image: BackgroundImage = serde_json::from_value(minimal.take()).unwrap();
+        assert_eq!(image.opacity, 0.4);
+        assert!(image.visible);
+    }
 }

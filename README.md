@@ -16,7 +16,7 @@ Dateiauswahl; Grafik, Layout und Geometrie sind plattformneutral.
 
 ```bash
 cargo run            # startet Runes
-cargo test           # 120 Tests, davon 30 UI-Interaktionstests
+cargo test           # 125 Tests, davon 31 UI-Interaktionstests
 cargo build --release
 ```
 
@@ -163,6 +163,15 @@ Komponenten, Ankern, einer Sicherungsebene und Kerning liegt unter
   ![Richtung umkehren: links Ausgangsrichtung, rechts dieselbe Kontur gegenläufig; der Pfeil am Startknoten zeigt die Laufrichtung](docs/path-direction.png)
 
 - Live-Vorschau im Inspector.
+- Hintergrundbilder: Jede Ebene kann ein Referenzbild hinter ihren Konturen
+  tragen. Das Bild wird im Inspector geladen (PNG, JPEG, BMP, WebP) und lässt
+  sich dort ausblenden, in der Deckkraft regeln, skalieren, verschieben und
+  aufs Geviert einpassen. Laden, Ersetzen und Entfernen sind je ein
+  Undo-Schritt. Pfad und Platzierung stehen im `.runes`-Dokument, die
+  Bilddatei bleibt extern; fehlt sie, bleibt das Bild erhalten und der
+  Inspector warnt.
+
+  ![Ein Referenzscan hinter der A-Kontur, mit Deckkraft, Skalierung und Position im Inspector](docs/background-image.png)
 
 **Darstellung**
 - Vier Farbpaletten in Einstellungen → Darstellung → Farbpalette: **Limette**,
@@ -297,6 +306,10 @@ Abgedeckt sind:
   Hinweis-Kontrast (Hinweise ≥ 4,5:1 auf Papier, Panel und Karte), den Abstand
   zwischen Sekundärtext und Hinweisen, die Lesbarkeit von Text auf
   Auswahlflächen und dass Auswahlflächen den Farbton der Palette tragen.
+- Hintergrundbilder: Ein erzeugtes PNG wird über den Inspector geladen,
+  landet im Texturcache, lässt sich ausblenden, übersteht Speichern und
+  erneutes Öffnen mit Pfad und Platzierung, und Entfernen wird mit genau
+  einem Undo-Schritt rückgängig gemacht.
 - Beispielprojekt: `docs/examples/specimen.runes` wird über den echten
   Lade-/Speicherpfad geöffnet, in eine temporäre Kopie gespeichert und erneut
   geöffnet. Der Font-Zustand inklusive IDs, Ebenen, Konturen und Ankern bleibt
@@ -340,7 +353,7 @@ Schritten.
    Zeichnen, Ebenen, Undo, SVG.
 2. **Phase 2 — Professionelles Zeichnen:** Komponenten anlegen und auflösen,
    Anker-Editor, Masken, Boolesche Operationen, Remove Overlap, Fit Curve,
-   Pfadrichtungs-Assistent, Hintergrundbilder, Messhilfslinien. **Fertig:
+   Pfadrichtungs-Assistent, Messhilfslinien. **Fertig:
    Extrempunkte inklusive Force Extremes (Path → Add Extremes, Alt-Klick)**,
    **Make Node First für geschlossene Konturen**, **Decompose Components**,
    **Create Component from Selection**, der **Anker-Editor**, **Masken** und
@@ -360,7 +373,11 @@ Schritten.
    Bézier-Griffe. Der **Pfadrichtungs-Assistent** kehrt ausgewählte Konturen
    in-place um, erhält Startknoten, Geometrie und Auswahlidentität, zeigt die
    Outline-Orientierung im Inspector und fasst die Änderung in genau einen
-   Undo-Schritt. **Als Nächstes offen: Hintergrundbilder.**
+   Undo-Schritt. **Hintergrundbilder** legen ein externes Referenzbild (PNG,
+   JPEG, BMP, WebP) hinter die Konturen einer Ebene; Laden, Ersetzen und
+   Entfernen sind Undo-Schritte, Deckkraft, Skalierung, Position und Einpassen
+   wirken live, und das Dokument speichert Pfad und Platzierung.
+   **Als Nächstes offen: Messhilfslinien.**
 3. **Phase 3 — Metriken & Kerning:** Kerning-Fenster mit Gruppen und Ausnahmen,
    Metrik-Schlüssel, automatische Ausrichtung, vertikale Metriken.
 4. **Phase 4 — Fonts:** Font Info (Exports, Features, Custom Parameters),

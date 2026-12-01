@@ -226,8 +226,8 @@ pub fn edit_panel(app: &mut RunesApp, ui: &mut Ui) {
     let layer_kind = layer.as_ref().map(|l| l.kind).unwrap_or(LayerKind::Master);
 
     let scroll = ScrollArea::vertical().auto_shrink([false, false]);
-    let scroll = if app.screenshot_scroll_inspector {
-        scroll.vertical_scroll_offset(250.0)
+    let scroll = if let Some(offset) = app.screenshot_scroll_inspector {
+        scroll.vertical_scroll_offset(offset)
     } else {
         scroll
     };
@@ -815,6 +815,17 @@ pub fn edit_panel(app: &mut RunesApp, ui: &mut Ui) {
             }
         }
 
+        ui.add_space(10.0);
+        background_section(
+            app,
+            ui,
+            tab.rune_id,
+            tab.layer_id,
+            layer.as_ref(),
+            &font,
+            master,
+        );
+
         ui.add_space(8.0);
         ui.horizontal(|ui| {
             if widgets::button(ui, t("Tidy up"), widgets::ButtonKind::Ghost).clicked() {
@@ -872,6 +883,154 @@ fn multi_selection(app: &mut RunesApp, ui: &mut Ui, ids: &[u64]) {
                 }
             }
         });
+}
+
+/// Tracing image controls for the active layer.
+fn background_section(
+    app: &mut RunesApp,
+    ui: &mut Ui,
+    rune_id: u64,
+    layer_id: u64,
+    layer: Option<&crate::model::Layer>,
+    font: &crate::model::Font,
+    master: usize,
+) {
+    let Some(layer) = layer else { return };
+    widgets::section_label(ui, t("Background image"));
+    let Some(image) = layer.background.clone() else {
+        ui.label(
+            egui::RichText::new(t("Place a scan or sketch behind the outlines."))
+                .font(theme::font(10.5))
+                .color(ink::faint()),
+        );
+        ui.add_space(4.0);
+        if widgets::button(ui, t("Load image…"), widgets::ButtonKind::Secondary).clicked() {
+            app.actions.push(Action::LoadBackgroundImage);
+        }
+        return;
+    };
+
+    let texture = app.background_images.get(ui.ctx(), &image.path);
+    let file_name = std::path::Path::new(&image.path)
+        .file_name()
+        .map(|name| name.to_string_lossy().to_string())
+        .unwrap_or_else(|| image.path.clone());
+    let shown = if file_name.chars().count() > 26 {
+        let mut short: String = file_name.chars().take(25).collect();
+        short.push('…');
+        short
+    } else {
+        file_name
+    };
+    ui.horizontal(|ui| {
+        ui.label(
+            egui::RichText::new(shown)
+                .font(theme::font_bold(11.0))
+                .color(ink::text()),
+        )
+        .on_hover_text(&image.path);
+        ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
+            if widgets::icon_button(ui, Icon::Trash, 22.0, t("Remove image")).clicked() {
+                app.actions.push(Action::RemoveBackgroundImage);
+            }
+            if widgets::icon_button(ui, Icon::Folder, 22.0, t("Replace image")).clicked() {
+                app.actions.push(Action::LoadBackgroundImage);
+            }
+        });
+    });
+    match &texture {
+        Ok(texture) => {
+            ui.label(
+                egui::RichText::new(format!("{} × {} px", texture.size[0], texture.size[1]))
+                    .font(theme::font(9.5))
+                    .color(ink::faint()),
+            );
+        }
+        Err(error) => {
+            ui.label(
+                egui::RichText::new(t("Image file not found"))
+                    .font(theme::font(9.5))
+                    .color(Color32::from_rgb(178, 74, 58)),
+            )
+            .on_hover_text(error);
+        }
+    }
+    ui.add_space(2.0);
+
+    let mut visible = image.visible;
+    if widgets::checkbox(ui, &mut visible, t("Show image")).changed() {
+        if let Some(doc) = app.doc.as_mut() {
+            doc.update_background_image(rune_id, layer_id, |image| image.visible = visible);
+        }
+    }
+    ui.horizontal(|ui| {
+        widgets::field_label(ui, t("Opacity"));
+        let mut opacity = (image.opacity as f64 * 100.0).clamp(0.0, 100.0);
+        if ui
+            .add(
+                egui::Slider::new(&mut opacity, 5.0..=100.0)
+                    .show_value(false)
+                    .trailing_fill(true),
+            )
+            .changed()
+        {
+            if let Some(doc) = app.doc.as_mut() {
+                doc.update_background_image(rune_id, layer_id, |image| {
+                    image.opacity = (opacity / 100.0) as f32;
+                });
+            }
+        }
+        ui.label(
+            egui::RichText::new(format!("{opacity:.0} %"))
+                .font(theme::font(9.5))
+                .color(ink::faint()),
+        );
+    });
+    ui.horizontal(|ui| {
+        widgets::field_label(ui, t("Image scale"));
+        let mut percent = image.scale * 100.0;
+        if widgets::number_input(ui, &mut percent, "%", 58.0).changed() {
+            let scale = (percent / 100.0).clamp(0.01, 40.0);
+            if let Some(doc) = app.doc.as_mut() {
+                doc.update_background_image(rune_id, layer_id, |image| image.scale = scale);
+            }
+        }
+        if let Ok(texture) = &texture {
+            let height = texture.size[1] as f64;
+            if height > 0.0
+                && widgets::icon_button(ui, Icon::Scale, 22.0, t("Fit to em")).clicked()
+            {
+                let scale = font.units_per_em / height;
+                let advance = layer.width;
+                let width_units = texture.size[0] as f64 * scale;
+                let top = font.master_at(master).ascender;
+                if let Some(doc) = app.doc.as_mut() {
+                    doc.update_background_image(rune_id, layer_id, |image| {
+                        image.scale = scale;
+                        image.x = (advance - width_units) * 0.5;
+                        image.y = top;
+                    });
+                }
+            }
+        }
+    });
+    ui.horizontal(|ui| {
+        widgets::field_label(ui, "X");
+        let mut x = image.x;
+        if widgets::number_input(ui, &mut x, "", 54.0).changed() {
+            if let Some(doc) = app.doc.as_mut() {
+                doc.update_background_image(rune_id, layer_id, |image| image.x = x);
+            }
+        }
+        ui.add_space(6.0);
+        widgets::field_label(ui, "Y");
+        let mut y = image.y;
+        if widgets::number_input(ui, &mut y, "", 54.0).changed() {
+            if let Some(doc) = app.doc.as_mut() {
+                doc.update_background_image(rune_id, layer_id, |image| image.y = y);
+            }
+        }
+    });
 }
 
 fn preview_card(ui: &mut Ui, font: &crate::model::Font, rune: &crate::model::Rune, master: usize) {

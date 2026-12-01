@@ -301,6 +301,7 @@ pub fn checkbox(ui: &mut Ui, value: &mut bool, label: &str) -> Response {
         .layout_no_wrap(label.to_string(), font, ink::muted());
     let size = Vec2::new(17.0 + 8.0 + galley.size().x, 22.0);
     let (rect, mut response) = ui.allocate_exact_size(size, Sense::click());
+    crate::ui::hits::record(ui, label, rect);
     let box_rect = Rect::from_min_size(
         Pos2::new(rect.left(), rect.center().y - 7.5),
         Vec2::splat(15.0),

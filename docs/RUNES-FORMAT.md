@@ -122,7 +122,8 @@ Master. Interpolation folgt in Phase 4.
   "guides": [],
   "visible": true,
   "locked": false,
-  "mask": false
+  "mask": false,
+  "background": null
 }
 ```
 
@@ -139,6 +140,35 @@ leere Maske blendet alles darunter aus; eine Maske auf der untersten Ebene hat
 nichts zu beschneiden. Das Feld wurde ohne Versionswechsel ergänzt: ältere
 Dateien ohne `mask` laden unverändert als `false`, das Format bleibt bei
 `formatVersion: 1`.
+
+#### Hintergrundbild
+
+`background` ist optional und beschreibt ein Referenzbild, das hinter den
+Konturen dieser Ebene gezeichnet wird:
+
+```json
+{
+  "path": "C:/scans/a-reference.png",
+  "x": -87,
+  "y": 828,
+  "scale": 1.2,
+  "opacity": 0.5,
+  "visible": true
+}
+```
+
+- `path` ist ein absoluter Pfad. Die Bilddatei bleibt außerhalb des Dokuments;
+  Runes liest sie beim Zeichnen und lädt sie neu, sobald sich die Datei ändert.
+  Fehlt die Datei, bleibt der Eintrag erhalten und der Inspector zeigt eine
+  Warnung, statt das Bild zu entfernen.
+- `x` und `y` sind die Position der linken oberen Bildecke in
+  Fontkoordinaten; `y` wird nach oben positiv gemessen.
+- `scale` ist die Anzahl Font-Einheiten pro Bildpixel. `opacity` liegt
+  zwischen 0 und 1, `visible` schaltet nur die Anzeige um.
+- Unterstützt werden PNG, JPEG, BMP und WebP.
+- Das Feld wurde ohne Versionswechsel ergänzt: ältere Dateien ohne
+  `background` laden als `null`, und ältere Runes-Versionen ignorieren das
+  zusätzliche Feld. Das Format bleibt bei `formatVersion: 1`.
 
 ### Anchors
 
