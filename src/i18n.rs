@@ -1142,7 +1142,7 @@ const DE: &[(&str, &str)] = &[
     ("Locked", "Gesperrt"),
     ("Tags", "Tags"),
     ("separated by commas", "durch Komma getrennt"),
-    ("Export name", "Exportname"),
+    ("Export name", "PS-Name"),
     ("automatic", "automatisch"),
     ("Paths", "Pfade"),
     ("Add a note", "Notiz hinzufügen"),

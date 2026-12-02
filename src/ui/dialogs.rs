@@ -294,12 +294,7 @@ pub fn show(app: &mut RunesApp, ctx: &egui::Context) {
                     ui.horizontal(|ui| {
                         widgets::field_label(ui, t("Node size"));
                         let mut size = app.prefs.node_size;
-                        if ui
-                            .add(
-                                egui::Slider::new(&mut size, 0.7..=1.6)
-                                    .show_value(false)
-                                    .trailing_fill(true),
-                            )
+                        if widgets::slider(ui, egui::Slider::new(&mut size, 0.7..=1.6).show_value(false))
                             .changed()
                         {
                             app.prefs.node_size = size;
@@ -1778,11 +1773,7 @@ fn interpolation_tab(ui: &mut Ui, state: &mut FontInfoState) {
     ui.horizontal(|ui| {
         ui.vertical(|ui| {
             widgets::field_label(ui, t("Position"));
-            let response = ui.add(
-                egui::Slider::new(&mut interpolation.t, 0.0..=100.0)
-                    .suffix("%")
-                    .trailing_fill(true),
-            );
+            let response = widgets::slider(ui, egui::Slider::new(&mut interpolation.t, 0.0..=100.0).suffix("%"));
             crate::ui::hits::record(ui, "fontinfo.interpolate.position", response.rect);
             if response.changed() {
                 interpolation.error = None;

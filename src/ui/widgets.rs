@@ -449,6 +449,18 @@ pub fn number_input(ui: &mut Ui, value: &mut f64, suffix: &str, width: f32) -> R
     inner.inner
 }
 
+/// Slider with a rail that shows on every surface.
+pub fn slider(ui: &mut Ui, slider: egui::Slider<'_>) -> Response {
+    ui.scope(|ui| {
+        let visuals = ui.visuals_mut();
+        visuals.widgets.inactive.bg_fill = surface::border();
+        visuals.widgets.inactive.fg_stroke.color = ink::text();
+        visuals.selection.bg_fill = ink::accent_dark();
+        ui.add(slider.trailing_fill(true))
+    })
+    .inner
+}
+
 /// Shortest text that keeps two decimals.
 pub fn format_number(value: f64) -> String {
     let text = format!("{value:.2}");

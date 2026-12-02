@@ -1253,12 +1253,7 @@ fn background_section(
     ui.horizontal(|ui| {
         widgets::field_label(ui, t("Opacity"));
         let mut opacity = (image.opacity as f64 * 100.0).clamp(0.0, 100.0);
-        if ui
-            .add(
-                egui::Slider::new(&mut opacity, 5.0..=100.0)
-                    .show_value(false)
-                    .trailing_fill(true),
-            )
+        if widgets::slider(ui, egui::Slider::new(&mut opacity, 5.0..=100.0).show_value(false))
             .changed()
         {
             if let Some(doc) = app.doc.as_mut() {
