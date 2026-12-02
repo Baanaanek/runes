@@ -158,45 +158,39 @@ pub fn now_secs() -> u64 {
         .unwrap_or(0)
 }
 
-/// "Today, 13:36" style date for the start window.
 pub fn relative_time(then: u64) -> String {
-    let now = now_secs();
-    if now < then {
-        return crate::i18n::t("Just now").to_string();
-    }
-    let delta = now - then;
-    if delta < 90 {
-        return crate::i18n::t("Just now").to_string();
-    }
-    if delta < 60 * 60 {
-        return crate::tr!("{} min ago", delta / 60);
-    }
-    let date = civil_from_days((then / 86_400) as i64);
-    let now_date = civil_from_days((now / 86_400) as i64);
-    let time = format!("{:02}:{:02}", (then % 86_400) / 3600, (then % 60) as u64);
-    let _ = time;
-    let carrots = (then % 86_400) / 3600;
-    let minutes = (then % 3600) / 60;
-    if date == now_date {
-        format!("{}, {:02}:{:02}", crate::i18n::t("Today"), carrots, minutes)
-    } else if now_date.1 == date.1 && now_date.0 == date.0 && now_date.2 - date.2 == 1 {
-        format!("{}, {:02}:{:02}", crate::i18n::t("Yesterday"), carrots, minutes)
-    } else {
-        format!("{:04}-{:02}-{:02}", date.0, date.1, date.2)
+    let local = |seconds: u64| {
+        let seconds = i64::try_from(seconds).ok()?;
+        let time = chrono::DateTime::from_timestamp(seconds, 0)?;
+        Some(time.with_timezone(&chrono::Local).naive_local())
+    };
+    match (local(then), local(now_secs())) {
+        (Some(then), Some(now)) => relative_label(then, now),
+        _ => String::new(),
     }
 }
 
-fn civil_from_days(z: i64) -> (i64, u32, u32) {
-    let z = z + 719_468;
-    let era = if z >= 0 { z } else { z - 146_096 } / 146_097;
-    let doe = (z - era * 146_097) as u64;
-    let yoe = (doe - doe / 1460 + doe / 36_524 - doe / 146_096) / 365;
-    let y = yoe as i64 + era * 400;
-    let doy = doe - (365 * yoe + yoe / 4 - yoe / 100);
-    let mp = (5 * doy + 2) / 153;
-    let d = (doy - (153 * mp + 2) / 5 + 1) as u32;
-    let m = if mp < 10 { mp + 3 } else { mp - 9 } as u32;
-    (if m <= 2 { y + 1 } else { y }, m, d)
+/// Both times are local, because "yesterday" is a matter of the calendar on
+/// the wall and not of UTC.
+fn relative_label(then: chrono::NaiveDateTime, now: chrono::NaiveDateTime) -> String {
+    use crate::i18n::t;
+    let passed = now.signed_duration_since(then);
+    let days = now.date().signed_duration_since(then.date()).num_days();
+    if passed.num_seconds() < 90 {
+        t("Just now").to_string()
+    } else if passed.num_minutes() < 60 {
+        crate::tr!("{} min ago", passed.num_minutes())
+    } else if days == 0 {
+        format!("{}, {}", t("Today"), then.format("%H:%M"))
+    } else if days == 1 {
+        format!("{}, {}", t("Yesterday"), then.format("%H:%M"))
+    } else {
+        let pattern = match crate::i18n::lang() {
+            crate::i18n::Lang::De => "%d.%m.%Y",
+            crate::i18n::Lang::En => "%Y-%m-%d",
+        };
+        then.format(pattern).to_string()
+    }
 }
 
 #[cfg(test)]
@@ -204,20 +198,26 @@ mod tests {
     use super::*;
 
     #[test]
-    fn civil_dates() {
-        assert_eq!(civil_from_days(0), (1970, 1, 1));
-        assert_eq!(civil_from_days(20_000), (2024, 10, 4));
-    }
-
-    #[test]
-    fn relative_time_formats() {
+    fn relative_times_follow_the_local_calendar() {
+        let time = |text: &str| {
+            chrono::NaiveDateTime::parse_from_str(text, "%Y-%m-%d %H:%M").unwrap()
+        };
+        let label = |then: &str, now: &str| relative_label(time(then), time(now));
         crate::i18n::set_lang(crate::i18n::Lang::En);
-        let now = now_secs();
-        assert_eq!(relative_time(now), "Just now");
-        assert!(relative_time(now.saturating_sub(7200)).starts_with("Today"));
+        assert_eq!(label("2026-05-04 10:00", "2026-05-04 10:01"), "Just now");
+        assert_eq!(label("2026-05-04 10:00", "2026-05-04 09:00"), "Just now");
+        assert_eq!(label("2026-05-04 23:50", "2026-05-05 00:20"), "30 min ago");
+        assert_eq!(label("2026-05-04 00:30", "2026-05-04 23:50"), "Today, 00:30");
+        assert_eq!(label("2026-05-04 00:30", "2026-05-05 23:50"), "Yesterday, 00:30");
+        // The day before the first of a month or year is still yesterday.
+        assert_eq!(label("2026-04-30 18:05", "2026-05-01 08:00"), "Yesterday, 18:05");
+        assert_eq!(label("2025-12-31 18:05", "2026-01-01 08:00"), "Yesterday, 18:05");
+        assert_eq!(label("2026-04-01 18:05", "2026-05-02 08:00"), "2026-04-01");
         crate::i18n::set_lang(crate::i18n::Lang::De);
-        assert_eq!(relative_time(now), "Gerade eben");
-        assert!(relative_time(now.saturating_sub(7200)).starts_with("Heute"));
+        assert_eq!(label("2025-12-31 18:05", "2026-01-01 08:00"), "Gestern, 18:05");
+        assert_eq!(label("2025-12-30 18:05", "2026-01-01 08:00"), "30.12.2025");
+        assert_eq!(relative_time(now_secs()), "Gerade eben");
+        assert_eq!(relative_time(u64::MAX), "");
     }
 
     #[test]
