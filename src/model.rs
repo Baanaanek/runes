@@ -775,6 +775,17 @@ impl Default for Component {
 }
 
 impl Component {
+    /// A plain reference at the position of the base rune.
+    pub fn new(base: impl Into<String>) -> Self {
+        Self {
+            base: base.into(),
+            transform: Affine::IDENTITY,
+            semantic: ComponentSemantic::Plain,
+            anchor: String::new(),
+            parent_anchor: String::new(),
+        }
+    }
+
     /// The anchor that keeps a cap, corner or smart component attached. If the
     /// named anchor is missing, the visual centre of the base layer is used so
     /// the component still transforms around a stable point.

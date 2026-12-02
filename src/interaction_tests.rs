@@ -316,96 +316,6 @@ fn sample_path(name: &str) -> PathBuf {
     temp_dir().join(name)
 }
 
-fn font_table<'a>(bytes: &'a [u8], tag: &[u8; 4]) -> &'a [u8] {
-    let count = u16::from_be_bytes([bytes[4], bytes[5]]) as usize;
-    for index in 0..count {
-        let at = 12 + index * 16;
-        if &bytes[at..at + 4] == tag {
-            let offset = u32::from_be_bytes(bytes[at + 8..at + 12].try_into().unwrap()) as usize;
-            let length = u32::from_be_bytes(bytes[at + 12..at + 16].try_into().unwrap()) as usize;
-            return &bytes[offset..offset + length];
-        }
-    }
-    panic!("missing table {:?}", std::str::from_utf8(tag));
-}
-
-fn font_u16(data: &[u8], at: usize) -> u16 {
-    u16::from_be_bytes([data[at], data[at + 1]])
-}
-
-fn font_u32(data: &[u8], at: usize) -> u32 {
-    u32::from_be_bytes([data[at], data[at + 1], data[at + 2], data[at + 3]])
-}
-
-fn font_cmap_glyph(cmap: &[u8], wanted: u16) -> Option<u16> {
-    let count = font_u16(cmap, 2) as usize;
-    let mut subtable = None;
-    for index in 0..count {
-        let at = 4 + index * 8;
-        if font_u16(cmap, at) == 3 && font_u16(cmap, at + 2) == 1 {
-            subtable = Some(font_u32(cmap, at + 4) as usize);
-        }
-    }
-    let at = subtable?;
-    let segments = font_u16(cmap, at + 6) as usize / 2;
-    let end_at = at + 14;
-    let start_at = end_at + segments * 2 + 2;
-    let delta_at = start_at + segments * 2;
-    let range_at = delta_at + segments * 2;
-    for index in 0..segments {
-        let start = font_u16(cmap, start_at + index * 2);
-        let end = font_u16(cmap, end_at + index * 2);
-        if (start..=end).contains(&wanted) {
-            if font_u16(cmap, range_at + index * 2) == 0 {
-                return Some(wanted.wrapping_add(font_u16(cmap, delta_at + index * 2)));
-            }
-        }
-    }
-    None
-}
-
-fn gvar_point_deltas(data: &[u8], cursor: &mut usize, count: usize) -> usize {
-    let mut seen = 0;
-    while seen < count {
-        let control = data[*cursor] as usize;
-        *cursor += 1;
-        if control & 0x80 != 0 {
-            seen += (control & 0x7f) + 1;
-        } else if control & 0x40 != 0 {
-            let run = (control & 0x3f) + 1;
-            *cursor += run * 2;
-            seen += run;
-        } else {
-            let run = (control & 0x3f) + 1;
-            *cursor += run;
-            seen += run;
-        }
-    }
-    seen
-}
-
-fn gvar_skip_points(data: &[u8], cursor: &mut usize) -> usize {
-    let first = data[*cursor];
-    *cursor += 1;
-    let count = if first & 0x80 != 0 {
-        let high = (first & 0x7f) as usize;
-        let low = data[*cursor] as usize;
-        *cursor += 1;
-        high << 8 | low
-    } else {
-        first as usize
-    };
-    let mut seen = 0usize;
-    while seen < count {
-        let header = data[*cursor];
-        *cursor += 1;
-        let run = (header & 0x7f) as usize + 1;
-        *cursor += if header & 0x80 != 0 { run * 2 } else { run };
-        seen += run;
-    }
-    count
-}
-
 fn command() -> Modifiers {
     Modifiers::COMMAND
 }
@@ -3702,71 +3612,18 @@ fn variable_export_dialog_writes_fvar_gvar_and_document_roundtrips() {
             String::from_utf8_lossy(tag)
         );
     }
-    let fvar = font_table(&bytes, b"fvar");
-    assert_eq!(font_u16(fvar, 8), 3, "wght, wdth and CSTM");
-    assert_eq!(font_u16(fvar, 12), 1, "named instance");
-    assert_eq!(&fvar[16..20], b"wght");
-    assert_eq!(&fvar[36..40], b"wdth");
-    assert_eq!(&fvar[56..60], b"CSTM");
-    let instance_at = 16 + 3 * 20;
-    assert_eq!(font_u32(fvar, instance_at + 4), 700 * 65_536);
-    assert_eq!(font_u32(fvar, instance_at + 8), 125 * 65_536);
-    assert_eq!(font_u32(fvar, instance_at + 12), 65_536);
-
-    let gvar = font_table(&bytes, b"gvar");
-    assert_eq!(font_u16(gvar, 4), 3);
-    assert_eq!(font_u16(gvar, 12), font_u16(font_table(&bytes, b"maxp"), 4));
-    let cmap = font_table(&bytes, b"cmap");
-    let glyf = font_table(&bytes, b"glyf");
-    let loca = font_table(&bytes, b"loca");
-    let gid = font_cmap_glyph(cmap, b'A' as u16).expect("A mapping") as usize;
-    let glyph_start = font_u32(loca, gid * 4) as usize;
-    let contours = i16::from_be_bytes([glyf[glyph_start], glyf[glyph_start + 1]]) as usize;
-    let points = if contours == 0 {
-        0
-    } else {
-        font_u16(glyf, glyph_start + 10 + (contours - 1) * 2) as usize + 1
-    };
-    let data_start = font_u32(gvar, 16) as usize;
-    let long_offsets = font_u16(gvar, 14) & 1 != 0;
-    let gvar_offset = |index: usize| -> usize {
-        if long_offsets {
-            font_u32(gvar, 20 + index * 4) as usize
-        } else {
-            font_u16(gvar, 20 + index * 2) as usize * 2
-        }
-    };
-    let glyph_start = data_start + gvar_offset(gid);
-    let glyph_end = data_start + gvar_offset(gid + 1);
-    let glyph_data = &gvar[glyph_start..glyph_end];
-    assert!(!glyph_data.is_empty(), "A has gvar data");
-    let tuples = font_u16(glyph_data, 0) as usize & 0x0fff;
-    let mut data_cursor = font_u16(glyph_data, 2) as usize;
-    for index in 0..tuples {
-        let header = 4 + index * (4 + 2 * 3);
-        let size = font_u16(glyph_data, header) as usize;
-        assert_eq!(font_u16(glyph_data, header + 2) & 0x8000, 0x8000);
-        let end = data_cursor + size;
-        let mut cursor = data_cursor;
-        assert_eq!(gvar_skip_points(&glyph_data[..end], &mut cursor), points + 4);
-        assert_eq!(gvar_point_deltas(&glyph_data[..end], &mut cursor, points + 4), points + 4);
-        assert_eq!(gvar_point_deltas(&glyph_data[..end], &mut cursor, points + 4), points + 4);
-        assert_eq!(cursor, end);
-        data_cursor = end;
+    let mut face = ttf_parser::Face::parse(&bytes, 0).expect("variable font parses");
+    let axes: Vec<String> =
+        face.variation_axes().into_iter().map(|axis| axis.tag.to_string()).collect();
+    assert_eq!(axes, ["wght", "wdth", "CSTM"]);
+    let glyph = face.glyph_index('A').expect("A mapping");
+    let regular = face.glyph_hor_advance(glyph).unwrap();
+    let outline = face.glyph_bounding_box(glyph).unwrap();
+    for (tag, value) in [(b"wght", 700.0), (b"wdth", 125.0), (b"CSTM", 1.0)] {
+        face.set_variation(ttf_parser::Tag::from_bytes(tag), value).unwrap();
     }
-    let hvar = font_table(&bytes, b"HVAR");
-    let ivs = font_u32(hvar, 4) as usize;
-    assert_eq!(font_u16(hvar, ivs), 1, "HVAR item variation store format");
-    let item_data = ivs + font_u32(hvar, ivs + 8) as usize;
-    assert_eq!(font_u16(hvar, item_data), font_u16(font_table(&bytes, b"maxp"), 4));
-    assert_eq!(font_u16(hvar, item_data + 2), 1, "one advance region");
-    assert_eq!(font_u16(hvar, item_data + 4), 1, "one advance region index");
-    let delta_at = item_data + 6 + 2 + gid * 2;
-    assert_eq!(
-        i16::from_be_bytes([hvar[delta_at], hvar[delta_at + 1]]),
-        40,
-        "HVAR advance delta matches the gvar phantom points"
-    );
+    assert_eq!(face.glyph_hor_advance(glyph), Some(regular + 40));
+    assert_eq!(face.glyph_bounding_box(glyph).unwrap().x_min, outline.x_min + 110);
     assert!(!ui.app.doc.as_ref().unwrap().dirty, "export is read-only");
 
     let reopened = Document::open(&document_path).expect("reopen variable document");
