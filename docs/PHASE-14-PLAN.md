@@ -58,6 +58,30 @@ kein Asset und kein Icon übernommen.
   Anker; dieselben Tasten entfernen ohne Ankerauswahl die ausgewählten
   Konturknoten.
 
+### Komponenten
+
+- **Smart-, Cap- und Corner-Components — Status: umgesetzt und getestet.**
+  Jede Komponente trägt eine Semantik (`Normal`, `Smart`, `Kappe`, `Ecke`),
+  einen optionalen Basis-Anker und einen optionalen Ziel-Anker. Die Felder
+  werden im `.runes`-Format als `semantic`, `anchor` und `parentAnchor`
+  gespeichert; fehlende Felder in älteren Projekten werden als `Normal` mit
+  leeren Ankern geladen. Ein Roundtrip- und ein Altdatei-Test sichern das ab.
+- **Auflösung:** Smart-Komponenten richten ihren Basis-Anker am gleichnamigen
+  Anker der Zielebene aus; Kappen und Ecken behalten ihre Form und bleiben am
+  Anker befestigt. Für diese drei Semantiken entfernt die Auflösung Scherung
+  und nichtuniforme Skalierung (Rotation, Spiegelung und uniformer Maßstab
+  bleiben erhalten), damit Strichstärken und Ecken nicht verzerren. Rendering,
+  Canvas, Decompose und die SVG-/OpenType-Exporte nutzen dieselbe zentrale
+  Auflösung; Unit-Tests decken Plain-Erhalt, Rigidität, Ankerposition,
+  Smart-Ausrichtung, fehlende Basen und degenerierte Skalierung ab.
+- **UI:** Der Edit-Inspektor zeigt pro Komponente eine Rollenwahl, die
+  Ankerfelder und einen farbigen Status-Badge; die Zeichenfläche markiert den
+  aufgelösten Cap-/Corner-/Smart-Anker mit Ring und Beschriftung. Der
+  egui-Interaktionstest setzt Rolle und beide Anker über echte Klicks und
+  Tastatureingaben und prüft anschließend das Dokument.
+- **Weiterhin offen:** Bracket-/Brace-Ebenen, automatische Feature-Generierung,
+  Kompatibilitätsansicht und WOFF/WOFF2.
+
 ### Zeichenabdeckung
 
 Die eingebauten Rune-Sets folgen dem Aufbau des Glyphs-Startfensters: Das
@@ -132,21 +156,19 @@ professionelle Produktion früh nötig“, B „wichtig, aber nachrangig“, C
 
 ### A — Zeichnen und Komponenten
 
-1. **Smart Components** (intelligente Komponenten): Komponenten, die ihre Form
-   an den Kontext anpassen, etwa ein Akzent, der über unterschiedlich breiten
-   Buchstaben sitzt.
-2. **Corner Components und Cap Components**: wiederverwendbare Eck- und
-   Kappenformen, die an Pfadenden und Ecken eingesetzt werden.
-3. **Bracket Layers**: Alternativformen pro Rune für bestimmte
+1. **Bracket Layers**: Alternativformen pro Rune für bestimmte
    Achsenbereiche, automatisch beim Variablen-Export ausgewählt.
-4. **Brace Layers**: Zwischenebenen für die Interpolation, die nur an einer
+2. **Brace Layers**: Zwischenebenen für die Interpolation, die nur an einer
    bestimmten Position im Designraum wirken.
-5. **Kompatibilitätsansicht**: Master nebeneinander legen und inkompatible
+3. **Kompatibilitätsansicht**: Master nebeneinander legen und inkompatible
    Knoten, Komponenten und Anker markieren, bevor die Interpolation abbricht.
-6. **Filter**: Versatz, Ecken abrunden, Transformieren, Pfade vereinfachen und
+4. **Filter**: Versatz, Ecken abrunden, Transformieren, Pfade vereinfachen und
    weitere nicht-destruktive Filter mit Vorschau.
-7. **Pixel-Vorschau/Pixel-Werkzeug**: Rastervorschau für Bildschirmschriften
+5. **Pixel-Vorschau/Pixel-Werkzeug**: Rastervorschau für Bildschirmschriften
    und ein Werkzeug zum Setzen von Pixeln.
+
+Smart-, Cap- und Corner-Components sind umgesetzt und getestet; sie stehen
+weiter oben unter „In dieser Phase bereits umgesetzt“.
 
 ### A — Metriken und OpenType
 
@@ -215,8 +237,9 @@ professionelle Produktion früh nötig“, B „wichtig, aber nachrangig“, C
    kombinierende Zeichen, Greek Extended und Cyrillic Supplement sind
    umgesetzt. Die aus Glyphs übernommenen Unterkategorien sind in der
    Seitenleiste sichtbar und filterbar.
-2. **14.2 Kompatibilität und Komponenten:** Kompatibilitätsansicht, Anker-
-   Ausrichtung, Smart/Cap/Corner Components.
+2. **14.2 Kompatibilität und Komponenten:** Smart/Cap/Corner Components sind
+   umgesetzt und getestet; offen bleiben Kompatibilitätsansicht und die
+   allgemeine Marken-Anker-Ausrichtung.
 3. **14.3 OpenType-Produktion:** GPOS-Kerning, automatische Feature-Erzeugung,
    Ausrichtungszonen, `STAT`/`avar`, WOFF/WOFF2.
 4. **14.4 Oberfläche und Komfort:** Proofing, Historienliste, Glyphen-Notizen,

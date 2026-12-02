@@ -183,12 +183,20 @@ Komponenten, Ankern, einer Sicherungsebene und Kerning liegt unter
 - Komponenten auflösen (Path → Decompose Components): ersetzt alle Komponenten
   der aktiven Masterebene durch die transformierten Pfade ihrer BasisRunen,
   inklusive verschachtelter Komponenten. Fehlende Basen und Zyklen bleiben
-  unverändert; Anker-Ausrichtung wird (wie beim Rendern) nicht angewendet.
+  unverändert. Smart-, Cap- und Corner-Komponenten werden über denselben
+  aufgelösten, starren Transform wie beim Rendern eingebaut; normale
+  Komponenten behalten ihren affine Transform.
 - Komponenten anlegen (Rune → Create Component from Selection): verschiebt die
   ausgewählten Pfade der aktiven Ebene in eine neue, nicht exportierte
   BasisRune `<Rune>.part` und ersetzt sie an der Position des ersten Pfades
   durch eine Komponente. Alle ausgewählten Pfade landen in einer Komponente;
   nur die aktive Masterebene wird verändert.
+- Komponenten-Semantik im Edit-Inspektor: pro Komponente Normal, Smart, Kappe
+  oder Ecke wählen, Basis-Anker und Ziel-Anker eintragen. Smart richtet den
+  Basis-Anker am gleichnamigen Anker der Zielebene aus; Kappe und Ecke bleiben
+  starr am Anker. Die Zeichenfläche markiert den aufgelösten Anker farbig.
+  Die Felder roundtrippen im `.runes`-Format; ältere Projekte laden ohne
+  Semantik als Normal.
 - Anker-Editor (Werkzeug „Anker“, Taste A): Klick auf die Zeichenfläche legt
   einen Anker mit ganzzahligen Koordinaten an, Klick auf einen vorhandenen
   Anker wählt ihn aus, Ziehen verschiebt ihn, Entf löscht ihn. Der Inspector
@@ -1023,9 +1031,10 @@ Schritten.
     Anzahl und filtert darin, auch kombiniert mit einer Sprache.
     **Offen in Phase 14:** weitere Filter, sowie die in
     [docs/PHASE-14-PLAN.md](docs/PHASE-14-PLAN.md) gesammelten
-    Produktionsfunktionen aus dem Glyphs-Handbuch (Smart/Cap/Corner
-    Components, Bracket-/Brace-Ebenen, Ausrichtungszonen, Filter,
-    Feature-Generierung, Kompatibilitätsansicht, WOFF/WOFF2 und mehr).
+    Produktionsfunktionen aus dem Glyphs-Handbuch (Bracket-/Brace-Ebenen,
+    Ausrichtungszonen, Filter, Feature-Generierung, Kompatibilitätsansicht,
+    WOFF/WOFF2 und mehr). Smart-, Cap- und Corner-Components sind umgesetzt
+    und getestet.
     Das `.runes`-Format bleibt bei Version 4. Version 0.9.0 ist als
     Windows-Release mit Installer veröffentlicht; die Prüfungen stehen in
     [docs/RELEASE-AUDIT-0.9.0.md](docs/RELEASE-AUDIT-0.9.0.md).
