@@ -338,7 +338,7 @@ fn start_window_creates_document_from_rune_sets() {
     assert_eq!(ui.app.mode, Mode::Start);
     assert!(ui.app.doc.is_none());
 
-    ui.click("Erste Schritte");
+    ui.click("Neu aus Runensätzen…");
     assert!(matches!(ui.app.modal, Modal::NewDocument(_)));
 
     let greek = crate::glyphsets::all_sets()
@@ -370,7 +370,7 @@ fn start_window_creates_document_from_rune_sets() {
 #[test]
 fn new_document_can_start_with_combining_marks() {
     let mut ui = Ui::new();
-    ui.click("Erste Schritte");
+    ui.click("Neu aus Runensätzen…");
 
     let basic = crate::glyphsets::all_sets()
         .into_iter()
@@ -404,7 +404,7 @@ fn new_document_can_start_with_combining_marks() {
 #[test]
 fn new_document_can_start_with_latin_extended_d_via_search() {
     let mut ui = Ui::new();
-    ui.click("Erste Schritte");
+    ui.click("Neu aus Runensätzen…");
     ui.click("newdoc.set.basic-latin");
 
     ui.click("newdoc.search");
@@ -453,7 +453,9 @@ fn new_document_can_start_with_latin_extended_d_via_search() {
 #[test]
 fn new_document_set_tiles_do_not_overlap() {
     let mut ui = Ui::new();
-    ui.click("Erste Schritte");
+    ui.click("Neu aus Runensätzen…");
+    // The first frame of a window only measures its contents.
+    ui.frame();
 
     let mut tiles: Vec<(String, Rect)> = hits::keys()
         .into_iter()
@@ -2661,7 +2663,7 @@ fn release_audit_full_journey_survives_restart_and_exports() {
     // First session: create from the start window, add a rune, edit geometry,
     // undo/redo, and save through the real shortcuts.
     let mut first = Ui::new();
-    first.click("Erste Schritte");
+    first.click("Neu aus Runensätzen…");
     assert!(matches!(first.app.modal, Modal::NewDocument(_)));
     first.click("Dokument erstellen");
     assert_eq!(first.app.mode, Mode::Font);

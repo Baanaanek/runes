@@ -152,9 +152,12 @@ pub fn show(app: &mut RunesApp, ui: &mut Ui) {
                     ui.painter().rect_filled(rule, Radius::FULL, ink::accent());
                 });
                 ui.add_space(theme::space::XXL);
-                link_row(app, ui, Icon::Book, t("Getting Started"), Action::NewFromSets);
+                link_row(app, ui, Icon::RuneSet, t("New from Rune Sets…"), Action::NewFromSets);
+                link_row(app, ui, Icon::Book, t("Getting Started"), Action::Handbook);
                 link_row(app, ui, Icon::Keyboard, t("Keyboard Shortcuts"), Action::Shortcuts);
-                link_row(app, ui, Icon::Settings, t("Font Settings"), Action::FontInfo);
+                if app.doc.is_some() {
+                    link_row(app, ui, Icon::Settings, t("Font Settings"), Action::FontInfo);
+                }
                 link_row(app, ui, Icon::Info, t("About Runes"), Action::About);
 
                 ui.with_layout(Layout::bottom_up(Align::Min), |ui| {
@@ -223,11 +226,7 @@ fn link_row(app: &mut RunesApp, ui: &mut Ui, icon: Icon, label: &str, action: Ac
         );
     }
     if response.clicked() {
-        if matches!(action, Action::NewFromSets) {
-            app.modal = crate::app::Modal::NewDocument(crate::ui::dialogs::NewDocumentState::new());
-        } else {
-            app.actions.push(action);
-        }
+        app.actions.push(action);
     }
 }
 
