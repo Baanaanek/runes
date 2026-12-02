@@ -3997,12 +3997,12 @@ impl RunesApp {
     }
 }
 
-fn menu_begin(ui: &mut egui::Ui) {
+pub(crate) fn menu_begin(ui: &mut egui::Ui) {
     ui.set_width(theme::menu_width());
     ui.spacing_mut().item_spacing.y = theme::space::XXS;
 }
 
-fn menu_icon_item(
+pub(crate) fn menu_icon_item(
     ui: &mut egui::Ui,
     icon: Icon,
     text: &str,

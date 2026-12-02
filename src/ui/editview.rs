@@ -194,6 +194,7 @@ fn toolbar(app: &mut RunesApp, ui: &mut Ui) {
                         // professionals expect behind the same button.
                         let alternatives = tool_alternatives(tool);
                         response.context_menu(|ui| {
+                            crate::app::menu_begin(ui);
                             ui.label(
                                 egui::RichText::new(t("Alternative tools"))
                                     .font(theme::font_bold(theme::type_scale::CAPTION))
@@ -201,11 +202,12 @@ fn toolbar(app: &mut RunesApp, ui: &mut Ui) {
                             );
                             for alternative in alternatives {
                                 let shortcut = tool_shortcut(*alternative);
-                                let response = ui.button(format!(
-                                    "{}   {}",
-                                    alternative.label(),
-                                    shortcut
-                                ));
+                                let response = crate::app::menu_icon_item(
+                                    ui,
+                                    alternative.icon(),
+                                    &format!("{}\t{}", alternative.label(), shortcut),
+                                    true,
+                                );
                                 crate::ui::hits::record(
                                     ui,
                                     format!("tool.alternative.{}", alternative.label()),
