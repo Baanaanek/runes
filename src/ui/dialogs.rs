@@ -320,6 +320,17 @@ pub fn show(app: &mut RunesApp, ctx: &egui::Context) {
                     widgets::hairline(ui);
                     ui.add_space(theme::space::SM);
                     widgets::heading(ui, t("Appearance"));
+                    ui.horizontal(|ui| {
+                        for appearance in theme::Appearance::ALL {
+                            let active = app.prefs.appearance == appearance;
+                            let response = widgets::chip(ui, appearance.label(), active);
+                            crate::ui::hits::record(ui, format!("prefs.appearance.{appearance:?}"), response.rect);
+                            if response.clicked() && !active {
+                                app.prefs.appearance = appearance;
+                                changed = true;
+                            }
+                        }
+                    });
                     ui.add_space(theme::space::SM);
                     let mut show = app.prefs.show_start_window;
                     if widgets::checkbox(ui, &mut show, t("Show the start window on launch")).changed()

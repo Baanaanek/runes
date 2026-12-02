@@ -1427,6 +1427,9 @@ const DE: &[(&str, &str)] = &[
     ("Uppercase", "Großbuchstaben"),
     ("Lowercase", "Kleinbuchstaben"),
     ("Status", "Status"),
+    ("Light", "Hell"),
+    ("Dark", "Dunkel"),
+    ("Like the system", "Wie das System"),
 ];
 
 #[cfg(test)]

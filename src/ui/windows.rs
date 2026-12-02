@@ -353,7 +353,7 @@ fn group_header(ui: &mut Ui, check: Check, count: usize, expanded: bool) -> bool
     let chevron = if expanded { Icon::ChevronDown } else { Icon::ChevronRight };
     icons::paint(ui.painter(), at(9.0), chevron, ink::icon_muted(), 1.5);
     let (icon, color) = if check.is_error() {
-        (Icon::Warning, ink::accent_ink())
+        (Icon::Warning, ink::danger())
     } else {
         (Icon::Info, ink::icon_muted())
     };

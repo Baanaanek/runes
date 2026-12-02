@@ -494,6 +494,10 @@ impl RunesApp {
             // preferences, so labels in docs stay consistent.
             crate::i18n::set_lang(crate::i18n::Lang::De);
             app.forced_quit = true;
+            app.prefs.appearance = match std::env::var("RUNES_APPEARANCE").as_deref() {
+                Ok("dark") => theme::Appearance::Dark,
+                _ => theme::Appearance::Light,
+            };
             app.prepare_screenshot_scene();
             return app;
         }
@@ -3697,6 +3701,7 @@ impl RunesApp {
             .map(|doc| doc.title())
             .unwrap_or_else(|| t("Runes").to_string());
         ctx.send_viewport_cmd(egui::ViewportCommand::Title(window_title));
+        theme::set_dark(ctx, self.prefs.appearance.is_dark(ctx));
         if self.icon_gallery {
             self.show_icon_gallery(ctx);
             self.handle_screenshot(ctx);

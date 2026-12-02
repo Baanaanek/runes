@@ -1748,6 +1748,19 @@ fn the_sidebar_filters_by_status_and_tag() {
 }
 
 #[test]
+fn the_dark_palette_is_chosen_in_the_preferences() {
+    let mut ui = Ui::new();
+    ui.open_demo();
+    ui.app.actions.push(Action::Preferences);
+    ui.frame();
+    ui.frame();
+    ui.click("prefs.appearance.Dark");
+    assert!(crate::theme::is_dark() && ui.ctx.style().visuals.dark_mode);
+    ui.click("prefs.appearance.Light");
+    assert!(!crate::theme::is_dark());
+}
+
+#[test]
 fn control_tab_walks_through_the_tabs_both_ways() {
     let mut ui = Ui::new();
     ui.open_demo();

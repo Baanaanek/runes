@@ -46,6 +46,8 @@ pub struct Preferences {
     /// Interface language. German is the default.
     #[serde(default)]
     pub language: crate::i18n::Lang,
+    #[serde(default)]
+    pub appearance: crate::theme::Appearance,
     /// Full editor or the reduced Runes Lite workspace.
     #[serde(default)]
     pub workspace: WorkspaceMode,
@@ -69,6 +71,7 @@ impl Default for Preferences {
             show_start_window: true,
             node_size: 1.0,
             language: crate::i18n::Lang::De,
+            appearance: crate::theme::Appearance::Light,
             workspace: WorkspaceMode::Runes,
             persist: true,
         }

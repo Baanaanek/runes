@@ -123,6 +123,57 @@ impl Colors {
             grid_tile_hover: color(0xE4_E4_E0),
         }
     }
+
+    /// The same roles on dark surfaces. Fills keep their green and light
+    /// labels; small green text becomes lighter instead.
+    const fn dark() -> Self {
+        Self {
+            accent: color(0x2C_C963),
+            accent_ink: color(0x5F_D68A),
+            accent_dark: color(0x0F_7A33),
+            accent_highlight: color(0x0F_8A41),
+            accent_deep: color(0x5F_D68A),
+            accent_soft: color(0x1D_4A2E),
+            accent_wash: color(0x22_2322),
+            on_accent: color(0xF2_F1EE),
+            text: color(0xED_ECE8),
+            text_strong: color(0xFB_FAF7),
+            muted: color(0xC0_BFBA),
+            faint: color(0xB0_AFAA),
+            section: color(0x93_928D),
+            paper: color(0x1D_1E1D),
+            panel: color(0x22_2322),
+            panel_raised: color(0x27_2827),
+            canvas: color(0x19_1A19),
+            field: color(0x35_3635),
+            highlight: color(0x3D_3F3D),
+            border: color(0x44_4644),
+            border_soft: color(0x35_3635),
+            hover: color(0x33_3433),
+            selected: color(0x3D_3F3D),
+            multi_select: color(0x24_4D29),
+            multi_select_dot: color(0x5F_D68A),
+            icon_muted: color(0x8C_8C88),
+            icon_light: color(0xF2_F1EE),
+            icon_muted_active: color(0x8F_E3A9),
+            node_smooth: color(0x5F_D68A),
+            node_corner: color(0xFB_FAF7),
+            node_selected: color(0x2C_C963),
+            danger: color(0xF0_8E7C),
+            guide: color(0xE0_7A63),
+            rune_red: color(0xDB_6A5E),
+            rune_orange: color(0xE2_923E),
+            rune_yellow: color(0xE0_BE4C),
+            rune_green: color(0x6D_B27C),
+            rune_blue: color(0x67_9B_D6),
+            rune_purple: color(0xA0_87_D0),
+            rune_pink: color(0xD6_86_AA),
+            rune_gray: color(0xA2_9E_96),
+            grid_ghost: color(0x4E_504E),
+            grid_tile: color(0x2A_2B2A),
+            grid_tile_hover: color(0x35_3635),
+        }
+    }
 }
 
 const fn color(hex: u32) -> Color32 {
@@ -133,10 +184,59 @@ const fn color(hex: u32) -> Color32 {
     )
 }
 
-const RUNES_COLORS: Colors = Colors::runes();
+static LIGHT_COLORS: Colors = Colors::runes();
+static DARK_COLORS: Colors = Colors::dark();
+
+/// Which palette the interface uses.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum Appearance {
+    #[default]
+    Light,
+    Dark,
+    System,
+}
+
+impl Appearance {
+    pub const ALL: [Self; 3] = [Self::Light, Self::Dark, Self::System];
+
+    pub fn label(self) -> &'static str {
+        match self {
+            Self::Light => crate::i18n::t("Light"),
+            Self::Dark => crate::i18n::t("Dark"),
+            Self::System => crate::i18n::t("Like the system"),
+        }
+    }
+
+    pub fn is_dark(self, ctx: &egui::Context) -> bool {
+        match self {
+            Self::Light => false,
+            Self::Dark => true,
+            Self::System => ctx.system_theme() == Some(egui::Theme::Dark),
+        }
+    }
+}
+
+// The interface runs on one thread; tests in others keep their own palette.
+thread_local!(static DARK: std::cell::Cell<bool> = const { std::cell::Cell::new(false) });
+
+pub fn is_dark() -> bool {
+    DARK.get()
+}
+
+/// Switches the palette. Does nothing while it is the current one.
+pub fn set_dark(ctx: &egui::Context, dark: bool) {
+    if DARK.replace(dark) != dark {
+        apply_style(ctx);
+    }
+}
 
 pub fn colors() -> &'static Colors {
-    &RUNES_COLORS
+    if is_dark() {
+        &DARK_COLORS
+    } else {
+        &LIGHT_COLORS
+    }
 }
 
 pub mod ink {
@@ -277,22 +377,14 @@ pub mod ink {
         colors().grid_ghost
     }
 
-    /// Premultiplied shadow in the palette's dark tone.
+    /// Shadows are dark in both palettes, and deeper on dark surfaces.
     pub fn shadow(alpha: u8) -> Color32 {
-        let c = colors();
-        let scale = |channel: u8| (channel as u16 * alpha as u16 / 255) as u8;
-        Color32::from_rgba_premultiplied(
-            scale(c.text.r()),
-            scale(c.text.g()),
-            scale(c.text.b()),
-            alpha,
-        )
+        Color32::from_black_alpha(if super::is_dark() { alpha.saturating_mul(3) } else { alpha })
     }
 
-    /// Unmultiplied dark veil for modal backgrounds.
+    /// Dark veil for modal backgrounds.
     pub fn veil(alpha: u8) -> Color32 {
-        let c = colors();
-        Color32::from_rgba_unmultiplied(c.text.r(), c.text.g(), c.text.b(), alpha)
+        Color32::from_black_alpha(if super::is_dark() { alpha.saturating_mul(3) } else { alpha })
     }
 }
 
@@ -358,9 +450,10 @@ pub mod surface {
         ink::shadow(24)
     }
 
-    /// A soft white paper overlay for floating canvas chips.
+    /// A soft paper overlay for floating canvas chips.
     pub fn overlay(alpha: u8) -> Color32 {
-        Color32::from_rgba_unmultiplied(255, 255, 255, alpha)
+        let base = if super::is_dark() { colors().panel_raised } else { Color32::WHITE };
+        Color32::from_rgba_unmultiplied(base.r(), base.g(), base.b(), alpha)
     }
 }
 
@@ -596,7 +689,7 @@ pub fn apply_style(ctx: &egui::Context) {
     .into();
 
     let visuals = &mut style.visuals;
-    visuals.dark_mode = false;
+    visuals.dark_mode = is_dark();
     visuals.override_text_color = Some(ink::text());
     visuals.panel_fill = surface::paper();
     visuals.window_fill = surface::panel_raised();
@@ -650,7 +743,12 @@ pub fn apply_style(ctx: &egui::Context) {
     style.spacing.slider_width = 120.0;
     style.spacing.text_edit_width = 160.0;
 
-    ctx.set_style(style);
+    // egui keeps one style per theme and would switch between them by itself
+    // when the system does; both are the same here.
+    ctx.set_theme(if is_dark() { egui::Theme::Dark } else { egui::Theme::Light });
+    for theme in [egui::Theme::Dark, egui::Theme::Light] {
+        ctx.set_style_of(theme, style.clone());
+    }
 }
 
 const LOGO_PNG: &[u8] = include_bytes!("../assets/brand/runes-logo.png");
@@ -787,6 +885,35 @@ mod tests {
         assert_eq!(space::XL, 16.0);
         assert_eq!(type_scale::BODY, 13.0);
         assert_eq!(family_medium(), FontFamily::Name("medium".into()));
+    }
+
+    #[test]
+    fn dark_palette_keeps_text_readable() {
+        let c = &DARK_COLORS;
+        for surface in [c.paper, c.panel, c.panel_raised, c.canvas, c.field, c.selected, c.multi_select] {
+            assert!(contrast(c.text, surface) >= 7.0, "{surface:?}");
+        }
+        for surface in [c.paper, c.panel, c.panel_raised, c.field, c.selected] {
+            assert!(contrast(c.faint, surface) >= 4.5, "{surface:?}");
+            assert!(contrast(c.accent_ink, surface) >= 4.5, "{surface:?}");
+            assert!(contrast(c.danger, surface) >= 4.0, "{surface:?}");
+        }
+        assert!(contrast(c.on_accent, c.accent_dark) >= 4.5);
+        assert!(contrast(c.node_corner, c.canvas) >= 7.0);
+    }
+
+    #[test]
+    fn switching_the_palette_restyles_egui_at_once() {
+        let ctx = egui::Context::default();
+        apply_style(&ctx);
+        let light = ctx.style().visuals.panel_fill;
+        set_dark(&ctx, true);
+        assert!(ctx.style().visuals.dark_mode);
+        assert_ne!(ctx.style().visuals.panel_fill, light);
+        assert_eq!(colors().paper, DARK_COLORS.paper);
+        set_dark(&ctx, false);
+        assert_eq!(ctx.style().visuals.panel_fill, light);
+        assert!(!Appearance::System.is_dark(&ctx), "an unknown system counts as light");
     }
 
     #[test]
