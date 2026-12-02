@@ -6059,3 +6059,20 @@ fn hidden_panels_stay_hidden_after_a_restart() {
     assert!(!app.show_sidebar && !app.show_inspector);
     let _ = std::fs::remove_dir_all(&dir);
 }
+
+#[test]
+fn a_single_contour_aligns_with_the_rune_from_the_inspector() {
+    let mut ui = Ui::new();
+    ui.open_demo();
+    ui.open_edit("o");
+    let original = ui.layer().clone();
+    ui.click("contour.1");
+    let (low, high) = ui.layer().shapes[1].bbox().unwrap();
+    ui.click("selection.align_left");
+    let (left, right) = ui.layer().shapes[1].bbox().unwrap();
+    assert_eq!(left.x, 0.0, "the counter moves to the left edge of the rune");
+    assert!((right.x - left.x - (high.x - low.x)).abs() < 1e-9 && left.y == low.y);
+    assert_eq!(ui.layer().shapes[0], original.shapes[0]);
+    ui.key(Key::Z, command());
+    assert_eq!(*ui.layer(), original, "aligning is one step");
+}

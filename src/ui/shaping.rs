@@ -6,7 +6,7 @@ use eframe::egui::{self, Align as Side, Layout, Sense, Ui, Vec2};
 use crate::app::{Tab, RunesApp};
 use crate::document::StepName;
 use crate::drawing::{around, rotation};
-use crate::edits::{around_middle, selection_box, Align, Filter, Placement};
+use crate::edits::{around_middle, can_align, selection_box, Align, Filter, Placement};
 use crate::filters::{slant, Cap};
 use crate::i18n::{t, tn};
 use crate::icons::Icon;
@@ -158,6 +158,9 @@ pub fn selection_section(app: &mut RunesApp, ui: &mut Ui, tab: &Tab, layer: &Lay
             });
         }
     });
+    // A selected anchor clears the node selection, so it lines up on its own.
+    let anchor = tab.anchor.filter(|_| selection.is_empty());
+    let alignable = !locked && can_align(layer, &selection, anchor);
     ui.horizontal(|ui| {
         ui.spacing_mut().item_spacing.x = theme::space::XXS;
         for align in Align::ALL {
@@ -169,8 +172,8 @@ pub fn selection_section(app: &mut RunesApp, ui: &mut Ui, tab: &Tab, layer: &Lay
                 Align::Middle => (Icon::AlignMiddle, t("Align centers vertically"), "align_middle"),
                 Align::Bottom => (Icon::AlignBottom, t("Align bottom edges"), "align_bottom"),
             };
-            if tool_button(ui, icon, label, hit, !locked && selection.len() > 1) {
-                doc.align_selected(rune, id, &selection, align);
+            if tool_button(ui, icon, label, hit, alignable) {
+                doc.align_selected(rune, id, &selection, anchor, align);
             }
         }
     });

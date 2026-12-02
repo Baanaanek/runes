@@ -114,6 +114,55 @@ pub fn selection_box(
     bounds(nodes.into_iter().chain(components).flat_map(|(min, max)| [min, max]))
 }
 
+/// What aligning moves as one piece.
+#[derive(Clone, Debug, PartialEq)]
+enum AlignUnit {
+    /// A contour with all of its nodes, or a component.
+    Object(Vec<(usize, usize)>),
+    /// One selected node of a contour that is only partly selected.
+    Node((usize, usize)),
+    Anchor(usize),
+}
+
+fn align_units(layer: &Layer, selection: &Selection, anchor: Option<usize>) -> Vec<AlignUnit> {
+    let selection = layer.valid_selection(selection);
+    let mut units = Vec::new();
+    for shape in shapes_of(&selection) {
+        let keys: Vec<(usize, usize)> = selection.iter().copied().filter(|key| key.0 == shape).collect();
+        let whole = match &layer.shapes[shape] {
+            Shape::Path { path } => (0..path.nodes.len()).all(|node| keys.contains(&(shape, node))),
+            Shape::Component { .. } => true,
+        };
+        if whole {
+            units.push(AlignUnit::Object(keys));
+        } else {
+            units.extend(keys.into_iter().map(AlignUnit::Node));
+        }
+    }
+    if let Some(index) = anchor.filter(|index| *index < layer.anchors.len()) {
+        units.push(AlignUnit::Anchor(index));
+    }
+    units
+}
+
+/// The drawn box of a piece: curves and components count with their outline.
+fn unit_box(font: &Font, layer: &Layer, unit: &AlignUnit) -> Option<(P, P)> {
+    match unit {
+        AlignUnit::Object(keys) => match layer.shapes.get(keys.first()?.0)? {
+            Shape::Path { path } => path.bbox(),
+            Shape::Component { .. } => selection_box(font, layer, layer.master, keys),
+        },
+        AlignUnit::Node(key) => layer.selected_node_bounds(&[*key]),
+        AlignUnit::Anchor(index) => layer.anchors.get(*index).map(|anchor| (anchor.pos, anchor.pos)),
+    }
+}
+
+/// Whether the align buttons have anything to line up: several pieces, or one
+/// whole contour, component or anchor that lines up with the rune.
+pub fn can_align(layer: &Layer, selection: &Selection, anchor: Option<usize>) -> bool {
+    !matches!(align_units(layer, selection, anchor).as_slice(), [] | [AlignUnit::Node(_)])
+}
+
 fn shapes_of(selection: &Selection) -> BTreeSet<usize> {
     selection.iter().map(|(shape, _)| *shape).collect()
 }
@@ -185,34 +234,53 @@ impl Document {
         true
     }
 
-    /// Lines up the selected contours and components. Within a single contour
-    /// the nodes themselves are lined up.
+    /// Lines up the selection the way Glyphs does:
+    ///
+    /// - Every contour whose nodes are all selected, every selected component
+    ///   and the selected anchor is one piece. It moves as a whole, so its
+    ///   shape stays as it is.
+    /// - Of a partly selected contour, each selected node lines up on its own
+    ///   and takes its handles along.
+    /// - The pieces line up with the edge or middle of the box around all of
+    ///   them.
+    /// - A selection of exactly one contour, component or anchor lines up with
+    ///   the rune instead: left, centre and right with 0, half the width and
+    ///   the width; bottom with the baseline, top with the x-height for a
+    ///   lowercase letter and the cap height otherwise, middle with half of
+    ///   that, all of the layer's master.
+    ///
+    /// Moves are rounded to whole units. Everything is one undo step.
     pub fn align_selected(
         &mut self,
         rune_id: u64,
         layer_id: u64,
         selection: &Selection,
+        anchor: Option<usize>,
         align: Align,
     ) -> bool {
-        let Some(layer) = self.layer(rune_id, layer_id) else {
+        let (Some(rune), Some(layer)) = (self.rune(rune_id), self.layer(rune_id, layer_id)) else {
             return false;
         };
-        let selection = layer.valid_selection(selection);
-        let shapes = shapes_of(&selection);
-        let groups: Vec<Vec<(usize, usize)>> = if shapes.len() > 1 {
-            let of = |shape| selection.iter().copied().filter(|key| key.0 == shape).collect();
-            shapes.into_iter().map(of).collect()
-        } else {
-            selection.iter().map(|key| vec![*key]).collect()
-        };
-        let area = |keys: &Selection| selection_box(&self.font, layer, layer.master, keys);
-        let Some((min, max)) = area(&selection) else {
-            return false;
-        };
-        let moves: Vec<(Vec<(usize, usize)>, Affine)> = groups
+        let (units, boxes): (Vec<AlignUnit>, Vec<(P, P)>) = align_units(layer, selection, anchor)
             .into_iter()
-            .filter_map(|keys| {
-                let (low, high) = area(&keys)?;
+            .filter_map(|unit| unit_box(&self.font, layer, &unit).map(|area| (unit, area)))
+            .unzip();
+        let (min, max) = match units.as_slice() {
+            [AlignUnit::Node(_)] | [] => return false,
+            [_] => {
+                let lowercase = rune.unicode.and_then(char::from_u32).is_some_and(char::is_lowercase);
+                let master = self.font.master_at(layer.master);
+                let height = if lowercase { master.x_height } else { master.cap_height };
+                (P::new(0.0, 0.0), P::new(layer.width, height))
+            }
+            _ => match bounds(boxes.iter().flat_map(|(min, max)| [*min, *max])) {
+                Some(area) => area,
+                None => return false,
+            },
+        };
+        let shifts: Vec<P> = boxes
+            .iter()
+            .map(|(low, high)| {
                 let (x, y) = match align {
                     Align::Left => (min.x - low.x, 0.0),
                     Align::Center => ((min.x + max.x - low.x - high.x) * 0.5, 0.0),
@@ -221,12 +289,21 @@ impl Document {
                     Align::Middle => (0.0, (min.y + max.y - low.y - high.y) * 0.5),
                     Align::Bottom => (0.0, min.y - low.y),
                 };
-                Some((keys, Affine::translate(x.round(), y.round())))
+                P::new(x.round(), y.round())
             })
             .collect();
         self.edit_layer_as(StepName::new("Align"), rune_id, layer_id, |layer| {
-            for (keys, shift) in moves {
-                layer.transform_selection(&keys, shift);
+            for (unit, shift) in units.into_iter().zip(shifts) {
+                let move_by = Affine::translate(shift.x, shift.y);
+                match unit {
+                    AlignUnit::Object(keys) => layer.transform_selection(&keys, move_by),
+                    AlignUnit::Node(key) => layer.transform_selection(&[key], move_by),
+                    AlignUnit::Anchor(index) => {
+                        if let Some(anchor) = layer.anchors.get_mut(index) {
+                            anchor.pos = anchor.pos.add(shift);
+                        }
+                    }
+                }
             }
         })
     }
@@ -565,15 +642,97 @@ mod tests {
 
         // The ring and its counter share the left edge afterwards.
         let all = doc.layer(rune, layer).unwrap().full_selection();
-        assert!(doc.align_selected(rune, layer, &all, Align::Left));
+        assert!(doc.align_selected(rune, layer, &all, None, Align::Left));
         let edges: Vec<f64> = doc.layer(rune, layer).unwrap().shapes.iter()
             .map(|shape| shape.bbox().unwrap().0.x)
             .collect();
         assert!(edges.iter().all(|edge| (edge - edges[0]).abs() < 1e-9), "{edges:?}");
         // Single nodes of one contour line up with each other.
-        assert!(doc.align_selected(rune, layer, &[(0, 0), (0, 2)], Align::Bottom));
+        assert!(doc.align_selected(rune, layer, &[(0, 0), (0, 2)], None, Align::Bottom));
         let Shape::Path { path } = &doc.layer(rune, layer).unwrap().shapes[0] else { panic!() };
         assert_eq!(path.nodes[0].pos.y, path.nodes[2].pos.y);
+    }
+
+    fn squares(name: &str) -> (Document, u64, u64) {
+        let (mut doc, rune, layer) = open(name);
+        doc.edit_layer(rune, layer, |layer| {
+            layer.shapes = vec![
+                Shape::Path { path: RPath::rectangle(100.0, 0.0, 100.0, 100.0) },
+                Shape::Path { path: RPath::rectangle(300.0, 50.0, 80.0, 80.0) },
+            ];
+        });
+        (doc, rune, layer)
+    }
+
+    fn corners(doc: &Document, rune: u64, layer: u64, shape: usize) -> Vec<P> {
+        let Shape::Path { path } = &doc.layer(rune, layer).unwrap().shapes[shape] else { panic!() };
+        path.nodes.iter().map(|node| node.pos).collect()
+    }
+
+    #[test]
+    fn aligning_moves_whole_contours_without_changing_them() {
+        let (mut doc, rune, layer) = squares("o");
+        let first = corners(&doc, rune, layer, 0);
+        let second = corners(&doc, rune, layer, 1);
+        let all = doc.layer(rune, layer).unwrap().full_selection();
+        let before = doc.layer(rune, layer).unwrap().clone();
+        assert!(doc.align_selected(rune, layer, &all, None, Align::Left));
+        assert_eq!(corners(&doc, rune, layer, 0), first, "the left square stays");
+        let moved: Vec<P> = second.iter().map(|pos| P::new(pos.x - 200.0, pos.y)).collect();
+        assert_eq!(corners(&doc, rune, layer, 1), moved, "the right square moves as a whole");
+        assert!(doc.undo());
+        assert_eq!(*doc.layer(rune, layer).unwrap(), before, "one step");
+        assert!(doc.align_selected(rune, layer, &all, None, Align::Top));
+        assert_eq!(corners(&doc, rune, layer, 0)[0], P::new(100.0, 30.0));
+        assert_eq!(corners(&doc, rune, layer, 1), second);
+        assert!(!doc.align_selected(rune, layer, &all, None, Align::Top), "nothing left to do");
+    }
+
+    #[test]
+    fn aligning_part_of_a_contour_lines_up_its_nodes() {
+        let (mut doc, rune, layer) = squares("o");
+        let selection = [(0, 2), (1, 0), (1, 1)];
+        assert!(can_align(doc.layer(rune, layer).unwrap(), &selection, None));
+        assert!(doc.align_selected(rune, layer, &selection, None, Align::Bottom));
+        let (first, second) = (corners(&doc, rune, layer, 0), corners(&doc, rune, layer, 1));
+        assert_eq!(first[2], P::new(200.0, 50.0), "the single node drops to the others");
+        assert_eq!(first[3], P::new(100.0, 100.0), "unselected nodes stay");
+        assert_eq!((second[0], second[2]), (P::new(300.0, 50.0), P::new(380.0, 130.0)));
+        // A single node has nothing to line up with.
+        assert!(!can_align(doc.layer(rune, layer).unwrap(), &[(1, 0)], None));
+        assert!(!doc.align_selected(rune, layer, &[(1, 0)], None, Align::Left));
+    }
+
+    #[test]
+    fn a_single_contour_aligns_with_the_rune() {
+        let (mut doc, rune, layer) = squares("o");
+        let width = doc.layer(rune, layer).unwrap().width;
+        let x_height = doc.font.master_at(0).x_height;
+        let square = [(1, 0), (1, 1), (1, 2), (1, 3)];
+        assert!(can_align(doc.layer(rune, layer).unwrap(), &square, None));
+        let edges = |doc: &Document| doc.layer(rune, layer).unwrap().shapes[1].bbox().unwrap();
+        doc.align_selected(rune, layer, &square, None, Align::Left);
+        assert_eq!(edges(&doc), (P::new(0.0, 50.0), P::new(80.0, 130.0)));
+        doc.align_selected(rune, layer, &square, None, Align::Right);
+        assert_eq!(edges(&doc).1.x, width);
+        doc.align_selected(rune, layer, &square, None, Align::Center);
+        let (low, high) = edges(&doc);
+        assert!((low.x + high.x - width).abs() <= 1.0 && high.x - low.x == 80.0);
+        doc.align_selected(rune, layer, &square, None, Align::Top);
+        assert_eq!(edges(&doc).1.y, x_height, "a lowercase letter tops out at the x-height");
+        doc.align_selected(rune, layer, &square, None, Align::Bottom);
+        assert_eq!(edges(&doc).0.y, 0.0);
+        assert_eq!(corners(&doc, rune, layer, 0)[0], P::new(100.0, 0.0), "the other square stays");
+
+        // Capitals use the cap height, and an anchor lines up on its own.
+        let (mut doc, rune, layer) = squares("A");
+        let cap_height = doc.font.master_at(0).cap_height;
+        doc.align_selected(rune, layer, &square, None, Align::Middle);
+        let (low, high) = doc.layer(rune, layer).unwrap().shapes[1].bbox().unwrap();
+        assert!((low.y + high.y - cap_height).abs() <= 1.0, "{low:?} {high:?}");
+        let anchor = doc.add_anchor(rune, layer, P::new(37.0, 412.0)).unwrap();
+        assert!(doc.align_selected(rune, layer, &[], Some(anchor), Align::Left));
+        assert_eq!(doc.layer(rune, layer).unwrap().anchors[anchor].pos, P::new(0.0, 412.0));
     }
 
     #[test]
