@@ -283,30 +283,27 @@ impl RPath {
             .add(p3.mul(t * t * t))
     }
 
+    /// Exact bounds of the drawn curve. Off-curve handles are construction aids
+    /// and never enlarge the box; curve extremes inside a segment do.
     pub fn bbox(&self) -> Option<(P, P)> {
-        if self.nodes.is_empty() {
-            return None;
-        }
-        let mut min = self.nodes[0].pos;
-        let mut max = self.nodes[0].pos;
-        let include = |p: P, min: &mut P, max: &mut P| {
+        let first = self.nodes.first()?.pos;
+        let mut min = first;
+        let mut max = first;
+        let mut include = |p: P| {
             min.x = min.x.min(p.x);
             min.y = min.y.min(p.y);
             max.x = max.x.max(p.x);
             max.y = max.y.max(p.y);
         };
-        for n in &self.nodes {
-            include(n.pos, &mut min, &mut max);
-            if !n.hin.is_zero() {
-                include(n.pos.add(n.hin), &mut min, &mut max);
-            }
-            if !n.hout.is_zero() {
-                include(n.pos.add(n.hout), &mut min, &mut max);
-            }
+        for node in &self.nodes {
+            include(node.pos);
         }
         for (a, b) in self.segments() {
-            for i in 1..16 {
-                include(self.point_at(a, b, i as f64 / 16.0), &mut min, &mut max);
+            if self.is_line_segment(a, b) {
+                continue;
+            }
+            for t in extremum_params(self.segment_points(a, b)) {
+                include(self.point_at(a, b, t));
             }
         }
         Some((min, max))
@@ -334,9 +331,18 @@ impl RPath {
         }
     }
 
+    /// Whether the contour encloses an area: three nodes, or two nodes joined
+    /// by at least one real curve. Anything less is an invisible remnant.
+    pub fn is_fillable(&self) -> bool {
+        self.closed
+            && (self.nodes.len() >= 3
+                || (self.nodes.len() == 2
+                    && !(self.is_line_segment(0, 1) && self.is_line_segment(1, 0))))
+    }
+
     /// Whether a contour has enough nodes for a meaningful direction change.
     pub fn can_reverse_direction(&self) -> bool {
-        self.nodes.len() >= if self.closed { 3 } else { 2 }
+        self.is_fillable() || (!self.closed && self.nodes.len() >= 2)
     }
 
     /// Reverses traversal while keeping the start node of a closed contour, so
@@ -364,6 +370,45 @@ impl RPath {
         } else {
             Some(count - 1 - index)
         }
+    }
+
+    /// Joins neighbouring nodes that lie on the same point. The joined node
+    /// enters like the first and leaves like the last of them. A segment that
+    /// loops back to its own start is a drawing, not a duplicate.
+    pub fn merge_coincident_nodes(&mut self, tolerance: f64) -> bool {
+        let before = self.nodes.len();
+        let mut merged: Vec<Node> = Vec::with_capacity(before);
+        for node in self.nodes.drain(..) {
+            match merged.last_mut() {
+                Some(previous) if joinable(previous, &node, tolerance) => {
+                    previous.hout = node.hout;
+                    previous.smooth = false;
+                }
+                _ => merged.push(node),
+            }
+        }
+        self.nodes = merged;
+        if self.closed {
+            self.merge_closing_node(tolerance);
+        }
+        self.nodes.len() != before
+    }
+
+    /// Joins the last node of a closed path with the first when both lie on the
+    /// same point.
+    pub fn merge_closing_node(&mut self, tolerance: f64) -> bool {
+        if !self.closed || self.nodes.len() < 3 {
+            return false;
+        }
+        let last = self.nodes.len() - 1;
+        if !joinable(&self.nodes[last], &self.nodes[0], tolerance) {
+            return false;
+        }
+        let hin = self.nodes[last].hin;
+        self.nodes.pop();
+        self.nodes[0].hin = hin;
+        self.nodes[0].smooth = handles_are_collinear(hin, self.nodes[0].hout);
+        true
     }
 
     /// Rotates a closed contour so the given node becomes its start point.
@@ -558,6 +603,24 @@ impl RPath {
         }
         area * 0.5
     }
+}
+
+/// Whether `next` only repeats `previous`: same point, no loop in between.
+fn joinable(previous: &Node, next: &Node, tolerance: f64) -> bool {
+    previous.pos.dist(next.pos) < tolerance
+        && previous.hout.len() < tolerance
+        && next.hin.len() < tolerance
+}
+
+/// Whether two handles leave a node in opposite directions, so the outline
+/// passes through it without a corner.
+pub fn handles_are_collinear(hin: P, hout: P) -> bool {
+    let (a, b) = (hin.len(), hout.len());
+    if a < 1e-6 || b < 1e-6 {
+        return false;
+    }
+    let cross = (hin.x * hout.y - hin.y * hout.x) / (a * b);
+    cross.abs() < 0.02 && hin.dot(hout) < 0.0
 }
 
 fn control_polygon_length([p0, p1, p2, p3]: [P; 4]) -> f64 {
