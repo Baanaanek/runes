@@ -10,6 +10,7 @@ pub mod document;
 pub mod drawing;
 pub mod export;
 pub mod fileio;
+pub mod filters;
 pub mod fontexport;
 pub mod fontimport;
 pub mod glyphsets;

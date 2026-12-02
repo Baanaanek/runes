@@ -400,6 +400,20 @@ pub fn fit_stroke(points: &[P], tolerance: f64, closing_distance: f64) -> Option
     Some(RPath::new(nodes, closed))
 }
 
+/// Curves through a row of points. The directions at both ends are estimated
+/// where they are not given; `end` points back into the curve.
+pub fn fit_points(points: &[P], start: Option<P>, end: Option<P>, tolerance: f64) -> Vec<[P; 4]> {
+    let mut points = points.to_vec();
+    points.dedup_by(|a, b| a.dist(*b) < 1e-9);
+    let mut curves = Vec::new();
+    if points.len() > 1 {
+        let start = start.unwrap_or_else(|| tangent(&points, false));
+        let end = end.unwrap_or_else(|| tangent(&points, true));
+        fit_cubic(&points, start, end, tolerance, 0, &mut curves);
+    }
+    curves
+}
+
 /// Indices of both ends and of every sharp turn in between.
 fn stroke_corners(points: &[P], tolerance: f64) -> Vec<usize> {
     let reach = tolerance * 4.0;
