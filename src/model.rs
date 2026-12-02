@@ -595,13 +595,14 @@ impl RPath {
     pub fn signed_area(&self) -> f64 {
         let mut area = 0.0;
         for (a, b) in self.segments() {
-            for i in 0..8 {
-                let p0 = self.point_at(a, b, i as f64 / 8.0);
-                let p1 = self.point_at(a, b, (i + 1) as f64 / 8.0);
-                area += p0.x * p1.y - p1.x * p0.y;
-            }
+            // Green's theorem for a cubic curve. Straight lines come out exactly.
+            let [p0, p1, p2, p3] = self.segment_points(a, b);
+            let cross = |a: P, b: P| a.x * b.y - b.x * a.y;
+            area += 6.0 * (cross(p0, p1) + cross(p2, p3))
+                + 3.0 * (cross(p0, p2) + cross(p1, p2) + cross(p1, p3))
+                + cross(p0, p3);
         }
-        area * 0.5
+        area / 20.0
     }
 }
 
@@ -3167,7 +3168,7 @@ mod tests {
         assert!(right.x > 99.0);
         let area = path.signed_area().abs();
         assert!(
-            (area - std::f64::consts::PI * 10_000.0).abs() < 300.0,
+            (area - std::f64::consts::PI * 10_000.0).abs() < 10.0,
             "{area}"
         );
     }
