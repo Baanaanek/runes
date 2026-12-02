@@ -2693,19 +2693,19 @@ fn interpolate_layers(a: &Layer, b: &Layer, t: f64) -> Result<Layer, &'static st
             _ => return Err("shapes are not interpolation-compatible"),
         }
     }
-    if a.anchors.len() != b.anchors.len() {
-        return Err("anchor counts differ");
-    }
-    let mut anchors = Vec::with_capacity(a.anchors.len());
-    for (a_anchor, b_anchor) in a.anchors.iter().zip(&b.anchors) {
-        if a_anchor.name != b_anchor.name {
-            return Err("anchor names differ");
-        }
-        anchors.push(Anchor {
-            name: a_anchor.name.clone(),
-            pos: mix_point(a_anchor.pos, b_anchor.pos, t),
-        });
-    }
+    // Anchors pair by name, their order carries no meaning. An anchor that only
+    // one source has cannot be interpolated and must not block the outline.
+    let anchors = a
+        .anchors
+        .iter()
+        .filter_map(|anchor| {
+            let other = b.anchors.iter().find(|other| other.name == anchor.name)?;
+            Some(Anchor {
+                name: anchor.name.clone(),
+                pos: mix_point(anchor.pos, other.pos, t),
+            })
+        })
+        .collect();
 
     let mut layer = a.clone();
     layer.id = 0;
@@ -2719,6 +2719,14 @@ fn interpolate_layers(a: &Layer, b: &Layer, t: f64) -> Result<Layer, &'static st
     // Guides are construction aids; the intermediate master inherits the first
     // source's guides instead of trying to pair arbitrary guide lists.
     layer.guides = a.guides.clone();
+    if a.hints.len() == b.hints.len()
+        && a.hints.iter().zip(&b.hints).all(|(a, b)| a.axis == b.axis)
+    {
+        for (hint, other) in layer.hints.iter_mut().zip(&b.hints) {
+            hint.position = mix(hint.position, other.position, t);
+            hint.width = mix(hint.width, other.width, t);
+        }
+    }
     layer.background = None;
     layer.mask = false;
     Ok(layer)
