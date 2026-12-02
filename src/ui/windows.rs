@@ -1,11 +1,11 @@
-//! Windows that stay open next to the drawing: the text preview and the check
-//! of the whole font.
+//! Windows that stay open next to the drawing: the text preview, the check
+//! of the whole font and the history.
 
 use std::collections::BTreeSet;
 
 use eframe::egui::{self, Align2, Context, Pos2, Rect, ScrollArea, Sense, Ui, Vec2};
 
-use crate::app::{Modal, Mode, RunesApp, Tool};
+use crate::app::{Action, Modal, Mode, RunesApp, Tool};
 use crate::check::{check_font, Check, Finding};
 use crate::i18n::{t, tn};
 use crate::icons::{self, Icon};
@@ -50,6 +50,13 @@ pub struct CheckState {
     result: Option<(Font, Vec<Finding>)>,
 }
 
+#[derive(Default)]
+pub struct HistoryState {
+    pub open: bool,
+    /// Current row when the list was last drawn; a new one is scrolled to.
+    shown: Option<usize>,
+}
+
 pub fn show(app: &mut RunesApp, ctx: &Context) {
     // A dialog has the attention to itself; the windows come back after it.
     if app.doc.is_none() || app.mode == Mode::Start || !matches!(app.modal, Modal::None) {
@@ -78,6 +85,18 @@ pub fn show(app: &mut RunesApp, ctx: &Context) {
             .frame(window_frame())
             .show(ctx, |ui| check_window(app, ui));
         app.check.open = open;
+    }
+    if app.history.open {
+        let mut open = true;
+        egui::Window::new(t("History"))
+            .open(&mut open)
+            .collapsible(false)
+            .default_size(Vec2::new(260.0, 380.0))
+            .default_pos(Pos2::new(ctx.screen_rect().right() - 600.0, 120.0))
+            .min_width(220.0)
+            .frame(window_frame())
+            .show(ctx, |ui| history_window(app, ui));
+        app.history.open = open;
     }
 }
 
@@ -400,6 +419,76 @@ fn finding_row(ui: &mut Ui, check: Check, index: usize, name: &str, detail: &str
     let at = Pos2::new(rect.left() + 42.0, rect.center().y - galley.size().y * 0.5);
     ui.painter().galley(at, galley, ink::muted());
     response.clicked()
+}
+
+fn history_window(app: &mut RunesApp, ui: &mut Ui) {
+    let Some(doc) = app.doc.as_ref() else { return };
+    let (steps, done) = doc.history();
+    // Past the undo limit the first row is no longer the opened file.
+    let start = if doc.history_is_complete() {
+        t("Opened")
+    } else {
+        t("Earlier steps")
+    };
+    let rows = std::iter::once(start.to_string()).chain(steps.iter().map(|step| step.label()));
+    let reached = app.history.shown != Some(done);
+    let shown = &mut app.history.shown;
+    let mut jump = None;
+    ScrollArea::vertical()
+        .id_salt("history-steps")
+        .auto_shrink([false, false])
+        .show(ui, |ui| {
+            ui.spacing_mut().item_spacing.y = 0.0;
+            for (index, label) in rows.enumerate() {
+                let response = history_row(ui, index, &label, index.cmp(&done));
+                // A new window is laid out before it can scroll, so the row
+                // counts as shown only once it is really in sight.
+                if index == done && reached {
+                    response.scroll_to_me(Some(egui::Align::Center));
+                    if !ui.is_sizing_pass() && ui.clip_rect().contains_rect(response.rect) {
+                        *shown = Some(done);
+                    }
+                }
+                if response.clicked() && index != done {
+                    jump = Some(index);
+                }
+            }
+        });
+    if let Some(index) = jump {
+        app.actions.push(Action::JumpInHistory(index));
+    }
+}
+
+/// One state of the history: done, current or undone.
+fn history_row(ui: &mut Ui, index: usize, label: &str, state: std::cmp::Ordering) -> egui::Response {
+    let size = Vec2::new(ui.available_width(), 26.0);
+    let (rect, response) = ui.allocate_exact_size(size, Sense::click());
+    crate::ui::hits::record(ui, format!("history.{index}"), rect);
+    let current = state.is_eq();
+    if current {
+        ui.painter().rect_filled(rect, Radius::SM, surface::selected());
+    } else if response.hovered() || response.has_focus() {
+        ui.painter().rect_filled(rect, Radius::SM, surface::hover());
+    }
+    let (font, color) = match state {
+        std::cmp::Ordering::Less => (theme::font(theme::type_scale::SMALL), ink::text()),
+        std::cmp::Ordering::Equal => (theme::font_medium(theme::type_scale::SMALL), ink::text_strong()),
+        std::cmp::Ordering::Greater => (theme::font(theme::type_scale::SMALL), ink::faint()),
+    };
+    if current {
+        let dot = Rect::from_center_size(Pos2::new(rect.left() + 12.0, rect.center().y), Vec2::splat(12.0));
+        icons::paint(ui.painter(), dot, Icon::Dot, ink::accent(), 1.5);
+    }
+    let mut clip = rect;
+    clip.max.x -= theme::space::SM;
+    ui.painter().with_clip_rect(clip.intersect(ui.clip_rect())).text(
+        Pos2::new(rect.left() + 26.0, rect.center().y),
+        Align2::LEFT_CENTER,
+        label,
+        font,
+        color,
+    );
+    response
 }
 
 impl RunesApp {

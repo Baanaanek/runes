@@ -345,6 +345,8 @@ pub enum Action {
     RemoveBackgroundImage,
     Undo,
     Redo,
+    /// Undoes or redoes until this many steps of the history are done.
+    JumpInHistory(usize),
     Copy,
     Cut,
     /// Asks for the system clipboard, unless Runes filled it itself.
@@ -359,6 +361,7 @@ pub enum Action {
     BuildComposites,
     ShowProof,
     CheckFont,
+    ShowHistory,
     Delete,
     SelectAll,
     Deselect,
@@ -448,6 +451,7 @@ pub struct RunesApp {
     pub filter_values: ui::shaping::FilterValues,
     pub proof: ui::windows::ProofState,
     pub check: ui::windows::CheckState,
+    pub history: ui::windows::HistoryState,
     /// Search text while a component is being added.
     pub component_query: Option<String>,
     /// What was copied last in this window.
@@ -577,6 +581,7 @@ impl RunesApp {
             filter_values: Default::default(),
             proof: Default::default(),
             check: Default::default(),
+            history: Default::default(),
             component_query: None,
             clipboard: None,
             recovery: None,
@@ -2144,6 +2149,22 @@ impl RunesApp {
                 }
                 self.repair_editor_tabs();
             }
+            Action::JumpInHistory(done) => {
+                // Step by step, so every selection lands where a row of undos
+                // would have put it.
+                loop {
+                    let current = self.current_selection_snapshot();
+                    let Some(doc) = self.doc.as_mut() else { break };
+                    let Some(selection) = doc.step_towards(done, current) else {
+                        break;
+                    };
+                    self.apply_selection_snapshot(selection);
+                }
+                if self.mode == Mode::Kerning {
+                    self.kerning.group_key = None;
+                }
+                self.repair_editor_tabs();
+            }
             Action::Copy => {
                 self.copy_selection(ctx);
             }
@@ -2194,6 +2215,7 @@ impl RunesApp {
             Action::BuildComposites => self.build_composites(),
             Action::ShowProof => self.proof.open = self.doc.is_some() && !self.proof.open,
             Action::CheckFont => self.check.open = self.doc.is_some() && !self.check.open,
+            Action::ShowHistory => self.history.open = self.doc.is_some() && !self.history.open,
             Action::Delete => {
                 self.delete_selection();
             }
@@ -3517,6 +3539,10 @@ impl RunesApp {
                 }
                 if menu_icon_item(ui, Icon::Check, t("Check Font"), ready).clicked() {
                     actions.push(Action::CheckFont);
+                    ui.close();
+                }
+                if menu_icon_item(ui, Icon::Undo, t("History"), ready).clicked() {
+                    actions.push(Action::ShowHistory);
                     ui.close();
                 }
                 if menu_icon_item(ui, Icon::PanelLeft, t("Toggle Sidebar"), true).clicked() {

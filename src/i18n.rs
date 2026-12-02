@@ -1460,6 +1460,9 @@ const DE: &[(&str, &str)] = &[
     ("Dark", "Dunkel"),
     ("Like the system", "Wie das System"),
     // History
+    ("History", "Verlauf"),
+    ("Opened", "Geöffnet"),
+    ("Earlier steps", "Frühere Schritte"),
     ("Filter: {}", "Filter: {}"),
     ("Move", "Bewegen"),
     ("Move Anchor", "Anker bewegen"),

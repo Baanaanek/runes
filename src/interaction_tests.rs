@@ -5442,3 +5442,148 @@ fn handbook_is_available_without_an_open_document() {
     assert!(matches!(ui.app.modal, Modal::None));
 }
 
+/// Opens H and changes it four times through the canvas and the menus.
+/// Returns the font after each state, starting with the opened one.
+fn edited_for_history() -> (Ui, Vec<crate::model::Font>) {
+    let mut ui = Ui::new();
+    ui.open_demo();
+    ui.open_edit("H");
+    let mut states = vec![font(&ui).clone()];
+    let (_, view) = ui.canvas_view();
+    let node = view.to_screen(ui.node_pos(0, 0));
+    ui.drag(node, node + Vec2::new(30.0, -20.0), Modifiers::default());
+    states.push(font(&ui).clone());
+    ui.key(Key::P, Modifiers::default());
+    ui.click_at(view.to_screen(P::new(-150.0, 300.0)), Modifiers::default());
+    ui.key(Key::Escape, Modifiers::default());
+    ui.key(Key::V, Modifiers::default());
+    states.push(font(&ui).clone());
+    ui.key(Key::A, command());
+    ui.app.actions.push(Action::ReverseDirection);
+    ui.frame();
+    states.push(font(&ui).clone());
+    // Far from the last click, so it is no double click that smooths the node.
+    ui.time += 1.0;
+    ui.click_at(view.to_screen(ui.node_pos(0, 1)), Modifiers::default());
+    ui.key(Key::Delete, Modifiers::default());
+    states.push(font(&ui).clone());
+    for pair in states.windows(2) {
+        assert_ne!(pair[0], pair[1], "every edit changes the font");
+    }
+    (ui, states)
+}
+
+#[test]
+fn history_window_jumps_to_the_state_of_a_row() {
+    // The twin that undoes from the keyboard; it goes first because both
+    // share the hit list of the thread.
+    let (mut undone, _) = edited_for_history();
+    for _ in 0..3 {
+        undone.key(Key::Z, command());
+    }
+    let (mut ui, states) = edited_for_history();
+    let steps = |ui: &Ui| {
+        let (steps, done) = ui.app.doc.as_ref().unwrap().history();
+        (steps.iter().map(|step| step.key()).collect::<Vec<_>>(), done)
+    };
+    assert_eq!(
+        steps(&ui),
+        (vec!["Move", "Draw Path", "Reverse Direction", "Delete"], 4)
+    );
+
+    ui.click("menu.window");
+    ui.click(crate::i18n::t("History"));
+    assert!(ui.app.history.open);
+    for row in 0..=4 {
+        assert!(hits::get(&format!("history.{row}")).is_some(), "row {row}");
+    }
+    assert!(hits::get("history.5").is_none());
+
+    // A click on a row is the same as pressing undo until it is reached.
+    ui.click("history.1");
+    assert_eq!(*font(&ui), states[1]);
+    assert_eq!(*font(&ui), *font(&undone));
+    assert_eq!(selection(&ui), selection(&undone));
+    let layer = |ui: &Ui| ui.app.editor.current().unwrap().layer_id;
+    assert_eq!(layer(&ui), layer(&undone));
+    assert_eq!(steps(&ui), steps(&undone));
+    assert!(ui.app.doc.as_ref().unwrap().dirty);
+
+    // Undone rows stay and lead forward again.
+    assert!(hits::get("history.4").is_some());
+    ui.click("history.3");
+    assert_eq!(*font(&ui), states[3]);
+    assert_eq!(steps(&ui).1, 3);
+
+    // Back at the opened state the document is clean.
+    ui.click("history.0");
+    assert_eq!(*font(&ui), states[0]);
+    let doc = ui.app.doc.as_ref().unwrap();
+    assert!(!doc.dirty && !doc.title().contains('•'));
+    ui.click("history.4");
+    assert_eq!(*font(&ui), states[4]);
+    assert!(ui.app.doc.as_ref().unwrap().dirty);
+
+    // A new edit drops the rows that were undone.
+    ui.click("history.2");
+    ui.app.actions.push(Action::SelectAll);
+    ui.app.actions.push(Action::Delete);
+    ui.frame();
+    assert_eq!(steps(&ui), (vec!["Move", "Draw Path", "Delete"], 3));
+    ui.frame();
+    assert!(hits::get("history.4").is_none());
+
+    // The history never reaches the file.
+    let path = sample_path("history.runes");
+    ui.app.dialogs.set_save(&path);
+    ui.key(Key::S, command_shift());
+    let text = std::fs::read_to_string(&path).unwrap();
+    assert!(!text.contains("Draw Path") && !text.contains("history"));
+
+    ui.app.actions.push(Action::ShowHistory);
+    ui.frame();
+    assert!(!ui.app.history.open);
+    ui.frame();
+    assert!(hits::get("history.0").is_none());
+}
+
+#[test]
+fn history_window_keeps_the_current_step_in_view() {
+    let mut ui = Ui::new();
+    ui.open_demo();
+    ui.open_edit("H");
+    let opened = font(&ui).clone();
+    let tab = ui.app.editor.current().unwrap().clone();
+    let doc = ui.app.doc.as_mut().unwrap();
+    for step in 0..60 {
+        let guide = crate::model::Guide::horizontal(f64::from(step));
+        doc.add_guide(tab.rune_id, tab.layer_id, guide);
+    }
+    ui.app.actions.push(Action::ShowHistory);
+    for _ in 0..30 {
+        ui.frame();
+    }
+    let visible = |ui: &Ui, row: usize| {
+        let name = format!("history.{row}");
+        hits::clip(&name).unwrap().contains(ui.hit(&name).center())
+    };
+    assert!(visible(&ui, 60), "the newest step shows when the window opens");
+    assert!(!visible(&ui, 0), "the list is longer than the window");
+
+    ui.click("history.0");
+    assert_eq!(ui.app.doc.as_ref().unwrap().history().1, 0);
+    assert_eq!(*font(&ui), opened);
+    assert!(visible(&ui, 0));
+    ui.app.actions.push(Action::JumpInHistory(60));
+    for _ in 0..30 {
+        ui.frame();
+    }
+    assert!(visible(&ui, 60));
+    // Undo from the keyboard moves the list along.
+    ui.key(Key::Z, command());
+    for _ in 0..30 {
+        ui.frame();
+    }
+    assert!(visible(&ui, 59));
+}
+

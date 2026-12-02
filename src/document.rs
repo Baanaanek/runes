@@ -230,6 +230,8 @@ pub struct Document {
     /// What the user is doing; it names the steps instead of the operation
     /// that carries it out.
     step_name: Option<StepName>,
+    /// The oldest steps were dropped to stay within the undo limit.
+    history_cut: bool,
     /// Master currently being edited.
     pub active_master: usize,
 }
@@ -245,6 +247,7 @@ impl Document {
             redo: Vec::new(),
             coalescing: None,
             step_name: None,
+            history_cut: false,
             active_master: 0,
         }
     }
@@ -279,6 +282,7 @@ impl Document {
         });
         if self.undo.len() > UNDO_LIMIT {
             self.undo.remove(0);
+            self.history_cut = true;
         }
         self.redo.clear();
     }
@@ -329,6 +333,30 @@ impl Document {
         let done = self.undo.iter().map(|entry| entry.name);
         let undone = self.redo.iter().rev().map(|entry| entry.name);
         (done.chain(undone).collect(), self.undo.len())
+    }
+
+    /// Whether the oldest state in the history is the one that was opened.
+    pub fn history_is_complete(&self) -> bool {
+        !self.history_cut
+    }
+
+    /// Undoes or redoes one step on the way to the state where `done` steps
+    /// are done, exactly like [`Document::undo_with_selection`] and
+    /// [`Document::redo_with_selection`]. `None` once it is there.
+    pub fn step_towards(
+        &mut self,
+        done: usize,
+        current: Option<SelectionSnapshot>,
+    ) -> Option<Option<SelectionSnapshot>> {
+        // An unchanged running edit is no step; dropping it first keeps undo
+        // from going one step too far.
+        self.end_coalescing();
+        let done = done.min(self.undo.len() + self.redo.len());
+        match self.undo.len().cmp(&done) {
+            std::cmp::Ordering::Greater => self.undo_with_selection(current),
+            std::cmp::Ordering::Less => self.redo_with_selection(current),
+            std::cmp::Ordering::Equal => None,
+        }
     }
 
     /// The font a running field edit started from.
@@ -3633,5 +3661,101 @@ mod tests {
         for name in names {
             assert!(crate::i18n::has_german(name), "no German text for step {name:?}");
         }
+    }
+
+    /// Four steps on H, with the font saved after the second.
+    fn document_with_history(path: &Path) -> (Document, u64, u64) {
+        let mut doc = Document::new(build_demo_font());
+        let h = doc.rune_by_name_id("H");
+        let layer = doc.active_layer_id(h).unwrap();
+        doc.add_anchor(h, layer, P::new(100.0, 700.0));
+        assert!(doc.set_metric(h, layer, MetricField::Width, 640.0));
+        doc.save_as(path).unwrap();
+        let before = SelectionSnapshot {
+            rune_id: h,
+            layer_id: layer,
+            paths: vec![(0, 0), (0, 1)],
+        };
+        doc.reverse_path_directions(h, layer, &before.paths.clone(), before)
+            .unwrap();
+        doc.add_guide(h, layer, Guide::vertical(50.0));
+        (doc, h, layer)
+    }
+
+    #[test]
+    fn a_jump_in_the_history_equals_single_undos_and_redos() {
+        let dir = std::env::temp_dir().join("runes-history-jump");
+        let _ = std::fs::create_dir_all(&dir);
+        let (mut jumped, h, layer) = document_with_history(&dir.join("Jumped.runes"));
+        let (mut stepped, ..) = document_with_history(&dir.join("Stepped.runes"));
+        let saved = jumped.saved_font.clone().unwrap();
+        assert!(jumped.dirty);
+        let same = |a: &Document, b: &Document| {
+            assert_eq!(a.font, b.font);
+            assert_eq!(a.dirty, b.dirty);
+            assert_eq!(a.history(), b.history());
+        };
+
+        let current = Some(SelectionSnapshot {
+            rune_id: h,
+            layer_id: layer,
+            paths: vec![(1, 0)],
+        });
+        let mut restored = Vec::new();
+        while let Some(selection) = jumped.step_towards(1, current.clone()) {
+            restored.push(selection);
+        }
+        let mut undone = Vec::new();
+        for _ in 0..3 {
+            undone.push(stepped.undo_with_selection(current.clone()).unwrap());
+        }
+        same(&jumped, &stepped);
+        assert_eq!(restored, undone);
+        assert_eq!(
+            restored[1].as_ref().map(|selection| selection.paths.clone()),
+            Some(vec![(0, 0), (0, 1)]),
+            "the selection before reversing comes back"
+        );
+        assert_eq!(jumped.history().1, 1);
+        assert!(jumped.dirty);
+
+        // The saved state is clean again, from either side.
+        while jumped.step_towards(2, None).is_some() {}
+        assert!(stepped.redo());
+        same(&jumped, &stepped);
+        assert_eq!(jumped.font, saved);
+        assert!(!jumped.dirty);
+        while jumped.step_towards(4, None).is_some() {}
+        assert!(stepped.redo() && stepped.redo());
+        same(&jumped, &stepped);
+        assert!(jumped.dirty && !jumped.can_redo());
+        while jumped.step_towards(99, None).is_some() {}
+        assert_eq!(jumped.history().1, 4, "a jump past the end stops at the newest step");
+        while jumped.step_towards(0, None).is_some() {}
+        assert!(!jumped.can_undo());
+        assert_eq!(jumped.font, Document::new(build_demo_font()).font);
+
+        // An edit after a jump drops the steps that were undone.
+        while jumped.step_towards(1, None).is_some() {}
+        jumped.add_guide(h, layer, Guide::horizontal(10.0));
+        assert_eq!(step_keys(&jumped), ["Add Anchor", "Add Guide"]);
+        assert!(!jumped.can_redo());
+        let _ = std::fs::remove_dir_all(dir);
+    }
+
+    #[test]
+    fn a_jump_ignores_a_running_edit_that_changed_nothing() {
+        let mut doc = Document::new(build_demo_font());
+        let h = doc.rune_by_name_id("H");
+        let layer = doc.active_layer_id(h).unwrap();
+        doc.add_anchor(h, layer, P::new(100.0, 700.0));
+        doc.add_guide(h, layer, Guide::vertical(50.0));
+        let font = doc.font.clone();
+        // A nudge that was taken back by hand leaves an empty step behind.
+        doc.snapshot_coalesced("nudge");
+        assert_eq!(doc.history().1, 3);
+        while doc.step_towards(2, None).is_some() {}
+        assert_eq!(doc.font, font, "the guide is still there");
+        assert_eq!(step_keys(&doc), ["Add Anchor", "Add Guide"]);
     }
 }
