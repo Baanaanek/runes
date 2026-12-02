@@ -550,11 +550,14 @@ fn collect_layer_paths(
                 let Some(base_layer) = base.master_layer(master) else {
                     continue;
                 };
+                let Some(resolved) = component.resolved_transform_in(font, layer, master) else {
+                    continue;
+                };
                 collect_layer_paths(
                     font,
                     base_layer,
                     master,
-                    transform.mul(component.transform),
+                    transform.mul(resolved),
                     depth + 1,
                     out,
                 );

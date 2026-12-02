@@ -83,11 +83,14 @@ fn collect(
                 let Some(base_layer) = base.master_layer(master) else {
                     continue;
                 };
+                let Some(resolved) = component.resolved_transform_in(font, layer, master) else {
+                    continue;
+                };
                 collect(
                     font,
                     base_layer,
                     master,
-                    transform.mul(component.transform),
+                    transform.mul(resolved),
                     depth + 1,
                     decimals,
                     out,

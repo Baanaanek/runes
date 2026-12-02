@@ -224,11 +224,14 @@ fn collect_contours(
                 let Some(base_layer) = base.master_layer(master) else {
                     continue;
                 };
+                let Some(resolved) = component.resolved_transform_in(font, layer, master) else {
+                    continue;
+                };
                 collect_contours(
                     font,
                     base_layer,
                     master,
-                    transform.mul(component.transform),
+                    transform.mul(resolved),
                     depth + 1,
                     out,
                 );
@@ -668,6 +671,7 @@ mod tests {
             component: crate::model::Component {
                 base: "o".to_string(),
                 transform: Affine::translate(100.0, 0.0),
+                ..crate::model::Component::default()
             },
         });
         composite.layers.push(layer);
@@ -676,6 +680,56 @@ mod tests {
         assert_eq!(contours.len(), base_shapes.len());
         let (min, _) = contours[0].bbox();
         assert!((min.x - 150.0).abs() < 1.0);
+    }
+
+    #[test]
+    fn cap_component_is_drawn_rigid_while_plain_keeps_the_affine_scale() {
+        let mut font = Font::new("Components");
+        let base_id = font.take_id();
+        let mut base = Rune::new(base_id, "cap", None);
+        let mut base_layer = Layer::new_master(font.take_id(), "Regular", 0, 500.0);
+        base_layer.shapes = vec![FontShape::Path {
+            path: RPath::rectangle(0.0, 0.0, 100.0, 100.0),
+        }];
+        base_layer.anchors.push(crate::model::Anchor {
+            name: "cap".to_string(),
+            pos: P::new(50.0, 50.0),
+        });
+        base.layers.push(base_layer);
+        font.runes.push(base);
+
+        let mut rune = Rune::new(font.take_id(), "test", None);
+        let mut layer = Layer::new_master(font.take_id(), "Regular", 0, 500.0);
+        layer.shapes.push(FontShape::Component {
+            component: crate::model::Component {
+                base: "cap".to_string(),
+                transform: Affine::scale(2.0, 1.0),
+                semantic: crate::model::ComponentSemantic::Cap,
+                anchor: "cap".to_string(),
+                ..crate::model::Component::default()
+            },
+        });
+        rune.layers.push(layer.clone());
+        font.runes.push(rune);
+
+        let rigid = layer_contours(&font, &font.runes[1].layers[0], 0);
+        let (rmin, rmax) = rigid[0].bbox();
+        let rigid_w = rmax.x - rmin.x;
+        let rigid_h = rmax.y - rmin.y;
+        assert!((rigid_w - rigid_h).abs() < 0.01, "cap distorted: {rigid_w} x {rigid_h}");
+
+        let mut rune = Rune::new(font.take_id(), "plain", None);
+        let mut plain_layer = Layer::new_master(font.take_id(), "Regular", 0, 500.0);
+        plain_layer.shapes = vec![layer.shapes[0].clone()];
+        if let FontShape::Component { component } = &mut plain_layer.shapes[0] {
+            component.semantic = crate::model::ComponentSemantic::Plain;
+        }
+        rune.layers.push(plain_layer.clone());
+        font.runes.push(rune);
+        let plain = layer_contours(&font, &font.runes[2].layers[0], 0);
+        let (pmin, pmax) = plain[0].bbox();
+        assert!((pmax.x - pmin.x - 200.0).abs() < 0.01);
+        assert!((pmax.y - pmin.y - 100.0).abs() < 0.01);
     }
 
     #[test]
