@@ -130,24 +130,43 @@ impl Document {
         key: Option<&str>,
         transform: impl Fn((P, P)) -> Affine,
     ) -> bool {
+        // Without a selection the whole drawing moves, and its anchors with it.
+        let everything = selection.is_empty();
         let selection = self.effective_selection(rune_id, layer_id, selection);
-        let Some(layer) = self.layer(rune_id, layer_id) else {
+        let key = key.map(|key| format!("{key}-{rune_id}-{layer_id}"));
+        // Typing "200" passes through "2" and "20". Every keystroke starts from
+        // the drawing the edit began with, so nothing is rounded away.
+        let start = key
+            .as_deref()
+            .and_then(|key| self.running_edit(key))
+            .and_then(|font| font.runes.iter().find(|rune| rune.id == rune_id))
+            .and_then(|rune| rune.layers.iter().find(|layer| layer.id == layer_id))
+            .or_else(|| self.layer(rune_id, layer_id))
+            .cloned();
+        let Some(mut layer) = start else {
             return false;
         };
-        let Some(area) = selection_box(&self.font, layer, layer.master, &selection) else {
+        let Some(area) = selection_box(&self.font, &layer, layer.master, &selection) else {
             return false;
         };
         let transform = transform(area);
-        let change = |layer: &mut Layer| layer.transform_selection(&selection, transform);
-        let Some(key) = key else {
-            return self.edit_layer(rune_id, layer_id, change);
-        };
-        if self.is_locked(rune_id, layer_id) || transform.is_identity() {
+        let values = [transform.a, transform.b, transform.c, transform.d, transform.tx, transform.ty];
+        if !values.iter().all(|value| value.is_finite()) {
             return false;
         }
-        self.snapshot_coalesced(format!("{key}-{rune_id}-{layer_id}"));
-        if let Some(layer) = self.layer_mut(rune_id, layer_id) {
-            change(layer);
+        layer.transform_selection(&selection, transform);
+        if everything {
+            layer.transform_anchors(transform);
+        }
+        let Some(key) = key else {
+            return self.edit_layer(rune_id, layer_id, |target| *target = layer);
+        };
+        if self.is_locked(rune_id, layer_id) || self.layer(rune_id, layer_id) == Some(&layer) {
+            return false;
+        }
+        self.snapshot_coalesced(key);
+        if let Some(target) = self.layer_mut(rune_id, layer_id) {
+            *target = layer;
         }
         self.refresh_dirty();
         true
@@ -214,6 +233,22 @@ impl Document {
             paths: selection.to_vec(),
         };
         let chosen = shapes_of(&self.effective_selection(rune_id, layer_id, selection));
+        // Outwards depends on the direction a contour should have, not on the
+        // one it was drawn in.
+        let turned: BTreeSet<usize> = match self.layer(rune_id, layer_id) {
+            Some(layer) => crate::render::layer_contours(&self.font, layer, layer.master)
+                .iter()
+                .filter(|contour| !contour.from_component && contour.closed)
+                .filter(|contour| match layer.shapes.get(contour.shape) {
+                    Some(Shape::Path { path }) => {
+                        (path.signed_area() > 0.0) != (contour.depth % 2 == 0)
+                    }
+                    _ => false,
+                })
+                .map(|contour| contour.shape)
+                .collect(),
+            None => return None,
+        };
         let mut result = Vec::new();
         let changed = self.edit_layer_with(rune_id, layer_id, Some(before), |layer| {
             let mut shapes = Vec::with_capacity(layer.shapes.len());
@@ -231,6 +266,10 @@ impl Document {
                     .filter(|key| key.0 == index)
                     .map(|key| key.1)
                     .collect();
+                let filter = match filter {
+                    Filter::Offset(distance) if turned.contains(&index) => Filter::Offset(-distance),
+                    filter => filter,
+                };
                 for mut outline in filtered(&path, &nodes, filter) {
                     // What the filter leaves alone keeps its exact coordinates.
                     if outline != path {
@@ -493,6 +532,34 @@ mod tests {
         assert!((after.1.x - after.0.x - (before.1.y - before.0.y)).abs() < 1e-6);
         assert!(doc.undo() && !doc.can_undo());
 
+        // Every keystroke counts from the start, and the step can be undone.
+        for width in [3.0, 30.0, 300.0] {
+            assert!(doc.transform_selected(rune, layer, &[], Some("width"), |(min, max)| {
+                around(min, Affine::scale(width / (max.x - min.x), 1.0))
+            }));
+        }
+        let typed = area(&doc, rune, layer);
+        assert!((typed.1.x - typed.0.x - 300.0).abs() < 1e-9 && (typed.0.x - before.0.x).abs() < 1e-9);
+        doc.end_coalescing();
+        assert!(doc.undo() && !doc.can_undo());
+
+        // Mirroring keeps the direction of every contour.
+        let areas = |doc: &Document| -> Vec<f64> {
+            let paths = doc.layer(rune, layer).unwrap().shapes.iter();
+            paths
+                .map(|shape| match shape {
+                    Shape::Path { path } => path.signed_area(),
+                    _ => 0.0,
+                })
+                .collect()
+        };
+        let drawn = areas(&doc);
+        let counter = [(1, 0), (1, 1), (1, 2), (1, 3)];
+        doc.transform_selected(rune, layer, &counter, None, |area| {
+            around_middle(area, Affine::scale(-1.0, 1.0))
+        });
+        assert!(areas(&doc).iter().zip(&drawn).all(|(a, b)| (a - b).abs() < 1e-6));
+
         // The ring and its counter share the left edge afterwards.
         let all = doc.layer(rune, layer).unwrap().full_selection();
         assert!(doc.align_selected(rune, layer, &all, Align::Left));
@@ -510,7 +577,6 @@ mod tests {
     fn a_filter_thickens_a_ring_on_both_sides() {
         let (mut doc, rune, layer) = open("o");
         let outer = area(&doc, rune, layer);
-        doc.correct_path_direction(rune, layer);
         let selected = doc.apply_filter(rune, layer, &[], Filter::Offset(10.0)).unwrap();
         assert_eq!(selected.len(), 8);
         let after = area(&doc, rune, layer);

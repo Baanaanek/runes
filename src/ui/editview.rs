@@ -997,7 +997,7 @@ fn draw_tool_preview(
             } else {
                 tab.selection.clone()
             };
-            let Some(area) = input::selection_box(&doc.font, layer, layer.master, &selection)
+            let Some(area) = crate::edits::selection_box(&doc.font, layer, layer.master, &selection)
             else {
                 return;
             };

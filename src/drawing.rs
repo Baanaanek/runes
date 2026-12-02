@@ -269,6 +269,18 @@ impl Layer {
     /// Transforms the selected nodes with their handles, and the selected
     /// components.
     pub fn transform_selection(&mut self, selection: &Selection, transform: Affine) {
+        let mirrored = transform.a * transform.d - transform.b * transform.c < 0.0;
+        if mirrored {
+            // A mirrored contour runs the other way round. Turning it back
+            // keeps counters open and the direction as it was drawn.
+            for (shape, entry) in self.shapes.iter_mut().enumerate() {
+                let Shape::Path { path } = entry else { continue };
+                let whole = (0..path.nodes.len()).all(|node| selection.contains(&(shape, node)));
+                if path.closed && whole {
+                    path.reverse_direction();
+                }
+            }
+        }
         for &(shape, node) in selection {
             match self.shapes.get_mut(shape) {
                 Some(Shape::Path { path }) => {
@@ -283,6 +295,12 @@ impl Layer {
                 }
                 None => {}
             }
+        }
+    }
+
+    pub fn transform_anchors(&mut self, transform: Affine) {
+        for anchor in &mut self.anchors {
+            anchor.pos = transform.apply(anchor.pos);
         }
     }
 

@@ -12,6 +12,7 @@ use crate::document::Document;
 use crate::drawing::{
     around, bounds, closest_on_outline, fit_stroke, rotation, round_node, HandleMode,
 };
+use crate::edits::selection_box;
 use crate::i18n::t;
 use crate::model::{
     Affine, Font, Guide, GuideAxis, Layer, Master, MetricField, Node, RPath, Shape,
@@ -148,7 +149,7 @@ impl EditorState {
         }
     }
 
-    fn select(&mut self, selection: Vec<(usize, usize)>) {
+    pub fn select(&mut self, selection: Vec<(usize, usize)>) {
         if let Some(tab) = self.current_mut() {
             tab.selection = selection;
             tab.anchor = None;
@@ -207,21 +208,6 @@ impl Scene<'_> {
     fn selection_box(&self, selection: &[(usize, usize)]) -> Option<(P, P)> {
         selection_box(self.font, self.layer, self.master, selection)
     }
-}
-
-pub(super) fn selection_box(
-    font: &Font,
-    layer: &Layer,
-    master: usize,
-    selection: &[(usize, usize)],
-) -> Option<(P, P)> {
-    let nodes = layer.selected_node_bounds(selection);
-    let components = selection
-        .iter()
-        .filter_map(|(shape, _)| font.component_paths(layer, *shape, master))
-        .flatten()
-        .filter_map(|path| path.bbox());
-    bounds(nodes.into_iter().chain(components).flat_map(|(min, max)| [min, max]))
 }
 
 /// Corners and sides of a box that can be dragged to scale it.
@@ -1042,6 +1028,7 @@ fn update(
             y: None,
         })
     };
+    let everything = app.editor.current().is_some_and(|tab| tab.selection.is_empty());
     match drag.kind.clone() {
         Kind::Pan { center } => {
             let tab = app.editor.current_mut()?;
@@ -1184,7 +1171,11 @@ fn update(
                 angle = (angle / step).round() * step;
             }
             apply(app, drag, |layer| {
-                layer.transform_selection(&selection, around(origin, rotation(angle)));
+                let turn = around(origin, rotation(angle));
+                layer.transform_selection(&selection, turn);
+                if everything {
+                    layer.transform_anchors(turn);
+                }
             });
             let degrees = (angle.to_degrees() + 540.0).rem_euclid(360.0) - 180.0;
             readout(format!("{degrees:.1}°"))
@@ -1220,7 +1211,11 @@ fn update(
             let usable = |factor: f64| if factor.abs() < 0.01 { 0.01 } else { factor };
             let (x, y) = (usable(x), usable(y));
             apply(app, drag, |layer| {
-                layer.transform_selection(&selection, around(origin, Affine::scale(x, y)));
+                let scale = around(origin, Affine::scale(x, y));
+                layer.transform_selection(&selection, scale);
+                if everything {
+                    layer.transform_anchors(scale);
+                }
             });
             readout(if (x - y).abs() < 1e-9 {
                 format!("{:.1} %", x * 100.0)
