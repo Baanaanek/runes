@@ -449,7 +449,8 @@ impl RunesApp {
         });
     }
 
-    pub fn new(cc: &CreationContext<'_>) -> Self {
+    /// Starts the editor, with a file that was passed on the command line.
+    pub fn new(cc: &CreationContext<'_>, file: Option<PathBuf>) -> Self {
         let prefs = Preferences::load();
         theme::install(&cc.egui_ctx);
         let screenshot_path = std::env::var("RUNES_SCREENSHOT").ok().map(PathBuf::from);
@@ -460,6 +461,10 @@ impl RunesApp {
             crate::i18n::set_lang(crate::i18n::Lang::De);
             app.forced_quit = true;
             app.prepare_screenshot_scene();
+            return app;
+        }
+        if let Some(path) = file {
+            app.open_path(path);
         } else if !app.prefs.show_start_window {
             app.new_ascii_document();
         }
@@ -1336,11 +1341,7 @@ impl RunesApp {
     pub fn new_ascii_document(&mut self) {
         let mut font = Font::new(t("Untitled"));
         glyphsets::apply_sets(&mut font, &["basic-latin".to_string()]);
-        self.doc = Some(Document::new(font));
-        self.editor = EditorState::default();
-        self.font_view = FontViewState::new();
-        self.mode = Mode::Font;
-        self.modal = Modal::None;
+        self.adopt(Document::new(font));
     }
 
     pub fn document(&self) -> Option<&Document> {
@@ -1361,28 +1362,42 @@ impl RunesApp {
         self.prefs.save();
     }
 
+    /// Opens a Runes file, a font or a UFO. Everything but Runes files is an
+    /// import, so saving never overwrites the source.
     pub fn open_path(&mut self, path: PathBuf) {
-        match Document::open(&path) {
-            Ok(doc) => {
-                let name = doc.font.family_name.clone();
-                self.prefs.touch(&path, &name);
-                self.recent_fonts
-                    .insert(path.clone(), Some(doc.font.clone()));
-                self.doc = Some(doc);
-                self.mode = Mode::Font;
-                self.editor = EditorState::default();
-                self.font_view = FontViewState::new();
-                if self.workspace_lite() {
-                    if let Some(doc) = self.doc.as_mut() {
-                        doc.active_master = 0;
-                    }
+        let extension = path
+            .extension()
+            .map(|extension| extension.to_string_lossy().to_lowercase())
+            .unwrap_or_default();
+        match extension.as_str() {
+            "otf" | "ttf" | "ttc" => self.import_open_type_from(&path),
+            "ufo" | "designspace" => self.import_ufo_from(&path),
+            _ if path.is_dir() => self.import_ufo_from(&path),
+            _ => match Document::open(&path) {
+                Ok(doc) => {
+                    let name = doc.font.family_name.clone();
+                    self.prefs.touch(&path, &name);
+                    self.recent_fonts.insert(path, Some(doc.font.clone()));
+                    self.adopt(doc);
+                    self.notify(tr!("{} opened", name));
                 }
-                self.pending_action = None;
-                self.modal = Modal::None;
-                self.notify(tr!("{} opened", name));
-            }
-            Err(error) => self.show_file_error(error),
+                Err(error) => self.show_file_error(error),
+            },
         }
+    }
+
+    /// Makes a document the open one and forgets the state of the last one.
+    fn adopt(&mut self, mut doc: Document) {
+        if self.workspace_lite() {
+            doc.active_master = 0;
+        }
+        self.doc = Some(doc);
+        self.mode = Mode::Font;
+        self.editor = EditorState::default();
+        self.font_view = FontViewState::new();
+        self.kerning = KerningState::default();
+        self.pending_action = None;
+        self.modal = Modal::None;
     }
 
     /// Opens a file without silently discarding edits in the current project.
@@ -1442,6 +1457,8 @@ impl RunesApp {
                 let path = doc.path.clone();
                 if let Some(path) = path {
                     self.prefs.touch(&path, &name);
+                    let font = self.doc.as_ref().map(|doc| doc.font.clone());
+                    self.recent_fonts.insert(path, font);
                 }
                 self.notify(t("Saved"));
             }
@@ -1587,19 +1604,16 @@ impl RunesApp {
         else {
             return;
         };
-        match crate::fontimport::import_font(&path) {
+        self.import_open_type_from(&path);
+    }
+
+    fn import_open_type_from(&mut self, path: &std::path::Path) {
+        match crate::fontimport::import_font(path) {
             Ok(font) => {
                 let name = font.family_name.clone();
                 let mut doc = Document::new(font);
                 doc.mark_dirty();
-                if self.workspace_lite() {
-                    doc.active_master = 0;
-                }
-                self.doc = Some(doc);
-                self.mode = Mode::Font;
-                self.editor = EditorState::default();
-                self.font_view = FontViewState::new();
-                self.modal = Modal::None;
+                self.adopt(doc);
                 self.notify(tr!("{} imported as OpenType", name));
             }
             Err(error) => self.notify(error),
@@ -1614,16 +1628,20 @@ impl RunesApp {
         let Some(dir) = self.dialogs.pick_folder() else {
             return;
         };
-        match crate::ufo::import(&dir) {
+        self.import_ufo_from(&dir);
+    }
+
+    fn import_ufo_from(&mut self, path: &std::path::Path) {
+        if self.workspace_lite() {
+            self.notify(t("UFO import is available in Runes."));
+            return;
+        }
+        match crate::ufo::import(path) {
             Ok(font) => {
                 let name = font.family_name.clone();
                 let mut doc = Document::new(font);
                 doc.mark_dirty();
-                self.doc = Some(doc);
-                self.mode = Mode::Font;
-                self.editor = EditorState::default();
-                self.font_view = FontViewState::new();
-                self.modal = Modal::None;
+                self.adopt(doc);
                 self.notify(tr!("{} imported from UFO", name));
             }
             Err(error) => self.notify(error),
@@ -1860,28 +1878,11 @@ impl RunesApp {
                 }
             }
             Action::LoadBackgroundImage => {
-                let Some(tab) = self.editor.current().cloned() else {
-                    return;
-                };
-                let Some(path) = self.dialogs.pick_image() else {
-                    return;
-                };
-                let path = path.to_string_lossy().to_string();
-                if let Err(error) = self.background_images.get(ctx, &path) {
-                    self.notify(error);
-                    return;
+                if self.editor.current().is_some() {
+                    if let Some(path) = self.dialogs.pick_image() {
+                        self.load_background_image(path, ctx);
+                    }
                 }
-                let top = self
-                    .doc
-                    .as_ref()
-                    .map(|doc| doc.font.master_at(doc.active_master).ascender)
-                    .unwrap_or(0.0);
-                let mut image = crate::model::BackgroundImage::new(path);
-                image.y = top;
-                if let Some(doc) = self.doc.as_mut() {
-                    doc.set_background_image(tab.rune_id, tab.layer_id, Some(image));
-                }
-                self.notify(t("Background image loaded"));
             }
             Action::RemoveBackgroundImage => {
                 let Some(tab) = self.editor.current().cloned() else {
@@ -3306,6 +3307,46 @@ impl RunesApp {
         self.actions.extend(actions);
     }
 
+    /// Opens a file that is dropped on the window. An image becomes the
+    /// tracing reference of the layer that is being drawn.
+    fn handle_dropped_files(&mut self, ctx: &egui::Context) {
+        let dropped = ctx.input(|input| input.raw.dropped_files.first()?.path.clone());
+        let Some(path) = dropped.filter(|_| matches!(self.modal, Modal::None)) else {
+            return;
+        };
+        let extension = path
+            .extension()
+            .map(|extension| extension.to_string_lossy().to_lowercase())
+            .unwrap_or_default();
+        let is_image = matches!(extension.as_str(), "png" | "jpg" | "jpeg" | "bmp" | "webp");
+        if is_image && self.mode == Mode::Edit {
+            self.load_background_image(path, ctx);
+        } else if path.is_dir()
+            || extension == "ufo"
+            || crate::fileio::OPENABLE.contains(&extension.as_str())
+        {
+            self.request_open(path, ctx);
+        } else {
+            self.notify(t("Runes cannot open this kind of file."));
+        }
+    }
+
+    fn load_background_image(&mut self, path: PathBuf, ctx: &egui::Context) {
+        let Some(tab) = self.editor.current().cloned() else {
+            return;
+        };
+        let path = path.to_string_lossy().to_string();
+        if let Err(error) = self.background_images.get(ctx, &path) {
+            self.notify(error);
+            return;
+        }
+        let Some(doc) = self.doc.as_mut() else { return };
+        let mut image = crate::model::BackgroundImage::new(path);
+        image.y = doc.font.master_at(doc.active_master).ascender;
+        doc.set_background_image(tab.rune_id, tab.layer_id, Some(image));
+        self.notify(t("Background image loaded"));
+    }
+
     fn show_status_toast(&mut self, ctx: &egui::Context) {
         let Some((text, started)) = self.toast.clone() else {
             return;
@@ -3471,6 +3512,7 @@ impl RunesApp {
                 self.forced_quit = true;
             }
         }
+        self.handle_dropped_files(ctx);
         self.handle_builtin_shortcuts(ctx);
 
         egui::TopBottomPanel::top("chrome")
@@ -3641,7 +3683,7 @@ fn menu_row(
         })
 }
 
-pub fn run() -> eframe::Result<()> {
+pub fn run(file: Option<PathBuf>) -> eframe::Result<()> {
     // The taskbar icon uses the same fixed light palette as the window.
     let icon = egui::IconData {
         rgba: theme::app_icon_rgba(),
@@ -3666,6 +3708,6 @@ pub fn run() -> eframe::Result<()> {
     eframe::run_native(
         "Runes",
         options,
-        Box::new(|cc| Ok(Box::new(RunesApp::new(cc)))),
+        Box::new(|cc| Ok(Box::new(RunesApp::new(cc, file)))),
     )
 }

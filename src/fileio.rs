@@ -6,6 +6,9 @@
 
 use std::path::{Path, PathBuf};
 
+/// Extensions of the files that open as a document.
+pub const OPENABLE: [&str; 5] = ["runes", "otf", "ttf", "ttc", "designspace"];
+
 /// Longest file name stem, leaving room for a suffix and an extension.
 const MAX_STEM: usize = 200;
 
@@ -168,10 +171,12 @@ impl FileDialogs {
         }
     }
 
+    /// Picks any file Runes can open.
     pub fn pick_open(&mut self) -> Option<PathBuf> {
         match self {
             Self::Native => rfd::FileDialog::new()
-                .add_filter("Runes File", &["runes"])
+                .add_filter(crate::i18n::t("Fonts and Runes files"), &OPENABLE)
+                .add_filter("Runes", &["runes"])
                 .pick_file(),
             Self::Scripted(paths) => paths.open.take(),
         }

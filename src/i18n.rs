@@ -1300,6 +1300,8 @@ const DE: &[(&str, &str)] = &[
     ("This layer is hidden. Show it in the layer list to edit it.", "Diese Ebene ist ausgeblendet. Blende sie in der Ebenenliste ein, um sie zu bearbeiten."),
     ("There is nothing to transform.", "Es gibt nichts zu transformieren."),
     ("Snap to nodes, guides and metrics (Ctrl switches it off)", "An Knoten, Hilfslinien und Metriken einrasten (Strg schaltet es ab)"),
+    ("Fonts and Runes files", "Schriften und Runes-Dateien"),
+    ("Runes cannot open this kind of file.", "Diese Art von Datei kann Runes nicht öffnen."),
 ];
 
 #[cfg(test)]

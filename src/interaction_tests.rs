@@ -1320,6 +1320,21 @@ fn a_double_click_in_the_list_opens_the_rune() {
 }
 
 #[test]
+fn dropped_and_passed_files_open_like_any_other() {
+    let mut ui = Ui::new();
+    let dir = temp_dir();
+    let ttf = dir.join("Dropped.ttf");
+    let mut source = crate::demo::build_demo_font();
+    source.family_name = "Dropped".to_string();
+    std::fs::write(&ttf, crate::opentype::build_ttf(&source, 0).unwrap()).unwrap();
+    ui.app.open_path(ttf.clone());
+    assert_eq!(font(&ui).family_name, "Dropped");
+    let doc = ui.app.doc.as_ref().unwrap();
+    assert!(doc.path.is_none() && doc.dirty, "saving must not overwrite the font");
+    let _ = std::fs::remove_file(&ttf);
+}
+
+#[test]
 fn undo_closes_tabs_of_runes_that_no_longer_exist() {
     let mut ui = Ui::new();
     ui.open_demo();
