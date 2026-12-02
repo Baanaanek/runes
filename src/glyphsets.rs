@@ -635,6 +635,27 @@ pub fn glyph_info(cp: u32) -> Option<GlyphInfo> {
     }
 }
 
+/// The friendly name of a code point: from the glyph database where it is
+/// known, otherwise the `uniXXXX` form every font tool understands.
+pub fn name_for(cp: u32) -> String {
+    static NAMES: std::sync::OnceLock<std::collections::HashMap<u32, String>> =
+        std::sync::OnceLock::new();
+    let names = NAMES.get_or_init(|| {
+        let mut map = std::collections::HashMap::new();
+        for entry in all_sets().into_iter().flat_map(|set| set.entries) {
+            map.entry(entry.cp).or_insert(entry.name);
+        }
+        map
+    });
+    names.get(&cp).cloned().unwrap_or_else(|| {
+        if cp > 0xFFFF {
+            format!("u{cp:05X}")
+        } else {
+            format!("uni{cp:04X}")
+        }
+    })
+}
+
 /// Fills category and script from the glyph database when the rune carries a
 /// known Unicode value. Shared glyphs intentionally end up without a script.
 pub fn assign_unicode_info(rune: &mut Rune) {

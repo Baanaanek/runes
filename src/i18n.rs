@@ -1173,6 +1173,11 @@ const DE: &[(&str, &str)] = &[
     ("{} runes · {} · .runes format", "{} Runen · {} · .runes-Format"),
     ("{} Kerning pairs", "{} Kerning-Paare"),
     ("Version {}", "Version {}"),
+    ("Imported font", "Importierte Schrift"),
+    ("The font has no glyphs.", "Die Schrift enthält keine Glyphen."),
+    ("The font contains only .notdef.", "Die Schrift enthält nur .notdef."),
+    ("Not a readable OpenType font: {}", "Keine lesbare OpenType-Schrift: {}"),
+    ("Could not write {}: {}", "{} konnte nicht geschrieben werden: {}"),
 ];
 
 #[cfg(test)]
