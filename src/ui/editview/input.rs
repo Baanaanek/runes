@@ -258,6 +258,10 @@ pub(super) fn handle_input(app: &mut RunesApp, ui: &mut Ui, response: &egui::Res
         }
         let space = !ui.ctx().wants_keyboard_input() && ui.input(|input| input.key_down(Key::Space));
         let pressed = |button| ui.input(|input| input.pointer.button_pressed(button));
+        if pressed(PointerButton::Secondary) {
+            select_for_menu(app, &tab, &view, pointer.font);
+            return;
+        }
         let started = if pressed(PointerButton::Middle) {
             Some((pan(&tab), PointerButton::Middle, false))
         } else if pressed(PointerButton::Primary) {
@@ -767,6 +771,41 @@ fn press_select(
     };
     app.editor.select(kept.clone());
     Some((Kind::Marquee { kept }, false))
+}
+
+/// A secondary click selects the node, segment or component under the pointer
+/// unless it already belongs to the selection, so the context menu acts on
+/// what was clicked. Empty space keeps the selection.
+fn select_for_menu(app: &mut RunesApp, tab: &ViewTab, view: &ViewTransform, pos: P) {
+    let Some(layer) = app.doc.as_ref().and_then(|doc| doc.layer(tab.rune_id, tab.layer_id)) else {
+        return;
+    };
+    if !layer.visible {
+        return;
+    }
+    let doc = app.doc.as_ref().expect("checked above");
+    let scene = Scene {
+        font: &doc.font,
+        layer,
+        tab,
+        view,
+        master: layer.master,
+        show_nodes: app.editor.show_nodes,
+        show_metrics: app.editor.show_metrics,
+    };
+    let keys = scene
+        .show_nodes
+        .then(|| scene.node(pos))
+        .flatten()
+        .map(|key| vec![key])
+        .or_else(|| {
+            closest_on_outline(layer, pos, scene.units(OUTLINE_REACH))
+                .map(|hit| vec![(hit.shape, hit.from), (hit.shape, hit.to)])
+        })
+        .or_else(|| scene.component(pos).map(|shape| vec![(shape, 0)]));
+    if let Some(keys) = keys {
+        select_keys(app, tab, &keys, false);
+    }
 }
 
 /// Plain clicks select what was clicked and keep a selection it belongs to, so

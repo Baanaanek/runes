@@ -3807,6 +3807,70 @@ fn maybe_open_screenshot_menu(
     }
 }
 
+impl RunesApp {
+    /// The canvas context menu: the clipboard and the path commands that act
+    /// on what was clicked, with the same conditions as in the menu bar.
+    pub fn canvas_menu(&self, ui: &mut egui::Ui, actions: &mut Vec<Action>) {
+        menu_begin(ui);
+        let selected = self
+            .editor
+            .current()
+            .is_some_and(|tab| !tab.selection.is_empty() || tab.anchor.is_some());
+        let paths = self.selected_path_count() > 0;
+        let mut item = |ui: &mut egui::Ui, hit: &str, icon: Icon, label: &str, ready: bool, action: Action| {
+            let response = menu_icon_item(ui, icon, label, ready);
+            crate::ui::hits::record(ui, format!("canvas.menu.{hit}"), response.rect);
+            if response.clicked() {
+                actions.push(action);
+                ui.close();
+            }
+        };
+        item(ui, "cut", Icon::Cut, t("Cut\tCtrl+X"), selected, Action::Cut);
+        item(ui, "copy", Icon::Copy, t("Copy\tCtrl+C"), true, Action::Copy);
+        item(ui, "paste", Icon::Paste, t("Paste\tCtrl+V"), true, Action::Paste);
+        item(ui, "duplicate", Icon::Duplicate, t("Duplicate\tCtrl+D"), true, Action::Duplicate);
+        item(ui, "delete", Icon::Trash, t("Delete\tDel"), selected, Action::Delete);
+        ui.separator();
+        item(
+            ui,
+            "make_node_first",
+            Icon::StartNode,
+            t("Make Node First"),
+            self.make_node_first_target().is_some(),
+            Action::MakeNodeFirst,
+        );
+        item(
+            ui,
+            "reverse_direction",
+            Icon::ReverseDirection,
+            t("Reverse Direction"),
+            self.path_direction_ready(),
+            Action::ReverseDirection,
+        );
+        item(ui, "add_extremes", Icon::Node, t("Add Extremes"), true, Action::AddExtremes { force: false });
+        item(ui, "remove_overlap", Icon::RemoveOverlap, t("Remove Overlap"), self.remove_overlap_ready(), Action::RemoveOverlap);
+        item(
+            ui,
+            "create_component",
+            Icon::Component,
+            t("Create Component from Selection"),
+            paths,
+            Action::CreateComponent,
+        );
+        item(
+            ui,
+            "decompose",
+            Icon::Decompose,
+            t("Decompose Components"),
+            self.active_layer_has_components(),
+            Action::DecomposeComponents,
+        );
+        ui.separator();
+        item(ui, "select_all", Icon::SelectAll, t("Select All\tCtrl+A"), true, Action::SelectAll);
+        item(ui, "deselect", Icon::Deselect, t("Deselect All"), selected, Action::Deselect);
+    }
+}
+
 fn menu_begin(ui: &mut egui::Ui) {
     ui.set_width(theme::menu_width());
     ui.spacing_mut().item_spacing.y = theme::space::XXS;

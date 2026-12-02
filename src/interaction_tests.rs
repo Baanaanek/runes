@@ -1760,6 +1760,64 @@ fn the_dark_palette_is_chosen_in_the_preferences() {
     assert!(!crate::theme::is_dark());
 }
 
+fn secondary_click(ui: &mut Ui, pos: Pos2) {
+    ui.time += 0.5;
+    ui.pointer_moved(pos);
+    for pressed in [true, false] {
+        ui.frame_with(
+            vec![Event::PointerButton {
+                pos,
+                button: PointerButton::Secondary,
+                pressed,
+                modifiers: Modifiers::default(),
+            }],
+            Modifiers::default(),
+            false,
+        );
+    }
+    ui.frame();
+}
+
+#[test]
+fn the_canvas_menu_acts_on_what_was_right_clicked() {
+    let mut ui = Ui::new();
+    ui.open_demo();
+    ui.open_edit("H");
+    ui.app.editor.select(Vec::new());
+    ui.frame();
+    let (_, view) = ui.canvas_view();
+    let area = |ui: &Ui| match &ui.layer().shapes[0] {
+        crate::model::Shape::Path { path } => path.signed_area(),
+        _ => panic!("not a path"),
+    };
+    let before = area(&ui);
+
+    // The node under the pointer becomes the selection, and the menu opens.
+    let node = view.to_screen(ui.node_pos(0, 1));
+    secondary_click(&mut ui, node);
+    assert_eq!(ui.app.editor.current().unwrap().selection, vec![(0, 1)]);
+    ui.click("canvas.menu.reverse_direction");
+    assert!((area(&ui) + before).abs() < 1e-6, "the contour turned around");
+    assert!(hits::get("canvas.menu.reverse_direction").is_none(), "the menu closed");
+    // Reversing renumbers the nodes; the selection follows its node.
+    let selection = ui.app.editor.current().unwrap().selection.clone();
+    assert_eq!(selection.len(), 1);
+
+    // Empty space keeps the selection, so the menu acts on it.
+    let (canvas, _) = ui.canvas_view();
+    secondary_click(&mut ui, canvas.left_top() + Vec2::splat(20.0));
+    assert_eq!(ui.app.editor.current().unwrap().selection, selection);
+    ui.click("canvas.menu.delete");
+    let nodes = match &ui.layer().shapes[0] {
+        crate::model::Shape::Path { path } => path.nodes.len(),
+        _ => panic!("not a path"),
+    };
+    let original = crate::demo::build_demo_font();
+    let h = original.rune_by_name("H").unwrap().master_layer(0).unwrap();
+    let crate::model::Shape::Path { path } = &h.shapes[0] else { panic!("not a path") };
+    assert_eq!(nodes, path.nodes.len() - 1);
+}
+
 #[test]
 fn a_long_tab_strip_scrolls_and_keeps_the_active_tab_in_view() {
     let mut ui = Ui::new();

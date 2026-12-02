@@ -443,6 +443,9 @@ fn canvas(app: &mut RunesApp, ui: &mut Ui) {
     init_view(app, rect);
 
     input::handle_input(app, ui, &response, rect);
+    let mut chosen = Vec::new();
+    response.context_menu(|ui| app.canvas_menu(ui, &mut chosen));
+    app.actions.extend(chosen);
 
     // The document steps aside while drawing, so nothing has to be copied.
     let Some(doc) = app.doc.take() else { return };
