@@ -1290,12 +1290,13 @@ fn new_document_window(
                         .color(ink::text_strong()),
                 );
                 ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
-                    ui.add_sized(
+                    let search = ui.add_sized(
                         Vec2::new(150.0, 24.0),
                         egui::TextEdit::singleline(&mut state.search)
                             .hint_text(t("Search sets"))
                             .font(theme::font(theme::type_scale::LABEL)),
                     );
+                    crate::ui::hits::record(ui, "newdoc.search", search.rect);
                 });
             });
             ui.label(

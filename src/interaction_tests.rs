@@ -447,6 +447,77 @@ fn new_document_can_start_with_combining_marks() {
 }
 
 #[test]
+fn new_document_can_start_with_latin_extended_d_via_search() {
+    let mut ui = Ui::new();
+    ui.click("Erste Schritte");
+    ui.click("newdoc.set.basic-latin");
+
+    ui.click("newdoc.search");
+    ui.type_text("Latin Extended-D");
+    ui.frame();
+    assert!(hits::get("newdoc.set.latin-ext-d").is_some(), "search finds the set");
+    assert!(
+        hits::get("newdoc.set.basic-latin").is_none(),
+        "non-matching sets are filtered out"
+    );
+
+    ui.click("newdoc.set.latin-ext-d");
+    ui.click("Dokument erstellen");
+
+    let doc = ui.app.doc.as_ref().expect("document");
+    assert_eq!(doc.font.runes.len(), 198);
+    let tone = doc
+        .font
+        .runes
+        .iter()
+        .find(|rune| rune.unicode == Some(0xA720))
+        .expect("stress tone letter");
+    assert_eq!(tone.name, "stressAndHighTonemod");
+    assert_eq!(tone.category, crate::model::Category::Symbol);
+    assert!(tone.script.is_empty(), "shared modifier keeps no script");
+    assert_eq!(tone.sub_category, "Modifier");
+    let gothic = doc
+        .font
+        .runes
+        .iter()
+        .find(|rune| rune.unicode == Some(0xA762))
+        .expect("gothic letter");
+    assert_eq!(gothic.name, "Zvisigothic");
+    assert_eq!(gothic.script, "Gothic");
+    assert_eq!(gothic.sub_category, "");
+    let egyptian = doc
+        .font
+        .runes
+        .iter()
+        .find(|rune| rune.unicode == Some(0xA722))
+        .expect("Egyptological alef");
+    assert_eq!(egyptian.category, crate::model::Category::Letter);
+    assert_eq!(egyptian.script, "Latin");
+}
+
+#[test]
+fn new_document_set_tiles_do_not_overlap() {
+    let mut ui = Ui::new();
+    ui.click("Erste Schritte");
+
+    let mut tiles: Vec<(String, Rect)> = hits::keys()
+        .into_iter()
+        .filter(|key| key.starts_with("newdoc.set."))
+        .filter_map(|key| hits::get(&key).map(|rect| (key, rect)))
+        .collect();
+    tiles.sort_by(|a, b| a.0.cmp(&b.0));
+    assert!(tiles.len() >= 5, "the picker shows multiple set tiles");
+    for (index, (name, rect)) in tiles.iter().enumerate() {
+        for (other_name, other) in tiles.iter().skip(index + 1) {
+            assert!(
+                !rect.intersects(*other),
+                "{name} overlaps {other_name}"
+            );
+        }
+    }
+}
+
+#[test]
 fn opens_existing_runes_from_the_start_window() {
     let mut ui = Ui::new();
     let path = sample_path("external.runes");

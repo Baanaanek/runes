@@ -12,6 +12,9 @@ pub struct Entry {
     cp: u32,
     name: String,
     category: Category,
+    /// Glyphs subcategory (Modifier, Spacing, Superscript, ...); empty when
+    /// the reference does not assign one.
+    sub_category: &'static str,
     /// Writing system of this glyph. Empty for shared glyphs (digits,
     /// punctuation, symbols and most combining marks), as in Glyphs.
     script: &'static str,
@@ -31,6 +34,7 @@ pub struct RuneSet {
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct GlyphInfo {
     pub category: Category,
+    pub sub_category: &'static str,
     pub script: &'static str,
 }
 
@@ -90,6 +94,7 @@ fn e(cp: u32, name: &str, category: Category) -> Entry {
         cp,
         name: name.to_string(),
         category,
+        sub_category: "",
         script: "",
     }
 }
@@ -99,6 +104,7 @@ fn es(cp: u32, name: &str, category: Category, script: &'static str) -> Entry {
         cp,
         name: name.to_string(),
         category,
+        sub_category: "",
         script,
     }
 }
@@ -459,11 +465,39 @@ pub fn all_sets() -> Vec<RuneSet> {
             entries: tables::latin_ext_b(),
         },
         RuneSet {
+            id: "latin-ext-c",
+            name: "Latin Extended-C",
+            script: "Latin",
+            description: "Additional Latin letters",
+            entries: tables::latin_ext_c(),
+        },
+        RuneSet {
+            id: "latin-ext-d",
+            name: "Latin Extended-D",
+            script: "Latin",
+            description: "Egyptological, epigraphic and historic letters",
+            entries: tables::latin_ext_d(),
+        },
+        RuneSet {
+            id: "latin-ext-e",
+            name: "Latin Extended-E",
+            script: "Latin",
+            description: "Phonetic and dialect letters",
+            entries: tables::latin_ext_e(),
+        },
+        RuneSet {
             id: "ipa",
             name: "IPA Extensions",
             script: "Latin",
             description: "International Phonetic Alphabet",
             entries: tables::ipa(),
+        },
+        RuneSet {
+            id: "spacing-mod",
+            name: "Spacing Modifier Letters",
+            script: "Common",
+            description: "Phonetic modifiers and spacing accents",
+            entries: tables::spacing_mod(),
         },
         RuneSet {
             id: "combining",
@@ -478,6 +512,13 @@ pub fn all_sets() -> Vec<RuneSet> {
             script: "Latin",
             description: "Vietnamese and extended Latin",
             entries: tables::latin_ext_add(),
+        },
+        RuneSet {
+            id: "vietnamese",
+            name: "Vietnamese",
+            script: "Latin",
+            description: "Vietnamese tone-marked letters",
+            entries: tables::vietnamese(),
         },
         RuneSet {
             id: "greek",
@@ -574,6 +615,7 @@ pub fn glyph_info(cp: u32) -> Option<GlyphInfo> {
             for entry in set.entries {
                 map.entry(entry.cp).or_insert(GlyphInfo {
                     category: entry.category,
+                    sub_category: entry.sub_category,
                     script: entry.script,
                 });
             }
@@ -586,6 +628,7 @@ pub fn glyph_info(cp: u32) -> Option<GlyphInfo> {
     match cp {
         0x1AB0..=0x1AFF | 0x1DC0..=0x1DFF | 0x20D0..=0x20FF | 0xFE20..=0xFE2F => Some(GlyphInfo {
             category: Category::Mark,
+            sub_category: "Nonspacing",
             script: "",
         }),
         _ => None,
@@ -598,6 +641,7 @@ pub fn assign_unicode_info(rune: &mut Rune) {
     let Some(cp) = rune.unicode else { return };
     if let Some(info) = glyph_info(cp) {
         rune.category = info.category;
+        rune.sub_category = info.sub_category.to_string();
         rune.script = info.script.to_string();
     }
 }
@@ -605,7 +649,7 @@ pub fn assign_unicode_info(rune: &mut Rune) {
 /// Adds all runes of the selected sets to a font, one master layer per master.
 pub fn apply_sets(font: &mut Font, set_ids: &[String]) {
     let sets = all_sets();
-    let existing: std::collections::HashSet<u32> =
+    let mut existing: std::collections::HashSet<u32> =
         font.runes.iter().filter_map(|r| r.unicode).collect();
     for set in sets {
         if !set_ids.iter().any(|id| id == set.id) {
@@ -617,6 +661,7 @@ pub fn apply_sets(font: &mut Font, set_ids: &[String]) {
             }
             let mut rune = Rune::new(font.take_id(), entry.name.clone(), Some(entry.cp));
             rune.category = entry.category;
+            rune.sub_category = entry.sub_category.to_string();
             rune.script = entry.script.to_string();
             let width = if entry.cp == 0x20 { 250.0 } else { 500.0 };
             for (index, master) in font.masters.clone().iter().enumerate() {
@@ -626,6 +671,7 @@ pub fn apply_sets(font: &mut Font, set_ids: &[String]) {
                 rune.layers.push(layer);
             }
             font.runes.push(rune);
+            existing.insert(entry.cp);
         }
     }
     font.runes.sort_by(|a, b| match (a.unicode, b.unicode) {
@@ -699,6 +745,11 @@ mod tests {
             ("latin-ext-add", 256),
             ("greek-ext", 233),
             ("cyrillic-supp", 48),
+            ("latin-ext-c", 32),
+            ("latin-ext-d", 198),
+            ("latin-ext-e", 60),
+            ("spacing-mod", 80),
+            ("vietnamese", 90),
         ];
         for (id, count) in counts {
             assert_eq!(set(id).count(), count, "set {id}");
@@ -747,6 +798,137 @@ mod tests {
     }
 
     #[test]
+    fn remaining_sets_match_the_glyphs_database() {
+        let latin_c = set("latin-ext-c");
+        assert_eq!(entry("latin-ext-c", 0x2C60).name, "Ldoublebar");
+        assert_eq!(entry("latin-ext-c", 0x2C60).category, Category::Letter);
+        assert_eq!(entry("latin-ext-c", 0x2C60).script, "Latin");
+        let vmod = entry("latin-ext-c", 0x2C7D);
+        assert_eq!(vmod.name, "Vmod");
+        assert_eq!(vmod.category, Category::Mark);
+        assert_eq!(vmod.sub_category, "Modifier");
+        assert_eq!(vmod.script, "Latin");
+        assert!(latin_c
+            .entries
+            .iter()
+            .all(|entry| entry.script == "Latin"));
+
+        let latin_d = set("latin-ext-d");
+        let tone = entry("latin-ext-d", 0xA720);
+        assert_eq!(tone.name, "stressAndHighTonemod");
+        assert_eq!(tone.category, Category::Symbol);
+        assert_eq!(tone.script, "");
+        assert_eq!(tone.sub_category, "Modifier");
+        assert_eq!(entry("latin-ext-d", 0xA722).name, "Alefegyptological");
+        assert_eq!(entry("latin-ext-d", 0xA762).script, "Gothic");
+        assert_eq!(entry("latin-ext-d", 0xA789).category, Category::Symbol);
+        assert_eq!(
+            latin_d
+                .entries
+                .iter()
+                .filter(|entry| entry.script.is_empty())
+                .count(),
+            20
+        );
+        assert_eq!(
+            latin_d
+                .entries
+                .iter()
+                .filter(|entry| entry.script == "Latin")
+                .count(),
+            176
+        );
+
+        let latin_e = set("latin-ext-e");
+        assert_eq!(entry("latin-ext-e", 0xAB30).name, "alphabarred");
+        assert_eq!(entry("latin-ext-e", 0xAB32).script, "Black Letter");
+        let breve = entry("latin-ext-e", 0xAB5B);
+        assert_eq!(breve.category, Category::Symbol);
+        assert_eq!(breve.script, "Latin");
+        assert_eq!(breve.sub_category, "Modifier");
+        assert_eq!(
+            latin_e
+                .entries
+                .iter()
+                .filter(|entry| entry.script == "Black Letter")
+                .count(),
+            4
+        );
+
+        let spacing = set("spacing-mod");
+        assert_eq!(spacing.script, "Common");
+        assert_eq!(
+            spacing
+                .entries
+                .iter()
+                .filter(|entry| entry.category == Category::Letter)
+                .count(),
+            12
+        );
+        assert_eq!(
+            spacing
+                .entries
+                .iter()
+                .filter(|entry| entry.category == Category::Mark)
+                .count(),
+            29
+        );
+        assert_eq!(
+            spacing
+                .entries
+                .iter()
+                .filter(|entry| entry.category == Category::Symbol)
+                .count(),
+            39
+        );
+        assert_eq!(
+            spacing
+                .entries
+                .iter()
+                .filter(|entry| entry.script.is_empty())
+                .count(),
+            67
+        );
+        assert_eq!(
+            spacing
+                .entries
+                .iter()
+                .filter(|entry| entry.script == "Latin")
+                .count(),
+            13
+        );
+        let hmod = entry("spacing-mod", 0x02B0);
+        assert_eq!(hmod.name, "hmod");
+        assert_eq!(hmod.category, Category::Letter);
+        assert_eq!(hmod.sub_category, "Modifier");
+        assert_eq!(hmod.script, "Latin");
+        let circumflex = entry("spacing-mod", 0x02C6);
+        assert_eq!(circumflex.category, Category::Mark);
+        assert_eq!(circumflex.sub_category, "Spacing");
+        assert_eq!(circumflex.script, "", "spacing accents are shared");
+        let gamma = entry("spacing-mod", 0x02E0);
+        assert_eq!(gamma.category, Category::Symbol);
+        assert_eq!(gamma.sub_category, "Superscript");
+
+        let vietnamese = set("vietnamese");
+        assert_eq!(vietnamese.script, "Latin");
+        assert!(vietnamese
+            .entries
+            .iter()
+            .all(|entry| entry.category == Category::Letter && entry.script == "Latin"));
+        assert_eq!(entry("vietnamese", 0x1EA0).name, "Adotbelow");
+        assert_eq!(entry("vietnamese", 0x1EF9).name, "ytilde");
+        assert!(vietnamese
+            .entries
+            .iter()
+            .all(|entry| set("latin-ext-add")
+                .entries
+                .iter()
+                .any(|source| source.cp == entry.cp && source.name == entry.name)));
+        assert_eq!(set("latin-ext-add").count(), 256, "the source set keeps its size");
+    }
+
+    #[test]
     fn combining_marks_are_marks_and_keep_their_scripts() {
         let combining = set("combining");
         assert!(combining
@@ -791,21 +973,34 @@ mod tests {
 
     #[test]
     fn unicode_info_assigns_category_and_script_like_glyphs() {
-        let check = |cp, category, script| {
+        let check = |cp, category, sub_category, script| {
             let info = glyph_info(cp).unwrap_or_else(|| panic!("missing U+{cp:04X}"));
             assert_eq!(info.category, category, "category of U+{cp:04X}");
+            assert_eq!(info.sub_category, sub_category, "subcategory of U+{cp:04X}");
             assert_eq!(info.script, script, "script of U+{cp:04X}");
         };
-        check(0x41, Category::Letter, "Latin");
-        check(0x30, Category::Number, "");
-        check(0x2E, Category::Punctuation, "");
-        check(0x20AC, Category::Symbol, "");
-        check(0x1EAD, Category::Letter, "Latin");
-        check(0x1FF7, Category::Letter, "Greek");
-        check(0x0501, Category::Letter, "Cyrillic");
-        check(0x0301, Category::Mark, "");
-        check(0x0342, Category::Mark, "Greek");
-        check(0x1DC0, Category::Mark, "");
+        check(0x41, Category::Letter, "", "Latin");
+        // Hand-written basic sets carry no subcategory; the generated tables
+        // do. Both resolve through the same lookup.
+        check(0x30, Category::Number, "", "");
+        check(0x2E, Category::Punctuation, "", "");
+        check(0x20AC, Category::Symbol, "", "");
+        check(0x1EAD, Category::Letter, "", "Latin");
+        check(0x1FF7, Category::Letter, "", "Greek");
+        check(0x0501, Category::Letter, "", "Cyrillic");
+        check(0x0301, Category::Mark, "Nonspacing", "");
+        check(0x0342, Category::Mark, "Nonspacing", "Greek");
+        check(0x1DC0, Category::Mark, "Nonspacing", "");
+        check(0x2C60, Category::Letter, "", "Latin");
+        check(0x2C7D, Category::Mark, "Modifier", "Latin");
+        check(0xA720, Category::Symbol, "Modifier", "");
+        check(0xA762, Category::Letter, "", "Gothic");
+        check(0xAB32, Category::Letter, "", "Black Letter");
+        check(0xAB5B, Category::Symbol, "Modifier", "Latin");
+        check(0x02B0, Category::Letter, "Modifier", "Latin");
+        check(0x02C6, Category::Mark, "Spacing", "");
+        check(0x02E0, Category::Symbol, "Superscript", "Latin");
+        check(0x1EA0, Category::Letter, "", "Latin");
         assert!(glyph_info(0xE000).is_none());
     }
 
@@ -827,6 +1022,7 @@ mod tests {
             .find(|rune| rune.unicode == Some(0x0301))
             .unwrap();
         assert_eq!(acute.category, Category::Mark);
+        assert_eq!(acute.sub_category, "Nonspacing");
         assert!(acute.script.is_empty());
         let vietnamese = font
             .runes
@@ -842,5 +1038,52 @@ mod tests {
             .unwrap();
         assert!(digit.script.is_empty(), "digits are shared between scripts");
         assert_eq!(font.count_category(Category::Mark), 112);
+    }
+
+    #[test]
+    fn applying_remaining_sets_keeps_reference_metadata() {
+        let mut font = Font::new("Test");
+        apply_sets(
+            &mut font,
+            &[
+                "latin-ext-d".to_string(),
+                "spacing-mod".to_string(),
+                "vietnamese".to_string(),
+            ],
+        );
+        assert_eq!(font.runes.len(), 198 + 80 + 90);
+        let gothic = font
+            .runes
+            .iter()
+            .find(|rune| rune.unicode == Some(0xA762))
+            .unwrap();
+        assert_eq!(gothic.script, "Gothic");
+        let circumflex = font
+            .runes
+            .iter()
+            .find(|rune| rune.unicode == Some(0x02C6))
+            .unwrap();
+        assert_eq!(circumflex.category, Category::Mark);
+        assert_eq!(circumflex.sub_category, "Spacing");
+        assert!(circumflex.script.is_empty());
+        let vietnamese = font
+            .runes
+            .iter()
+            .find(|rune| rune.unicode == Some(0x1EA0))
+            .unwrap();
+        assert_eq!(vietnamese.name, "Adotbelow");
+        assert_eq!(vietnamese.category, Category::Letter);
+        assert_eq!(vietnamese.script, "Latin");
+
+        let mut combined = Font::new("Test");
+        apply_sets(
+            &mut combined,
+            &["latin-ext-add".to_string(), "vietnamese".to_string()],
+        );
+        assert_eq!(
+            combined.runes.len(),
+            256,
+            "the curated subset adds no duplicate runes"
+        );
     }
 }

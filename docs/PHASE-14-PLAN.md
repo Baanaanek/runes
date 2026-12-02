@@ -68,33 +68,49 @@ gegen die Glyphs-Glyphdatenbank abgeglichen.
   bzw. griechischen Kombinationen tragen ein Skript.
 - **Greek Extended** (233, davon 218 Buchstaben und 15 Mark-Zeichen) und
   **Cyrillic Supplement** (48) schließen die beiden Alphabetsysteme ab.
-- **Automatische Zuordnung:** `glyph_info` liest Kategorie und Skript aus dem
-  Unicode-Wert. Sie greift beim Anwenden von Sets, beim Anlegen einer Rune,
-  beim Ändern des Unicode-Werts im Inspector und beim Import einer OpenType-
-  Schrift. Ziffern, Satzzeichen, Symbole und geteilte Marken bleiben ohne
-  Skript, entsprechend der Glyphs-Konvention.
-- Regressionstests prüfen Set-Größen, Namen, Mark-Kategorie, Skriptverteilung
-  und die Zuordnung über alle vier Wege.
+- **Automatische Zuordnung:** `glyph_info` liest Kategorie, Unterkategorie und
+  Skript aus dem Unicode-Wert. Sie greift beim Anwenden von Sets, beim Anlegen
+  einer Rune, beim Ändern des Unicode-Werts im Inspector und beim Import einer
+  OpenType-Schrift. Ziffern, Satzzeichen, Symbole und geteilte Marken bleiben
+  ohne Skript, entsprechend der Glyphs-Konvention.
+- Regressionstests prüfen Set-Größen, Namen, Mark-Kategorie,
+  Unterkategorien, Skriptverteilung und die Zuordnung über alle vier Wege.
 
-## Offene Zeichenabdeckung
+## Zeichenabdeckung (abgeschlossen)
 
-Für vollständige lateinische Sprachabdeckung fehlen noch folgende Sets. Sie
-sollen ebenfalls mit Unicode-Namen, Kategorie und Schriftsystem ergänzt
-werden:
+Die zuletzt offenen Sets sind ergänzt. Alle Einträge stammen aus derselben
+Glyphs-Glyphdatenbank wie die übrigen generierten Sets; fehlende Codepoints
+wurden nicht mit geratenen Namen aufgefüllt.
 
-| Set | Bereich | Beispiele / Zweck |
-| --- | --- | --- |
-| Latin Extended-C | U+2C60–U+2C7F | Ⱡ ⱡ Ɫ Ᵽ Ɽ ⱥ ⱦ, Lautschrift-Ergänzungen |
-| Latin Extended-D | U+A720–U+A7FF | Ꜣ ꜣ, mittelalterliche und afrikanische Zeichen |
-| Latin Extended-E | U+AB30–U+AB6F | ꭐ ꭑ, deutsche Dialekt- und Lautschriftzeichen |
-| Spacing Modifier Letters | U+02B0–U+02FF | ʰ ʲ ʳ ʷ, Lautschrift und Hochstellung |
-| Vietnamese | Zusammenstellung | Alle sechs Töne auf Vokalträgern, nicht nur Einzelakzente |
+| Set | Bereich | Einträge | Inhalt |
+| --- | --- | --- | --- |
+| Latin Extended-C | U+2C60–U+2C7F | 32 | Ⱡ ⱡ Ɫ Ᵽ Ɽ ⱥ ⱦ, Lautschrift-Ergänzungen |
+| Latin Extended-D | U+A720–U+A7FF | 198 | Ꜣ ꜣ, mittelalterliche, epigraphische und afrikanische Zeichen; 26 Codepoints sind in Glyphs nicht belegt |
+| Latin Extended-E | U+AB30–U+AB6F | 60 | ꭐ ꭑ, deutsche Dialekt- und Lautschriftzeichen; 4 Codepoints sind in Glyphs nicht belegt |
+| Spacing Modifier Letters | U+02B0–U+02FF | 80 | ʰ ʲ ʳ ʷ, Lautschrift und Hochstellung |
+| Vietnamese | U+1EA0–U+1EF9 | 90 | Alle sechs Töne auf Vokalträgern, als Teilmenge von Latin Extended Additional |
 
-Zusätzlich nötig:
+- **Lateinische Blöcke:** Latin Extended-C ist vollständig lateinisch. In
+  Latin Extended-D tragen 176 Zeichen das Skript Latein, 20 sind geteilt und
+  zwei gotisch. Latin Extended-E enthält 55 lateinische, vier Black-Letter-
+  und ein griechisches Zeichen.
+- **Spacing Modifier Letters:** 12 Buchstaben, 29 Mark-Zeichen und 39 Symbole.
+  Wie in Glyphs bleiben 67 davon skriptlos; nur 13 ausdrücklich lateinische
+  Modifier tragen ein Skript. Das Set ist im Picker unter „Gemeinsam“
+  einsortiert, weil die Mehrheit geteilt ist.
+- **Vietnamesisch:** Das Set ist eine kuratierte Teilmenge von Latin Extended
+  Additional. Es ändert dessen Größe nicht (weiterhin 256); beim gemeinsamen
+  Anwenden werden die 90 Überschneidungen dedupliziert.
+- **Unterkategorien:** Glyphs weist den generierten Zeichen echte
+  Unterkategorien zu, darunter Nonspacing, Spacing, Modifier, Superscript,
+  Ligature, Fraction und Small. Die Tabellen übernehmen diese Werte, und
+  `apply_sets` sowie `assign_unicode_info` speichern sie auf der Rune. Eine
+  eigene Filterung nach Unterkategorien ist noch offen; eine zusätzliche
+  Struktur wurde nicht erfunden.
 
-- **Unterkategorien** nach Glyphs-Vorbild: Ligatur, Small Cap, Oldstyle
-  Figure, Tabular Figure, Fraction, Superior/Inferior, Alternate, Ornament,
-  Swash und ähnliche. Das Modell kennt derzeit nur die sieben Hauptkategorien.
+Weiterhin offen:
+
+- **Unterkategorien-Filter** in der Seitenleiste.
 - **Weitere Filter:** Fall (uppercase/lowercase), Exportstatus, Tag,
   Masterebenen-Status und „nur gezeichnete Runen“.
 - **Mehrere Unicode-Werte** pro Rune sowie alternative Namen.
@@ -186,10 +202,11 @@ professionelle Produktion früh nötig“, B „wichtig, aber nachrangig“, C
 
 ## Vorgeschlagene Reihenfolge
 
-1. **14.1 Zeichenabdeckung:** Latin Extended-B, IPA, Latin Extended
-   Additional, kombinierende Zeichen, Greek Extended und Cyrillic Supplement
-   sind umgesetzt. Offen sind Latin Extended-C/D/E, Spacing Modifier Letters,
-   ein zusammengestelltes Vietnamesisch-Set und Unterkategorien.
+1. **14.1 Zeichenabdeckung:** Latin Extended-B/C/D/E, IPA, Spacing Modifier
+   Letters, Latin Extended Additional mit kuratiertem Vietnamesisch-Set,
+   kombinierende Zeichen, Greek Extended und Cyrillic Supplement sind
+   umgesetzt. Offen bleibt eine Filterung nach den aus Glyphs übernommenen
+   Unterkategorien.
 2. **14.2 Kompatibilität und Komponenten:** Kompatibilitätsansicht, Anker-
    Ausrichtung, Smart/Cap/Corner Components.
 3. **14.3 OpenType-Produktion:** GPOS-Kerning, automatische Feature-Erzeugung,

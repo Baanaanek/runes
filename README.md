@@ -31,9 +31,11 @@ die gebündelte UI-Schrift Inter sind plattformneutral.
 > Phase 14 hat das Handbuch zu einem gegliederten Nachschlagewerk ausgebaut,
 > die Werkzeugleiste um Alternativwerkzeuge per Rechtsklick ergänzt und die
 > gemeldeten Icon-, Auswahl-, Lösch- und Zeichenfehler behoben. Die
-> Zeichenabdeckung umfasst jetzt auch Latin Extended-B, IPA, Vietnamesisch,
-> kombinierende Zeichen, polytonisches Griechisch und Kyrillisch-Ergänzungen;
-> Kategorie und Schriftsystem werden aus dem Unicode-Wert abgeleitet. Die noch
+> Zeichenabdeckung umfasst jetzt Latin Extended-B/C/D/E, IPA, Spacing Modifier
+> Letters, Latin Extended Additional mit einem eigenen kuratierten
+> Vietnamesisch-Set, kombinierende Zeichen, polytonisches Griechisch und
+> Kyrillisch-Ergänzungen; Kategorie, Unterkategorie und Schriftsystem werden
+> aus dem Unicode-Wert abgeleitet. Die noch
 > fehlenden Produktionsfunktionen stehen als offene Punkte in
 > [docs/PHASE-14-PLAN.md](docs/PHASE-14-PLAN.md).
 > Siehe [Roadmap](#roadmap) und
@@ -98,10 +100,11 @@ Komponenten, Ankern, einer Sicherungsebene und Kerning liegt unter
   Master-, Rune-, Ebenen- und Kerning-Daten.
 - Startfenster mit Vorschau der zuletzt geöffneten Dateien.
 - Neu aus Rune-Sets im Skript-Picker: Basic Latin, Latin-1, Latin Extended-A,
-  Latin Extended-B, IPA Extensions, Latin Extended Additional (Vietnamesisch),
-  Combining Diacritical Marks, Greek, Greek Extended, Cyrillic, Cyrillic
-  Supplement, Punctuation, Symbols, Arrows, Math, Geometric Shapes und Emoji;
-  Suche und Mehrfachauswahl über alle Skripte.
+  Latin Extended-B, Latin Extended-C, Latin Extended-D, Latin Extended-E, IPA
+  Extensions, Spacing Modifier Letters, Latin Extended Additional, das
+  kuratierte Vietnamesisch-Set, Combining Diacritical Marks, Greek, Greek
+  Extended, Cyrillic, Cyrillic Supplement, Punctuation, Symbols, Arrows, Math,
+  Geometric Shapes und Emoji; Suche und Mehrfachauswahl über alle Skripte.
 - Sichern, Sichern unter, Öffnen, Zuletzt geöffnet, ungespeicherte Änderungen
   werden beim Beenden abgefragt.
 
@@ -990,16 +993,18 @@ Schritten.
     das Löschen einzelner Anker per Entf/Backspace und Strg+X sowie der zu
     kleine Metrik-Anwenden-Knopf (jetzt beschriftete Aktion). Kategorien zeigen
     größere, kräftigere Icons und fette Zeilentitel.
-    Die Zeichenabdeckung wurde um Latin Extended-B, IPA Extensions, Latin
-    Extended Additional (Vietnamesisch), Combining Diacritical Marks, Greek
-    Extended und Cyrillic Supplement erweitert. Das Neue-Dokument-Fenster
-    gruppiert die Sets wie das Glyphs-Startfenster nach Skript; kombinierende
-    Zeichen liegen in der Kategorie Mark, und Unicode-Werte ordnen Kategorie
+    Die Zeichenabdeckung wurde um Latin Extended-B/C/D/E, IPA Extensions,
+    Spacing Modifier Letters, Latin Extended Additional und ein eigenes
+    kuratiertes Vietnamesisch-Set, Combining Diacritical Marks, Greek Extended
+    und Cyrillic Supplement erweitert. Das Neue-Dokument-Fenster gruppiert die
+    Sets wie das Glyphs-Startfenster nach Skript; kombinierende Zeichen liegen
+    in der Kategorie Mark, und Unicode-Werte ordnen Kategorie, Unterkategorie
     und Schriftsystem beim Anlegen, Bearbeiten und Import automatisch zu.
-    Geteilte Zeichen wie Ziffern, Satzzeichen und die meisten Akzente bleiben
-    bewusst skriptlos.
-    **Offen in Phase 14:** Latin Extended-C/D/E, Spacing Modifier Letters und
-    ein zusammengestelltes Vietnamesisch-Set, Unterkategorien, sowie die in
+    Geteilte Zeichen wie Ziffern, Satzzeichen, Spacing-Modifier und die meisten
+    Akzente bleiben bewusst skriptlos. Die Unterkategorien der generierten
+    Sets (Nonspacing, Spacing, Modifier, Superscript) stammen direkt aus der
+    Glyphs-Datenbank; eine eigene Filterung danach ist noch offen.
+    **Offen in Phase 14:** eine Unterkategorien-Filterung, sowie die in
     [docs/PHASE-14-PLAN.md](docs/PHASE-14-PLAN.md) gesammelten
     Produktionsfunktionen aus dem Glyphs-Handbuch (Smart/Cap/Corner
     Components, Bracket-/Brace-Ebenen, Ausrichtungszonen, Filter,

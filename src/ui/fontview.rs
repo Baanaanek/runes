@@ -1304,7 +1304,7 @@ mod tests {
 
     #[test]
     fn every_script_has_a_distinct_real_letter_mark() {
-        let scripts = ["Latin", "Greek", "Cyrillic", "Common"];
+        let scripts = ["Latin", "Greek", "Cyrillic", "Common", "Gothic", "Black Letter"];
         let marks: Vec<char> = scripts.iter().map(|script| script_glyph(script)).collect();
         assert!(marks.iter().all(|mark| *mark != '•'));
         let unique: std::collections::HashSet<char> = marks.iter().copied().collect();

@@ -83,7 +83,7 @@ const RUNES_HANDBOOK: &[HandbookStep] = &[
     step(
         "First steps",
         "Create a document with the right characters",
-        "Choose New Document on the start window, or File → New Document while working. The sets are grouped by writing system: pick Latin, Greek, Cyrillic or Common on the left, then tick the sets you need on the right. Basic Latin is selected by default; Latin-1, Latin Extended-A, Latin Extended-B and Latin Extended Additional add accents, Vietnamese and special letters; IPA Extensions and Combining Diacritical Marks cover phonetic and accent work; Greek, Greek Extended, Cyrillic and Cyrillic Supplement add their alphabets. Use the search field to search across all scripts, then press Create. Runes you do not draw yet appear in the grid as light ghost letters, so you can see the planned character set without drawing it first.",
+        "Choose New Document on the start window, or File → New Document while working. The sets are grouped by writing system: pick Latin, Greek, Cyrillic or Common on the left, then tick the sets you need on the right. Basic Latin is selected by default; Latin-1 and Latin Extended-A to -E add accents, historic, epigraphic and dialect letters; IPA Extensions, Spacing Modifier Letters and Combining Diacritical Marks cover phonetic and accent work; the curated Vietnamese set adds its 90 tone-marked vowels; Greek, Greek Extended, Cyrillic and Cyrillic Supplement add their alphabets. Use the search field to search across all scripts, then press Create. Runes you do not draw yet appear in the grid as light ghost letters, so you can see the planned character set without drawing it first.",
     ),
     step(
         "First steps",

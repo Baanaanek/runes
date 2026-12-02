@@ -74,6 +74,8 @@ pub fn script_label(script: &str) -> String {
         "Greek" => "Greek",
         "Cyrillic" => "Cyrillic",
         "Common" => "Common",
+        "Gothic" => "Gothic",
+        "Black Letter" => "Black Letter",
         other => return other.to_string(),
     };
     t(key).to_string()
@@ -485,6 +487,8 @@ const DE: &[(&str, &str)] = &[
     ("Greek", "Griechisch"),
     ("Cyrillic", "Kyrillisch"),
     ("Common", "Gemeinsam"),
+    ("Gothic", "Gotisch"),
+    ("Black Letter", "Blackletter"),
     ("Show all runes", "Alle Runen anzeigen"),
     ("Expand", "Ausklappen"),
     ("Collapse", "Einklappen"),
