@@ -1278,6 +1278,48 @@ fn locked_and_hidden_layers_cannot_be_drawn_on() {
 }
 
 #[test]
+fn select_all_and_ranges_follow_the_filter() {
+    let mut ui = Ui::new();
+    ui.open_demo();
+    ui.app.font_view.search = "period".to_string();
+    ui.frame();
+    ui.key(Key::A, command());
+    let names: Vec<String> = {
+        let font = font(&ui);
+        let selected = &ui.app.font_view.selected;
+        let chosen = font.runes.iter().filter(|rune| selected.contains(&rune.id));
+        chosen.map(|rune| rune.name.clone()).collect()
+    };
+    assert!(!names.is_empty() && names.iter().all(|name| name.contains("period")), "{names:?}");
+
+    let visible = [1, 2, 3, 4, 5, 6];
+    let mut view = crate::app::FontViewState::new();
+    let plain = Modifiers::default();
+    view.click(2, plain, &visible);
+    view.click(5, shifted(), &visible);
+    view.click(3, shifted(), &visible);
+    let mut selected = view.selected.clone();
+    selected.sort_unstable();
+    assert_eq!(selected, [2, 3, 4, 5]);
+    view.click(6, command(), &visible);
+    view.click(3, command(), &visible);
+    assert!(view.selected.contains(&6) && !view.selected.contains(&3));
+    view.click(1, plain, &visible);
+    assert_eq!(view.selected, [1]);
+}
+
+#[test]
+fn a_double_click_in_the_list_opens_the_rune() {
+    let mut ui = Ui::new();
+    ui.open_demo();
+    ui.app.font_view.grid_mode = 1;
+    ui.frame();
+    ui.double_click("row.A");
+    assert_eq!(ui.app.mode, Mode::Edit);
+    assert_eq!(ui.app.active_rune_name(), "A");
+}
+
+#[test]
 fn undo_closes_tabs_of_runes_that_no_longer_exist() {
     let mut ui = Ui::new();
     ui.open_demo();

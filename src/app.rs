@@ -108,6 +108,28 @@ impl FontViewState {
     pub fn selection_set(&self) -> HashSet<u64> {
         self.selected.iter().copied().collect()
     }
+
+    /// Applies a click on a rune. Ctrl toggles it; Shift adds everything
+    /// between it and the rune that was clicked before, in the visible order.
+    pub fn click(&mut self, id: u64, modifiers: egui::Modifiers, visible: &[u64]) {
+        let place = |id: u64| visible.iter().position(|other| *other == id);
+        let last = self.selected.last().copied().and_then(place);
+        match (place(id), last) {
+            (Some(to), Some(from)) if modifiers.shift => {
+                let range = &visible[from.min(to)..=from.max(to)];
+                // The anchor of the range stays last, so the next Shift-click
+                // starts from the same rune.
+                self.selected.retain(|other| !range.contains(other));
+                self.selected.extend(range.iter().filter(|other| **other != visible[from]));
+                self.selected.push(visible[from]);
+            }
+            _ if modifiers.command && self.selected.contains(&id) => {
+                self.selected.retain(|other| *other != id);
+            }
+            _ if modifiers.command || modifiers.shift => self.selected.push(id),
+            _ => self.selected = vec![id],
+        }
+    }
 }
 
 #[derive(Clone, Debug)]
@@ -2095,8 +2117,10 @@ impl RunesApp {
                             }
                         }
                     }
-                } else if let Some(doc) = &self.doc {
-                    self.font_view.selected = doc.font.runes.iter().map(|r| r.id).collect();
+                } else if let (Mode::Font, Some(doc)) = (self.mode, &self.doc) {
+                    // Only what the filter shows; nobody expects Delete to
+                    // reach runes that are out of sight.
+                    self.font_view.selected = ui::fontview::visible_runes(&doc.font, &self.font_view);
                 }
             }
             Action::Deselect => {

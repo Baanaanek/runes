@@ -6,6 +6,8 @@
 //! way round. The grid draws undrawn runes as ghost letters from the bundled
 //! sans-serif UI face.
 
+use std::collections::HashMap;
+
 use eframe::egui::{
     self, Align, Align2, Color32, CornerRadius, Layout, Margin, Pos2, Rect, ScrollArea, Sense,
     Stroke, Ui, Vec2,
@@ -778,8 +780,13 @@ pub fn ghost_char(name: &str, unicode: Option<u32>) -> Option<char> {
 }
 
 /// Filtered and ordered rune ids for the current view.
-fn visible_runes(font: &Font, view: &FontViewState) -> Vec<u64> {
+pub fn visible_runes(font: &Font, view: &FontViewState) -> Vec<u64> {
     let query = view.search.trim().to_lowercase();
+    // A single character finds the rune that shows it.
+    let character = {
+        let mut characters = view.search.trim().chars();
+        characters.next().filter(|_| characters.next().is_none())
+    };
     font.runes
         .iter()
         .filter(|rune| {
@@ -801,25 +808,19 @@ fn visible_runes(font: &Font, view: &FontViewState) -> Vec<u64> {
             if query.is_empty() {
                 return true;
             }
+            if character.is_some_and(|character| rune.codepoints().any(|code| code == character as u32)) {
+                return true;
+            }
             if let Some(rest) = query.strip_prefix('u') {
                 if let Some(hex) = rest.strip_prefix('+') {
-                    if let Some(cp) = u32::from_str_radix(hex, 16).ok() {
-                        return rune.unicode == Some(cp);
+                    if let Ok(cp) = u32::from_str_radix(hex, 16) {
+                        return rune.codepoints().any(|code| code == cp);
                     }
                 }
             }
-            if let Some(cp) = u32::from_str_radix(query.trim_start_matches("0x"), 16).ok() {
-                if let Some(codepoint) = rune.unicode {
-                    if codepoint == cp {
-                        return true;
-                    }
-                }
-            }
+            let hex = query.trim_start_matches("0x");
             rune.name.to_lowercase().contains(&query)
-                || rune
-                    .unicode
-                    .map(|cp| format!("{:04x}", cp).contains(&query))
-                    .unwrap_or(false)
+                || rune.codepoints().any(|code| format!("{code:04x}").contains(hex))
                 || rune.tags.iter().any(|t| t.to_lowercase().contains(&query))
         })
         .map(|r| r.id)
@@ -834,7 +835,8 @@ fn grid(app: &mut RunesApp, ui: &mut Ui) {
     let font = doc.font.clone();
     let master = doc.active_master;
     let visible = visible_runes(&font, &app.font_view);
-    let selected: std::collections::HashSet<u64> = app.font_view.selected.iter().copied().collect();
+    let runes: HashMap<u64, &Rune> = font.runes.iter().map(|rune| (rune.id, rune)).collect();
+    let selected = app.font_view.selection_set();
 
     ui.horizontal(|ui| {
         let title_icon = app
@@ -893,7 +895,7 @@ fn grid(app: &mut RunesApp, ui: &mut Ui) {
             // Group by script when unfiltered to keep the overview readable.
             let mut groups: Vec<(String, Vec<u64>)> = Vec::new();
             for id in &visible {
-                let Some(rune) = font.runes.iter().find(|r| r.id == *id) else {
+                let Some(rune) = runes.get(id) else {
                     continue;
                 };
                 let label = if app.font_view.script.is_some() || rune.script.is_empty() {
@@ -907,7 +909,7 @@ fn grid(app: &mut RunesApp, ui: &mut Ui) {
                 }
             }
 
-            let mut clicked_cell: Option<(u64, egui::Response, bool)> = None;
+            let mut clicked_cell: Option<(u64, bool)> = None;
             let multi = app.font_view.selected.len() > 1;
             for (group_label, ids) in groups {
                 if !group_label.is_empty() {
@@ -915,13 +917,8 @@ fn grid(app: &mut RunesApp, ui: &mut Ui) {
                     ui.horizontal(|ui| {
                         // The script mark is a real character, not an icon: it
                         // names the writing system more directly than a symbol.
-                        let script = font
-                            .runes
-                            .iter()
-                            .find(|r| ids.contains(&r.id))
-                            .map(|r| r.script.clone())
-                            .unwrap_or_default();
-                        let mark = script_glyph(&script);
+                        let script = ids.first().and_then(|id| runes.get(id));
+                        let mark = script_glyph(script.map_or("", |rune| &rune.script));
                         let (mark_rect, _) =
                             ui.allocate_exact_size(Vec2::splat(20.0), Sense::hover());
                         ui.painter().rect_filled(
@@ -965,7 +962,7 @@ fn grid(app: &mut RunesApp, ui: &mut Ui) {
                             if index > 0 && index % columns == 0 {
                                 ui.end_row();
                             }
-                            let Some(rune) = font.runes.iter().find(|r| r.id == *id) else {
+                            let Some(rune) = runes.get(id) else {
                                 continue;
                             };
                             let response = cell_widget(
@@ -978,33 +975,26 @@ fn grid(app: &mut RunesApp, ui: &mut Ui) {
                                 multi && selected.contains(id),
                                 app.workspace_lite(),
                             );
+                            if app.font_view.scroll_to == Some(*id) {
+                                app.font_view.scroll_to = None;
+                                response.scroll_to_me(Some(Align::Center));
+                            }
                             if response.double_clicked() {
-                                clicked_cell = Some((*id, response.clone(), true));
+                                clicked_cell = Some((*id, true));
                             } else if response.clicked() {
-                                clicked_cell = Some((*id, response.clone(), false));
+                                clicked_cell = Some((*id, false));
                             }
                         }
                     });
             }
 
-            if let Some((id, response, double)) = clicked_cell {
+            if let Some((id, double)) = clicked_cell {
                 if double {
                     app.open_in_editor(id);
                     return;
                 }
                 let modifiers = ui.input(|i| i.modifiers);
-                if modifiers.command || modifiers.shift {
-                    if app.font_view.selected.contains(&id) {
-                        if modifiers.command {
-                            app.font_view.selected.retain(|x| *x != id);
-                        }
-                    } else {
-                        app.font_view.selected.push(id);
-                    }
-                } else {
-                    app.font_view.selected = vec![id];
-                }
-                let _ = response;
+                app.font_view.click(id, modifiers, &visible);
             }
         });
 }
@@ -1021,6 +1011,9 @@ fn cell_widget(
 ) -> egui::Response {
     let (rect, response) = ui.allocate_exact_size(size, Sense::click());
     crate::ui::hits::record(ui, format!("rune.{}", rune.name), rect);
+    if !ui.is_rect_visible(rect) {
+        return response;
+    }
     let hovered = response.hovered();
     let has_shapes = rune
         .master_layer(master)
@@ -1151,7 +1144,8 @@ fn list(app: &mut RunesApp, ui: &mut Ui) {
     let font = doc.font.clone();
     let master = doc.active_master;
     let visible = visible_runes(&font, &app.font_view);
-    let selected: std::collections::HashSet<u64> = app.font_view.selected.iter().copied().collect();
+    let runes: HashMap<u64, &Rune> = font.runes.iter().map(|rune| (rune.id, rune)).collect();
+    let selected = app.font_view.selection_set();
 
     let (header, _) = ui.allocate_exact_size(Vec2::new(ui.available_width(), 28.0), Sense::hover());
     let x_of = |frac: f32| header.left() + header.width() * frac;
@@ -1178,8 +1172,8 @@ fn list(app: &mut RunesApp, ui: &mut Ui) {
         .show(ui, |ui| {
             ui.set_max_width(content_width(ui.available_width()));
             let multi = app.font_view.selected.len() > 1;
-            for id in visible {
-                let Some(rune) = font.runes.iter().find(|r| r.id == id) else {
+            for &id in &visible {
+                let Some(rune) = runes.get(&id) else {
                     continue;
                 };
                 let is_selected = selected.contains(&id);
@@ -1187,6 +1181,14 @@ fn list(app: &mut RunesApp, ui: &mut Ui) {
                     Vec2::new(ui.available_width(), 32.0),
                     Sense::click(),
                 );
+                crate::ui::hits::record(ui, format!("row.{}", rune.name), rect);
+                if app.font_view.scroll_to == Some(id) {
+                    app.font_view.scroll_to = None;
+                    response.scroll_to_me(Some(Align::Center));
+                }
+                if !ui.is_rect_visible(rect) {
+                    continue;
+                }
                 let muted = if is_selected && multi {
                     ink::text_strong()
                 } else if is_selected {
@@ -1266,22 +1268,14 @@ fn list(app: &mut RunesApp, ui: &mut Ui) {
                     muted,
                 );
 
-                if response.clicked() {
-                    let modifiers = ui.input(|i| i.modifiers);
-                    if modifiers.command || modifiers.shift {
-                        if app.font_view.selected.contains(&id) {
-                            if modifiers.command {
-                                app.font_view.selected.retain(|x| *x != id);
-                            }
-                        } else {
-                            app.font_view.selected.push(id);
-                        }
-                    } else {
-                        app.font_view.selected = vec![id];
-                    }
-                } else if response.double_clicked() {
+                // The second click of a double click counts as a click, too.
+                if response.double_clicked() {
                     app.open_in_editor(id);
                     return;
+                }
+                if response.clicked() {
+                    let modifiers = ui.input(|i| i.modifiers);
+                    app.font_view.click(id, modifiers, &visible);
                 }
             }
         });
