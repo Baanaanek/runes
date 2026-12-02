@@ -1840,7 +1840,7 @@ impl Document {
             return false;
         }
         self.snapshot();
-        self.active_master = 0;
+        self.active_master = self.active_master.min(font.masters.len() - 1);
         self.font = font;
         self.dirty = true;
         true

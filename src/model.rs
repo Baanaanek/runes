@@ -3049,20 +3049,24 @@ pub enum DocumentParseError {
 
 impl std::fmt::Display for DocumentParseError {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        match self {
-            Self::Damaged(detail) => write!(f, "The document is damaged or incomplete: {detail}"),
-            Self::WrongFormat => write!(f, "This file is not a Runes document."),
-            Self::MissingFormat => write!(f, "The file has no Runes format marker."),
-            Self::MissingVersion => write!(f, "The file has no Runes format version."),
-            Self::FutureVersion(version) => write!(
-                f,
-                "This document was created with a newer version of Runes (file format {version})."
+        use crate::i18n::t;
+        let text = match self {
+            Self::Damaged(detail) => {
+                crate::tr!("The document is damaged or incomplete: {}", detail)
+            }
+            Self::WrongFormat => t("This file is not a Runes document.").to_string(),
+            Self::MissingFormat => t("The file has no Runes format marker.").to_string(),
+            Self::MissingVersion => t("The file has no Runes format version.").to_string(),
+            Self::FutureVersion(version) => crate::tr!(
+                "This document was created with a newer version of Runes (file format {}).",
+                version
             ),
             Self::UnsupportedVersion(version) => {
-                write!(f, "The file uses an unsupported Runes format version ({version}).")
+                crate::tr!("The file uses an unsupported Runes format version ({}).", version)
             }
-            Self::NoMasters => write!(f, "The document does not contain a valid master."),
-        }
+            Self::NoMasters => t("The document does not contain a valid master.").to_string(),
+        };
+        f.write_str(&text)
     }
 }
 

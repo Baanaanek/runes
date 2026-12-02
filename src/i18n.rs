@@ -1279,6 +1279,22 @@ const DE: &[(&str, &str)] = &[
     ("The UFO has no glyph layer.", "Das UFO hat keine Glyphenebene."),
     ("The designspace does not contain any masters.", "Der Designspace enthält keine Master."),
     ("{} has a different number of units per em than the other masters.", "{} hat eine andere Zahl von Einheiten pro Geviert als die übrigen Master."),
+    ("Could not create {}: {}", "{} ließ sich nicht anlegen: {}"),
+    ("{} plug-in", "{} Plug-in"),
+    ("{} plug-ins", "{} Plug-ins"),
+    ("Put a .py file in the plug-in folder, then reload.", "Lege eine .py-Datei in den Plug-in-Ordner und lade dann neu."),
+    ("Plug-in not found: {}", "Plug-in nicht gefunden: {}"),
+    ("No Python command configured.", "Es ist kein Python-Befehl eingestellt."),
+    ("The plug-in could not be prepared: {}", "Das Plug-in ließ sich nicht vorbereiten: {}"),
+    ("Could not start {}: {}", "{} ließ sich nicht starten: {}"),
+    ("The plug-in was stopped after {} seconds.", "Das Plug-in wurde nach {} Sekunden beendet."),
+    ("The plug-in failed ({}).", "Das Plug-in ist fehlgeschlagen ({})."),
+    ("The plug-in did not write its output file.", "Das Plug-in hat keine Ausgabedatei geschrieben."),
+    ("The plug-in output could not be read: {}", "Die Ausgabe des Plug-ins ließ sich nicht lesen: {}"),
+    ("The plug-in output is not valid: {}", "Die Ausgabe des Plug-ins ist ungültig: {}"),
+    ("The plug-in returned a font without valid units per em.", "Das Plug-in hat eine Schrift ohne gültige Einheiten pro Geviert zurückgegeben."),
+    ("The plug-in returned a font without a master.", "Das Plug-in hat eine Schrift ohne Master zurückgegeben."),
+    ("The document is damaged or incomplete: {}", "Das Dokument ist beschädigt oder unvollständig: {}"),
 ];
 
 #[cfg(test)]

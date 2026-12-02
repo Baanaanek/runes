@@ -493,22 +493,27 @@ pub fn show(app: &mut RunesApp, ctx: &egui::Context) {
                     app.modal = Modal::Plugins(state);
                     return;
                 };
-                match crate::plugins::run_script(&doc.font, &script.path, &state.python) {
+                match crate::plugins::run_script(
+                    &doc.font,
+                    doc.active_master,
+                    &script.path,
+                    &state.python,
+                ) {
                     Ok(result) => {
                         let changed = app
                             .doc
                             .as_mut()
                             .map(|doc| doc.replace_font(result.font))
                             .unwrap_or(false);
-                        app.editor = crate::app::EditorState::default();
-                        app.font_view = crate::app::FontViewState::new();
-                        app.mode = crate::app::Mode::Font;
                         state.log = if result.log.is_empty() {
                             t("Script finished and returned the font.").to_string()
                         } else {
                             result.log
                         };
                         if changed {
+                            app.editor = crate::app::EditorState::default();
+                            app.font_view = crate::app::FontViewState::new();
+                            app.mode = crate::app::Mode::Font;
                             app.notify(tr!("Plug-in {} applied", script.name));
                         }
                     }
