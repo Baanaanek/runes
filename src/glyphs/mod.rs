@@ -432,10 +432,15 @@ fn master_name(master: &Plist) -> String {
 /// and stores the values of each master in the same order.
 fn metric(root: &Plist, master: &Plist, version3: bool, kind: &str, key: &str, default: f64) -> f64 {
     if version3 {
+        // A metric limited by a filter, such as an x-height for letters only,
+        // stands in when the font has no general one of that kind.
         let metrics = root.get("metrics").map_or(&[][..], Plist::items);
-        let index = metrics
-            .iter()
-            .position(|metric| metric.text_at("type") == Some(kind) && metric.get("filter").is_none());
+        let of_kind = |filtered: bool| {
+            metrics.iter().position(|metric| {
+                metric.text_at("type") == Some(kind) && metric.get("filter").is_some() == filtered
+            })
+        };
+        let index = of_kind(false).or_else(|| of_kind(true));
         let values = master.get("metricValues").map_or(&[][..], Plist::items);
         if let Some(value) = index.and_then(|index| values.get(index)) {
             return value.number_at("pos").unwrap_or(0.0);

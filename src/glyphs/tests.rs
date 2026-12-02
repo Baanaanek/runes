@@ -1194,3 +1194,58 @@ fn files_and_packages_are_read() {
         .collect();
     assert_eq!(order, [("b", Some(98), 520.0), ("a", Some(97), 510.0)]);
 }
+
+/// The same font from glyphsLib's test data, written by Glyphs 2 and by
+/// Glyphs 3, must come out the same, and as a clean font.
+#[test]
+fn real_glyphs_2_and_3_sources_give_the_same_font() {
+    let data = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("tests/data/glyphs");
+    let two = import(&data.join("GlyphsUnitTestSans.glyphs")).unwrap();
+    let three = import(&data.join("GlyphsUnitTestSans3.glyphs")).unwrap();
+    let metrics = |font: &Font| -> Vec<_> {
+        font.masters
+            .iter()
+            .map(|m| (m.name.clone(), m.weight, m.ascender, m.cap_height, m.x_height, m.descender))
+            .collect()
+    };
+    assert_eq!(metrics(&two), metrics(&three));
+    assert_eq!(metrics(&three)[0], ("Light".to_string(), 17.0, 800.0, 700.0, 470.0, -200.0));
+
+    let area = |font: &Font, layer: &Layer, master: usize| -> f64 {
+        font.placed_paths(layer, master).iter().map(|placed| placed.path.signed_area()).sum()
+    };
+    let components = |layer: &Layer| {
+        layer.shapes.iter().filter(|shape| matches!(shape, Shape::Component { .. })).count()
+    };
+    let mut layers = 0;
+    // Glyphs 3's copy of the font has no "I".
+    for rune in three.runes.iter() {
+        let other = two.rune_by_name(&rune.name).unwrap();
+        assert_eq!(rune.unicode, other.unicode, "{}", rune.name);
+        for master in 0..three.masters.len() {
+            let (a, b) = (rune.master_layer(master).unwrap(), other.master_layer(master).unwrap());
+            assert!((area(&three, a, master) - area(&two, b, master)).abs() < 0.5, "{}", rune.name);
+            assert_eq!((a.width, a.anchors.len(), components(a)), (b.width, b.anchors.len(), components(b)));
+            layers += 1;
+        }
+    }
+    assert_eq!(layers, 33);
+    for left in &two.runes {
+        for right in &two.runes {
+            assert_eq!(three.kerning_value(&left.name, &right.name), two.kerning_value(&left.name, &right.name));
+        }
+    }
+    // The source's kerning names runes this small font lacks; nothing else
+    // is wrong with it.
+    for font in [&two, &three] {
+        let findings = crate::check::check_font(font);
+        assert!(
+            findings.iter().all(|f| matches!(f.check, crate::check::Check::UnusedKerning | crate::check::Check::NoSpace)),
+            "{:?}",
+            findings.iter().map(|f| f.check).collect::<Vec<_>>()
+        );
+        for master in 0..font.masters.len() {
+            crate::opentype::build_otf(font, master).unwrap();
+        }
+    }
+}
