@@ -16,6 +16,7 @@ use crate::render;
 use crate::theme::{self, ink, surface, Radius};
 use crate::tr;
 use crate::ui::fields::{self, TextTarget};
+use crate::ui::shaping;
 use crate::ui::widgets;
 
 pub fn font_panel(app: &mut RunesApp, ui: &mut Ui) {
@@ -254,6 +255,13 @@ pub fn edit_panel(app: &mut RunesApp, ui: &mut Ui) {
                 .color(ink::faint()),
         );
 
+        ui.add_space(theme::space::LG);
+        if let Some(layer) = &layer {
+            shaping::selection_section(app, ui, &tab, layer);
+        }
+
+        ui.add_space(theme::space::LG);
+        shaping::add_component_row(app, ui, &tab);
         if !lite {
             component_semantics_section(app, ui, tab.rune_id, tab.layer_id, layer.as_ref());
         }
@@ -264,47 +272,6 @@ pub fn edit_panel(app: &mut RunesApp, ui: &mut Ui) {
 
         metric_keys_section(app, ui, &rune, master);
         vertical_metrics_section(app, ui, &font, master);
-
-        ui.add_space(theme::space::MD);
-        widgets::section_label_icon(ui, Icon::Cursor, t("Selection"));
-        let selection = tab.selection.len();
-        if selection == 0 {
-            ui.label(
-                egui::RichText::new(t("Nothing selected"))
-                    .font(theme::font(theme::type_scale::CAPTION))
-                    .color(ink::faint()),
-            );
-        } else {
-            info_row(ui, t("Points"), &selection.to_string());
-            if selection >= 2 {
-                if let Some(layer) = &layer {
-                    let mut min = crate::model::P::new(f64::MAX, f64::MAX);
-                    let mut max = crate::model::P::new(f64::MIN, f64::MIN);
-                    for (si, ni) in &tab.selection {
-                        if let Some(crate::model::Shape::Path { path }) = layer.shapes.get(*si) {
-                            if let Some(node) = path.nodes.get(*ni) {
-                                min.x = min.x.min(node.pos.x);
-                                min.y = min.y.min(node.pos.y);
-                                max.x = max.x.max(node.pos.x);
-                                max.y = max.y.max(node.pos.y);
-                            }
-                        }
-                    }
-                    if min.x <= max.x {
-                        info_row(
-                            ui,
-                            t("Size"),
-                            &format!("{} × {}", (max.x - min.x).round(), (max.y - min.y).round()),
-                        );
-                    }
-                }
-            }
-            ui.horizontal(|ui| {
-                if widgets::button(ui, t("Delete"), widgets::ButtonKind::Ghost).clicked() {
-                    app.actions.push(Action::Delete);
-                }
-            });
-        }
 
         let boolean_count = {
             let mut shapes: Vec<usize> = tab.selection.iter().map(|(shape, _)| *shape).collect();
@@ -490,6 +457,13 @@ pub fn edit_panel(app: &mut RunesApp, ui: &mut Ui) {
                 }),
         );
 
+        if let (false, Some(layer)) = (lite, &layer) {
+            ui.add_space(theme::space::LG);
+            widgets::hairline(ui);
+            ui.add_space(theme::space::XS);
+            shaping::filter_section(app, ui, &tab, layer);
+        }
+
         ui.add_space(theme::space::LG);
         widgets::hairline(ui);
         ui.add_space(theme::space::XS);
@@ -615,6 +589,7 @@ pub fn edit_panel(app: &mut RunesApp, ui: &mut Ui) {
                     if widgets::icon_button(ui, Icon::Plus, 22.0, t("Add backup layer")).clicked() {
                         app.actions.push(Action::AddBackupLayer);
                     }
+                    shaping::design_space_buttons(app, ui, tab.rune_id);
                 });
             });
     
@@ -827,6 +802,10 @@ pub fn edit_panel(app: &mut RunesApp, ui: &mut Ui) {
                 }
             }
     
+            if let Some(active) = &layer {
+                shaping::layer_properties(app, ui, tab.rune_id, active);
+            }
+
             if let Some(active) = &layer {
                 if active.kind == LayerKind::Color {
                     ui.add_space(theme::space::MD);
@@ -1680,8 +1659,7 @@ fn component_semantics_section(
         return;
     }
 
-    ui.add_space(theme::space::LG);
-    widgets::section_label_icon(ui, Icon::Component, t("Component semantics"));
+    ui.add_space(theme::space::XS);
     let mut updates = Vec::new();
     for (index, component) in components {
         let mut semantic = component.semantic;
@@ -1710,6 +1688,7 @@ fn component_semantics_section(
                     });
                 });
 
+                shaping::placement_fields(app, ui, (rune_id, layer_id), index, &component);
                 ui.horizontal_wrapped(|ui| {
                     ui.spacing_mut().item_spacing.x = theme::space::XXS;
                     widgets::field_label(ui, t("Semantic"));
@@ -1932,6 +1911,40 @@ fn labelled_icon(ui: &mut Ui, icon: Icon, label: &str, add: impl FnOnce(&mut Ui)
     });
 }
 
+/// Small icon button of a row of commands.
+pub fn tool_button(ui: &mut Ui, icon: Icon, label: &str, hit: &str, enabled: bool) -> bool {
+    command_button(ui, icon, label, &format!("selection.{hit}"), enabled, 28.0)
+}
+
+fn command_button(
+    ui: &mut Ui,
+    icon: Icon,
+    tooltip: &str,
+    hit: &str,
+    enabled: bool,
+    size: f32,
+) -> bool {
+    let (rect, response) = ui.allocate_exact_size(Vec2::splat(size), Sense::click());
+    crate::ui::hits::record(ui, hit, rect);
+    let active = enabled && (response.hovered() || response.has_focus());
+    if active {
+        let fill = if response.has_focus() {
+            surface::selected()
+        } else {
+            surface::hover()
+        };
+        ui.painter().rect_filled(rect, Radius::SM, fill);
+    }
+    let color = match (enabled, active) {
+        (false, _) => ink::faint(),
+        (true, true) => ink::text_strong(),
+        (true, false) => ink::text(),
+    };
+    icons::paint(ui.painter(), rect.shrink(size * 0.125), icon, color, 1.6);
+    let response = response.on_hover_text(tooltip);
+    enabled && response.clicked()
+}
+
 fn boolean_button(
     ui: &mut Ui,
     icon: Icon,
@@ -1941,39 +1954,12 @@ fn boolean_button(
     hit: &str,
     disabled_hint: &str,
 ) -> bool {
-    let (rect, response) = ui.allocate_exact_size(Vec2::splat(32.0), Sense::click());
-    crate::ui::hits::record(ui, format!("boolean.{hit}"), rect);
-    if enabled && (response.hovered() || response.has_focus()) {
-        ui.painter().rect_filled(
-            rect,
-            Radius::SM,
-            if response.has_focus() {
-                surface::selected()
-            } else {
-                surface::hover()
-            },
-        );
-    }
-    icons::paint(
-        ui.painter(),
-        rect.shrink(4.0),
-        icon,
-        if !enabled {
-            ink::faint()
-        } else if response.hovered() || response.has_focus() {
-            ink::text_strong()
-        } else {
-            ink::text()
-        },
-        1.6,
-    );
     let text = if enabled {
         format!("{label} — {tooltip}")
     } else {
         format!("{label} — {disabled_hint}")
     };
-    let response = response.on_hover_text(text);
-    enabled && response.clicked()
+    command_button(ui, icon, &text, &format!("boolean.{hit}"), enabled, 32.0)
 }
 
 /// One icon per layer kind, so the `paths & layers` list reads without the
@@ -2149,7 +2135,7 @@ mod tests {
 
     #[test]
     fn inspector_sections_pair_their_labels_with_icons() {
-        let source = include_str!("inspector.rs");
+        let source = concat!(include_str!("inspector.rs"), include_str!("shaping.rs"));
         assert!(source.contains(
             "section_label_icon(ui, Icon::Layers, if lite { t(\"Paths\") } else { t(\"Paths & layers\") })"
         ));

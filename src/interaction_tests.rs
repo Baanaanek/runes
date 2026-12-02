@@ -1405,6 +1405,153 @@ fn dropped_and_passed_files_open_like_any_other() {
     let _ = std::fs::remove_file(&ttf);
 }
 
+fn drawn_box(ui: &Ui) -> (P, P) {
+    let layer = ui.layer();
+    font(ui).layer_bounds(layer, layer.master).unwrap()
+}
+
+fn type_number(ui: &mut Ui, field: &str, digits: &[&str]) {
+    ui.click(field);
+    ui.key(Key::A, command());
+    for digit in digits {
+        ui.type_text(digit);
+    }
+    ui.key(Key::Enter, Modifiers::default());
+    ui.frame();
+}
+
+#[test]
+fn the_inspector_moves_resizes_turns_and_aligns() {
+    let mut ui = Ui::new();
+    ui.open_demo();
+    ui.open_edit("o");
+    let original = ui.layer().clone();
+    let (min, _) = drawn_box(&ui);
+    type_number(&mut ui, "selection.width", &["2", "0", "0"]);
+    let (low, high) = drawn_box(&ui);
+    assert!((high.x - low.x - 200.0).abs() < 1e-6 && (low.x - min.x).abs() < 1e-6);
+    type_number(&mut ui, "selection.width", &["0"]);
+    assert_eq!(drawn_box(&ui), (low, high), "a width of zero is ignored");
+    type_number(&mut ui, "selection.y", &["-", "5"]);
+    assert!((drawn_box(&ui).0.y + 5.0).abs() < 1e-6);
+    ui.key(Key::Z, command());
+    ui.key(Key::Z, command());
+    assert_eq!(*ui.layer(), original);
+
+    for name in ["rotate_left", "rotate_right", "flip_horizontal", "flip_horizontal"] {
+        ui.click(&format!("selection.{name}"));
+        assert_ne!(*ui.layer(), original, "{name}");
+        if name != "rotate_left" {
+            ui.key(Key::Z, command());
+        }
+        if name == "rotate_right" {
+            ui.key(Key::Z, command());
+        }
+    }
+    assert_eq!(*ui.layer(), original);
+
+    ui.click("contour.1");
+    let (inner, _) = ui.layer().shapes[1].bbox().unwrap();
+    type_number(&mut ui, "selection.x", &["0"]);
+    assert_eq!(ui.layer().shapes[1].bbox().unwrap().0.x, 0.0);
+    assert_eq!(ui.layer().shapes[0], original.shapes[0], "only the selection moves");
+    assert!(inner.x > 0.0);
+    ui.app.editor.select(ui.layer().full_selection());
+    ui.frame();
+    ui.click("selection.align_center");
+    let middle = |index: usize| {
+        let (low, high) = ui.layer().shapes[index].bbox().unwrap();
+        low.x + high.x
+    };
+    assert!((middle(0) - middle(1)).abs() <= 1.0);
+}
+
+#[test]
+fn filters_apply_to_the_selection_with_one_undo_step() {
+    let mut ui = Ui::new();
+    ui.open_demo();
+    ui.open_edit("o");
+    let original = ui.layer().clone();
+    let (min, _) = drawn_box(&ui);
+    ui.click("filter.offset");
+    assert!((min.x - drawn_box(&ui).0.x - 10.0).abs() <= 1.0);
+    assert!(ui.layer().shapes[1].bbox().unwrap().0.x > original.shapes[1].bbox().unwrap().0.x);
+    ui.key(Key::Z, command());
+    assert_eq!(*ui.layer(), original);
+
+    ui.open_edit("H");
+    let corners = ui.layer().shapes.iter().map(|shape| match shape {
+        crate::model::Shape::Path { path } => path.nodes.len(),
+        _ => 0,
+    });
+    let corners: usize = corners.sum();
+    ui.app.editor.select(vec![(0, 0)]);
+    ui.frame();
+    ui.click("filter.round");
+    let nodes = ui.layer().full_selection().len();
+    assert_eq!(nodes, corners + 1, "one corner became two nodes");
+}
+
+#[test]
+fn components_are_found_added_and_placed_in_the_inspector() {
+    let mut ui = Ui::new();
+    ui.open_demo();
+    ui.open_edit("A");
+    let shapes = ui.layer().shapes.len();
+    ui.click("component.add");
+    ui.click("component.search");
+    ui.type_text("o");
+    ui.frame();
+    assert!(hits::get("component.pick.A").is_none(), "A cannot contain itself");
+    ui.click("component.pick.o");
+    assert_eq!(ui.layer().shapes.len(), shapes + 1);
+    assert_eq!(selection(&ui), [(shapes, 0)]);
+    type_number(&mut ui, &format!("component.{shapes}.x"), &["4", "0"]);
+    type_number(&mut ui, &format!("component.{shapes}.width"), &["5", "0"]);
+    let placed = |ui: &Ui| match &ui.layer().shapes[shapes] {
+        crate::model::Shape::Component { component } => component.transform,
+        _ => panic!("no component"),
+    };
+    assert_eq!((placed(&ui).tx, placed(&ui).a, placed(&ui).d), (40.0, 0.5, 1.0));
+    ui.key(Key::Z, command());
+    assert_eq!((placed(&ui).tx, placed(&ui).a), (40.0, 1.0));
+}
+
+#[test]
+fn layers_between_the_masters_are_added_and_moved() {
+    let mut ui = Ui::new();
+    ui.open_demo();
+    ui.open_edit("o");
+    assert!(hits::get("layer.add_intermediate").is_none(), "one master has no between");
+    {
+        let font = &mut ui.app.doc.as_mut().unwrap().font;
+        font.axes.weight = true;
+        font.masters[0].weight = 400.0;
+        let bold = font.duplicate_master(0).unwrap();
+        font.masters[bold].weight = 800.0;
+    }
+    ui.frame();
+    ui.click("layer.add_intermediate");
+    assert_eq!(ui.layer().condition, "{600}");
+    ui.click("layer.condition");
+    ui.key(Key::A, command());
+    ui.type_text("500");
+    ui.key(Key::Enter, Modifiers::default());
+    ui.frame();
+    assert_eq!(ui.layer().condition, "{500}");
+    ui.click("layer.add_alternate");
+    assert_eq!(ui.layer().condition, "[wght>=600]");
+    ui.click("layer.name");
+    ui.key(Key::A, command());
+    ui.type_text("Open");
+    ui.key(Key::Enter, Modifiers::default());
+    ui.frame();
+    assert_eq!(ui.layer().name, "Open");
+    ui.key(Key::Z, command());
+    ui.key(Key::Z, command());
+    assert_eq!(ui.layer().kind, crate::model::LayerKind::Master, "the tab finds another layer");
+}
+
 #[test]
 fn undo_closes_tabs_of_runes_that_no_longer_exist() {
     let mut ui = Ui::new();

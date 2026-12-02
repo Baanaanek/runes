@@ -28,6 +28,9 @@ pub enum TextTarget {
     RsbKey(u64),
     /// Rune, layer and anchor index.
     AnchorName(u64, u64, usize),
+    LayerName(u64, u64),
+    /// Where an intermediate or alternate layer applies.
+    LayerCondition(u64, u64),
 }
 
 #[derive(Clone, Debug)]
@@ -62,6 +65,8 @@ impl TextTarget {
             Self::AnchorName(rune, layer, index) => {
                 doc.layer(rune, layer)?.anchors.get(index)?.name.clone()
             }
+            Self::LayerName(rune, layer) => doc.layer(rune, layer)?.name.clone(),
+            Self::LayerCondition(rune, layer) => doc.layer(rune, layer)?.condition.clone(),
         })
     }
 
@@ -126,6 +131,14 @@ impl TextTarget {
             }
             Self::AnchorName(rune, layer, index) => {
                 doc.rename_anchor(rune, layer, index, text);
+            }
+            Self::LayerName(rune, layer) => {
+                doc.rename_layer(rune, layer, text);
+            }
+            Self::LayerCondition(rune, layer) => {
+                if !doc.set_layer_condition(rune, layer, text) {
+                    return Err(tr!("{} is no place in the design space", text.trim()));
+                }
             }
         }
         Ok(())

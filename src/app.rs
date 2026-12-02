@@ -408,6 +408,9 @@ pub struct RunesApp {
     /// Documentation captures keep one named menu open (RUNES_MENU).
     screenshot_menu: Option<String>,
     pub dialogs: crate::fileio::FileDialogs,
+    pub filter_values: ui::shaping::FilterValues,
+    /// Search text while a component is being added.
+    pub component_query: Option<String>,
     /// What was copied last in this window.
     pub clipboard: Option<Clip>,
     /// Copies of unsaved work; tests and captures run without them.
@@ -528,6 +531,8 @@ impl RunesApp {
             icon_gallery: false,
             screenshot_menu: std::env::var("RUNES_MENU").ok(),
             dialogs: crate::fileio::FileDialogs::Native,
+            filter_values: Default::default(),
+            component_query: None,
             clipboard: None,
             recovery: None,
         }

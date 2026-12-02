@@ -101,6 +101,16 @@ pub enum Icon {
     VerticalMetrics,
     FontFile,
     Magnet,
+    RotateLeft,
+    RotateRight,
+    FlipHorizontal,
+    FlipVertical,
+    AlignLeft,
+    AlignCenter,
+    AlignRight,
+    AlignTop,
+    AlignMiddle,
+    AlignBottom,
 }
 
 impl Icon {
@@ -198,6 +208,16 @@ impl Icon {
         Icon::VerticalMetrics,
         Icon::FontFile,
         Icon::Magnet,
+        Icon::RotateLeft,
+        Icon::RotateRight,
+        Icon::FlipHorizontal,
+        Icon::FlipVertical,
+        Icon::AlignLeft,
+        Icon::AlignCenter,
+        Icon::AlignRight,
+        Icon::AlignTop,
+        Icon::AlignMiddle,
+        Icon::AlignBottom,
     ];
 
     /// Icon tone while its control is filled with the accent. Secondary and
@@ -305,6 +325,16 @@ impl Icon {
             Icon::VerticalMetrics => "VerticalMetrics",
             Icon::FontFile => "FontFile",
             Icon::Magnet => "Magnet",
+            Icon::RotateLeft => "RotateLeft",
+            Icon::RotateRight => "RotateRight",
+            Icon::FlipHorizontal => "FlipHorizontal",
+            Icon::FlipVertical => "FlipVertical",
+            Icon::AlignLeft => "AlignLeft",
+            Icon::AlignCenter => "AlignCenter",
+            Icon::AlignRight => "AlignRight",
+            Icon::AlignTop => "AlignTop",
+            Icon::AlignMiddle => "AlignMiddle",
+            Icon::AlignBottom => "AlignBottom",
         }
     }
 }
@@ -694,6 +724,43 @@ pub fn paint(painter: &Painter, rect: Rect, icon: Icon, color: Color32, weight: 
             circle(p(12.0, 12.0), 8.0, false);
             line(p(12.0, 11.0), p(12.0, 17.0));
             circle(p(12.0, 7.6), 0.95, true);
+        }
+        Icon::RotateLeft | Icon::RotateRight => {
+            let side = |x: f32| if icon == Icon::RotateLeft { x } else { 24.0 - x };
+            let turn = arc(p(12.0, 12.5), 7.0, -2.36, 2.2);
+            poly(&turn.iter().map(|at| p(side(at.x), at.y)).collect::<Vec<_>>());
+            poly(&[p(side(7.4), 3.6), p(side(7.05), 7.55), p(side(11.0), 7.2)]);
+        }
+        Icon::FlipHorizontal | Icon::FlipVertical => {
+            let at = |x: f32, y: f32| if icon == Icon::FlipHorizontal { p(x, y) } else { p(y, x) };
+            line(at(12.0, 3.5), at(12.0, 20.5));
+            poly(&[at(9.2, 6.0), at(9.2, 18.0), at(3.4, 18.0), at(9.2, 6.0)]);
+            poly(&[at(14.8, 6.0), at(14.8, 18.0), at(20.6, 18.0), at(14.8, 6.0)]);
+        }
+        Icon::AlignLeft
+        | Icon::AlignCenter
+        | Icon::AlignRight
+        | Icon::AlignTop
+        | Icon::AlignMiddle
+        | Icon::AlignBottom => {
+            // A long and a short bar against the line they share.
+            let across = matches!(icon, Icon::AlignLeft | Icon::AlignCenter | Icon::AlignRight);
+            let at = |x: f32, y: f32| if across { p(x, y) } else { p(y, x) };
+            let (edge, long, short) = match icon {
+                Icon::AlignLeft | Icon::AlignTop => (4.0, (7.0, 20.0), (7.0, 14.0)),
+                Icon::AlignRight | Icon::AlignBottom => (20.0, (4.0, 17.0), (10.0, 17.0)),
+                _ => (12.0, (4.5, 19.5), (8.0, 16.0)),
+            };
+            line(at(edge, 3.5), at(edge, 20.5));
+            for ((start, end), top) in [(long, 6.0), (short, 13.6)] {
+                poly(&[
+                    at(start, top),
+                    at(end, top),
+                    at(end, top + 4.4),
+                    at(start, top + 4.4),
+                    at(start, top),
+                ]);
+            }
         }
         Icon::Magnet => {
             // A horseshoe with the poles at the bottom.
@@ -1320,7 +1387,7 @@ mod tests {
 
     #[test]
     fn icon_set_is_complete_unique_and_text_free() {
-        assert_eq!(Icon::ALL.len(), 92);
+        assert_eq!(Icon::ALL.len(), 102);
         let mut names = std::collections::HashSet::new();
         for icon in Icon::ALL {
             assert!(names.insert(icon.name()), "duplicate icon {}", icon.name());
