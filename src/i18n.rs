@@ -803,8 +803,8 @@ const DE: &[(&str, &str)] = &[
     ("Discard", "Verwerfen"),
     ("Cancel", "Abbrechen"),
     (
-        "A font editor for drawing, spacing and exporting type.\nBuilt in Rust with egui.",
-        "Ein Font-Editor zum Zeichnen, Spationieren und Exportieren von Schrift.\nGebaut in Rust mit egui.",
+        "A font editor for drawing, spacing and exporting type.",
+        "Ein Font-Editor zum Zeichnen, Spationieren\nund Exportieren von Schrift.",
     ),
     ("Choose rune sets", "Runensätze wählen"),
     ("Search sets", "Sätze suchen"),
@@ -1043,7 +1043,6 @@ const DE: &[(&str, &str)] = &[
     ("Font", "Schrift"),
     ("document", "Dokument"),
     ("documents", "Dokumente"),
-    ("Version {} · Phase 13", "Version {} · Phase 13"),
     ("{} {} · {} sets", "{} {} · {} Sätze"),
     ("Ctrl+N", "Strg+N"),
     ("Ctrl+O", "Strg+O"),

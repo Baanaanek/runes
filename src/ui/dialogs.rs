@@ -887,23 +887,26 @@ pub fn show(app: &mut RunesApp, ctx: &egui::Context) {
                                 .color(ink::text_strong()),
                         );
                         ui.label(
-                            egui::RichText::new(tr!("Version {} · Phase 13", env!("CARGO_PKG_VERSION")))
+                            egui::RichText::new(tr!("Version {}", env!("CARGO_PKG_VERSION")))
                                 .font(theme::font(theme::type_scale::CAPTION))
                                 .color(ink::faint()),
                         );
                         ui.add_space(theme::space::MD);
                         ui.label(
-                            egui::RichText::new(
-                                t("A font editor for drawing, spacing and exporting type.\nBuilt in Rust with egui."),
-                            )
+                            egui::RichText::new(t(
+                                "A font editor for drawing, spacing and exporting type.",
+                            ))
                             .font(theme::font(theme::type_scale::LABEL))
                             .color(ink::muted()),
                         );
+                        ui.add_space(theme::space::LG);
+                        let close_button =
+                            widgets::button(ui, t("Close"), widgets::ButtonKind::Secondary);
+                        crate::ui::hits::record(ui, "about.close", close_button.rect);
+                        if close_button.clicked() {
+                            ui.close();
+                        }
                     });
-                    ui.add_space(theme::space::LG);
-                    if widgets::button(ui, t("Close"), widgets::ButtonKind::Secondary).clicked() {
-                        ui.close();
-                    }
                 });
             if open {
                 app.modal = Modal::About;
