@@ -11,9 +11,10 @@ kein Asset und kein Icon übernommen.
 
 ### Handbuch
 
-- Zwei getrennte, kapitelweise gegliederte Anleitungen: **Runes** mit 51
+- Zwei getrennte, kapitelweise gegliederte Anleitungen: **Runes** mit 64
   Schritten in acht Kapiteln und **Runes Lite** mit 13 Schritten in sechs
-  Kapiteln (zusammen 64 Schritte).
+  Kapiteln (zusammen 77 Schritte). Die dreizehn neueren Runes-Schritte
+  erklären die unten als umgesetzt markierten Funktionen.
 - Kapitel: Erste Schritte, Zeichnen, Pfade und Formen, Ebenen und Master,
   Metriken und Kerning, Font-Info, Produktion, Nachschlagen.
 - Neue Nutzer werden vom Startfenster über die Oberfläche, die Filter, das
@@ -79,8 +80,12 @@ kein Asset und kein Icon übernommen.
   aufgelösten Cap-/Corner-/Smart-Anker mit Ring und Beschriftung. Der
   egui-Interaktionstest setzt Rolle und beide Anker über echte Klicks und
   Tastatureingaben und prüft anschließend das Dokument.
-- **Weiterhin offen:** Bracket-/Brace-Ebenen, automatische Feature-Generierung,
-  Kompatibilitätsansicht und WOFF/WOFF2.
+- **Bracket-/Brace-Ebenen — Status: umgesetzt.** Zwischenebenen (`{600}`)
+  und Alternativebenen (`[wght>=600]`) interpolieren in `src/designspace.rs`;
+  der variable Export (`src/opentype/glyphs.rs`) schreibt Alternativebenen
+  als eigene Glyphen, die `rvrn` einsetzt. Der Ebenen-Abschnitt des
+  Inspectors legt beide Arten an und bearbeitet Name und Ort.
+- **Weiterhin offen:** die Kompatibilitätsansicht (siehe unten).
 
 ### Zeichenabdeckung
 
@@ -141,10 +146,13 @@ wurden nicht mit geratenen Namen aufgefüllt.
   Unterkategorie, die zur alten Kategorie gehörte. Eine zusätzliche Struktur
   wurde nicht erfunden.
 
+- **Weitere Filter — Status: umgesetzt.** Die Seitenleiste filtert unter
+  „Status“ nach Gezeichnet, Nicht gezeichnet, Master passen nicht, Nicht
+  exportiert, Groß- und Kleinbuchstaben und unter „Tags“ nach jedem
+  vergebenen Tag.
+
 Weiterhin offen:
 
-- **Weitere Filter:** Fall (uppercase/lowercase), Exportstatus, Tag,
-  Masterebenen-Status und „nur gezeichnete Runen“.
 - **Mehrere Unicode-Werte** pro Rune sowie alternative Namen.
 
 ## Funktionslücken gegenüber dem Glyphs-Handbuch
@@ -158,12 +166,21 @@ professionelle Produktion früh nötig“, B „wichtig, aber nachrangig“, C
 
 1. **Bracket Layers**: Alternativformen pro Rune für bestimmte
    Achsenbereiche, automatisch beim Variablen-Export ausgewählt.
+   **Umgesetzt** als Alternativebenen, im Export über `rvrn`.
 2. **Brace Layers**: Zwischenebenen für die Interpolation, die nur an einer
-   bestimmten Position im Designraum wirken.
+   bestimmten Position im Designraum wirken. **Umgesetzt** als
+   Zwischenebenen.
 3. **Kompatibilitätsansicht**: Master nebeneinander legen und inkompatible
    Knoten, Komponenten und Anker markieren, bevor die Interpolation abbricht.
+   **Teilweise:** „Schrift prüfen“ listet Runen, deren Master nicht
+   zusammenpassen, mit dem Grund, und die Font-Ansicht filtert sie unter
+   „Master passen nicht“. Eine Ansicht, die Master nebeneinanderlegt und
+   einzelne Knoten markiert, fehlt noch.
 4. **Filter**: Versatz, Ecken abrunden, Transformieren, Pfade vereinfachen und
-   weitere nicht-destruktive Filter mit Vorschau.
+   weitere nicht-destruktive Filter mit Vorschau. **Umgesetzt** als
+   destruktive Filter im Inspector: Versatz, Ecken runden, Vereinfachen,
+   Neigen und Strich; Drehen, Spiegeln, Ausrichten und Runden im Abschnitt
+   „Auswahl“. Nicht-destruktive Filter mit Vorschau bleiben offen.
 5. **Pixel-Vorschau/Pixel-Werkzeug**: Rastervorschau für Bildschirmschriften
    und ein Werkzeug zum Setzen von Pixeln.
 
@@ -177,27 +194,33 @@ weiter oben unter „In dieser Phase bereits umgesetzt“.
    TrueType-Hinting.
 9. **Automatische Feature-Erzeugung**: `kern`, `liga`, `calt`, `mark`,
    `mkmk`, `ss01` usw. aus Glyphen-, Anker- und Kerning-Daten generieren,
-   statt nur handgeschriebenen Code zu übernehmen.
+   statt nur handgeschriebenen Code zu übernehmen. **Umgesetzt**
+   (`src/opentype/automatic.rs`): Kerning, `mark`/`mkmk` über Anker,
+   Ligaturen aus Namen wie `f_i` und Features aus Endungen wie `.ss01`.
 10. **Anker-Ausrichtung** beim Rendern und Export: Marken automatisch an die
     passende BasisRune setzen, mit Grund- und Mark-Ankern.
 11. **Erweiterte Kerning-Modi**: links/rechts, Ausnahmen pro Master,
-    Import/Export von Kerning aus UFO und `.glyphs`.
+    Import/Export von Kerning aus UFO und `.glyphs`. **Teilweise:** Der
+    OpenType-Import liest jetzt das Kerning aus `GPOS` oder der
+    `kern`-Tabelle; Klassenpaare werden Kerning-Gruppen.
 12. **Instanz-Export**: benannte Instanzen direkt als statische Schriften
-    exportieren, inklusive `STAT`- und `avar`-Tabelle.
+    exportieren, inklusive `STAT`- und `avar`-Tabelle. **Teilweise:** Der
+    Exportdialog schreibt einzelne Instanzen und ganze Familien; `STAT`
+    entsteht im variablen Export, `avar` fehlt noch.
 
 ### B — Schriftproduktion
 
-13. **WOFF- und WOFF2-Export** (im README früher fälschlich als vorhanden
-    beschrieben; im Code gibt es keinen WOFF-Schreiber). EOT bleibt außen vor.
+13. **WOFF- und WOFF2-Export.** EOT bleibt außen vor. **Umgesetzt:** Der
+    Exportdialog bietet als Dateityp Desktop, WOFF2 und WOFF.
 14. **`STAT`-Tabelle** und vollständige Achsen-Metadaten für variable
-    Schriften.
+    Schriften. **Teilweise:** `STAT` wird geschrieben.
 15. **Mehrere Farbpaletten** und eine Palette-Bearbeitung im Inspector, statt
     acht fester Farben.
 16. **`COLR`-v1-Unterstützung** mit Farbschichten und Malgruppen.
 17. **`GSUB`-Positionierung** (`GPOS`) für Kerning im Export, statt Kerning
-    nur im Projekt und in UFO zu speichern.
+    nur im Projekt und in UFO zu speichern. **Umgesetzt.**
 18. **Weitere Importformate**: `.glyphs`, DesignSpace, SVG-Fonts; aktuell
-    werden OpenType, TTC und UFO gelesen.
+    werden OpenType, TTC, UFO und DesignSpace gelesen.
 
 ### B — Dokument und Oberfläche
 
@@ -208,7 +231,10 @@ weiter oben unter „In dieser Phase bereits umgesetzt“.
 21. **Historie als Liste** mit benannten Schritten und Sprung zu einem Stand,
     statt nur Undo/Redo.
 22. **Textvorschau/Proofing**: Beispieltexte, Wortabstände und
-    Wasserfall-Ansicht direkt im Font View.
+    Wasserfall-Ansicht direkt im Font View. **Umgesetzt** als eigenes Fenster
+    „Textvorschau“ (Strg+Umschalt+T) mit Beispieltexten, Umbruch, Kerning,
+    Runen nach Name und jeder Stelle im Designraum. Eine Wasserfall-Ansicht
+    fehlt noch.
 23. **Durchsuchbares Handbuch** mit Stichwortsuche und Direktsprung aus einem
     Dialog in das passende Kapitel.
 24. **Lokalisierte Anzeigenamen im Raster:** freundliche Namen wie
@@ -217,9 +243,11 @@ weiter oben unter „In dieser Phase bereits umgesetzt“.
     wird; heute zeigt das Raster ausschließlich diesen technischen Namen.
 25. **Sprachvorauswahl im Neuen Dokument:** Für Deutsch könnte Latin-1
     automatisch mitgewählt werden, damit ß, Umlaute und Akzente nicht fehlen.
-26. **Dunkler Modus** auf Basis derselben Design-Tokens; die Palette ist
-    derzeit bewusst fest hell.
+    **Umgesetzt:** Die deutsche Oberfläche wählt Latin-1 mit aus.
+26. **Dunkler Modus** auf Basis derselben Design-Tokens. **Umgesetzt:**
+    Einstellungen → Darstellung bietet Hell, Dunkel und Wie das System.
 27. **Automatische Speicherung/Wiederherstellung** nach einem Absturz.
+    **Umgesetzt:** Kopien alle 30 Sekunden, beim nächsten Start angeboten.
 
 ### C — Komfort
 
@@ -237,13 +265,15 @@ weiter oben unter „In dieser Phase bereits umgesetzt“.
    kombinierende Zeichen, Greek Extended und Cyrillic Supplement sind
    umgesetzt. Die aus Glyphs übernommenen Unterkategorien sind in der
    Seitenleiste sichtbar und filterbar.
-2. **14.2 Kompatibilität und Komponenten:** Smart/Cap/Corner Components sind
-   umgesetzt und getestet; offen bleiben Kompatibilitätsansicht und die
-   allgemeine Marken-Anker-Ausrichtung.
+2. **14.2 Kompatibilität und Komponenten:** Smart/Cap/Corner Components,
+   Bracket-/Brace-Ebenen, Umrissfilter und das Bauen aus Komponenten sind
+   umgesetzt; offen bleibt die Kompatibilitätsansicht.
 3. **14.3 OpenType-Produktion:** GPOS-Kerning, automatische Feature-Erzeugung,
-   Ausrichtungszonen, `STAT`/`avar`, WOFF/WOFF2.
-4. **14.4 Oberfläche und Komfort:** Proofing, Historienliste, Glyphen-Notizen,
-   dunkler Modus, durchsuchbares Handbuch.
+   `STAT` und WOFF/WOFF2 sind umgesetzt; offen bleiben Ausrichtungszonen und
+   `avar`.
+4. **14.4 Oberfläche und Komfort:** Textvorschau, Schriftprüfung, dunkler
+   Modus und Wiederherstellung sind umgesetzt; offen bleiben Historienliste,
+   Glyphen-Notizen und ein durchsuchbares Handbuch.
 
 Jeder Schritt bleibt einzeln testbar und erhält Regressionstests über die
 echte egui-Eingabe, wie in den Phasen 1–13. Das `.runes`-Format bleibt bei
