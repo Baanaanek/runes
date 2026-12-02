@@ -380,7 +380,7 @@ const RUNES_HANDBOOK: &[HandbookStep] = &[
     step(
         "Production",
         "UFO, OpenType and feature exchange",
-        "File → Export UFO… writes the active master as a UFO 3 package with GLIF contours, components, groups, kerning and glyph order; the target folder must be empty or new. File → Import opens .otf, .ttf, .ttc or a UFO package as a new unsaved document, importing outlines, components, Unicode values, advance widths, kerning with its groups and name/metric data. From an OpenType font the kerning comes from GPOS or the older kern table, and class pairs become kerning groups. Imports never overwrite the open project without the usual unsaved-changes question.",
+        "File → Export UFO… writes a UFO 3 package with GLIF contours, components, groups, kerning, feature code and glyph order; a font with several masters gets one package per master and a .designspace file that ties them together. Existing packages are never overwritten. File → Import opens .otf, .ttf, .ttc or a UFO package as a new unsaved document, importing outlines, components, Unicode values, advance widths, kerning with its groups and name/metric data. From an OpenType font the kerning comes from GPOS or the older kern table, and class pairs become kerning groups. Imports never overwrite the open project without the usual unsaved-changes question.",
     ),
     step(
         "Production",
