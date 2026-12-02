@@ -73,6 +73,12 @@ pub fn t(key: &'static str) -> &'static str {
     table.get(key).copied().unwrap_or(key)
 }
 
+/// Whether the table has a German text for `key`; some are spelled alike.
+#[cfg(test)]
+pub(crate) fn has_german(key: &str) -> bool {
+    DE.iter().any(|(english, _)| *english == key)
+}
+
 /// Singular/plural helper for short nouns.
 pub fn tn(n: usize, one: &'static str, many: &'static str) -> &'static str {
     if n == 1 {
@@ -1453,6 +1459,45 @@ const DE: &[(&str, &str)] = &[
     ("Light", "Hell"),
     ("Dark", "Dunkel"),
     ("Like the system", "Wie das System"),
+    // History
+    ("Filter: {}", "Filter: {}"),
+    ("Move", "Bewegen"),
+    ("Move Anchor", "Anker bewegen"),
+    ("Move Guide", "Hilfslinie bewegen"),
+    ("Hint", "Hint"),
+    ("Place Component", "Komponente platzieren"),
+    ("Rename Rune", "Rune umbenennen"),
+    ("Create Component", "Komponente erstellen"),
+    ("Component Settings", "Komponenten-Einstellungen"),
+    ("Add Guide", "Hilfslinie hinzufügen"),
+    ("Remove Guide", "Hilfslinie entfernen"),
+    ("Layer Visibility", "Ebenen-Sichtbarkeit"),
+    ("Remove Anchor", "Anker entfernen"),
+    ("Layer Color", "Ebenenfarbe"),
+    ("Add Hint", "Hint hinzufügen"),
+    ("Remove Hint", "Hint entfernen"),
+    ("Run Plug-in", "Plug-in ausführen"),
+    ("Add Path", "Pfad hinzufügen"),
+    ("Add Anchor", "Anker hinzufügen"),
+    ("Rename Anchor", "Anker umbenennen"),
+    ("Add Intermediate Layer", "Zwischenebene hinzufügen"),
+    ("Add Alternate Layers", "Alternativebenen hinzufügen"),
+    ("Align", "Ausrichten"),
+    ("Add Component", "Komponente hinzufügen"),
+    ("Layer Condition", "Ebenenbedingung"),
+    ("Rename Layer", "Ebene umbenennen"),
+    ("Fix Findings", "Funde beheben"),
+    ("Remove Background Image", "Hintergrundbild entfernen"),
+    ("Draw Path", "Pfad zeichnen"),
+    ("Draw Ellipse", "Ellipse zeichnen"),
+    ("Draw Rectangle", "Rechteck zeichnen"),
+    ("Convert Segment", "Segment umwandeln"),
+    ("Node Type", "Knotentyp"),
+    ("Production Name", "Produktionsname"),
+    ("Kerning Groups", "Kerning-Gruppen"),
+    ("Export Setting", "Export-Einstellung"),
+    ("Lock", "Sperren"),
+    ("Flip", "Spiegeln"),
 ];
 
 #[cfg(test)]

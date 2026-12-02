@@ -224,7 +224,7 @@ pub fn show(app: &mut RunesApp, ctx: &egui::Context) {
                         draft.scale_to_units(units);
                     }
                     if doc.font != draft {
-                        doc.snapshot();
+                        doc.snapshot_as(crate::document::StepName::new("Font Info"));
                         doc.font = draft;
                         doc.font.repair_layers();
                         doc.active_master = previous_master_id

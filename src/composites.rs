@@ -2,7 +2,7 @@
 
 use unicode_normalization::char::{canonical_combining_class, decompose_canonical};
 
-use crate::document::Document;
+use crate::document::{Document, StepName};
 use crate::model::{Affine, Anchor, Component, Font, Layer, Rune, Shape, P};
 
 /// Accents that older fonts draw as runes of their own.
@@ -247,7 +247,7 @@ impl Document {
             }
         }
         if report.built > 0 {
-            self.snapshot();
+            self.snapshot_as(StepName::new("Build from Components"));
             self.font = edited;
             self.refresh_dirty();
         }

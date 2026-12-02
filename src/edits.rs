@@ -3,7 +3,7 @@
 use std::collections::BTreeSet;
 
 use crate::check::turned_contours;
-use crate::document::{Document, SelectionSnapshot};
+use crate::document::{Document, SelectionSnapshot, StepName};
 use crate::drawing::{around, bounds, round_node, Selection};
 use crate::filters::{expand_stroke, offset_path, round_corners, simplify, Cap};
 use crate::model::{Affine, Component, Font, Layer, LayerKind, RPath, Shape, P};
@@ -37,6 +37,18 @@ pub enum Filter {
     RoundCorners(f64),
     Simplify(f64),
     Stroke(f64, Cap),
+}
+
+impl Filter {
+    /// Called like the filter's row in the inspector.
+    pub fn step_name(self) -> StepName {
+        match self {
+            Filter::Offset(_) => StepName::filter("Offset"),
+            Filter::RoundCorners(_) => StepName::filter("Round corners"),
+            Filter::Simplify(_) => StepName::filter("Simplify"),
+            Filter::Stroke(..) => StepName::filter("Stroke"),
+        }
+    }
 }
 
 /// Position, size and turn of a component as people think of them.
@@ -212,7 +224,7 @@ impl Document {
                 Some((keys, Affine::translate(x.round(), y.round())))
             })
             .collect();
-        self.edit_layer(rune_id, layer_id, |layer| {
+        self.edit_layer_as(StepName::new("Align"), rune_id, layer_id, |layer| {
             for (keys, shift) in moves {
                 layer.transform_selection(&keys, shift);
             }
@@ -241,7 +253,7 @@ impl Document {
             None => return None,
         };
         let mut result = Vec::new();
-        let changed = self.edit_layer_with(rune_id, layer_id, Some(before), |layer| {
+        let changed = self.edit_layer_with(rune_id, layer_id, Some(before), filter.step_name(), |layer| {
             let mut shapes = Vec::with_capacity(layer.shapes.len());
             for (index, shape) in std::mem::take(&mut layer.shapes).into_iter().enumerate() {
                 let Shape::Path { path } = shape else {
@@ -286,7 +298,7 @@ impl Document {
             return None;
         }
         let index = self.layer(rune_id, layer_id)?.shapes.len();
-        self.edit_layer(rune_id, layer_id, |layer| {
+        self.edit_layer_as(StepName::new("Add Component"), rune_id, layer_id, |layer| {
             layer.shapes.push(Shape::Component {
                 component: Component::new(base),
             });
@@ -358,7 +370,7 @@ impl Document {
             location.iter().map(|value| format!("{value}")).collect::<Vec<_>>().join(", ")
         );
         layer.name = layer.condition.clone();
-        self.snapshot();
+        self.snapshot_as(StepName::new("Add Intermediate Layer"));
         let id = self.font.take_id();
         layer.id = id;
         self.rune_mut(rune_id)?.layers.push(layer);
@@ -380,7 +392,7 @@ impl Document {
         let sources: Vec<Layer> = (0..self.font.masters.len())
             .filter_map(|master| rune.master_layer(master).cloned())
             .collect();
-        self.snapshot();
+        self.snapshot_as(StepName::new("Add Alternate Layers"));
         let mut active = None;
         for mut layer in sources {
             let id = self.font.take_id();
@@ -426,7 +438,7 @@ impl Document {
         if !valid {
             return false;
         }
-        self.edit_rune(rune_id, |rune| {
+        self.edit_rune_as(StepName::new("Layer Condition"), rune_id, |rune| {
             for layer in &mut rune.layers {
                 let together = kind == LayerKind::Alternate
                     && layer.kind == kind
@@ -442,7 +454,7 @@ impl Document {
 
     pub fn rename_layer(&mut self, rune_id: u64, layer_id: u64, name: &str) -> bool {
         let name = name.trim().to_string();
-        !name.is_empty() && self.edit_layer(rune_id, layer_id, |layer| layer.name = name)
+        !name.is_empty() && self.edit_layer_as(StepName::new("Rename Layer"), rune_id, layer_id, |layer| layer.name = name)
     }
 }
 

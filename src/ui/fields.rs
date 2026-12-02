@@ -9,7 +9,7 @@
 use eframe::egui::{Id, Key, Response, Ui};
 
 use crate::app::RunesApp;
-use crate::document::Document;
+use crate::document::{Document, StepName};
 use crate::i18n::t;
 use crate::tr;
 use crate::ui::widgets;
@@ -92,7 +92,7 @@ impl TextTarget {
             }
             Self::ProductionName(id) => {
                 let name: String = text.split_whitespace().collect();
-                doc.edit_rune(id, |rune| rune.production_name = name);
+                doc.edit_rune_as(StepName::new("Production Name"), id, |rune| rune.production_name = name);
             }
             Self::Tags(id) => {
                 let mut tags: Vec<String> = Vec::new();
@@ -101,16 +101,18 @@ impl TextTarget {
                         tags.push(tag.to_string());
                     }
                 }
-                doc.edit_rune(id, |rune| rune.tags = tags);
+                doc.edit_rune_as(StepName::new("Tags"), id, |rune| rune.tags = tags);
             }
             Self::Note(id) => {
-                doc.edit_rune(id, |rune| rune.note = text.trim_end().to_string());
+                doc.edit_rune_as(StepName::new("Note"), id, |rune| rune.note = text.trim_end().to_string());
             }
             Self::LeftGroup(id) => {
-                doc.edit_rune(id, |rune| rune.left_group = text.trim().to_string());
+                let group = text.trim().to_string();
+                doc.edit_rune_as(StepName::new("Kerning Groups"), id, |rune| rune.left_group = group);
             }
             Self::RightGroup(id) => {
-                doc.edit_rune(id, |rune| rune.right_group = text.trim().to_string());
+                let group = text.trim().to_string();
+                doc.edit_rune_as(StepName::new("Kerning Groups"), id, |rune| rune.right_group = group);
             }
             Self::WidthKey(id) | Self::LsbKey(id) | Self::RsbKey(id) => {
                 let Some(rune) = doc.rune(id) else {

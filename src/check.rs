@@ -3,7 +3,7 @@
 
 use std::collections::{HashMap, HashSet};
 
-use crate::document::Document;
+use crate::document::{Document, StepName};
 use crate::i18n::t;
 use crate::model::{Font, Layer, LayerKind, MetricField, MetricKeyError, RPath, Rune, Shape};
 use crate::render::layer_contours;
@@ -324,7 +324,7 @@ impl Document {
             if unused.is_empty() {
                 return 0;
             }
-            self.snapshot();
+            self.snapshot_as(StepName::new("Fix Findings"));
             let mut index = 0;
             self.font.kerning.retain(|_| {
                 index += 1;
@@ -344,7 +344,7 @@ impl Document {
         if layers.is_empty() {
             return 0;
         }
-        self.snapshot();
+        self.snapshot_as(StepName::new("Fix Findings"));
         for (rune, layer) in layers {
             let font = self.font.clone();
             if let Some(layer) = self.layer_mut(rune, layer) {

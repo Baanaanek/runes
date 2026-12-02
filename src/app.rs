@@ -9,7 +9,7 @@ use eframe::CreationContext;
 use crate::boolean::BooleanOp;
 use crate::demo;
 use crate::clipboard::Clip;
-use crate::document::{Document, FileError, SelectionSnapshot};
+use crate::document::{Document, FileError, SelectionSnapshot, StepName};
 use crate::fileio::sanitize_file_name;
 use crate::fontexport::{Request, Scope};
 use crate::glyphsets;
@@ -397,6 +397,21 @@ pub enum Action {
     RemoveLayer,
     CenterGlyph,
     SaveWindowPreferences,
+}
+
+impl Action {
+    /// Name for the history steps of an action whose operation would call
+    /// them something less telling. Most operations name their steps alone.
+    fn step_name(&self) -> Option<StepName> {
+        Some(match self {
+            Action::Cut => StepName::new("Cut"),
+            Action::Paste | Action::PasteText(_) => StepName::new("Paste"),
+            Action::Duplicate | Action::DuplicateRune => StepName::new("Duplicate"),
+            Action::Delete => StepName::new("Delete"),
+            Action::RemoveBackgroundImage => StepName::new("Remove Background Image"),
+            _ => return None,
+        })
+    }
 }
 
 pub struct RunesApp {
@@ -2032,6 +2047,16 @@ impl RunesApp {
         // It also ends a drag that is still running.
         self.editor.drag = None;
         self.editor.pencil = None;
+        if let Some(doc) = self.doc.as_mut() {
+            doc.name_steps(action.step_name());
+        }
+        self.run(action, ctx);
+        if let Some(doc) = self.doc.as_mut() {
+            doc.name_steps(None);
+        }
+    }
+
+    fn run(&mut self, action: Action, ctx: &egui::Context) {
         match action {
             Action::NewAscii => self.request_pending(PendingAction::NewAscii, ctx),
             Action::NewSample => self.request_pending(PendingAction::NewSample, ctx),

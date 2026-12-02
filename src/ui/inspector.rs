@@ -6,6 +6,7 @@ use eframe::egui::{
 
 use crate::app::{Action, RunesApp, Tool};
 use crate::boolean::BooleanOp;
+use crate::document::StepName;
 use crate::i18n::{t, tn};
 use crate::icons::{self, Icon};
 use crate::model::{
@@ -102,7 +103,7 @@ pub fn font_panel(app: &mut RunesApp, ui: &mut Ui) {
                     let response = widgets::color_swatch(ui, widgets::rune_color(color), selected);
                     if response.clicked() {
                         if let Some(doc) = app.doc.as_mut() {
-                            doc.edit_rune(id, |rune| rune.color = color);
+                            doc.edit_rune_as(StepName::new("Colour"), id, |rune| rune.color = color);
                         }
                     }
                 }
@@ -120,7 +121,9 @@ pub fn font_panel(app: &mut RunesApp, ui: &mut Ui) {
             });
             if category != rune.category {
                 if let Some(doc) = app.doc.as_mut() {
-                    doc.edit_rune(id, |rune| rune.set_category(category));
+                    doc.edit_rune_as(StepName::new("Category"), id, |rune| {
+                        rune.set_category(category)
+                    });
                 }
             }
 
@@ -130,13 +133,15 @@ pub fn font_panel(app: &mut RunesApp, ui: &mut Ui) {
             ui.horizontal(|ui| {
                 if widgets::checkbox(ui, &mut export, t("Export")).changed() {
                     if let Some(doc) = app.doc.as_mut() {
-                        doc.edit_rune(id, |rune| rune.export = export);
+                        doc.edit_rune_as(StepName::new("Export Setting"), id, |rune| {
+                            rune.export = export
+                        });
                     }
                 }
                 ui.add_space(theme::space::MD);
                 if widgets::checkbox(ui, &mut locked, t("Locked")).changed() {
                     if let Some(doc) = app.doc.as_mut() {
-                        doc.edit_rune(id, |rune| rune.locked = locked);
+                        doc.edit_rune_as(StepName::new("Lock"), id, |rune| rune.locked = locked);
                     }
                 }
             });
@@ -1119,7 +1124,9 @@ fn batch_section(app: &mut RunesApp, ui: &mut Ui, ids: &[u64]) {
         for color in RuneColor::ALL {
             if widgets::color_swatch(ui, widgets::rune_color(color), false).clicked() {
                 if let Some(doc) = app.doc.as_mut() {
-                    doc.edit_runes(ids, |rune| rune.color = color);
+                    doc.named(StepName::new("Colour"), |doc| {
+                        doc.edit_runes(ids, |rune| rune.color = color)
+                    });
                 }
             }
         }
@@ -1135,7 +1142,9 @@ fn batch_section(app: &mut RunesApp, ui: &mut Ui, ids: &[u64]) {
     let mut export = all_exported;
     if widgets::checkbox(ui, &mut export, t("Export")).changed() {
         if let Some(doc) = app.doc.as_mut() {
-            doc.edit_runes(ids, |rune| rune.export = export);
+            doc.named(StepName::new("Export Setting"), |doc| {
+                doc.edit_runes(ids, |rune| rune.export = export)
+            });
         }
     }
 }

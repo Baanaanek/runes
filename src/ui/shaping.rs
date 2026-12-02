@@ -4,6 +4,7 @@
 use eframe::egui::{self, Align as Side, Layout, Sense, Ui, Vec2};
 
 use crate::app::{Tab, RunesApp};
+use crate::document::StepName;
 use crate::drawing::{around, rotation};
 use crate::edits::{around_middle, selection_box, Align, Filter, Placement};
 use crate::filters::{slant, Cap};
@@ -125,7 +126,7 @@ pub fn selection_section(app: &mut RunesApp, ui: &mut Ui, tab: &Tab, layer: &Lay
             let response = widgets::checkbox(ui, &mut smooth, t("Smooth node"));
             crate::ui::hits::record(ui, "selection.smooth", response.rect);
             if response.changed() {
-                doc.edit_layer(rune, id, |layer| {
+                doc.edit_layer_as(StepName::new("Node Type"), rune, id, |layer| {
                     if let Some(Shape::Path { path }) = layer.shapes.get_mut(shape) {
                         path.toggle_smooth(node);
                     }
@@ -137,20 +138,25 @@ pub fn selection_section(app: &mut RunesApp, ui: &mut Ui, tab: &Tab, layer: &Lay
     let quarter = std::f64::consts::FRAC_PI_2;
     ui.horizontal(|ui| {
         ui.spacing_mut().item_spacing.x = theme::space::XXS;
-        for (icon, label, hit, change) in [
-            (Icon::RotateLeft, t("Rotate 90° left"), "rotate_left", rotation(quarter)),
-            (Icon::RotateRight, t("Rotate 90° right"), "rotate_right", rotation(-quarter)),
-            (Icon::FlipHorizontal, t("Flip horizontally"), "flip_horizontal", Affine::scale(-1.0, 1.0)),
-            (Icon::FlipVertical, t("Flip vertically"), "flip_vertical", Affine::scale(1.0, -1.0)),
+        let (turn, flip) = (StepName::new("Rotate"), StepName::new("Flip"));
+        for (icon, label, hit, change, name) in [
+            (Icon::RotateLeft, t("Rotate 90° left"), "rotate_left", rotation(quarter), turn),
+            (Icon::RotateRight, t("Rotate 90° right"), "rotate_right", rotation(-quarter), turn),
+            (Icon::FlipHorizontal, t("Flip horizontally"), "flip_horizontal", Affine::scale(-1.0, 1.0), flip),
+            (Icon::FlipVertical, t("Flip vertically"), "flip_vertical", Affine::scale(1.0, -1.0), flip),
         ] {
             if tool_button(ui, icon, label, hit, !locked) {
-                doc.transform_selected(rune, id, &selection, None, |area| around_middle(area, change));
+                doc.named(name, |doc| {
+                    doc.transform_selected(rune, id, &selection, None, |area| around_middle(area, change))
+                });
             }
         }
         let response = widgets::button_enabled(ui, t("Round to grid"), ButtonKind::Ghost, !locked);
         crate::ui::hits::record(ui, "selection.round", response.rect);
         if response.on_hover_text(t("Move nodes and handles to whole units")).clicked() {
-            doc.edit_layer(rune, id, |layer| layer.round_selection(&shown, 1.0));
+            doc.edit_layer_as(StepName::new("Round to grid"), rune, id, |layer| {
+                layer.round_selection(&shown, 1.0)
+            });
         }
     });
     ui.horizontal(|ui| {
@@ -247,7 +253,9 @@ pub fn filter_section(app: &mut RunesApp, ui: &mut Ui, tab: &Tab, layer: &Layer)
     } else if lean {
         // Beyond this the drawing is nothing but a line.
         let angle = values.slant.clamp(-80.0, 80.0);
-        changed = doc.transform_selected(tab.rune_id, tab.layer_id, &selection, None, |_| slant(angle));
+        changed = doc.named(StepName::filter("Slant"), |doc| {
+            doc.transform_selected(tab.rune_id, tab.layer_id, &selection, None, |_| slant(angle))
+        });
     }
     if !changed {
         app.notify(t("The filter leaves this drawing as it is."));

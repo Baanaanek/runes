@@ -149,9 +149,69 @@ pub struct SelectionSnapshot {
     pub paths: Vec<(usize, usize)>,
 }
 
+/// Name of a history step. It holds English keys and is translated when it is
+/// shown, so the history follows a change of the language.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct StepName {
+    key: &'static str,
+    /// Fills the `{}` of `key`; translated as well.
+    detail: Option<&'static str>,
+}
+
+impl StepName {
+    /// Anything nobody gave a better name.
+    pub const EDIT: Self = Self::new("Edit");
+
+    pub const fn new(key: &'static str) -> Self {
+        Self { key, detail: None }
+    }
+
+    pub const fn filter(name: &'static str) -> Self {
+        Self {
+            key: "Filter: {}",
+            detail: Some(name),
+        }
+    }
+
+    pub fn key(self) -> &'static str {
+        self.key
+    }
+
+    pub fn label(self) -> String {
+        match self.detail {
+            Some(detail) => crate::tr!(self.key, crate::i18n::t(detail)),
+            None => crate::i18n::t(self.key).to_string(),
+        }
+    }
+
+    /// A running field edit is named after the kind of value in its key.
+    fn of_running_edit(key: &str) -> Self {
+        const NAMES: [(&str, StepName); 12] = [
+            ("nudge", StepName::new("Move")),
+            ("selection-x-", StepName::new("Move")),
+            ("selection-y-", StepName::new("Move")),
+            ("selection-width-", StepName::new("Scale")),
+            ("selection-height-", StepName::new("Scale")),
+            ("metric-", StepName::new("Metrics")),
+            ("vertical-", StepName::new("Vertical metrics")),
+            ("anchor-", StepName::new("Move Anchor")),
+            ("guide-", StepName::new("Move Guide")),
+            ("hint-", StepName::new("Hint")),
+            ("background-", StepName::new("Background image")),
+            ("component-", StepName::new("Place Component")),
+        ];
+        NAMES
+            .iter()
+            .find(|(prefix, _)| key.starts_with(prefix))
+            .map_or(Self::EDIT, |(_, name)| *name)
+    }
+}
+
 struct HistoryEntry {
     font: Font,
     selection: Option<SelectionSnapshot>,
+    /// The step from this state to the next one.
+    name: StepName,
 }
 
 pub struct Document {
@@ -167,6 +227,9 @@ pub struct Document {
     redo: Vec<HistoryEntry>,
     /// Field whose running edit shares the newest undo step.
     coalescing: Option<String>,
+    /// What the user is doing; it names the steps instead of the operation
+    /// that carries it out.
+    step_name: Option<StepName>,
     /// Master currently being edited.
     pub active_master: usize,
 }
@@ -181,6 +244,7 @@ impl Document {
             undo: Vec::new(),
             redo: Vec::new(),
             coalescing: None,
+            step_name: None,
             active_master: 0,
         }
     }
@@ -206,11 +270,12 @@ impl Document {
         format!("{name}{marker} — Runes")
     }
 
-    fn push_history(&mut self, selection: Option<SelectionSnapshot>) {
+    fn push_history(&mut self, selection: Option<SelectionSnapshot>, name: StepName) {
         self.coalescing = None;
         self.undo.push(HistoryEntry {
             font: self.font.clone(),
             selection,
+            name: self.step_name.unwrap_or(name),
         });
         if self.undo.len() > UNDO_LIMIT {
             self.undo.remove(0);
@@ -221,7 +286,29 @@ impl Document {
     /// Takes a snapshot before a mutation. Consecutive calls within a drag are
     /// prevented by the caller.
     pub fn snapshot(&mut self) {
-        self.push_history(None);
+        self.push_history(None, StepName::EDIT);
+    }
+
+    /// Takes a snapshot for a step called `name`, unless the running action
+    /// has a name of its own.
+    pub fn snapshot_as(&mut self, name: StepName) {
+        self.push_history(None, name);
+    }
+
+    /// Names every step taken until [`Document::name_steps`] is called with
+    /// `None` again.
+    pub fn name_steps(&mut self, name: Option<StepName>) {
+        self.step_name = name;
+    }
+
+    /// Runs `change` with its steps named `name`, unless the running action
+    /// already has a name.
+    pub fn named<R>(&mut self, name: StepName, change: impl FnOnce(&mut Self) -> R) -> R {
+        let outer = self.step_name;
+        self.step_name = Some(outer.unwrap_or(name));
+        let result = change(self);
+        self.step_name = outer;
+        result
     }
 
     /// Takes one snapshot for a running edit of a single field. Typing three
@@ -231,9 +318,17 @@ impl Document {
     pub fn snapshot_coalesced(&mut self, key: impl Into<String>) {
         let key = key.into();
         if self.coalescing.as_deref() != Some(key.as_str()) || self.undo.is_empty() {
-            self.push_history(None);
+            self.push_history(None, StepName::of_running_edit(&key));
             self.coalescing = Some(key);
         }
+    }
+
+    /// Names of all steps from the oldest to the newest, including the ones
+    /// that were undone, and how many of them are done.
+    pub fn history(&self) -> (Vec<StepName>, usize) {
+        let done = self.undo.iter().map(|entry| entry.name);
+        let undone = self.redo.iter().rev().map(|entry| entry.name);
+        (done.chain(undone).collect(), self.undo.len())
     }
 
     /// The font a running field edit started from.
@@ -283,8 +378,8 @@ impl Document {
     }
 
     /// Takes a snapshot that also restores a selection on undo.
-    pub fn snapshot_with_selection(&mut self, selection: SelectionSnapshot) {
-        self.push_history(Some(selection));
+    pub fn snapshot_with_selection(&mut self, selection: SelectionSnapshot, name: StepName) {
+        self.push_history(Some(selection), name);
     }
 
     pub fn touch(&mut self) {
@@ -326,6 +421,7 @@ impl Document {
         self.redo.push(HistoryEntry {
             font: std::mem::replace(&mut self.font, previous.font),
             selection: current,
+            name: previous.name,
         });
         self.after_history_jump();
         Some(previous.selection)
@@ -345,6 +441,7 @@ impl Document {
         self.undo.push(HistoryEntry {
             font: std::mem::replace(&mut self.font, next.font),
             selection: current,
+            name: next.name,
         });
         self.after_history_jump();
         Some(next.selection)
@@ -398,7 +495,7 @@ impl Document {
     }
 
     pub fn add_rune(&mut self, name: &str, unicode: Option<u32>) -> u64 {
-        self.snapshot();
+        self.snapshot_as(StepName::new("Add Rune"));
         let name = self.font.unique_name(name);
         let id = self.font.take_id();
         let mut rune = Rune::new(id, name, unicode);
@@ -423,7 +520,7 @@ impl Document {
         crate::glyphsets::apply_sets(&mut font, ids);
         let created: Vec<u64> = font.runes.iter().skip(known).map(|rune| rune.id).collect();
         if !created.is_empty() {
-            self.snapshot();
+            self.snapshot_as(StepName::new("Add Runes"));
             self.font = font;
             self.refresh_dirty();
         }
@@ -440,7 +537,7 @@ impl Document {
         if !self.font.runes.iter().any(|rune| ids.contains(&rune.id)) {
             return Vec::new();
         }
-        self.snapshot();
+        self.snapshot_as(StepName::new("Duplicate"));
         let mut created = Vec::new();
         let mut index = 0;
         while index < self.font.runes.len() {
@@ -482,7 +579,7 @@ impl Document {
     pub fn rename_rune(&mut self, rune_id: u64, name: &str) -> Option<String> {
         let mut font = self.font.clone();
         let name = font.rename_rune(rune_id, name)?;
-        self.snapshot();
+        self.snapshot_as(StepName::new("Rename Rune"));
         self.font = font;
         self.refresh_dirty();
         Some(name)
@@ -501,7 +598,7 @@ impl Document {
         if names.is_empty() {
             return 0;
         }
-        self.snapshot();
+        self.snapshot_as(StepName::new("Delete"));
         self.font.runes.retain(|r| !ids.contains(&r.id));
         let orphaned = |pair: &KerningPair| {
             (!pair.left_is_group && names.contains(&pair.left))
@@ -519,7 +616,7 @@ impl Document {
         if runes.is_empty() {
             return vec![];
         }
-        self.snapshot();
+        self.snapshot_as(StepName::new("Paste"));
         let mut new_ids = Vec::new();
         for rune in runes {
             let mut rune = rune.clone();
@@ -558,7 +655,7 @@ impl Document {
         let first = self
             .layer(rune_id, layer_id)
             .map_or(0, |layer| layer.shapes.len());
-        let changed = self.edit_layer(rune_id, layer_id, |layer| {
+        let changed = self.edit_layer_as(StepName::new("Paste"), rune_id, layer_id, |layer| {
             layer.shapes.extend(usable);
             for anchor in anchors {
                 // A name marks one place. Pasting it again moves the anchor.
@@ -587,15 +684,27 @@ impl Document {
         layer_id: u64,
         change: impl FnOnce(&mut Layer),
     ) -> bool {
-        self.edit_layer_with(rune_id, layer_id, None, change)
+        self.edit_layer_with(rune_id, layer_id, None, StepName::EDIT, change)
     }
 
-    /// Like [`Document::edit_layer`], with the selection to restore on undo.
+    /// Like [`Document::edit_layer`], for a step called `name`.
+    pub fn edit_layer_as(
+        &mut self,
+        name: StepName,
+        rune_id: u64,
+        layer_id: u64,
+        change: impl FnOnce(&mut Layer),
+    ) -> bool {
+        self.edit_layer_with(rune_id, layer_id, None, name, change)
+    }
+
+    /// Like [`Document::edit_layer_as`], with the selection to restore on undo.
     pub fn edit_layer_with(
         &mut self,
         rune_id: u64,
         layer_id: u64,
         before: Option<SelectionSnapshot>,
+        name: StepName,
         change: impl FnOnce(&mut Layer),
     ) -> bool {
         if self.is_locked(rune_id, layer_id) {
@@ -609,7 +718,7 @@ impl Document {
         if edited == *current {
             return false;
         }
-        self.push_history(before);
+        self.push_history(before, name);
         if let Some(target) = self.layer_mut(rune_id, layer_id) {
             *target = edited;
         }
@@ -620,6 +729,16 @@ impl Document {
     /// Changes properties of one rune as an undo step. Changes without effect
     /// leave the history alone.
     pub fn edit_rune(&mut self, rune_id: u64, change: impl FnOnce(&mut Rune)) -> bool {
+        self.edit_rune_as(StepName::EDIT, rune_id, change)
+    }
+
+    /// Like [`Document::edit_rune`], for a step called `name`.
+    pub fn edit_rune_as(
+        &mut self,
+        name: StepName,
+        rune_id: u64,
+        change: impl FnOnce(&mut Rune),
+    ) -> bool {
         let Some(current) = self.rune(rune_id) else {
             return false;
         };
@@ -628,7 +747,7 @@ impl Document {
         if edited == *current {
             return false;
         }
-        self.snapshot();
+        self.snapshot_as(name);
         if let Some(target) = self.rune_mut(rune_id) {
             *target = edited;
         }
@@ -686,7 +805,7 @@ impl Document {
             return 0;
         }
         font.apply_metric_keys();
-        self.snapshot();
+        self.snapshot_as(StepName::new("Metrics"));
         self.font = font;
         self.refresh_dirty();
         changed
@@ -702,7 +821,7 @@ impl Document {
                 }
             }
         }
-        Ok(self.edit_rune(rune_id, |rune| {
+        Ok(self.edit_rune_as(StepName::new("Unicode"), rune_id, |rune| {
             let primary = codes.first().copied();
             let reclassify = rune.unicode != primary;
             rune.unicode = primary;
@@ -759,7 +878,7 @@ impl Document {
             Some(_) => {}
             None => return false,
         }
-        self.snapshot();
+        self.snapshot_as(StepName::new("Background image"));
         if let Some(layer) = self.layer_mut(rune_id, layer_id) {
             layer.background = image;
         }
@@ -840,7 +959,7 @@ impl Document {
                 new_selection.push(mapped);
             }
         }
-        self.snapshot_with_selection(before);
+        self.snapshot_with_selection(before, StepName::new("Reverse Direction"));
         if let Some(target) = self.layer_mut(rune_id, layer_id) {
             *target = layer;
         }
@@ -856,7 +975,7 @@ impl Document {
             return false;
         };
         let reverse = crate::check::turned_contours(&self.font, layer);
-        self.edit_layer(rune_id, layer_id, |layer| {
+        self.edit_layer_as(StepName::new("Correct Path Direction"), rune_id, layer_id, |layer| {
             for index in reverse {
                 if let Some(Shape::Path { path }) = layer.shapes.get_mut(index) {
                     path.reverse_direction();
@@ -869,7 +988,7 @@ impl Document {
     /// removes contours that collapsed to a single point.
     pub fn tidy_paths(&mut self, rune_id: u64, layer_id: u64) -> bool {
         let tolerance = self.font.units_per_em * 0.002;
-        self.edit_layer(rune_id, layer_id, |layer| {
+        self.edit_layer_as(StepName::new("Tidy up Paths"), rune_id, layer_id, |layer| {
             for shape in &mut layer.shapes {
                 if let Shape::Path { path } = shape {
                     path.merge_coincident_nodes(tolerance);
@@ -935,7 +1054,7 @@ impl Document {
         }
 
         let moved = paths.len();
-        self.snapshot();
+        self.snapshot_as(StepName::new("Create Component"));
         let base_id = self.font.take_id();
         let base_layer_id = self.font.take_id();
         let mut base = Rune::new(base_id, base_name.clone(), None);
@@ -983,7 +1102,7 @@ impl Document {
         {
             return false;
         }
-        self.snapshot();
+        self.snapshot_as(StepName::new("Component Settings"));
         if let Some(Shape::Component { component }) = self
             .layer_mut(rune_id, layer_id)
             .and_then(|layer| layer.shapes.get_mut(shape_index))
@@ -1031,7 +1150,7 @@ impl Document {
                 None => shapes.push(shape.clone()),
             }
         }
-        if decomposed == 0 || !self.edit_layer(rune_id, layer_id, |layer| layer.shapes = shapes) {
+        if decomposed == 0 || !self.edit_layer_as(StepName::new("Decompose Components"), rune_id, layer_id, |layer| layer.shapes = shapes) {
             return 0;
         }
         decomposed
@@ -1055,7 +1174,7 @@ impl Document {
             false
         };
         if changed {
-            self.snapshot();
+            self.snapshot_as(StepName::new("Make Node First"));
             if let Some(target) = self.layer_mut(rune_id, layer_id) {
                 *target = layer;
             }
@@ -1085,7 +1204,7 @@ impl Document {
             }
         }
         if changed {
-            self.snapshot();
+            self.snapshot_as(StepName::new("Add Extremes"));
             if let Some(target) = self.layer_mut(rune_id, layer_id) {
                 *target = layer;
             }
@@ -1124,7 +1243,7 @@ impl Document {
         if changed == 0 {
             return 0;
         }
-        self.snapshot_with_selection(before);
+        self.snapshot_with_selection(before, StepName::new("Fit Curve"));
         if let Some(target) = self.layer_mut(rune_id, layer_id) {
             *target = layer;
         }
@@ -1136,7 +1255,7 @@ impl Document {
     /// on the start, both nodes become one.
     pub fn close_open_paths(&mut self, rune_id: u64, layer_id: u64) -> bool {
         let tolerance = self.font.units_per_em * 0.002;
-        self.edit_layer(rune_id, layer_id, |layer| {
+        self.edit_layer_as(StepName::new("Close Open Paths"), rune_id, layer_id, |layer| {
             for shape in &mut layer.shapes {
                 if let Shape::Path { path } = shape {
                     if !path.closed && path.nodes.len() > 2 {
@@ -1263,7 +1382,7 @@ impl Document {
     /// Adds one path as an undo step and returns its shape index.
     pub fn add_path(&mut self, rune_id: u64, layer_id: u64, path: RPath) -> Option<usize> {
         let index = self.layer(rune_id, layer_id)?.shapes.len();
-        self.edit_layer(rune_id, layer_id, |layer| {
+        self.edit_layer_as(StepName::new("Add Path"), rune_id, layer_id, |layer| {
             layer.shapes.push(Shape::Path { path });
         })
         .then_some(index)
@@ -1276,7 +1395,7 @@ impl Document {
     /// Adds an anchor to a layer and returns its index.
     pub fn add_anchor(&mut self, rune_id: u64, layer_id: u64, pos: P) -> Option<usize> {
         let index = self.layer(rune_id, layer_id)?.anchors.len();
-        self.edit_layer(rune_id, layer_id, |layer| {
+        self.edit_layer_as(StepName::new("Add Anchor"), rune_id, layer_id, |layer| {
             layer.anchors.push(Anchor {
                 name: String::new(),
                 pos,
@@ -1319,7 +1438,7 @@ impl Document {
     /// Renames an anchor as one undo step.
     pub fn rename_anchor(&mut self, rune_id: u64, layer_id: u64, index: usize, name: &str) -> bool {
         let name = name.trim().to_string();
-        self.edit_layer(rune_id, layer_id, |layer| {
+        self.edit_layer_as(StepName::new("Rename Anchor"), rune_id, layer_id, |layer| {
             if let Some(anchor) = layer.anchors.get_mut(index) {
                 anchor.name = name;
             }
@@ -1329,7 +1448,7 @@ impl Document {
     /// Adds a measurement guide to a layer and returns its index.
     pub fn add_guide(&mut self, rune_id: u64, layer_id: u64, guide: Guide) -> Option<usize> {
         let index = self.layer(rune_id, layer_id)?.guides.len();
-        self.snapshot();
+        self.snapshot_as(StepName::new("Add Guide"));
         self.layer_mut(rune_id, layer_id)?.guides.push(guide);
         self.refresh_dirty();
         Some(index)
@@ -1412,7 +1531,7 @@ impl Document {
         if rune.width_key == width_key && rune.lsb_key == lsb_key && rune.rsb_key == rsb_key {
             return false;
         }
-        self.snapshot();
+        self.snapshot_as(StepName::new("Metric keys"));
         if let Some(rune) = self.rune_mut(rune_id) {
             rune.width_key = width_key.to_string();
             rune.lsb_key = lsb_key.to_string();
@@ -1431,7 +1550,7 @@ impl Document {
         if report.changed == 0 {
             return report;
         }
-        self.snapshot();
+        self.snapshot_as(StepName::new("Metric keys"));
         self.font = font;
         self.dirty = true;
         report
@@ -1444,7 +1563,7 @@ impl Document {
         if !font.set_kerning_entry(entry) {
             return false;
         }
-        self.snapshot();
+        self.snapshot_as(StepName::new("Kerning"));
         self.font = font;
         self.refresh_dirty();
         true
@@ -1454,7 +1573,7 @@ impl Document {
         if index >= self.font.kerning.len() {
             return false;
         }
-        self.snapshot();
+        self.snapshot_as(StepName::new("Kerning"));
         self.font.remove_kerning_at(index);
         self.dirty = true;
         true
@@ -1468,7 +1587,7 @@ impl Document {
         if rune.left_group == left && rune.right_group == right {
             return false;
         }
-        self.snapshot();
+        self.snapshot_as(StepName::new("Kerning"));
         if let Some(rune) = self.rune_mut(rune_id) {
             rune.left_group = left.to_string();
             rune.right_group = right.to_string();
@@ -1485,7 +1604,7 @@ impl Document {
         if !present {
             return false;
         }
-        self.snapshot();
+        self.snapshot_as(StepName::new("Remove Guide"));
         if let Some(layer) = self.layer_mut(rune_id, layer_id) {
             layer.guides.remove(index);
         }
@@ -1503,7 +1622,7 @@ impl Document {
         if current == mask {
             return false;
         }
-        self.snapshot();
+        self.snapshot_as(StepName::new("Mask"));
         if let Some(layer) = self.layer_mut(rune_id, layer_id) {
             layer.mask = mask;
         }
@@ -1520,7 +1639,7 @@ impl Document {
         if layer.visible == visible {
             return false;
         }
-        self.snapshot();
+        self.snapshot_as(StepName::new("Layer Visibility"));
         if let Some(layer) = self.layer_mut(rune_id, layer_id) {
             layer.visible = visible;
         }
@@ -1560,7 +1679,13 @@ impl Document {
 
         let result = crate::boolean::combine(&paths, op, self.font.units_per_em);
         let insert_at = unique.iter().copied().min()?;
-        self.snapshot_with_selection(before);
+        let name = match op {
+            BooleanOp::Union => StepName::new("Union"),
+            BooleanOp::Subtract => StepName::new("Subtract"),
+            BooleanOp::Intersect => StepName::new("Intersect"),
+            BooleanOp::Exclude => StepName::new("Exclude"),
+        };
+        self.snapshot_with_selection(before, name);
         let layer = self.layer_mut(rune_id, layer_id)?;
         let mut remove = unique.clone();
         remove.sort_unstable();
@@ -1667,7 +1792,7 @@ impl Document {
             return None;
         }
 
-        self.snapshot_with_selection(before);
+        self.snapshot_with_selection(before, StepName::new("Remove Overlap"));
         let layer = self.layer_mut(rune_id, layer_id)?;
         let mut shapes = Vec::with_capacity(layer.shapes.len());
         let mut result = Vec::new();
@@ -1700,7 +1825,7 @@ impl Document {
             layer_id,
             paths: selection.to_vec(),
         };
-        self.edit_layer_with(rune_id, layer_id, Some(before), |layer| {
+        self.edit_layer_with(rune_id, layer_id, Some(before), StepName::new("Delete"), |layer| {
             let mut index = 0;
             layer.shapes.retain_mut(|shape| {
                 let shape_index = index;
@@ -1738,7 +1863,7 @@ impl Document {
         if !present {
             return false;
         }
-        self.snapshot();
+        self.snapshot_as(StepName::new("Remove Anchor"));
         if let Some(layer) = self.layer_mut(rune_id, layer_id) {
             layer.anchors.remove(index);
         }
@@ -1754,7 +1879,11 @@ impl Document {
     fn add_layer_copy(&mut self, rune_id: u64, kind: LayerKind, label: &str) -> Option<u64> {
         let master = self.active_master;
         let source = self.rune(rune_id)?.master_layer(master)?.clone();
-        self.snapshot();
+        self.snapshot_as(if kind == LayerKind::Color {
+            StepName::new("Add Color Layer")
+        } else {
+            StepName::new("Add Backup Layer")
+        });
         let id = self.font.take_id();
         let rune = self.rune_mut(rune_id)?;
         let mut number = rune.layers.iter().filter(|l| l.kind == kind).count() + 1;
@@ -1790,7 +1919,7 @@ impl Document {
         if layer.kind == LayerKind::Master {
             return false;
         }
-        self.snapshot();
+        self.snapshot_as(StepName::new("Remove Layer"));
         if let Some(rune) = self.rune_mut(rune_id) {
             rune.layers.retain(|l| l.id != layer_id);
         }
@@ -1816,7 +1945,7 @@ impl Document {
         if layer.kind != LayerKind::Color || layer.color.as_deref() == Some(color) {
             return false;
         }
-        self.snapshot();
+        self.snapshot_as(StepName::new("Layer Color"));
         if let Some(layer) = self.layer_mut(rune_id, layer_id) {
             layer.color = Some(color.to_string());
         }
@@ -1834,7 +1963,7 @@ impl Document {
         if layer.locked {
             return false;
         }
-        self.snapshot();
+        self.snapshot_as(StepName::new("Add Hint"));
         if let Some(layer) = self.layer_mut(rune_id, layer_id) {
             layer.hints.push(hint);
         }
@@ -1873,7 +2002,7 @@ impl Document {
         if layer.locked || index >= layer.hints.len() {
             return false;
         }
-        self.snapshot();
+        self.snapshot_as(StepName::new("Remove Hint"));
         if let Some(layer) = self.layer_mut(rune_id, layer_id) {
             layer.hints.remove(index);
         }
@@ -1891,7 +2020,7 @@ impl Document {
         if self.font == font {
             return false;
         }
-        self.snapshot();
+        self.snapshot_as(StepName::new("Run Plug-in"));
         self.active_master = self.active_master.min(font.masters.len() - 1);
         self.font = font;
         self.dirty = true;
@@ -3423,5 +3552,86 @@ mod tests {
         );
         assert!(doc.undo());
         assert_eq!(doc.rune(a_id).unwrap().master_layer(0).unwrap().width, 600.0);
+    }
+
+    fn step_keys(doc: &Document) -> Vec<&'static str> {
+        doc.history().0.iter().map(|step| step.key()).collect()
+    }
+
+    #[test]
+    fn history_steps_are_named_after_what_was_done() {
+        let mut doc = Document::new(build_demo_font());
+        let h = doc.rune_by_name_id("H");
+        let layer = doc.active_layer_id(h).unwrap();
+        assert_eq!(doc.history(), (Vec::new(), 0));
+
+        doc.rename_rune(doc.rune_by_name_id("A"), "A.alt");
+        // A field that is typed into stays one step.
+        assert!(doc.set_metric(h, layer, MetricField::Width, 610.0));
+        assert!(doc.set_metric(h, layer, MetricField::Width, 620.0));
+        doc.end_coalescing();
+        doc.apply_filter(h, layer, &Vec::new(), crate::edits::Filter::Offset(5.0));
+        doc.edit_layer(h, layer, |layer| layer.name = "Plain".to_string());
+        // The action that is running wins over the operation it uses.
+        doc.name_steps(Some(StepName::new("Paste")));
+        doc.add_anchor(h, layer, P::new(10.0, 20.0));
+        doc.name_steps(None);
+        let o = doc.rune_by_name_id("o");
+        doc.named(StepName::new("Cut"), |doc| doc.delete_runes(&[o]));
+        // A name ends with its action.
+        doc.add_guide(h, layer, Guide::horizontal(300.0));
+        assert_eq!(
+            step_keys(&doc),
+            ["Rename Rune", "Metrics", "Filter: {}", "Edit", "Paste", "Cut", "Add Guide"]
+        );
+        assert_eq!(doc.history().1, 7);
+
+        let filter = doc.history().0[2];
+        assert_eq!(filter.label(), "Filter: Versatz");
+        crate::i18n::set_lang(crate::i18n::Lang::En);
+        assert_eq!(filter.label(), "Filter: Offset");
+        assert_eq!(doc.history().0[0].label(), "Rename Rune");
+        crate::i18n::set_lang(crate::i18n::Lang::De);
+        assert_eq!(doc.history().0[0].label(), "Rune umbenennen");
+
+        // Undone steps keep their names and their place.
+        assert!(doc.undo() && doc.undo());
+        assert_eq!(doc.history().1, 5);
+        assert_eq!(step_keys(&doc)[5..], ["Cut", "Add Guide"]);
+        assert!(doc.redo());
+        assert_eq!(doc.history().1, 6);
+        assert_eq!(step_keys(&doc).len(), 7);
+        // A new edit replaces what was undone.
+        doc.set_layer_visible(h, layer, false);
+        assert_eq!(step_keys(&doc)[5..], ["Cut", "Layer Visibility"]);
+        assert_eq!(doc.history().1, 7);
+    }
+
+    #[test]
+    fn every_step_name_has_a_german_text() {
+        let sources = [
+            include_str!("document.rs"),
+            include_str!("edits.rs"),
+            include_str!("check.rs"),
+            include_str!("composites.rs"),
+            include_str!("app.rs"),
+            include_str!("ui/editview/input.rs"),
+            include_str!("ui/fields.rs"),
+            include_str!("ui/inspector.rs"),
+            include_str!("ui/shaping.rs"),
+            include_str!("ui/dialogs.rs"),
+        ];
+        let mut names = vec!["Filter: {}"];
+        for source in sources {
+            for opening in ["StepName::new(\"", "StepName::filter(\""] {
+                for rest in source.split(opening).skip(1) {
+                    names.push(&rest[..rest.find('"').unwrap()]);
+                }
+            }
+        }
+        assert!(names.len() > 60, "the scan finds the names");
+        for name in names {
+            assert!(crate::i18n::has_german(name), "no German text for step {name:?}");
+        }
     }
 }

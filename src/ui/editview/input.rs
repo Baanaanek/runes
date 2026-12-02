@@ -8,7 +8,7 @@ use eframe::egui::{self, Key, Modifiers, PointerButton, Pos2, Rect, Ui};
 
 use super::{build_view, metric_key_locks, vertical_metric_handles, ViewTab};
 use crate::app::{EditorState, Modal, RunesApp, Tool};
-use crate::document::Document;
+use crate::document::{Document, StepName};
 use crate::drawing::{
     around, bounds, closest_on_outline, fit_stroke, rotation, round_node, HandleMode,
 };
@@ -97,6 +97,39 @@ enum Kind {
         metric: VerticalMetric,
         value: f64,
     },
+}
+
+impl Kind {
+    /// Name of the history step the gesture takes.
+    fn step_name(&self) -> StepName {
+        match self {
+            Kind::Move { .. } | Kind::Handle { .. } => StepName::new("Move"),
+            Kind::Pen { .. } | Kind::Pencil => DRAW_PATH,
+            Kind::Shape(Tool::Ellipse) => StepName::new("Draw Ellipse"),
+            Kind::Shape(_) => StepName::new("Draw Rectangle"),
+            Kind::Rotate { .. } => StepName::new("Rotate"),
+            Kind::Scale { .. } => StepName::new("Scale"),
+            Kind::Anchor { .. } => StepName::new("Move Anchor"),
+            Kind::Guide { .. } => StepName::new("Move Guide"),
+            Kind::Metric { .. } => StepName::new("Metrics"),
+            Kind::VerticalMetric { .. } => StepName::new("Vertical metrics"),
+            Kind::Pan { .. } | Kind::Marquee { .. } | Kind::Measure => StepName::EDIT,
+        }
+    }
+}
+
+const DRAW_PATH: StepName = StepName::new("Draw Path");
+
+/// Runs part of a gesture with the steps it takes called `name`.
+fn named<R>(app: &mut RunesApp, name: StepName, run: impl FnOnce(&mut RunesApp) -> R) -> R {
+    if let Some(doc) = app.doc.as_mut() {
+        doc.name_steps(Some(name));
+    }
+    let result = run(app);
+    if let Some(doc) = app.doc.as_mut() {
+        doc.name_steps(None);
+    }
+    result
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -593,7 +626,7 @@ fn press(
     };
     let rounded = pointer.font.round_to(UNIT);
     match tool {
-        Tool::Pen => press_pen(app, tab, view, pointer),
+        Tool::Pen => named(app, DRAW_PATH, |app| press_pen(app, tab, view, pointer)),
         Tool::Pencil => {
             app.editor.pencil = Some(vec![pointer.font]);
             Some((Kind::Pencil, false))
@@ -746,7 +779,8 @@ fn press_select(
                 return None;
             }
             let doc = app.doc.as_mut()?;
-            let changed = doc.edit_layer(tab.rune_id, tab.layer_id, |layer| {
+            let name = StepName::new("Convert Segment");
+            let changed = doc.edit_layer_as(name, tab.rune_id, tab.layer_id, |layer| {
                 if let Some(Shape::Path { path }) = layer.shapes.get_mut(hit.shape) {
                     if !path.line_to_curve(hit.from, hit.to) {
                         path.curve_to_line(hit.from, hit.to);
@@ -847,7 +881,7 @@ fn double_click(app: &mut RunesApp, tab: &ViewTab, view: &ViewTransform, pos: P)
             return;
         }
         if let Some(doc) = app.doc.as_mut() {
-            doc.edit_layer(tab.rune_id, tab.layer_id, |layer| {
+            doc.edit_layer_as(StepName::new("Node Type"), tab.rune_id, tab.layer_id, |layer| {
                 if let Some(Shape::Path { path }) = layer.shapes.get_mut(shape) {
                     path.toggle_smooth(node);
                 }
@@ -1043,7 +1077,7 @@ fn apply(app: &mut RunesApp, drag: &mut Drag, change: impl FnOnce(&mut Layer)) {
         return;
     }
     if !drag.recorded {
-        doc.snapshot();
+        doc.snapshot_as(drag.kind.step_name());
         drag.recorded = true;
     }
     if let Some(target) = doc.layer_mut(drag.rune_id, drag.layer_id) {
@@ -1326,7 +1360,7 @@ fn update(
             let doc = app.doc.as_mut()?;
             if metric.value(doc.font.master_at(master)) != target {
                 if !drag.recorded {
-                    doc.snapshot();
+                    doc.snapshot_as(drag.kind.step_name());
                     drag.recorded = true;
                 }
                 doc.set_vertical_metric(master, metric, target);
@@ -1347,10 +1381,9 @@ fn finish(app: &mut RunesApp, drag: Drag, view: &ViewTransform) {
                     round_node(node, UNIT);
                 }
                 let count = path.nodes.len();
-                let shape = app
-                    .doc
-                    .as_mut()
-                    .and_then(|doc| doc.add_path(drag.rune_id, drag.layer_id, path));
+                let shape = named(app, DRAW_PATH, |app| {
+                    app.doc.as_mut()?.add_path(drag.rune_id, drag.layer_id, path)
+                });
                 if let Some(shape) = shape {
                     app.editor.select((0..count).map(|node| (shape, node)).collect());
                 }
