@@ -1310,6 +1310,11 @@ pub struct Rune {
     pub width_key: String,
     #[serde(default, skip_serializing_if = "String::is_empty")]
     pub lsb_key: String,
+    #[serde(default, skip_serializing_if = "String::is_empty")]
+    pub rsb_key: String,
+    /// Further code points that map to this rune besides `unicode`.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub extra_unicodes: Vec<u32>,
     pub locked: bool,
     pub layers: Shared<Layer>,
 }
@@ -1399,6 +1404,8 @@ impl Rune {
             right_group: String::new(),
             width_key: String::new(),
             lsb_key: String::new(),
+            rsb_key: String::new(),
+            extra_unicodes: Vec::new(),
             locked: false,
             layers: Shared::new(),
         }
@@ -1414,6 +1421,13 @@ impl Rune {
         }
     }
 
+    /// Every code point mapped to this rune, primary value first.
+    pub fn codepoints(&self) -> impl Iterator<Item = u32> + '_ {
+        self.unicode
+            .into_iter()
+            .chain(self.extra_unicodes.iter().copied())
+    }
+
     pub fn display_char(&self) -> Option<char> {
         self.unicode.and_then(char::from_u32)
     }
@@ -1421,7 +1435,7 @@ impl Rune {
     pub fn unicode_string(&self) -> String {
         match self.unicode {
             Some(cp) => format!("U+{:04X}", cp),
-            None => "Unencoded".to_string(),
+            None => crate::i18n::t("Unencoded").to_string(),
         }
     }
 
@@ -2320,20 +2334,23 @@ impl Font {
     }
 
     pub fn rune_by_unicode(&self, cp: u32) -> Option<&Rune> {
-        self.runes.iter().find(|r| r.unicode == Some(cp))
+        self.runes
+            .iter()
+            .find(|r| r.unicode == Some(cp))
+            .or_else(|| self.runes.iter().find(|r| r.extra_unicodes.contains(&cp)))
+    }
+
+    /// Advance of a newly created rune, relative to the em.
+    pub fn default_width(&self) -> f64 {
+        (self.units_per_em * 0.5).round()
     }
 
     /// Adds a rune with one empty master layer per master.
     pub fn add_rune(&mut self, mut rune: Rune) -> usize {
         if rune.layers.is_empty() {
             for (index, master) in self.masters.clone().iter().enumerate() {
-                let width = if rune.unicode.is_some() {
-                    self.units_per_em * 0.5
-                } else {
-                    self.units_per_em * 0.5
-                };
-                let mut layer = Layer::new_master(self.take_id(), &master.name, index, width);
-                layer.id = rune.id * 1000 + index as u64;
+                let width = self.default_width();
+                let layer = Layer::new_master(self.take_id(), &master.name, index, width);
                 rune.layers.push(layer);
             }
         }
@@ -2618,7 +2635,7 @@ impl Font {
                 .collect();
             for m in missing {
                 let name = self.masters[m].name.clone();
-                let width = self.units_per_em * 0.5;
+                let width = self.default_width();
                 let id = self.take_id();
                 let mut layer = Layer::new_master(id, &name, m, width);
                 layer.id = id;

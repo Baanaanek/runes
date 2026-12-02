@@ -335,10 +335,11 @@ impl Document {
         let mut rune = Rune::new(id, name, unicode);
         rune.script = "Custom".to_string();
         crate::glyphsets::assign_unicode_info(&mut rune);
+        let width = self.font.default_width();
         for (index, master) in self.font.masters.clone().iter().enumerate() {
             let layer_id = self.font.take_id();
             rune.layers
-                .push(Layer::new_master(layer_id, &master.name, index, 500.0));
+                .push(Layer::new_master(layer_id, &master.name, index, width));
         }
         self.font.runes.push(rune);
         self.dirty = true;
