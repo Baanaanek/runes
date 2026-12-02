@@ -788,6 +788,55 @@ fn right_click_on_a_tool_opens_and_applies_its_alternatives() {
 }
 
 #[test]
+fn component_semantics_are_editable_in_the_inspector() {
+    let mut ui = Ui::new();
+    ui.open_demo();
+    ui.open_edit("colon");
+
+    assert!(
+        hits::get("inspector.component.0.semantic.cap").is_some(),
+        "the inspector exposes the component semantic: {:?}",
+        hits::keys()
+    );
+    ui.click("inspector.component.0.semantic.cap");
+    let crate::model::Shape::Component { component } = &ui.layer().shapes[0] else {
+        panic!("colon starts with a component");
+    };
+    assert_eq!(component.semantic, crate::model::ComponentSemantic::Cap);
+    assert!(hits::get("inspector.component.0.anchor").is_some());
+
+    ui.click("inspector.component.0.anchor");
+    ui.type_text("cap");
+    ui.key(Key::Tab, Modifiers::default());
+    let crate::model::Shape::Component { component } = &ui.layer().shapes[0] else {
+        panic!("colon starts with a component");
+    };
+    assert_eq!(component.anchor, "cap");
+
+    ui.click("inspector.component.0.parent_anchor");
+    ui.type_text("top");
+    ui.key(Key::Tab, Modifiers::default());
+    let crate::model::Shape::Component { component } = &ui.layer().shapes[0] else {
+        panic!("colon starts with a component");
+    };
+    assert_eq!(component.parent_anchor, "top");
+
+    // The marker uses the resolved attachment instead of the raw transform.
+    let doc = ui.app.doc.as_ref().unwrap();
+    let rune = doc.font.rune_by_name("colon").unwrap();
+    let layer = rune.master_layer(doc.active_master).unwrap();
+    let crate::model::Shape::Component { component } = &layer.shapes[0] else {
+        panic!("colon component missing");
+    };
+    assert!(
+        component
+            .placed_anchor(&doc.font, layer, doc.active_master)
+            .is_some(),
+        "cap marker must resolve to a position"
+    );
+}
+
+#[test]
 fn pencil_draws_a_live_preview_and_commits_on_release() {
     let mut ui = Ui::new();
     ui.open_demo();

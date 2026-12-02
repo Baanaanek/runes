@@ -8,7 +8,9 @@ use eframe::egui::{
 use crate::app::{Action, RunesApp, Tool};
 use crate::i18n::t;
 use crate::icons::{self, Icon};
-use crate::model::{Font, Guide, GuideAxis, Layer, Master, RPath, Shape, VerticalMetric, P};
+use crate::model::{
+    ComponentSemantic, Font, Guide, GuideAxis, Layer, Master, RPath, Shape, VerticalMetric, P,
+};
 use crate::render::{self, ViewTransform};
 use crate::theme::{self, ink, surface, Radius};
 use crate::ui::widgets;
@@ -685,7 +687,15 @@ fn canvas(app: &mut RunesApp, ui: &mut Ui) {
     }
     if app.editor.show_nodes {
         if let Some(layer) = &layer {
-            draw_nodes(&clip, &view, layer, &tab.selection, tab.anchor);
+            draw_nodes(
+                &clip,
+                &view,
+                layer,
+                &tab.selection,
+                tab.anchor,
+                &font,
+                master,
+            );
         }
     }
 
@@ -1137,6 +1147,8 @@ fn draw_nodes(
     layer: &Layer,
     selection: &[(usize, usize)],
     selected_anchor: Option<usize>,
+    font: &Font,
+    master: usize,
 ) {
     for (si, shape) in layer.shapes.iter().enumerate() {
         let Shape::Path { path } = shape else {
@@ -1277,6 +1289,44 @@ fn draw_nodes(
             };
             chip_label(painter, center + Vec2::new(0.0, -18.0), &label);
         }
+    }
+
+    // Cap, corner and smart components publish their resolved attachment so
+    // the marker stays on the visible cap/corner even when the outline is
+    // rotated or scaled.
+    for shape in &layer.shapes {
+        let Shape::Component { component } = shape else {
+            continue;
+        };
+        if component.semantic == ComponentSemantic::Plain {
+            continue;
+        }
+        let Some(position) = component.placed_anchor(font, layer, master) else {
+            continue;
+        };
+        let center = view.to_screen(position);
+        let color = component_color(component.semantic);
+        painter.circle_filled(center, 3.2, color);
+        painter.circle_stroke(center, 7.0, Stroke::new(1.4_f32, color));
+        let label = if component.anchor.is_empty() {
+            component.base.clone()
+        } else {
+            component.anchor.clone()
+        };
+        chip_label(
+            painter,
+            center + Vec2::new(0.0, -20.0),
+            &format!("{} · {}", component.semantic.label(), label),
+        );
+    }
+}
+
+fn component_color(semantic: ComponentSemantic) -> Color32 {
+    match semantic {
+        ComponentSemantic::Plain => ink::muted(),
+        ComponentSemantic::Smart => ink::ink_blue(),
+        ComponentSemantic::Cap => ink::accent_ink(),
+        ComponentSemantic::Corner => ink::rune_orange(),
     }
 }
 

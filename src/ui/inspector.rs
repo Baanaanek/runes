@@ -9,8 +9,8 @@ use crate::boolean::BooleanOp;
 use crate::i18n::{t, tn};
 use crate::icons::{self, Icon};
 use crate::model::{
-    Guide, GuideAxis, Hint, HintAxis, LayerKind, MetricField, MetricKeyError, RuneColor,
-    VerticalMetric,
+    ComponentSemantic, Guide, GuideAxis, Hint, HintAxis, LayerKind, MetricField, MetricKeyError,
+    RuneColor, VerticalMetric,
 };
 use crate::render;
 use crate::theme::{self, ink, surface, Radius};
@@ -287,6 +287,10 @@ pub fn edit_panel(app: &mut RunesApp, ui: &mut Ui) {
                 .font(theme::font(theme::type_scale::CAPTION))
                 .color(ink::faint()),
         );
+
+        if !lite {
+            component_semantics_section(app, ui, tab.rune_id, tab.layer_id, layer.as_ref());
+        }
 
         ui.add_space(theme::space::LG);
         widgets::section_label_icon(ui, Icon::Ruler, t("Metrics"));
@@ -1688,6 +1692,155 @@ fn add_guide_at(app: &mut RunesApp, rune_id: u64, layer_id: u64, guide: Guide) {
                 tab.guide = Some(index);
             }
         }
+    }
+}
+
+fn component_semantics_section(
+    app: &mut RunesApp,
+    ui: &mut Ui,
+    rune_id: u64,
+    layer_id: u64,
+    layer: Option<&crate::model::Layer>,
+) {
+    let Some(layer) = layer else { return };
+    let components: Vec<(usize, crate::model::Component)> = layer
+        .shapes
+        .iter()
+        .enumerate()
+        .filter_map(|(index, shape)| match shape {
+            crate::model::Shape::Component { component } => Some((index, component.clone())),
+            _ => None,
+        })
+        .collect();
+    if components.is_empty() {
+        return;
+    }
+
+    ui.add_space(theme::space::LG);
+    widgets::section_label_icon(ui, Icon::Component, t("Component semantics"));
+    let mut updates = Vec::new();
+    for (index, component) in components {
+        let mut semantic = component.semantic;
+        let mut anchor = component.anchor.clone();
+        let mut parent_anchor = component.parent_anchor.clone();
+        let mut changed = semantic != component.semantic;
+
+        egui::Frame::new()
+            .fill(surface::field())
+            .corner_radius(Radius::MD)
+            .inner_margin(Margin::same(theme::space::SM as i8))
+            .show(ui, |ui| {
+                ui.horizontal(|ui| {
+                    ui.label(
+                        egui::RichText::new(format!("{} {}", t("Component"), index + 1))
+                            .font(theme::font_bold(theme::type_scale::CAPTION))
+                            .color(ink::text_strong()),
+                    );
+                    ui.label(
+                        egui::RichText::new(&component.base)
+                            .font(theme::font(theme::type_scale::CAPTION))
+                            .color(ink::muted()),
+                    );
+                    ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
+                        widgets::badge(ui, semantic.label(), component_semantic_color(semantic));
+                    });
+                });
+
+                ui.horizontal_wrapped(|ui| {
+                    ui.spacing_mut().item_spacing.x = theme::space::XXS;
+                    widgets::field_label(ui, t("Semantic"));
+                    for option in ComponentSemantic::ALL {
+                        let response = ui.selectable_value(&mut semantic, option, option.label());
+                        crate::ui::hits::record(
+                            ui,
+                            format!(
+                                "inspector.component.{index}.semantic.{}",
+                                option.key()
+                            ),
+                            response.rect,
+                        );
+                    }
+                });
+                changed |= semantic != component.semantic;
+
+                if semantic != ComponentSemantic::Plain {
+                    ui.add_space(theme::space::XXS);
+                    ui.horizontal(|ui| {
+                        widgets::field_label(ui, t("Base anchor"));
+                        let response = widgets::text_input_with_id(
+                            ui,
+                            &mut anchor,
+                            t("Optional anchor in the base rune"),
+                            92.0,
+                            egui::Id::new(("inspector-component-anchor", index)),
+                        );
+                        crate::ui::hits::record(
+                            ui,
+                            format!("inspector.component.{index}.anchor"),
+                            response.rect,
+                        );
+                        if response.changed() {
+                            changed = true;
+                        }
+                    });
+                    ui.horizontal(|ui| {
+                        widgets::field_label(ui, t("Target anchor"));
+                        let response = widgets::text_input_with_id(
+                            ui,
+                            &mut parent_anchor,
+                            t("Optional anchor in this layer"),
+                            92.0,
+                            egui::Id::new(("inspector-component-parent-anchor", index)),
+                        );
+                        crate::ui::hits::record(
+                            ui,
+                            format!("inspector.component.{index}.parent_anchor"),
+                            response.rect,
+                        );
+                        if response.changed() {
+                            changed = true;
+                        }
+                    });
+                    ui.label(
+                        egui::RichText::new(match semantic {
+                            ComponentSemantic::Smart => t(
+                                "Smart components align the base anchor with the same-named anchor in this layer.",
+                            ),
+                            _ => t(
+                                "Cap and corner components keep their shape rigid and stay attached at the anchor.",
+                            ),
+                        })
+                        .font(theme::font(theme::type_scale::MICRO))
+                        .color(ink::faint()),
+                    );
+                }
+            });
+        ui.add_space(theme::space::XS);
+
+        if changed {
+            updates.push((index, semantic, anchor, parent_anchor));
+        }
+    }
+    if let Some(doc) = app.doc.as_mut() {
+        for (index, semantic, anchor, parent_anchor) in updates {
+            doc.set_component_semantics(
+                rune_id,
+                layer_id,
+                index,
+                semantic,
+                &anchor,
+                &parent_anchor,
+            );
+        }
+    }
+}
+
+fn component_semantic_color(semantic: ComponentSemantic) -> Color32 {
+    match semantic {
+        ComponentSemantic::Plain => ink::muted(),
+        ComponentSemantic::Smart => ink::ink_blue(),
+        ComponentSemantic::Cap => ink::accent_ink(),
+        ComponentSemantic::Corner => ink::rune_orange(),
     }
 }
 
