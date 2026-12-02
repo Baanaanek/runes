@@ -78,37 +78,52 @@ const RUNES_HANDBOOK: &[HandbookStep] = &[
     step(
         "First steps",
         "What Runes is and how a project is organised",
-        "Runes is a font editor. A font is made of runes (glyphs), and every rune can hold several layers: one per master, plus backup and colour layers. All of that, together with kerning, features and font metadata, lives in one .runes project file. Exporting a font writes a separate .ttf, .otf, .ufo or .svg; it never replaces the project. If you are new, start with a new document from the start window rather than opening an existing font.",
+        "Runes is a font editor. A font is made of runes (glyphs), and every rune can hold several layers: one per master, plus backup, intermediate, alternate and colour layers. All of that, together with kerning, features and font metadata, lives in one .runes project file. Exporting a font writes a separate .ttf, .otf, .ufo or .svg; it never replaces the project. If you are new, start with a new document from the start window rather than opening an existing font. Getting Started on the start window opens this handbook.",
     ),
     step(
         "First steps",
         "Create a document with the right characters",
-        "Choose New Document on the start window, or File → New Document while working. The sets are grouped by writing system: pick Latin, Greek, Cyrillic or Common on the left, then tick the sets you need on the right. Basic Latin is selected by default; Latin-1 and Latin Extended-A to -E add accents, historic, epigraphic and dialect letters; IPA Extensions, Spacing Modifier Letters and Combining Diacritical Marks cover phonetic and accent work; the curated Vietnamese set adds its 90 tone-marked vowels; Greek, Greek Extended, Cyrillic and Cyrillic Supplement add their alphabets. Use the search field to search across all scripts, then press Create. Runes you do not draw yet appear in the grid as light ghost letters, so you can see the planned character set without drawing it first.",
+        "New Document on the start window, File → New or Ctrl+N creates a Basic Latin document right away. To choose the characters first, use New from Rune Sets… on the start window or in the File menu. The sets are grouped by writing system: pick Latin, Greek, Cyrillic or Common on the left, then tick the sets you need on the right. Basic Latin is selected by default, and the German interface also selects Latin-1 so that umlauts and ß are there; Latin Extended-A to -E add accents, historic, epigraphic and dialect letters; IPA Extensions, Spacing Modifier Letters and Combining Diacritical Marks cover phonetic and accent work; the curated Vietnamese set adds its 90 tone-marked vowels; Greek, Greek Extended, Cyrillic and Cyrillic Supplement add their alphabets. Use the search field to search across all scripts, then press Create Document. Runes you do not draw yet appear in the grid as light ghost letters, so you can see the planned character set without drawing it first.",
+    ),
+    step(
+        "First steps",
+        "Add rune sets to an open font",
+        "Rune → Add Rune Sets… opens the same picker for the font that is open. Characters the font already has are skipped. Add Runes adds the rest as one undo step, clears the Font View filters, and selects and scrolls to the new runes, so you see at once what arrived.",
     ),
     step(
         "First steps",
         "Open, save and the unsaved-changes question",
-        "Use File → Open… (Ctrl+O), the start window, or a recent file. Runes saves with Ctrl+S and Save As with Ctrl+Shift+S. The title bar shows a dot while the document has unsaved edits, and the status bar names the state. Closing, opening another project or quitting with unsaved work asks whether to save, discard or cancel. Save writes to the current path; Save and Quit/Open combines the save and the pending action. A .runes file is JSON and is written atomically, so a failed save does not truncate the previous file.",
+        "Use File → Open… (Ctrl+O), the start window, or a recent file. Open accepts .runes projects as well as .otf, .ttf, .ttc and .designspace files; everything that is not a .runes file opens as a new, unsaved import, so saving never overwrites the source. Runes saves with Ctrl+S and Save As with Ctrl+Shift+S. The title bar shows a dot while the document has unsaved edits, and the status bar names the state. Closing, opening another project or quitting with unsaved work asks whether to save, discard or cancel. Save writes to the current path; Save and Quit/Open combines the save and the pending action. A .runes file is JSON and is written atomically, so a failed save does not truncate the previous file.",
+    ),
+    step(
+        "First steps",
+        "Open files from the command line or by dropping them",
+        "Runes takes a file as its first command-line argument, for example runes Specimen.runes, and opens it on launch; fonts and UFO packages open as imports. A file or UFO folder dropped on the window opens too, after the usual unsaved-changes question. An image (PNG, JPEG, BMP or WebP) dropped while a rune is open in the Edit View becomes the background image of the active layer. Files Runes cannot open are reported in a short message.",
+    ),
+    step(
+        "First steps",
+        "Recover work after a crash",
+        "While a document has unsaved changes, Runes keeps a copy of it every 30 seconds in its application data folder and removes the copy when you save, close or quit. If Runes ends unexpectedly, the next start shows Unsaved Work Found with every document that was left behind. Restore opens it as unsaved with its original project path, so Ctrl+S writes back to where it came from; Discard deletes the copy. Documents you neither restore nor discard are offered again next time.",
     ),
     step(
         "First steps",
         "The Font View at a glance",
-        "The Font View is the overview. The left sidebar filters by category, subcategory and writing system and lists the masters. The centre is the rune grid or list. The right Inspector shows the selected rune, and the bottom bar reports selection, save state and zoom. Double-click a tile to edit that rune. A single click selects it; Shift-click adds to the selection. The toolbar at the top switches between grid and list, open panels, undo and redo, and the zoom level.",
+        "The Font View is the overview. The left sidebar filters by category, subcategory, writing system, status and tag and lists the masters. The centre is the rune grid or list, with every rune centred in its tile. The right Inspector shows the selected rune, and the bottom bar reports selection, save state and zoom. Double-click a tile or a list row to edit that rune. A single click selects it; Ctrl-click adds or removes a rune, and Shift-click selects everything between the last selected rune and the clicked one. Select All (Ctrl+A) only takes the runes the filters show. The toolbar at the top switches between grid and list, open panels, undo and redo, and the zoom level.",
     ),
     step(
         "First steps",
         "The Edit View at a glance",
-        "Double-clicking a rune opens the Edit View. The top bar holds the back button, the rune name, the tool capsule, undo/redo, snapping and display toggles, and zoom. The canvas shows the glyph on a metric board. The left panel lists the rune's paths and layers with visibility switches. The right Inspector holds metrics, selection, path operations, anchors, layers, contours, hints, colour and background controls. Tabs above the canvas switch between open runes without returning to the Font View.",
+        "Double-clicking a rune opens the Edit View. The top bar holds the back button, the rune name, the tool capsule, undo/redo, snapping and display toggles, and zoom. The canvas shows the glyph on a metric board. The left panel lists the rune's paths and layers with visibility switches. The right Inspector holds selection, components, metrics, path operations, filters, anchors, layers, contours, hints, colour and background controls. Tabs above the canvas switch between open runes without returning to the Font View; when they do not fit, the tab strip scrolls sideways. A right click on the canvas opens a context menu with the most common commands.",
     ),
     step(
         "First steps",
         "Find a rune and understand the filters",
-        "Type into the sidebar search to match a rune name, a Unicode value such as U+00E4, or a tag. Clicking a category filters the grid to that category. The chevron before a category or a language expands it. An expanded category lists its subcategories with counts, then its languages; choose a subcategory such as Spacing or Modifier to show only those runes, and choose it again to clear it. A subcategory can be combined with a language filter, and the grid title names the combination. Clicking All Runes clears every filter. Filters only change what is visible; they never move or edit a rune.",
+        "Type into the sidebar search to match a rune name, a Unicode value such as U+00E4, a tag, or the character itself: typing ä finds the rune that shows ä, also through its additional Unicode values. Clicking a category filters the grid to that category. The chevron before a category or a language expands it. An expanded category lists its subcategories with counts, then its languages; choose a subcategory such as Spacing or Modifier to show only those runes, and choose it again to clear it. A subcategory can be combined with a language filter, and the grid title names the combination. Further down, Status filters by Drawn, Not drawn, Masters do not fit, Not exported, Uppercase or Lowercase, and Tags lists every tag in use; both combine with the other filters, and a second click clears them. Clicking All runes clears every filter but keeps the search text. Filters only change what is visible; they never move or edit a rune.",
     ),
     step(
         "First steps",
         "How to change the writing system",
-        "The writing system is a filter, not a global mode. In the Font View sidebar, scroll to Languages and click a language to show only its runes; click it again or choose All Runes to clear it. You can also expand Categories with the chevron, where each category lists its subcategories and the writing systems that actually contain runes, and pick the combination you want. The current filter is repeated as the grid title, for example Mark · Spacing, Latin. The Edit View always edits the selected rune's own writing system; there is no separate script switch inside the canvas. The built-in sets cover Basic Latin, Latin-1, Latin Extended-A to -E, IPA, Spacing Modifier Letters, Latin Extended Additional with a curated Vietnamese set, combining marks, Greek, Greek Extended, Cyrillic and Cyrillic Supplement. Punctuation, symbols, spacing modifiers and most combining marks are shared, so they intentionally carry no script and appear under All runes or their category. Subcategories come from the same Glyphs data and filter within their category.",
+        "The writing system is a filter, not a global mode. In the Font View sidebar, scroll to Languages and click a language to show only its runes; click it again or choose All runes to clear it. You can also expand Categories with the chevron, where each category lists its subcategories and the writing systems that actually contain runes, and pick the combination you want. The current filter is repeated as the grid title, for example Mark · Spacing, Latin. The Edit View always edits the selected rune's own writing system; there is no separate script switch inside the canvas. The built-in sets cover Basic Latin, Latin-1, Latin Extended-A to -E, IPA, Spacing Modifier Letters, Latin Extended Additional with a curated Vietnamese set, combining marks, Greek, Greek Extended, Cyrillic and Cyrillic Supplement. Punctuation, symbols, spacing modifiers and most combining marks are shared, so they intentionally carry no script and appear under All runes or their category. Subcategories come from the same Glyphs data and filter within their category.",
     ),
     step(
         "First steps",
@@ -118,12 +133,12 @@ const RUNES_HANDBOOK: &[HandbookStep] = &[
     step(
         "First steps",
         "Arranging the workspace",
-        "Use the panel buttons in the Font View header, or Window → Sidebar and Window → Inspector, to hide what you do not need. Ctrl+Tab cycles between open rune tabs and Ctrl+W closes the current tab. Ctrl+1 returns to the Font View. Panels and window geometry are remembered between sessions. The zoom controls in the footer and Ctrl++ / Ctrl+- / Ctrl+0 work in both views; a plain mouse wheel pans and Ctrl+wheel zooms around the pointer in the Edit View.",
+        "Use the panel buttons in the Font View header, or Window → Toggle Sidebar and Window → Toggle Inspector, to hide what you do not need. Ctrl+Tab switches to the next open rune tab and Ctrl+Shift+Tab to the previous one; Ctrl+W or a middle click closes a tab. With many tabs open, the tab strip scrolls sideways, also with the plain mouse wheel, and the active tab always moves into view. Ctrl+1 returns to the Font View. Panels and window geometry are remembered between sessions. The zoom controls in the footer and Ctrl++ / Ctrl+- / Ctrl+0 work in both views; a plain mouse wheel pans and Ctrl+wheel zooms around the pointer in the Edit View.",
     ),
     step(
         "First steps",
         "Settings, language and the workspace choice",
-        "Window → Preferences… (or Runes → Preferences…) opens Settings. There you choose the interface language (German or English), whether the start window appears on launch, and the workspace. The Runes | Runes Lite choice now lives only here, not in the title bar. Switching workspaces changes which tools are visible; it never changes the document or deletes hidden data. Choose Runes for the complete editor.",
+        "Window → Preferences… (or Runes → Preferences…) opens Settings. There you choose the workspace, the appearance (Light, Dark or Like the system, which follows the operating system), whether the start window appears on launch, the node size and the interface language (German or English). The Runes | Runes Lite choice now lives only here, not in the title bar. Switching workspaces changes which tools are visible; it never changes the document or deletes hidden data. Choose Runes for the complete editor.",
     ),
     // ------------------------------------------------------------------
     // Drawing
@@ -140,7 +155,7 @@ const RUNES_HANDBOOK: &[HandbookStep] = &[
     step(
         "Drawing",
         "Draw freehand with the pencil",
-        "The Pencil (B) records the pointer while you drag. Nodes and the connecting line are drawn live now, so you can see the stroke as it forms instead of waiting for the mouse release. On release the points become a normal open path with smoothed handles, ready for editing. Freehand paths do not have to be closed; an open contour is valid for a stroke, but a filled letter usually needs a closed outline. Use Path → Close Path or click the first node with the pen afterwards.",
+        "The Pencil (B) records the pointer while you drag. Nodes and the connecting line are drawn live now, so you can see the stroke as it forms instead of waiting for the mouse release. On release the points become a normal open path with smoothed handles, ready for editing. Freehand paths do not have to be closed; an open contour is valid for a stroke, but a filled letter usually needs a closed outline. Use Path → Close Open Paths or click the first node with the pen afterwards.",
     ),
     step(
         "Drawing",
@@ -150,12 +165,27 @@ const RUNES_HANDBOOK: &[HandbookStep] = &[
     step(
         "Drawing",
         "Rotate and scale",
-        "Rotate (T) and Scale (S) transform the selected outlines around the canvas pivot. Drag to rotate or scale; the Inspector shows the live values. With nothing selected the tool affects the whole active layer. Transformations are one undo step per drag, and components keep their link to the base rune.",
+        "Rotate (T) and Scale (S) transform the selected outlines around the canvas pivot. Drag to rotate or scale; the Inspector shows the live values. With nothing selected the tool affects the whole active layer, anchors included. Transformations are one undo step per drag, and components keep their link to the base rune.",
+    ),
+    step(
+        "Drawing",
+        "Position, size, turn and align in the Inspector",
+        "The Inspector's Selection section shows the box of the selected nodes and components, or of the Whole drawing when nothing is selected. Type X, Y, W or H to move or resize it; a typed value is one undo step. The buttons below rotate by 90° left or right and flip horizontally or vertically, and Round to grid moves nodes and handles to whole units. Flipped contours keep their direction, so counters stay holes, and with nothing selected the anchors move along. The six align buttons line up the left edges, centres, right edges, top edges, middles or bottom edges of the selected contours and components; within a single contour they line up its nodes.",
     ),
     step(
         "Drawing",
         "Anchors: place, rename and delete",
         "The Anchor tool (A) places an anchor at the clicked position with integer coordinates. Clicking an existing anchor selects it, dragging moves it, and the Inspector lists every anchor in the active layer with editable name and X/Y fields. Delete, Backspace or Ctrl+X removes the selected anchor; the same keys remove selected outline nodes when no anchor is selected. Use anchors for mark attachment and for components that should line up automatically.",
+    ),
+    step(
+        "Drawing",
+        "Copy, paste and duplicate",
+        "Ctrl+C copies the selected outlines, components and anchors, or the whole drawing when nothing is selected; Ctrl+X cuts the selection. The copy travels through the system clipboard as text, so it can be pasted into another Runes window as well. Ctrl+V pastes into the open rune at the original coordinates and selects the result. In the Font View the same keys copy and paste whole runes: pasted runes get a unique name and drop Unicode values that another rune already uses. Ctrl+D duplicates the selected outline in place, or the selected runes.",
+    ),
+    step(
+        "Drawing",
+        "The canvas context menu",
+        "A right click on the canvas opens a menu with Cut, Copy, Paste, Duplicate, Delete, Make Node First, Reverse Direction, Add Extremes, Remove Overlap, Create Component from Selection, Decompose Components, Select All and Deselect All. Before it opens, the right click selects the node, segment or component under the pointer unless it already belongs to the selection; a right click on empty canvas keeps the selection. Entries that cannot apply are disabled, as in the menu bar. A right click on a tool button instead offers its related tools.",
     ),
     step(
         "Drawing",
@@ -196,6 +226,16 @@ const RUNES_HANDBOOK: &[HandbookStep] = &[
     ),
     step(
         "Paths and shapes",
+        "Add a component from the Inspector",
+        "The plus button in the Inspector's Components section opens a search by name or character. It lists only runes that can serve as a component here, because a rune can never contain itself, not even through other runes. Clicking one adds it at the position of its base and selects it. Each component then shows fields for X and Y, width and height in percent and its turn in degrees, next to its role and anchors.",
+    ),
+    step(
+        "Paths and shapes",
+        "Build runes from components",
+        "Rune → Build from Components (Ctrl+Shift+D) fills a rune from the runes it is made of: accented letters from their letter and marks, the ellipsis from periods, double quotes and guillemets from the single ones, and Ǉ, ǉ and ǌ from their two letters. A mark anchor such as _top sits on the letter's top anchor; without anchors the marks are centred and stacked. Above i and j the dotless forms are used, and capitals take .case accents where they exist. A single rune is rebuilt; of several selected runes, only empty master layers are filled, and locked runes and layers stay as they are. Missing parts are named in a message, and everything is one undo step.",
+    ),
+    step(
+        "Paths and shapes",
         "Combine shapes with boolean operations",
         "The Inspector's Path Operations and the Path menu offer Union, Subtract, Intersect and Exclude for selected closed paths. The first selected path is the base. The result consists of ordinary, fully selected paths, with counters kept as oppositely wound contours, so you can keep editing it. With fewer than two closed paths the buttons are disabled and say why. Union of separate shapes stays two shapes; a subtraction that removes everything reports an empty result instead of silently doing nothing.",
     ),
@@ -206,13 +246,18 @@ const RUNES_HANDBOOK: &[HandbookStep] = &[
     ),
     step(
         "Paths and shapes",
+        "Change outlines with filters",
+        "The Inspector's Filters section changes the outline itself and works node by node, so curves stay curves. Offset makes contours bolder, or lighter with a negative value; Round corners rounds the selected corners, or all of them; Simplify removes nodes while the outline may move by the given distance; Slant leans the drawing to the right around the baseline by the given angle; Stroke turns contours into strokes of the given width, with Flat, Square or Round stroke ends. Each filter works on the selected contours, or on every contour of the layer, and Apply makes it one undo step. The values stay while Runes runs, so the same filter can be applied to several runes.",
+    ),
+    step(
+        "Paths and shapes",
         "Reverse and correct contour direction",
-        "Path → Reverse Direction flips the travel direction of selected contours. Node positions and the curve shape stay the same; a closed contour keeps its start node and an open path swaps its endpoints. Selecting an outer contour and its counter together preserves their relative directions and therefore the fill. The Inspector reports whether the outline is clockwise, counter-clockwise or mixed. Correct Direction applies the convention expected for filled outlines when you need a quick repair.",
+        "Path → Reverse Direction flips the travel direction of selected contours. Node positions and the curve shape stay the same; a closed contour keeps its start node and an open path swaps its endpoints. Selecting an outer contour and its counter together preserves their relative directions and therefore the fill. The Inspector reports whether the outline is clockwise, counter-clockwise or mixed. Path → Correct Path Direction turns every outer contour of the active layer counter-clockwise and every counter clockwise, as filled outlines expect; new rectangles and ellipses already run that way.",
     ),
     step(
         "Paths and shapes",
         "Close, open and edit path ends",
-        "Path → Close Path joins the two ends of an open path with a straight segment; the pen also closes a contour when you click its first node. Open paths are useful for strokes and construction lines, but most letterforms need closed outlines. Removing a node from a path with fewer than two remaining nodes removes the path entirely, which is intentional and undoable.",
+        "Path → Close Open Paths closes every open path of the active layer that has more than two nodes; ends that already meet become one node. The pen also closes a contour when you click its first node. Open paths are useful for strokes and construction lines, but most letterforms need closed outlines. Removing a node from a path with fewer than two remaining nodes removes the path entirely, which is intentional and undoable.",
     ),
     // ------------------------------------------------------------------
     // Layers and masters
@@ -241,6 +286,11 @@ const RUNES_HANDBOOK: &[HandbookStep] = &[
         "Set up a variable design space",
         "Font Info → Variable activates the weight and width axes and lets you add custom axes with tag, name, minimum, default and maximum. Each master gets a position on every axis. Named instances store coordinates plus active, bold, italic and style-link flags. Tags and ranges are validated and repaired on apply, coordinates are clamped into range, and instance IDs stay unique. The variable TTF export writes fvar, gvar and HVAR directly from this data.",
     ),
+    step(
+        "Layers and masters",
+        "Intermediate and alternate layers",
+        "With two or more masters, the Inspector's Layers section has two more buttons, for what other editors call brace and bracket layers. Add intermediate layer creates a layer that corrects the drawing at one place between the masters; it starts in the middle of the widest gap on the first axis, from the interpolated drawing. Add alternate layers creates one layer per master that replaces the drawing in a part of the design space. Select such a layer to edit its Name and its Place: a value on each axis such as {600} or {600, 90} for an intermediate layer, a range such as [wght>=600] or [400<=wght<600] for alternate layers, whose partners in the other masters follow. The Text Preview and the variable export use both kinds; alternate layers become glyphs of their own that the rvrn feature swaps in.",
+    ),
     // ------------------------------------------------------------------
     // Spacing
     step(
@@ -263,6 +313,11 @@ const RUNES_HANDBOOK: &[HandbookStep] = &[
         "Kern groups and exceptions",
         "In group mode, a pair is edited through the kerning groups of the two runes. Assign groups in the Kerning window, then edit the group pair once instead of every combination. A glyph-pair exception always overrides the group pair. Removing an exception falls back to the group value. Groups and pairs are stored in the project and are written to UFO kerning and to the OpenType export.",
     ),
+    step(
+        "Spacing",
+        "Set text in the Text Preview",
+        "Window → Text Preview (Ctrl+Shift+T) opens a window that stays open beside the drawing. Type text, or runes by name as /A.alt; the chips fill in a sentence, the alphabet, figures or, in the Edit View, the current rune between n, o, H and O. Lines wrap at the window edge, Size sets the em height and Kerning switches kerning on or off. With several masters, a slider per axis and a chip per master and instance show any place in the design space. Characters the font lacks are named in a line of their own. Ctrl+Shift+T closes the window again.",
+    ),
     // ------------------------------------------------------------------
     // Font Info
     step(
@@ -272,8 +327,13 @@ const RUNES_HANDBOOK: &[HandbookStep] = &[
     ),
     step(
         "Font Info",
-        "Features: real GSUB code",
-        "Font Info → Features stores OpenType feature code per tag such as liga or ss01. Add a tag, write the code and Done applies it. The editor validates while you type and reports unknown runes, duplicate substitutions, missing semicolons and unsupported positioning rules instead of silently dropping them. Single and ligature substitutions become a real GSUB table in TTF, OTF and variable exports. The feature code belongs to the project and survives reopening.",
+        "Change the units per em",
+        "The Font tab holds the units per em. As soon as you type a new value, Scale the drawings along appears and is switched on: Done then scales outlines, metrics, kerning, anchors, hints, guides, background images, metric keys and the parameters measured in font units, rounds them to whole units and applies everything as one undo step. Numbers inside feature code stay as they are written. Switch the option off to change only the number.",
+    ),
+    step(
+        "Font Info",
+        "Features: GSUB and GPOS code",
+        "Font Info → Features stores OpenType feature code per tag such as liga or ss01, written in the syntax of OpenType feature files. Add a tag, write the code and Done applies it. The editor validates while you type and reports unknown runes, duplicate substitutions, missing semicolons and other errors with their line instead of silently dropping them. Substitutions become GSUB and positioning rules GPOS in every export. On top of that, the export generates kerning, mark attachment from anchors, ligatures from names such as f_i and features from suffixes such as .ss01 or .sc. The feature code belongs to the project and survives reopening.",
     ),
     step(
         "Font Info",
@@ -295,7 +355,12 @@ const RUNES_HANDBOOK: &[HandbookStep] = &[
     step(
         "Production",
         "Python plug-ins",
-        "Window → Plug-ins… lists .py files from the application's plugins folder. Reload rescans the folder, and Run executes the selected script with an input and an output path. A script receives the same versioned document JSON as a .runes file, may rewrite it, and its return value, standard output and errors are shown in the dialog. After a successful run the result becomes one undo step. The manager only reports what the external Python process produced; it does not bundle Python.",
+        "Window → Plugins… lists .py files from the application's plugins folder. Reload rescans the folder, and Run executes the selected script with an input and an output path. A script receives the same versioned document JSON as a .runes file, may rewrite it, and its return value, standard output and errors are shown in the dialog. After a successful run the result becomes one undo step. The manager only reports what the external Python process produced; it does not bundle Python.",
+    ),
+    step(
+        "Production",
+        "Check the font before exporting",
+        "Window → Check Font opens a window that lists what goes wrong later. Problems include open, duplicate and wrongly running contours, masters that do not fit together, names and Unicode values used twice, components without their base rune or containing themselves, metric keys that cannot be resolved and errors in the feature code. Notes include contours without area, nodes on top of each other, missing extreme nodes, kerning for runes that do not exist, a missing space and runes with nothing drawn yet. Click a group to expand it and a finding to open the rune with its contour selected. Fix repairs wrong directions, duplicate and empty contours, nodes on top of each other, missing extremes and stray kerning in one undo step; locked runes and layers stay as they are. The list follows every change.",
     ),
     step(
         "Production",
@@ -305,17 +370,17 @@ const RUNES_HANDBOOK: &[HandbookStep] = &[
     step(
         "Production",
         "Export a static TrueType or CFF font",
-        "File → Export as OpenType… writes one master as TrueType or OpenType CFF. TrueType converts cubics to quadratics and resolves components; CFF keeps cubic Type-2 charstrings. Both include cmap, hmtx, hhea, head, maxp, OS/2, name and post, plus GSUB features, hint instructions and COLR/CPAL where present. Masks are resolved geometrically before writing, and family/style names come from the export settings. Choose the format in the dialog, then pick the destination file.",
+        "File → Export as OpenType… opens the export dialog. Single style writes one master or one named instance, chosen under Style. Outline format picks TrueType, which converts cubics to quadratics, or OpenType CFF, which keeps the cubic curves; File type picks a desktop .ttf or .otf, or WOFF2 and WOFF for websites. Masks are resolved, and features, kerning, anchors, hints and colour layers are included; family and style names come from the export settings. Whole family writes one file per active instance, or per master when there are no instances, into a folder.",
     ),
     step(
         "Production",
         "Export a variable font",
-        "When the design space has more than one master and active axes, the export dialog defaults to Variable and offers Export variable TTF. The file contains fvar with axes and named instances, gvar with deltas for every non-default master, and HVAR for advance widths. The default master supplies glyf, head, hmtx and OS/2. Incompatible nodes, missing master layers or invalid axis positions stop the export with a clear message. Switch to Single master at any time for a static file.",
+        "When the design space has more than one master and active axes, the export dialog starts on Design space and offers Export variable font…. It writes one variable TrueType file with fvar, gvar, HVAR and STAT; intermediate and alternate layers, anchors and kerning are included, and the dialog lists every axis with the range it will have. The masters have to be compatible: incompatible nodes, missing master layers or invalid axis positions stop the export with a clear message. Switch to Single style at any time for a static file.",
     ),
     step(
         "Production",
         "UFO, OpenType and feature exchange",
-        "File → Export UFO… writes the active master as a UFO 3 package with GLIF contours, components, groups, kerning and glyph order; the target folder must be empty or new. File → Import opens .otf, .ttf, .ttc or a UFO package as a new unsaved document, importing outlines, components, Unicode values, advance widths, kerning with its groups and name/metric data. Imports never overwrite the open project without the usual unsaved-changes question.",
+        "File → Export UFO… writes the active master as a UFO 3 package with GLIF contours, components, groups, kerning and glyph order; the target folder must be empty or new. File → Import opens .otf, .ttf, .ttc or a UFO package as a new unsaved document, importing outlines, components, Unicode values, advance widths, kerning with its groups and name/metric data. From an OpenType font the kerning comes from GPOS or the older kern table, and class pairs become kerning groups. Imports never overwrite the open project without the usual unsaved-changes question.",
     ),
     step(
         "Production",
@@ -327,7 +392,7 @@ const RUNES_HANDBOOK: &[HandbookStep] = &[
     step(
         "Reference",
         "Keyboard shortcuts",
-        "Tools: V Select, P Pen, B Pencil, R Rectangle, O Ellipse, T Rotate, S Scale, A Anchor, G Guides, M Measure, Z Zoom, H Hand. File: Ctrl+N, Ctrl+O, Ctrl+S, Ctrl+Shift+S. Edit: Ctrl+Z, Ctrl+Shift+Z or Ctrl+Y, Ctrl+A, Delete/Backspace, Ctrl+X. View: Ctrl+1, Ctrl+Tab, Ctrl+W, Ctrl++ / Ctrl+- / Ctrl+0, Ctrl+K, Ctrl+I. Help → Keyboard Shortcuts shows the complete list, including menu paths.",
+        "Tools: V Select, P Pen, B Pencil, R Rectangle, O Ellipse, T Rotate, S Scale, A Anchor, G Guides, M Measure, Z Zoom, H Hand. File: Ctrl+N, Ctrl+O, Ctrl+S, Ctrl+Shift+S, Ctrl+Shift+W to close the document. Edit: Ctrl+Z, Ctrl+Shift+Z or Ctrl+Y, Ctrl+A, Ctrl+X / Ctrl+C / Ctrl+V, Ctrl+D, Delete/Backspace. Rune: Ctrl+Shift+D builds from components. View: Ctrl+1, Ctrl+Tab / Ctrl+Shift+Tab, Ctrl+W, Ctrl++ / Ctrl+- / Ctrl+0, Ctrl+K, Ctrl+I, Ctrl+Shift+T for the Text Preview. Help → Keyboard Shortcuts shows the list, including the keys that change a drag.",
     ),
     step(
         "Reference",
@@ -337,12 +402,12 @@ const RUNES_HANDBOOK: &[HandbookStep] = &[
     step(
         "Reference",
         "A rune is missing, empty or looks wrong",
-        "An empty tile with a light ghost letter is a planned rune that has not been drawn. Draw it and save. If a rune seems to have vanished, clear the category and language filters and the search field. If an outline is invisible, check the layer's eye switch, the active master and whether a mask above it is empty. If a background image is missing, the Inspector warns and keeps the stored path; restore the file or load it again. Export failures name the offending rune or table in the error dialog.",
+        "An empty tile with a light ghost letter is a planned rune that has not been drawn. Draw it and save. If a rune seems to have vanished, click All runes to clear the category, language, status and tag filters, and empty the search field. If an outline is invisible, check the layer's eye switch, the active master and whether a mask above it is empty. If a background image is missing, the Inspector warns and keeps the stored path; restore the file or load it again. Export failures name the offending rune or table in the error dialog.",
     ),
     step(
         "Reference",
         "Known limits and where the project is heading",
-        "Runes is Windows-first; the drawing, layout and export code is platform-neutral and Debian packaging exists, but Linux is not a supported desktop target yet. There is no dark mode and no built-in glyph coverage beyond the supplied rune sets. Smart components, bracket layers, alignment zones, OpenType feature generation, additional script sets and a searchable handbook are planned in the documentation's roadmap rather than pretending to exist today.",
+        "Runes is Windows-first; the drawing, layout and export code is platform-neutral and Debian packaging exists, but Linux is not a supported desktop target yet. There is no built-in glyph coverage beyond the supplied rune sets. Alignment zones, a pixel tool, more than one colour palette, additional script sets and a searchable handbook are planned in the documentation's roadmap rather than pretending to exist today.",
     ),
 ];
 
@@ -360,12 +425,12 @@ const LITE_HANDBOOK: &[HandbookStep] = &[
     step(
         "First steps",
         "Find runes and change the writing system",
-        "The Font View sidebar works exactly as in Runes: search by name, Unicode or tag; click a category; expand a category with its chevron to choose one of its writing systems; or use the Languages list. The grid title repeats the active filter. Click All Runes to clear it. Filters only change what is visible and never edit the project.",
+        "The Font View sidebar works exactly as in Runes: search by name, Unicode, character or tag; click a category; expand a category with its chevron to choose one of its writing systems; or use the Languages, Status and Tags lists. The grid title repeats the active filter. Click All runes to clear it. Filters only change what is visible and never edit the project.",
     ),
     step(
         "First steps",
         "The Lite Edit View",
-        "Double-click a rune to edit it. The tool capsule, canvas, tabs, path list and Inspector are the same as in Runes, minus the layer manager and hinting controls. The first master is always the active one. Undo, redo, zoom, pan, anchors and path operations work normally, so a Lite session can produce a complete static font.",
+        "Double-click a rune to edit it. The tool capsule, canvas, tabs, path list and Inspector are the same as in Runes, minus the layer manager, outline filters, component roles and hinting controls. The first master is always the active one. Undo, redo, zoom, pan, anchors and path operations work normally, so a Lite session can produce a complete static font.",
     ),
     step(
         "Drawing",
@@ -375,7 +440,7 @@ const LITE_HANDBOOK: &[HandbookStep] = &[
     step(
         "Drawing",
         "Repair and combine outlines",
-        "Add Extremes, Make Node First, Decompose Components, Create Component from Selection, boolean operations, Remove Overlap, Fit Curve, Close Path and Reverse Direction are all present in the Path menu and Inspector. Masks, guides, background images and anchors also work. The only difference is that Lite does not offer backup or colour layers.",
+        "Add Extremes, Make Node First, Decompose Components, Create Component from Selection, boolean operations, Remove Overlap, Fit Curve, Close Open Paths and Reverse Direction are all present in the Path and Rune menus and the Inspector. Build from Components (Ctrl+Shift+D), copy and paste, masks, guides, background images and anchors also work. Lite only leaves out the outline filters and backup and colour layers.",
     ),
     step(
         "Spacing",
@@ -395,12 +460,12 @@ const LITE_HANDBOOK: &[HandbookStep] = &[
     step(
         "Production",
         "Export a static font",
-        "File → Export as OpenType… writes a single-master font; Lite always uses TrueType in this workspace and does not offer the CFF choice, master picker or variable mode. SVG export and a static OpenType export remain available. UFO export and OpenType/UFO import are hidden in Lite; switch to Runes for those interchange formats.",
+        "File → Export as OpenType… writes the first master as an OpenType CFF font; Lite does not offer TrueType, the style picker, the whole family or variable mode. File type still offers .otf, WOFF2 and WOFF, and SVG export remains available. OpenType import works as in Runes. UFO export and UFO import are hidden in Lite; switch to Runes for that interchange format.",
     ),
     step(
         "Production",
         "What Lite hides and what it keeps",
-        "Hidden: multiple masters, variable fonts, layers, plug-ins and Python, feature code, custom parameters, manual hinting, colour fonts, smart components, the layer panel, master management, group kerning, UFO import/export and feature import. Kept: the full drawing and path tool set, anchors, masks, guides, background images, metrics, pair kerning, notes, SVG and a static font export. Hidden data is never deleted.",
+        "Hidden: multiple masters, variable fonts, layers, plug-ins and Python, feature code, custom parameters, manual hinting, colour fonts, smart components, outline filters, the layer panel, master management, group kerning, UFO import/export and feature import. Kept: the full drawing and path tool set, anchors, masks, guides, background images, metrics, pair kerning, notes, the Text Preview, Check Font, SVG and a static font export. Hidden data is never deleted.",
     ),
     step(
         "Reference",
