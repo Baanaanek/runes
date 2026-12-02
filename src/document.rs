@@ -415,6 +415,21 @@ impl Document {
         id
     }
 
+    /// Adds an empty rune for every character of the sets the font does not
+    /// have yet, as one undo step, and returns them.
+    pub fn add_sets(&mut self, ids: &[String]) -> Vec<u64> {
+        let mut font = self.font.clone();
+        let known = font.runes.len();
+        crate::glyphsets::apply_sets(&mut font, ids);
+        let created: Vec<u64> = font.runes.iter().skip(known).map(|rune| rune.id).collect();
+        if !created.is_empty() {
+            self.snapshot();
+            self.font = font;
+            self.refresh_dirty();
+        }
+        created
+    }
+
     pub fn duplicate_rune(&mut self, id: u64) -> Option<u64> {
         self.duplicate_runes(&[id]).first().copied()
     }

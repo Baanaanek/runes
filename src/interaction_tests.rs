@@ -339,6 +339,8 @@ fn start_window_creates_document_from_rune_sets() {
     assert!(ui.app.doc.is_none());
 
     ui.click("Neu aus Runensätzen…");
+    // The German interface suggests the umlauts as well.
+    ui.click("newdoc.set.latin-1");
     assert!(matches!(ui.app.modal, Modal::NewDocument(_)));
 
     let greek = crate::glyphsets::all_sets()
@@ -371,6 +373,8 @@ fn start_window_creates_document_from_rune_sets() {
 fn new_document_can_start_with_combining_marks() {
     let mut ui = Ui::new();
     ui.click("Neu aus Runensätzen…");
+    // The German interface suggests the umlauts as well.
+    ui.click("newdoc.set.latin-1");
 
     let basic = crate::glyphsets::all_sets()
         .into_iter()
@@ -405,6 +409,8 @@ fn new_document_can_start_with_combining_marks() {
 fn new_document_can_start_with_latin_extended_d_via_search() {
     let mut ui = Ui::new();
     ui.click("Neu aus Runensätzen…");
+    // The German interface suggests the umlauts as well.
+    ui.click("newdoc.set.latin-1");
     ui.click("newdoc.set.basic-latin");
 
     ui.click("newdoc.search");
@@ -1689,6 +1695,56 @@ fn the_start_window_asks_before_it_replaces_unsaved_work() {
     ui.frame();
     ui.click("Neu aus Runensätzen…");
     assert!(matches!(ui.app.modal, Modal::UnsavedChanges));
+}
+
+#[test]
+fn rune_sets_are_added_to_an_open_font_without_repeating_characters() {
+    let mut ui = Ui::new();
+    ui.open_demo();
+    let known = font(&ui).runes.len();
+    ui.app.font_view.status = Some(crate::ui::fontview::Status::Drawn);
+    ui.app.actions.push(Action::AddSets);
+    ui.frame();
+    ui.frame();
+    ui.click("newdoc.set.basic-latin");
+    ui.click("Runen hinzufügen");
+    assert_eq!(font(&ui).runes.len(), 95, "A, H, o and the others are there already");
+    assert_eq!(ui.app.font_view.selected.len(), 95 - known);
+    assert_eq!(ui.app.font_view.status, None, "the new runes are visible");
+    ui.key(Key::Z, command());
+    assert_eq!(font(&ui).runes.len(), known);
+}
+
+#[test]
+fn the_sidebar_filters_by_status_and_tag() {
+    use crate::ui::fontview::{visible_runes, Status};
+    let mut ui = Ui::new();
+    ui.open_demo();
+    let empty = {
+        let doc = ui.app.doc.as_mut().unwrap();
+        let empty = doc.add_rune("B", Some(0x42));
+        doc.edit_rune(empty, |rune| rune.tags = vec!["todo".to_string()]);
+        empty
+    };
+    ui.frame();
+    let shown = |ui: &Ui| visible_runes(font(ui), &ui.app.font_view);
+    ui.click("sidebar.status.NotDrawn");
+    assert_eq!(shown(&ui), [empty], "the space counts as finished");
+    ui.click("sidebar.status.NotDrawn");
+    assert_eq!(shown(&ui).len(), font(&ui).runes.len());
+    assert!(hits::get("sidebar.status.Incompatible").is_none());
+    ui.click("sidebar.tag.todo");
+    assert_eq!(shown(&ui), [empty]);
+    ui.app.doc.as_mut().unwrap().edit_rune(empty, |rune| rune.tags.clear());
+    ui.frame();
+    assert_eq!(ui.app.font_view.tag, None);
+    ui.app.font_view.status = Some(Status::Uppercase);
+    let names: Vec<&str> = shown(&ui)
+        .into_iter()
+        .filter_map(|id| font(&ui).runes.iter().find(|rune| rune.id == id))
+        .map(|rune| rune.name.as_str())
+        .collect();
+    assert!(names.contains(&"A") && !names.contains(&"o") && !names.contains(&"period"));
 }
 
 #[test]

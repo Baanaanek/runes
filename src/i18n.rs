@@ -1416,6 +1416,17 @@ const DE: &[(&str, &str)] = &[
     ("There is nothing to build here.", "Hier gibt es nichts zu bauen."),
     ("Missing: {}", "Es fehlt: {}"),
     ("Scale the drawings along", "Zeichnungen mitskalieren"),
+    ("Add Rune Sets…", "Runensätze hinzufügen…"),
+    ("Add Rune Sets", "Runensätze hinzufügen"),
+    ("Add Runes", "Runen hinzufügen"),
+    ("{} {} added", "{} {} hinzugefügt"),
+    ("Drawn", "Gezeichnet"),
+    ("Not drawn", "Nicht gezeichnet"),
+    ("Masters do not fit", "Master passen nicht"),
+    ("Not exported", "Nicht exportiert"),
+    ("Uppercase", "Großbuchstaben"),
+    ("Lowercase", "Kleinbuchstaben"),
+    ("Status", "Status"),
 ];
 
 #[cfg(test)]

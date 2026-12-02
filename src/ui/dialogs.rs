@@ -24,17 +24,33 @@ pub struct NewDocumentState {
     pub search: String,
     /// Script selected in the left pane of the set picker.
     pub script: String,
+    /// Adds the runes to the open document instead of creating one.
+    pub extend: bool,
 }
 
 impl NewDocumentState {
     pub fn new() -> Self {
         let mut selected = HashSet::new();
         selected.insert("basic-latin".to_string());
+        // German needs ä, ö, ü and ß.
+        if crate::i18n::lang() == crate::i18n::Lang::De {
+            selected.insert("latin-1".to_string());
+        }
         Self {
             name: t("Untitled").to_string(),
             selected,
             search: String::new(),
             script: "Latin".to_string(),
+            extend: false,
+        }
+    }
+
+    /// The same dialog for a document that is already open.
+    pub fn extend() -> Self {
+        Self {
+            selected: HashSet::new(),
+            extend: true,
+            ..Self::new()
         }
     }
 }
@@ -135,6 +151,19 @@ pub fn show(app: &mut RunesApp, ctx: &egui::Context) {
             let mut open = true;
             let response = new_document_window(app, ctx, &mut state, &mut open);
             if !open || response.closed {
+                return;
+            }
+            if response.created && state.extend {
+                let ids: Vec<String> = state.selected.iter().cloned().collect();
+                let created = app.doc.as_mut().map(|doc| doc.add_sets(&ids)).unwrap_or_default();
+                let count = created.len();
+                app.notify(tr!("{} {} added", count, t(tn(count, "rune", "runes"))));
+                if count > 0 {
+                    app.mode = crate::app::Mode::Font;
+                    app.font_view.show_all();
+                    app.font_view.scroll_to = created.first().copied();
+                    app.font_view.selected = created;
+                }
                 return;
             }
             if response.created {
@@ -1040,7 +1069,12 @@ fn new_document_window(
 ) -> DialogResult {
     let mut created = false;
     let mut closed = false;
-    egui::Window::new(t("New Document"))
+    let title = if state.extend { t("Add Rune Sets") } else { t("New Document") };
+    let taken: HashSet<u32> = match &app.doc {
+        Some(doc) if state.extend => doc.font.runes.iter().flat_map(|rune| rune.codepoints()).collect(),
+        _ => HashSet::new(),
+    };
+    egui::Window::new(title)
         .open(open)
         .collapsible(false)
         .resizable(false)
@@ -1311,15 +1345,20 @@ fn new_document_window(
             ui.add_space(theme::space::LG);
             widgets::hairline(ui);
             ui.add_space(theme::space::SM);
-            let total: usize = sets
+            // Sets overlap, and the font may have some of the characters.
+            let total = sets
                 .iter()
-                .filter(|s| state.selected.contains(s.id))
-                .map(|s| s.count())
-                .sum();
+                .filter(|set| state.selected.contains(set.id))
+                .flat_map(|set| set.entries.iter().map(|entry| entry.cp))
+                .filter(|code| !taken.contains(code))
+                .collect::<HashSet<u32>>()
+                .len();
             ui.horizontal(|ui| {
-                widgets::field_label(ui, t("Font name"));
-                widgets::text_input(ui, &mut state.name, t("Untitled"), 170.0);
-                ui.add_space(theme::space::LG);
+                if !state.extend {
+                    widgets::field_label(ui, t("Font name"));
+                    widgets::text_input(ui, &mut state.name, t("Untitled"), 170.0);
+                    ui.add_space(theme::space::LG);
+                }
                 ui.label(
                     egui::RichText::new(tr!(
                         "{} {} · {} sets",
@@ -1333,9 +1372,9 @@ fn new_document_window(
                 ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
                     if widgets::button_enabled(
                         ui,
-                        t("Create Document"),
+                        if state.extend { t("Add Runes") } else { t("Create Document") },
                         widgets::ButtonKind::Primary,
-                        !state.selected.is_empty(),
+                        total > 0,
                     )
                     .clicked()
                     {
@@ -1347,7 +1386,6 @@ fn new_document_window(
                 });
             });
         });
-    let _ = app;
     DialogResult {
         created: created || closed,
         closed,

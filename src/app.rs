@@ -349,6 +349,8 @@ pub enum Action {
     /// Copies the selected outlines, or the rune without a selection.
     Duplicate,
     DuplicateRune,
+    /// Adds the characters of rune sets to the open document.
+    AddSets,
     /// Builds accented letters from their parts.
     BuildComposites,
     ShowProof,
@@ -2097,6 +2099,11 @@ impl RunesApp {
                 }
             }
             Action::DuplicateRune => self.duplicate_runes(),
+            Action::AddSets => {
+                if self.doc.is_some() {
+                    self.modal = Modal::NewDocument(ui::dialogs::NewDocumentState::extend());
+                }
+            }
             Action::BuildComposites => self.build_composites(),
             Action::ShowProof => self.proof.open = self.doc.is_some() && !self.proof.open,
             Action::CheckFont => self.check.open = self.doc.is_some() && !self.check.open,
@@ -3190,6 +3197,10 @@ impl RunesApp {
                 menu_begin(ui);
                 if menu_icon_item(ui, Icon::Plus, t("Add Rune"), true).clicked() {
                     actions.push(Action::AddRune);
+                    ui.close();
+                }
+                if menu_icon_item(ui, Icon::RuneSet, t("Add Rune Sets…"), self.doc.is_some()).clicked() {
+                    actions.push(Action::AddSets);
                     ui.close();
                 }
                 let rune_ready = !self.selected_or_current_rune_ids().is_empty();
