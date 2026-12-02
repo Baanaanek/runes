@@ -2932,8 +2932,13 @@ impl RunesApp {
             style.visuals.popup_shadow = theme::shadow::popup();
             style.visuals.widgets.inactive.weak_bg_fill = egui::Color32::TRANSPARENT;
             style.visuals.widgets.inactive.bg_stroke = Stroke::NONE;
-            style.visuals.widgets.hovered.weak_bg_fill = surface::field();
+            style.visuals.widgets.hovered.weak_bg_fill = surface::hover();
+            style.visuals.widgets.hovered.bg_stroke = Stroke::NONE;
             style.visuals.widgets.hovered.corner_radius = Radius::SM;
+            style.visuals.widgets.open.weak_bg_fill = surface::selected();
+            style.visuals.widgets.open.bg_stroke = Stroke::NONE;
+            style.visuals.widgets.open.corner_radius = Radius::SM;
+            style.spacing.item_spacing.x = theme::space::SM;
             style.spacing.button_padding = Vec2::new(theme::space::MD, theme::space::SM);
             style.spacing.menu_margin = egui::Margin::same(theme::space::SM as i8);
             style.spacing.interact_size.y = theme::theme_row_height();
@@ -3469,30 +3474,8 @@ impl RunesApp {
                 &help_menu.response,
                 self.screenshot_menu.as_deref(),
             );
-
-            ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                if self.doc.is_some() {
-                    let mut dark = false;
-                    let _ = &mut dark;
-                    // Document title sits quietly on the right.
-                    let title = self
-                        .doc
-                        .as_ref()
-                        .map(|d| {
-                            if d.dirty {
-                                format!("{} •", d.font.family_name)
-                            } else {
-                                d.font.family_name.clone()
-                            }
-                        })
-                        .unwrap_or_default();
-                    ui.label(
-                        egui::RichText::new(title)
-                            .font(theme::font(theme::type_scale::LABEL))
-                            .color(ink::muted()),
-                    );
-                }
-            });
+            // The document name and its unsaved dot already stand in the
+            // window title and the font header, so the bar ends here.
         });
         self.actions.extend(actions);
     }
@@ -3727,29 +3710,22 @@ impl RunesApp {
         self.handle_dropped_files(ctx);
         self.handle_builtin_shortcuts(ctx);
 
+        // The menu bar and the view header below read as one calm band: no
+        // rule between them, only the header closes it with a hairline.
         egui::TopBottomPanel::top("chrome")
             .exact_height(theme::Theme::default().menubar_height)
+            .show_separator_line(false)
             .frame(
                 egui::Frame::new()
                     .fill(surface::paper())
-                    .inner_margin(egui::Margin::symmetric(theme::space::LG as i8, theme::space::XS as i8)),
+                    .inner_margin(egui::Margin {
+                        left: (theme::space::XL - theme::space::XXS) as i8,
+                        right: theme::space::MD as i8,
+                        top: theme::space::XS as i8,
+                        bottom: 0,
+                    }),
             )
             .show(ctx, |ui| {
-                let strip = ui.max_rect().expand2(Vec2::new(
-                    theme::space::XL + theme::space::XS,
-                    0.0,
-                ));
-                ui.painter()
-                    .rect_filled(strip, Radius::NONE, surface::paper());
-                ui.painter().line_segment(
-                    [
-                        Pos2::new(strip.left(), strip.bottom() - 0.5),
-                        Pos2::new(strip.right(), strip.bottom() - 0.5),
-                    ],
-                    theme::shadow::hairline(),
-                );
-                ui.style_mut().spacing.button_padding =
-                    Vec2::new(theme::space::SM, theme::space::XS);
                 ui.horizontal_centered(|ui| {
                     self.show_menu(ui);
                 });

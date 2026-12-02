@@ -235,14 +235,8 @@ fn toolbar(app: &mut RunesApp, ui: &mut Ui) {
         }
 
         ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
-            if widgets::toggle_icon_button(
-                ui,
-                Icon::PanelRight,
-                30.0,
-                app.show_inspector,
-                t("Toggle Inspector"),
-            )
-            .clicked()
+            if widgets::panel_toggle(ui, Icon::PanelRight, app.show_inspector, t("Toggle Inspector"))
+                .clicked()
             {
                 app.show_inspector = !app.show_inspector;
             }

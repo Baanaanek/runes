@@ -530,9 +530,9 @@ impl Default for Theme {
             sidebar_width: 248.0,
             inspector_width: 304.0,
             toolbar_height: 46.0,
-            menubar_height: 36.0,
+            menubar_height: 32.0,
             statusbar_height: 28.0,
-            fontview_header: 62.0,
+            fontview_header: 56.0,
             fontview_footer: 32.0,
             grid_cell: 88.0,
             grid_gap: 8.0,
@@ -874,7 +874,7 @@ mod tests {
         let metrics = Theme::default();
         assert_eq!(metrics.sidebar_width, 248.0);
         assert_eq!(metrics.inspector_width, 304.0);
-        assert_eq!(metrics.fontview_header, 62.0);
+        assert_eq!(metrics.fontview_header, 56.0);
         assert_eq!(metrics.fontview_footer, 32.0);
         assert_eq!(metrics.grid_cell, 88.0);
         assert_eq!(metrics.grid_gap, 8.0);

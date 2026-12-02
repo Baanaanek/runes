@@ -597,36 +597,47 @@ pub fn checkbox(ui: &mut Ui, value: &mut bool, label: &str) -> Response {
     response.on_hover_cursor(egui::CursorIcon::PointingHand)
 }
 
-/// Segmented control with icons only.
+/// Segmented control with icons only, drawn as the same quiet capsule as the
+/// header's action group. The chosen segment is a soft green chip.
 pub fn segmented_icons(ui: &mut Ui, icons_list: &[(Icon, &str)], selected: &mut usize) {
-    let size = 28.0;
-    let total = Vec2::new(size * icons_list.len() as f32 + 4.0, size + 4.0);
+    let size = Vec2::new(32.0, 28.0);
+    let inset = 1.0;
+    let total = Vec2::new(
+        size.x * icons_list.len() as f32 + inset * 2.0,
+        size.y + inset * 2.0,
+    );
     let (rect, _) = ui.allocate_exact_size(total, Sense::hover());
-    ui.painter()
-        .rect_filled(rect, Radius::FULL, surface::field());
+    ui.painter().rect(
+        rect,
+        Radius::FULL,
+        surface::panel(),
+        Stroke::new(1.0_f32, surface::border_soft()),
+        egui::StrokeKind::Inside,
+    );
     for (index, (icon, tooltip)) in icons_list.iter().enumerate() {
         let cell = Rect::from_min_size(
-            Pos2::new(rect.left() + 2.0 + index as f32 * size, rect.top() + 2.0),
-            Vec2::splat(size),
+            Pos2::new(rect.left() + inset + index as f32 * size.x, rect.top() + inset),
+            size,
         );
         let response = ui.interact(cell, Id::new(("seg", index, tooltip)), Sense::click());
         crate::ui::hits::record(ui, *tooltip, cell);
-        if *selected == index {
+        let chosen = *selected == index;
+        if chosen {
             ui.painter()
-                .rect_filled(cell.shrink(1.0), Radius::FULL, ink::accent_dark());
+                .rect_filled(cell, Radius::FULL, ink::accent_soft());
         } else if response.has_focus() {
             ui.painter()
-                .rect_filled(cell.shrink(1.0), Radius::FULL, surface::selected());
+                .rect_filled(cell, Radius::FULL, surface::selected());
         } else if response.hovered() {
             ui.painter()
-                .rect_filled(cell.shrink(1.0), Radius::FULL, surface::hover());
+                .rect_filled(cell, Radius::FULL, surface::hover());
         }
         icons::paint(
             ui.painter(),
-            cell.shrink(7.0),
+            Rect::from_center_size(cell.center(), Vec2::splat(16.0)),
             *icon,
-            if *selected == index {
-                icon.on_accent()
+            if chosen {
+                ink::accent_ink()
             } else if response.has_focus() || response.hovered() {
                 ink::text_strong()
             } else {
@@ -637,8 +648,170 @@ pub fn segmented_icons(ui: &mut Ui, icons_list: &[(Icon, &str)], selected: &mut 
         if response.clicked() {
             *selected = index;
         }
-        response.on_hover_text(*tooltip);
+        response
+            .on_hover_text(*tooltip)
+            .on_hover_cursor(egui::CursorIcon::PointingHand);
     }
+}
+
+/// Header button that shows or hides a side panel. It stays quiet: the open
+/// panel itself shows the state, so the icon only darkens a little.
+pub fn panel_toggle(ui: &mut Ui, icon: Icon, open: bool, tooltip: &str) -> Response {
+    let (rect, response) = ui.allocate_exact_size(Vec2::splat(32.0), Sense::click());
+    crate::ui::hits::record(ui, tooltip, rect);
+    let hovered = response.hovered();
+    let focused = response.has_focus();
+    let pressed = response.is_pointer_button_down_on();
+    if pressed || focused {
+        ui.painter().rect_filled(rect, Radius::SM, surface::selected());
+    } else if hovered {
+        ui.painter().rect_filled(rect, Radius::SM, surface::hover());
+    }
+    let color = if hovered || focused || pressed {
+        ink::text_strong()
+    } else if open {
+        ink::muted()
+    } else {
+        ink::icon_muted()
+    };
+    icons::paint(
+        ui.painter(),
+        Rect::from_center_size(rect.center(), Vec2::splat(18.0)),
+        icon,
+        color,
+        1.5,
+    );
+    response
+        .on_hover_text(tooltip)
+        .on_hover_cursor(egui::CursorIcon::PointingHand)
+}
+
+/// Capsule that groups related header actions, like a segmented control.
+pub fn toolbar_group<R>(ui: &mut Ui, add_contents: impl FnOnce(&mut Ui) -> R) -> R {
+    egui::Frame::new()
+        .fill(surface::panel())
+        .stroke(Stroke::new(1.0_f32, surface::border_soft()))
+        .corner_radius(Radius::FULL)
+        .inner_margin(Margin::same(space::HAIR as i8))
+        .show(ui, |ui| {
+            ui.spacing_mut().item_spacing.x = 0.0;
+            add_contents(ui)
+        })
+        .inner
+}
+
+/// Round icon button inside a [`toolbar_group`].
+pub fn group_icon_button(ui: &mut Ui, icon: Icon, tooltip: &str, enabled: bool) -> Response {
+    let sense = if enabled {
+        Sense::click()
+    } else {
+        Sense::hover()
+    };
+    let (rect, response) = ui.allocate_exact_size(Vec2::new(32.0, 28.0), sense);
+    crate::ui::hits::record(ui, tooltip, rect);
+    let hovered = enabled && response.hovered();
+    let focused = enabled && response.has_focus();
+    let pressed = enabled && response.is_pointer_button_down_on();
+    if pressed || focused {
+        ui.painter().rect_filled(rect, Radius::FULL, surface::selected());
+    } else if hovered {
+        ui.painter().rect_filled(rect, Radius::FULL, surface::hover());
+    }
+    let color = if !enabled {
+        ink::alpha(ink::icon_muted(), 110)
+    } else if hovered || focused || pressed {
+        ink::text_strong()
+    } else {
+        ink::muted()
+    };
+    icons::paint(
+        ui.painter(),
+        Rect::from_center_size(rect.center(), Vec2::splat(16.0)),
+        icon,
+        color,
+        1.5,
+    );
+    let response = response.on_hover_text(tooltip);
+    if enabled {
+        response.on_hover_cursor(egui::CursorIcon::PointingHand)
+    } else {
+        response
+    }
+}
+
+/// Thin vertical rule between action clusters in a [`toolbar_group`].
+pub fn group_divider(ui: &mut Ui) {
+    let (rect, _) = ui.allocate_exact_size(Vec2::new(9.0, 28.0), Sense::hover());
+    ui.painter().line_segment(
+        [
+            Pos2::new(rect.center().x, rect.center().y - 7.0),
+            Pos2::new(rect.center().x, rect.center().y + 7.0),
+        ],
+        Stroke::new(1.0_f32, surface::border()),
+    );
+}
+
+/// Capsule that opens a list, with a leading icon and a chevron.
+pub fn pill_dropdown(ui: &mut Ui, icon: Icon, label: &str, tooltip: &str) -> Response {
+    let font = crate::theme::font_medium(type_scale::LABEL);
+    let galley = ui
+        .painter()
+        .layout_no_wrap(label.to_string(), font, ink::text());
+    let icon_size = 14.0;
+    let chevron = 12.0;
+    let pad = space::LG;
+    let gap = space::SM;
+    let size = Vec2::new(
+        pad + icon_size + gap + galley.size().x + gap + chevron + space::MD,
+        30.0,
+    );
+    let (rect, response) = ui.allocate_exact_size(size, Sense::click());
+    crate::ui::hits::record(ui, tooltip, rect);
+    let open = egui::Popup::is_id_open(ui.ctx(), egui::Popup::default_response_id(&response));
+    let bg = if open || response.has_focus() || response.is_pointer_button_down_on() {
+        surface::selected()
+    } else if response.hovered() {
+        surface::hover()
+    } else {
+        surface::panel()
+    };
+    ui.painter().rect(
+        rect,
+        Radius::FULL,
+        bg,
+        Stroke::new(1.0_f32, surface::border_soft()),
+        egui::StrokeKind::Inside,
+    );
+    let mut x = rect.left() + pad;
+    icons::paint(
+        ui.painter(),
+        Rect::from_center_size(
+            Pos2::new(x + icon_size * 0.5, rect.center().y),
+            Vec2::splat(icon_size),
+        ),
+        icon,
+        ink::muted(),
+        1.5,
+    );
+    x += icon_size + gap;
+    ui.painter().galley(
+        Pos2::new(x, rect.center().y - galley.size().y * 0.5),
+        galley,
+        ink::text(),
+    );
+    icons::paint(
+        ui.painter(),
+        Rect::from_center_size(
+            Pos2::new(rect.right() - space::MD - chevron * 0.5, rect.center().y),
+            Vec2::splat(chevron),
+        ),
+        Icon::ChevronDown,
+        ink::muted(),
+        1.5,
+    );
+    response
+        .on_hover_text(tooltip)
+        .on_hover_cursor(egui::CursorIcon::PointingHand)
 }
 
 pub fn chip(ui: &mut Ui, label: &str, selected: bool) -> Response {

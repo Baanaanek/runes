@@ -110,81 +110,80 @@ pub fn show(app: &mut RunesApp, ui: &mut Ui) {
 fn toolbar(app: &mut RunesApp, ui: &mut Ui) {
     let Some(doc) = &app.doc else { return };
     let font = &doc.font;
-    let master = font.master_at(doc.active_master);
     let title = font.family_name.clone();
     let lite = app.workspace_lite();
+    // The window title already names the file and the sidebar lists the
+    // masters, so the header only adds what neither shows: the rune count.
     let subtitle = if lite {
-        t("Runes Lite").to_string()
+        tr!("{} · {} runes", t("Runes Lite"), font.runes.len())
     } else {
-        master.name.clone()
+        tr!("{} runes", font.runes.len())
     };
-    let count = font.runes.len();
     let active_master = doc.active_master;
     let master_names: Vec<String> = font.masters.iter().map(|m| m.name.clone()).collect();
+    let selected = app.font_view.selected.len();
 
     ui.horizontal_centered(|ui| {
-        if widgets::toggle_icon_button(
-            ui,
-            Icon::PanelLeft,
-            32.0,
-            app.show_sidebar,
-            t("Toggle Sidebar"),
-        )
-        .clicked()
+        ui.spacing_mut().item_spacing.x = theme::space::SM;
+        if widgets::panel_toggle(ui, Icon::PanelLeft, app.show_sidebar, t("Toggle Sidebar"))
+            .clicked()
         {
             app.show_sidebar = !app.show_sidebar;
         }
         ui.add_space(theme::space::XS);
         ui.vertical(|ui| {
-            ui.spacing_mut().item_spacing.y = theme::space::XXS;
+            ui.spacing_mut().item_spacing.y = 1.0;
             ui.label(
                 egui::RichText::new(title)
-                    .font(theme::font_bold(theme::type_scale::TITLE))
+                    .font(theme::font_bold(theme::type_scale::LARGE))
                     .color(ink::text_strong()),
             );
             ui.label(
-                egui::RichText::new(tr!("{} · {} runes", subtitle, count))
+                egui::RichText::new(subtitle)
                     .font(theme::font(theme::type_scale::CAPTION))
-                    .color(ink::faint()),
+                    .color(ink::section()),
             );
         });
-        ui.add_space(theme::space::LG);
-        if !lite {
+        ui.add_space(theme::space::XL);
+        widgets::segmented_icons(
+            ui,
+            &[(Icon::Grid, t("Grid view")), (Icon::List, t("List view"))],
+            &mut app.font_view.grid_mode,
+        );
+        // With a single master there is nothing to switch.
+        if !lite && master_names.len() > 1 {
+            let label = master_names
+                .get(active_master)
+                .cloned()
+                .unwrap_or_default();
+            let response = widgets::pill_dropdown(ui, Icon::Master, &label, t("Master"));
             let mut chosen_master = active_master;
-            ui.scope(|ui| {
-                ui.spacing_mut().button_padding = Vec2::new(theme::space::LG, theme::space::SM);
-                egui::ComboBox::from_id_salt("fv-master-switch")
-                    .selected_text(
-                        master_names
-                            .get(active_master)
-                            .cloned()
-                            .unwrap_or_default(),
-                    )
-                    .width(112.0)
-                    .show_ui(ui, |ui| {
-                        for (index, name) in master_names.iter().enumerate() {
-                            ui.selectable_value(&mut chosen_master, index, name);
+            egui::Popup::menu(&response)
+                .id(egui::Id::new("fv-master-switch"))
+                .show(|ui| {
+                    ui.set_min_width(response.rect.width().max(160.0));
+                    for (index, name) in master_names.iter().enumerate() {
+                        if ui
+                            .selectable_label(chosen_master == index, name)
+                            .clicked()
+                        {
+                            chosen_master = index;
+                            ui.close();
                         }
-                    });
-            });
+                    }
+                });
             if chosen_master != active_master {
                 if let Some(doc) = app.doc.as_mut() {
                     doc.active_master = chosen_master;
                 }
             }
         }
-        ui.add_space(theme::space::SM);
-        widgets::segmented_icons(
-            ui,
-            &[(Icon::Grid, t("Grid view")), (Icon::List, t("List view"))],
-            &mut app.font_view.grid_mode,
-        );
 
         ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
-            if widgets::toggle_icon_button(
+            ui.spacing_mut().item_spacing.x = theme::space::SM;
+            if widgets::panel_toggle(
                 ui,
                 Icon::PanelRight,
-                32.0,
                 app.show_inspector,
                 t("Toggle Inspector"),
             )
@@ -192,23 +191,41 @@ fn toolbar(app: &mut RunesApp, ui: &mut Ui) {
             {
                 app.show_inspector = !app.show_inspector;
             }
+            ui.add_space(theme::space::XS);
             if widgets::button(ui, t("Edit Rune"), widgets::ButtonKind::Primary).clicked() {
                 app.actions.push(Action::ShowEditView);
             }
-            ui.add_space(theme::space::SM);
-            if widgets::icon_button(ui, Icon::Trash, 30.0, t("Delete selected runes")).clicked() {
-                app.actions.push(Action::Delete);
-            }
-            if widgets::icon_button(ui, Icon::Kerning, 30.0, t("Kerning")).clicked() {
-                app.actions.push(Action::ShowKerning);
-            }
-            if widgets::icon_button(ui, Icon::Duplicate, 30.0, t("Duplicate selected runes")).clicked()
-            {
-                app.actions.push(Action::Duplicate);
-            }
-            if widgets::icon_button(ui, Icon::Plus, 30.0, t("Add rune")).clicked() {
-                app.actions.push(Action::AddRune);
-            }
+            ui.add_space(theme::space::XS);
+            // Right to left: the destructive action sits apart at the end.
+            widgets::toolbar_group(ui, |ui| {
+                if widgets::group_icon_button(
+                    ui,
+                    Icon::Trash,
+                    t("Delete selected runes"),
+                    selected > 0,
+                )
+                .clicked()
+                {
+                    app.actions.push(Action::Delete);
+                }
+                widgets::group_divider(ui);
+                if widgets::group_icon_button(ui, Icon::Kerning, t("Kerning"), true).clicked() {
+                    app.actions.push(Action::ShowKerning);
+                }
+                if widgets::group_icon_button(
+                    ui,
+                    Icon::Duplicate,
+                    t("Duplicate selected runes"),
+                    selected > 0,
+                )
+                .clicked()
+                {
+                    app.actions.push(Action::Duplicate);
+                }
+                if widgets::group_icon_button(ui, Icon::Plus, t("Add rune"), true).clicked() {
+                    app.actions.push(Action::AddRune);
+                }
+            });
         });
     });
 }
