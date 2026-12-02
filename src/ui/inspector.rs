@@ -180,7 +180,7 @@ pub fn font_panel(app: &mut RunesApp, ui: &mut Ui) {
                         rune.unicode = parsed_unicode;
                         rune.left_group = left_group.clone();
                         rune.right_group = right_group.clone();
-                        rune.category = category;
+                        rune.set_category(category);
                         if unicode_changed {
                             crate::glyphsets::assign_unicode_info(rune);
                         }

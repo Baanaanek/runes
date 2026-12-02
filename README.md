@@ -109,6 +109,10 @@ Komponenten, Ankern, einer Sicherungsebene und Kerning liegt unter
   werden beim Beenden abgefragt.
 
 **Arbeitsumgebung**
+- Font-Ansicht mit Suche, Raster/Liste und einer Seitenleiste, die nach
+  Kategorie, Unterkategorie und Sprache filtert. Unterkategorien wie
+  Nonspacing, Spacing, Modifier und Superscript stammen aus der
+  Glyphs-Glyphdatenbank und lassen sich mit einem Sprachfilter kombinieren.
 - **Runes** ist der Standard und behält den vollständigen Funktionsumfang.
   **Runes Lite** ist eine reduzierte Sicht auf dasselbe Dokument und wird über
   den Umschalter in der Kopfleiste oder unter Einstellungen → Arbeitsumgebung
@@ -149,7 +153,7 @@ Komponenten, Ankern, einer Sicherungsebene und Kerning liegt unter
   Konturzähler), Unicode- und Namensbeschriftung, Farbmarkierungen, Lock-Symbol.
 
   ![Font View im neuen UI-Redesign mit grüner Einzelauswahl](docs/font-view-v2.png)
-- Filter nach Kategorie und Script, Volltextsuche über Name, Unicode und Tags.
+- Filter nach Kategorie, Unterkategorie und Script, Volltextsuche über Name, Unicode und Tags.
 - Grid- und Listenansicht, Zoom, Mehrfachauswahl, Duplizieren, Löschen.
 - Inspector: Name, Unicode, Breite, LSB, Kerning-Gruppen, Kategorie, Farbe,
   Kontur-/Punktestatistik.
@@ -158,7 +162,10 @@ Komponenten, Ankern, einer Sicherungsebene und Kerning liegt unter
 - Metrik-Canvas mit Grundlinie, Ascender, Cap Height, x-Height, Descender,
   Seitenabständen, Raster, Hilfslinien und Zoom/Pan.
 - Werkzeuge: Auswahl (Knoten, Griffe, Rahmenauswahl), Stift, Bleistift,
-  Rechteck/Ellipse, Drehen, Skalieren, Messen, Zoom, Hand.
+  Rechteck/Ellipse, Drehen, Skalieren, Messen, Zoom, Hand. Ein Rechtsklick
+  auf ein Werkzeug öffnet verwandte Alternativen (Stift ↔ Bleistift,
+  Rechteck ↔ Ellipse, Auswahl ↔ Messen, Drehen ↔ Skalieren, Zoom ↔ Hand);
+  die Auswahl wird gegen das angeklickte Werkzeug geprüft.
 - Knoten- und Griffbearbeitung, glatte und eckige Knoten, Richtungspfeil,
   Anker, Nudge per Pfeiltasten (Shift ×10, Ctrl ×100).
 - Ebenen: Masterebenen, Backup-Ebenen anlegen/entfernen, Ebenenwechsel.
@@ -511,6 +518,14 @@ Abgedeckt sind:
 
 - Startfenster: neues Dokument aus gewählten Rune-Sets anlegen, bestehende
   `.runes`-Datei über den Öffnen-Dialog laden.
+- Font-View-Filter: Kategorie mit ihren Unterkategorien aufklappen,
+  Unterkategorie mit Anzahl filtern, in beiden Reihenfolgen mit einer Sprache
+  kombinieren, nur die Unterkategorie wieder löschen und alle Filter
+  zurücksetzen. Ein Kategoriewechsel im Inspector entfernt eine veraltete
+  Unterkategorie.
+- Werkzeugleiste: Rechtsklick auf Stift und Ellipse öffnet die passenden
+  Alternativen; die gewählte Alternative wird aktiv, unabhängig davon, welches
+  Werkzeug vorher aktiv war.
 - Font View: Glyphe anklicken, Mehrfachauswahl mit Shift, Suchfeld tippen und
   filtern, Grid/Liste umschalten, Zoom-Buttons.
 - Edit View: Werkzeug per Toolbar und per Buchstabenkürzel wählen, Stift zeichnet
@@ -1003,8 +1018,9 @@ Schritten.
     Geteilte Zeichen wie Ziffern, Satzzeichen, Spacing-Modifier und die meisten
     Akzente bleiben bewusst skriptlos. Die Unterkategorien der generierten
     Sets (Nonspacing, Spacing, Modifier, Superscript) stammen direkt aus der
-    Glyphs-Datenbank; eine eigene Filterung danach ist noch offen.
-    **Offen in Phase 14:** eine Unterkategorien-Filterung, sowie die in
+    Glyphs-Datenbank; die Seitenleiste zeigt sie unter ihrer Kategorie mit
+    Anzahl und filtert darin, auch kombiniert mit einer Sprache.
+    **Offen in Phase 14:** weitere Filter, sowie die in
     [docs/PHASE-14-PLAN.md](docs/PHASE-14-PLAN.md) gesammelten
     Produktionsfunktionen aus dem Glyphs-Handbuch (Smart/Cap/Corner
     Components, Bracket-/Brace-Ebenen, Ausrichtungszonen, Filter,

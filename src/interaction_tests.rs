@@ -223,6 +223,19 @@ impl Ui {
         self.frame();
     }
 
+    fn open_sets(&mut self, file_name: &str, ids: &[&str]) {
+        let path = sample_path(file_name);
+        let mut font = crate::model::Font::new("Sets");
+        crate::glyphsets::apply_sets(
+            &mut font,
+            &ids.iter().map(|id| id.to_string()).collect::<Vec<_>>(),
+        );
+        let mut doc = Document::new(font);
+        doc.save_as(&path).expect("write sample");
+        self.app.open_path(path);
+        self.frame();
+    }
+
     fn open_edit(&mut self, rune: &str) {
         let id = self
             .app
@@ -626,6 +639,80 @@ fn sidebar_outline_nests_categories_and_scripts() {
         ui.app.font_view.category,
         Some(crate::model::Category::Letter)
     );
+}
+
+#[test]
+fn sidebar_filters_by_subcategory_and_combines_with_language() {
+    let mut ui = Ui::new();
+    ui.open_sets(
+        "sidebar-subcategory.runes",
+        &["combining", "spacing-mod", "latin-ext-c"],
+    );
+
+    ui.click("sidebar.category.mark.expand");
+    assert!(
+        hits::get("sidebar.category.mark.sub.Nonspacing").is_some(),
+        "open categories list their reference subcategories"
+    );
+    assert!(hits::get("sidebar.category.mark.sub.Spacing").is_some());
+    assert!(hits::get("sidebar.category.mark.sub.Modifier").is_some());
+
+    ui.click("sidebar.category.mark.sub.Modifier");
+    assert_eq!(
+        ui.app.font_view.category,
+        Some(crate::model::Category::Mark)
+    );
+    assert_eq!(ui.app.font_view.sub_category.as_deref(), Some("Modifier"));
+    assert!(ui.app.font_view.script.is_none());
+    assert!(hits::get("rune.Vmod").is_some());
+    assert!(
+        hits::get("rune.circumflex").is_none(),
+        "Spacing marks belong to another subcategory"
+    );
+
+    // Collapse the category to reach Languages, then combine the subcategory
+    // with a writing system the way Glyphs intersects categories and languages.
+    ui.click("sidebar.category.mark.expand");
+    assert!(!ui
+        .app
+        .font_view
+        .expanded
+        .contains(&"category.mark".to_string()));
+    ui.click("sidebar.script.Latin");
+    assert_eq!(ui.app.font_view.script.as_deref(), Some("Latin"));
+    assert_eq!(
+        ui.app.font_view.category,
+        Some(crate::model::Category::Mark)
+    );
+    assert_eq!(ui.app.font_view.sub_category.as_deref(), Some("Modifier"));
+    assert!(hits::get("rune.Vmod").is_some());
+    assert!(
+        hits::get("rune.primemod").is_none(),
+        "scriptless modifier is outside the Latin filter"
+    );
+
+    // Clicking the active subcategory again clears only that level, keeping
+    // the language that was selected in the other direction.
+    ui.click("sidebar.category.mark.expand");
+    ui.click("sidebar.category.mark.sub.Modifier");
+    assert_eq!(
+        ui.app.font_view.category,
+        Some(crate::model::Category::Mark)
+    );
+    assert!(ui.app.font_view.sub_category.is_none());
+    assert_eq!(ui.app.font_view.script.as_deref(), Some("Latin"));
+
+    // The reverse order combines too: language first, then subcategory.
+    ui.click("sidebar.category.mark.sub.Modifier");
+    assert_eq!(ui.app.font_view.sub_category.as_deref(), Some("Modifier"));
+    assert_eq!(ui.app.font_view.script.as_deref(), Some("Latin"));
+    assert!(hits::get("rune.Vmod").is_some());
+    assert!(hits::get("rune.primemod").is_none());
+
+    ui.click("sidebar.all");
+    assert!(ui.app.font_view.category.is_none());
+    assert!(ui.app.font_view.sub_category.is_none());
+    assert!(ui.app.font_view.script.is_none());
 }
 
 #[test]

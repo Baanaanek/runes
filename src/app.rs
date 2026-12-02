@@ -82,6 +82,7 @@ impl Tool {
 pub struct FontViewState {
     pub search: String,
     pub category: Option<crate::model::Category>,
+    pub sub_category: Option<String>,
     pub script: Option<String>,
     pub selected: Vec<u64>,
     pub grid_mode: usize,

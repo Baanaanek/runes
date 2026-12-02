@@ -81,6 +81,39 @@ pub fn script_label(script: &str) -> String {
     t(key).to_string()
 }
 
+/// Display name for a Glyphs subcategory. Unknown values pass through
+/// unchanged so new reference data never disappears from the sidebar.
+pub fn sub_category_label(sub_category: &str) -> String {
+    if lang() == Lang::En {
+        return sub_category.to_string();
+    }
+    let german = match sub_category {
+        "Nonspacing" => "Nicht raumgreifend",
+        "Spacing" => "Mit Vorbreite",
+        "Modifier" => "Modifikator",
+        "Superscript" => "Hochgestellt",
+        "Spacing Combining" => "Kombinierend mit Vorbreite",
+        "Decimal Digit" => "Dezimalziffer",
+        "Currency" => "Währung",
+        "Math" => "Mathematisch",
+        "Arrow" => "Pfeil",
+        "Parenthesis" => "Klammer",
+        "Dash" => "Strich",
+        "Quote" => "Anführungszeichen",
+        "Space" => "Leerraum",
+        "Format" => "Formatzeichen",
+        "Geometry" => "Geometrisch",
+        "Enclosing" => "Umschließend",
+        "Fraction" => "Bruch",
+        "Ligature" => "Ligatur",
+        "Small" => "Klein",
+        "Syllable" => "Silbe",
+        "Halfform" => "Halbform",
+        other => return other.to_string(),
+    };
+    german.to_string()
+}
+
 /// Fills a translated template with positional `{}` arguments.
 pub fn tf(key: &'static str, args: &[String]) -> String {
     let mut out = String::new();
@@ -482,6 +515,7 @@ const DE: &[(&str, &str)] = &[
     ("All", "Alle"),
     ("All runes", "Alle Runen"),
     ("Categories", "Kategorien"),
+    ("Subcategories", "Unterkategorien"),
     ("Languages", "Sprachen"),
     ("Latin", "Lateinisch"),
     ("Greek", "Griechisch"),

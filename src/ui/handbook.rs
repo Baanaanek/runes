@@ -93,7 +93,7 @@ const RUNES_HANDBOOK: &[HandbookStep] = &[
     step(
         "First steps",
         "The Font View at a glance",
-        "The Font View is the overview. The left sidebar filters by category and writing system and lists the masters. The centre is the rune grid or list. The right Inspector shows the selected rune, and the bottom bar reports selection, save state and zoom. Double-click a tile to edit that rune. A single click selects it; Shift-click adds to the selection. The toolbar at the top switches between grid and list, open panels, undo and redo, and the zoom level.",
+        "The Font View is the overview. The left sidebar filters by category, subcategory and writing system and lists the masters. The centre is the rune grid or list. The right Inspector shows the selected rune, and the bottom bar reports selection, save state and zoom. Double-click a tile to edit that rune. A single click selects it; Shift-click adds to the selection. The toolbar at the top switches between grid and list, open panels, undo and redo, and the zoom level.",
     ),
     step(
         "First steps",
@@ -103,12 +103,12 @@ const RUNES_HANDBOOK: &[HandbookStep] = &[
     step(
         "First steps",
         "Find a rune and understand the filters",
-        "Type into the sidebar search to match a rune name, a Unicode value such as U+00E4, or a tag. Clicking a category filters the grid to that category. The small chevron before a category or a language expands it, and the indented rows narrow the filter further. Clicking All Runes (or pressing the active filter again where offered) clears the filter. Filters only change what is visible; they never move or edit a rune.",
+        "Type into the sidebar search to match a rune name, a Unicode value such as U+00E4, or a tag. Clicking a category filters the grid to that category. The chevron before a category or a language expands it. An expanded category lists its subcategories with counts, then its languages; choose a subcategory such as Spacing or Modifier to show only those runes, and choose it again to clear it. A subcategory can be combined with a language filter, and the grid title names the combination. Clicking All Runes clears every filter. Filters only change what is visible; they never move or edit a rune.",
     ),
     step(
         "First steps",
         "How to change the writing system",
-        "The writing system is a filter, not a global mode. In the Font View sidebar, scroll to Languages and click a language to show only its runes; click it again or choose All Runes to clear it. You can also expand Categories with the chevron, where each category lists the writing systems that actually contain runes, and pick the pair you want. The current filter is repeated as the grid title, for example Letter, Latin. The Edit View always edits the selected rune's own writing system; there is no separate script switch inside the canvas. The built-in sets cover Basic Latin, Latin-1, Latin Extended-A/B and Additional, IPA, combining marks, Greek, Greek Extended, Cyrillic and Cyrillic Supplement. Punctuation, symbols and most combining marks are shared, so they intentionally carry no script and appear under All runes or their category; further Latin sets such as Extended-C/D/E remain on the roadmap.",
+        "The writing system is a filter, not a global mode. In the Font View sidebar, scroll to Languages and click a language to show only its runes; click it again or choose All Runes to clear it. You can also expand Categories with the chevron, where each category lists its subcategories and the writing systems that actually contain runes, and pick the combination you want. The current filter is repeated as the grid title, for example Mark · Spacing, Latin. The Edit View always edits the selected rune's own writing system; there is no separate script switch inside the canvas. The built-in sets cover Basic Latin, Latin-1, Latin Extended-A to -E, IPA, Spacing Modifier Letters, Latin Extended Additional with a curated Vietnamese set, combining marks, Greek, Greek Extended, Cyrillic and Cyrillic Supplement. Punctuation, symbols, spacing modifiers and most combining marks are shared, so they intentionally carry no script and appear under All runes or their category. Subcategories come from the same Glyphs data and filter within their category.",
     ),
     step(
         "First steps",

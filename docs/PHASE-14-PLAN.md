@@ -104,13 +104,16 @@ wurden nicht mit geratenen Namen aufgefüllt.
 - **Unterkategorien:** Glyphs weist den generierten Zeichen echte
   Unterkategorien zu, darunter Nonspacing, Spacing, Modifier, Superscript,
   Ligature, Fraction und Small. Die Tabellen übernehmen diese Werte, und
-  `apply_sets` sowie `assign_unicode_info` speichern sie auf der Rune. Eine
-  eigene Filterung nach Unterkategorien ist noch offen; eine zusätzliche
-  Struktur wurde nicht erfunden.
+  `apply_sets` sowie `assign_unicode_info` speichern sie auf der Rune. Wie in
+  der Glyphs-Seitenleiste klappt die Kategorie ihre Unterkategorien mit Anzahl
+  auf; ein Klick filtert, ein zweiter Klick hebt die Unterkategorie wieder auf.
+  Unterkategorie und Sprachfilter lassen sich in beiden Reihenfolgen
+  kombinieren. Ein manueller Kategoriewechsel im Inspector verwirft eine
+  Unterkategorie, die zur alten Kategorie gehörte. Eine zusätzliche Struktur
+  wurde nicht erfunden.
 
 Weiterhin offen:
 
-- **Unterkategorien-Filter** in der Seitenleiste.
 - **Weitere Filter:** Fall (uppercase/lowercase), Exportstatus, Tag,
   Masterebenen-Status und „nur gezeichnete Runen“.
 - **Mehrere Unicode-Werte** pro Rune sowie alternative Namen.
@@ -205,8 +208,8 @@ professionelle Produktion früh nötig“, B „wichtig, aber nachrangig“, C
 1. **14.1 Zeichenabdeckung:** Latin Extended-B/C/D/E, IPA, Spacing Modifier
    Letters, Latin Extended Additional mit kuratiertem Vietnamesisch-Set,
    kombinierende Zeichen, Greek Extended und Cyrillic Supplement sind
-   umgesetzt. Offen bleibt eine Filterung nach den aus Glyphs übernommenen
-   Unterkategorien.
+   umgesetzt. Die aus Glyphs übernommenen Unterkategorien sind in der
+   Seitenleiste sichtbar und filterbar.
 2. **14.2 Kompatibilität und Komponenten:** Kompatibilitätsansicht, Anker-
    Ausrichtung, Smart/Cap/Corner Components.
 3. **14.3 OpenType-Produktion:** GPOS-Kerning, automatische Feature-Erzeugung,

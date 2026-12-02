@@ -1154,6 +1154,16 @@ impl Rune {
         }
     }
 
+    /// Changes the category and drops a reference subcategory that belonged to
+    /// the previous category. Manual category edits must not leave a rune in a
+    /// subcategory its new category cannot contain.
+    pub fn set_category(&mut self, category: Category) {
+        if self.category != category {
+            self.category = category;
+            self.sub_category.clear();
+        }
+    }
+
     pub fn display_char(&self) -> Option<char> {
         self.unicode.and_then(char::from_u32)
     }
@@ -3808,5 +3818,17 @@ mod tests {
         let rune: Rune = serde_json::from_value(old).unwrap();
         assert!(rune.width_key.is_empty());
         assert!(rune.lsb_key.is_empty());
+    }
+
+    #[test]
+    fn changing_the_category_drops_a_stale_subcategory() {
+        let mut rune = Rune::new(1, "spacecomb", Some(0x02C6));
+        rune.category = Category::Mark;
+        rune.sub_category = "Spacing".to_string();
+        rune.set_category(Category::Mark);
+        assert_eq!(rune.sub_category, "Spacing", "same category keeps the value");
+        rune.set_category(Category::Letter);
+        assert_eq!(rune.category, Category::Letter);
+        assert!(rune.sub_category.is_empty());
     }
 }

@@ -14,7 +14,7 @@ use eframe::egui::{
 use eframe::egui::scroll_area::ScrollBarVisibility;
 
 use crate::app::{Action, FontViewState, RunesApp};
-use crate::i18n::{script_label, t, tn};
+use crate::i18n::{script_label, sub_category_label, t, tn};
 use crate::icons::{self, Icon};
 use crate::model::{Category, Font, Rune};
 use crate::render;
@@ -229,8 +229,9 @@ fn sidebar(app: &mut RunesApp, ui: &mut Ui) {
             ui.set_max_width(content_width(ui.available_width()));
             ui.spacing_mut().item_spacing.y = theme::space::XXS;
             let total = font.runes.len();
-            let all_active =
-                app.font_view.category.is_none() && app.font_view.script.is_none();
+            let all_active = app.font_view.category.is_none()
+                && app.font_view.sub_category.is_none()
+                && app.font_view.script.is_none();
             section_header(ui, t("Categories"));
             if side_row(
                 ui,
@@ -245,6 +246,7 @@ fn sidebar(app: &mut RunesApp, ui: &mut Ui) {
             .0
             {
                 app.font_view.category = None;
+                app.font_view.sub_category = None;
                 app.font_view.script = None;
             }
 
@@ -253,6 +255,7 @@ fn sidebar(app: &mut RunesApp, ui: &mut Ui) {
                 let key = format!("category.{}", category.key());
                 let open = app.font_view.expanded.contains(&key);
                 let active = app.font_view.category == Some(category)
+                    && app.font_view.sub_category.is_none()
                     && app.font_view.script.is_none();
                 let (clicked, chevron) = side_row(
                     ui,
@@ -271,9 +274,61 @@ fn sidebar(app: &mut RunesApp, ui: &mut Ui) {
                 }
                 if clicked {
                     app.font_view.category = Some(category);
+                    app.font_view.sub_category = None;
                     app.font_view.script = None;
                 }
                 if open {
+                    let mut subcategories: Vec<(String, usize)> = Vec::new();
+                    for rune in &font.runes {
+                        if rune.category != category || rune.sub_category.is_empty() {
+                            continue;
+                        }
+                        match subcategories
+                            .iter_mut()
+                            .find(|(name, _)| name == &rune.sub_category)
+                        {
+                            Some((_, count)) => *count += 1,
+                            None => subcategories.push((rune.sub_category.clone(), 1)),
+                        }
+                    }
+                    subcategories
+                        .sort_by_key(|(name, _)| sub_category_label(name).to_lowercase());
+                    let has_subcategories = !subcategories.is_empty();
+                    if has_subcategories {
+                        subsection_header(ui, t("Subcategories"));
+                    }
+                    for (sub_category, count) in subcategories {
+                        let active = app.font_view.category == Some(category)
+                            && app.font_view.sub_category.as_deref()
+                                == Some(sub_category.as_str());
+                        if side_row(
+                            ui,
+                            &format!(
+                                "sidebar.category.{}.sub.{}",
+                                category.key(),
+                                sub_category
+                            ),
+                            &sub_category_label(&sub_category),
+                            RowStyle {
+                                indent: true,
+                                count: Some(count),
+                                active,
+                                ..RowStyle::default()
+                            },
+                        )
+                        .0
+                        {
+                            app.font_view.category = Some(category);
+                            app.font_view.sub_category = if active {
+                                None
+                            } else {
+                                Some(sub_category)
+                            };
+                            // A language filter stays in place so the two axes
+                            // intersect in either click order, as in Glyphs.
+                        }
+                    }
+
                     let mut scripts: Vec<(String, usize)> = font
                         .sorted_scripts()
                         .into_iter()
@@ -288,6 +343,9 @@ fn sidebar(app: &mut RunesApp, ui: &mut Ui) {
                         .filter(|(_, count)| *count > 0)
                         .collect();
                     scripts.sort_by(|a, b| a.0.cmp(&b.0));
+                    if !scripts.is_empty() && has_subcategories {
+                        subsection_header(ui, t("Languages"));
+                    }
                     for (script, count) in scripts {
                         let active = app.font_view.category == Some(category)
                             && app.font_view.script.as_deref() == Some(script.as_str());
@@ -305,6 +363,7 @@ fn sidebar(app: &mut RunesApp, ui: &mut Ui) {
                         .0
                         {
                             app.font_view.category = Some(category);
+                            app.font_view.sub_category = None;
                             app.font_view.script = Some(script);
                         }
                     }
@@ -373,6 +432,7 @@ fn sidebar(app: &mut RunesApp, ui: &mut Ui) {
                         {
                             app.font_view.script = Some(script.clone());
                             app.font_view.category = Some(category);
+                            app.font_view.sub_category = None;
                         }
                     }
                 }
@@ -449,6 +509,19 @@ fn toggle_expanded(app: &mut RunesApp, key: &str) {
     } else {
         app.font_view.expanded.push(key.to_string());
     }
+}
+
+fn subsection_header(ui: &mut Ui, label: &str) {
+    ui.add_space(theme::space::XS);
+    ui.horizontal(|ui| {
+        ui.add_space(theme::space::XXXL + theme::space::XS);
+        ui.label(
+            egui::RichText::new(label)
+                .font(theme::font_bold(theme::type_scale::MICRO))
+                .color(ink::faint()),
+        );
+    });
+    ui.add_space(theme::space::XXS);
 }
 
 fn section_header(ui: &mut Ui, label: &str) {
@@ -648,15 +721,35 @@ fn side_row(ui: &mut Ui, hit: &str, label: &str, style: RowStyle) -> (bool, bool
 // ---------------------------------------------------------------------------
 // Filtering
 
-/// Title of the current grid filter, e.g. `Letter, Latin`.
-pub fn filter_title(category: Option<Category>, script: Option<&str>) -> String {
-    match (category, script) {
-        (Some(category), Some(script)) => {
+/// Title of the current grid filter, e.g. `Letter, Latin` or
+/// `Marks · Spacing, Latin`.
+pub fn filter_title(
+    category: Option<Category>,
+    sub_category: Option<&str>,
+    script: Option<&str>,
+) -> String {
+    match (category, sub_category, script) {
+        (Some(category), Some(sub_category), Some(script)) => format!(
+            "{} · {}, {}",
+            category.plural(),
+            sub_category_label(sub_category),
+            script_label(script)
+        ),
+        (Some(category), Some(sub_category), None) => format!(
+            "{} · {}",
+            category.plural(),
+            sub_category_label(sub_category)
+        ),
+        (Some(category), None, Some(script)) => {
             format!("{}, {}", category.plural(), script_label(script))
         }
-        (Some(category), None) => category.plural().to_string(),
-        (None, Some(script)) => script_label(script),
-        (None, None) => t("All runes").to_string(),
+        (Some(category), None, None) => category.plural().to_string(),
+        (None, Some(sub_category), Some(script)) => {
+            format!("{}, {}", sub_category_label(sub_category), script_label(script))
+        }
+        (None, Some(sub_category), None) => sub_category_label(sub_category),
+        (None, None, Some(script)) => script_label(script),
+        (None, None, None) => t("All runes").to_string(),
     }
 }
 
@@ -675,6 +768,11 @@ fn visible_runes(font: &Font, view: &FontViewState) -> Vec<u64> {
         .filter(|rune| {
             if let Some(category) = view.category {
                 if rune.category != category {
+                    return false;
+                }
+            }
+            if let Some(sub_category) = &view.sub_category {
+                if &rune.sub_category != sub_category {
                     return false;
                 }
             }
@@ -737,7 +835,11 @@ fn grid(app: &mut RunesApp, ui: &mut Ui) {
         );
         ui.add_space(theme::space::XS);
         ui.label(
-            egui::RichText::new(filter_title(app.font_view.category, app.font_view.script.as_deref()))
+            egui::RichText::new(filter_title(
+                app.font_view.category,
+                app.font_view.sub_category.as_deref(),
+                app.font_view.script.as_deref(),
+            ))
                 .font(theme::font_bold(theme::type_scale::HEADING))
                 .color(ink::text_strong()),
         );
@@ -1278,14 +1380,89 @@ mod tests {
     #[test]
     fn filter_titles_name_both_axes() {
         assert_eq!(
-            filter_title(Some(Category::Letter), Some("Latin")),
+            filter_title(Some(Category::Letter), None, Some("Latin")),
             format!("{}, {}", Category::Letter.plural(), script_label("Latin"))
         );
         assert_eq!(
-            filter_title(Some(Category::Number), None),
+            filter_title(Some(Category::Number), None, None),
             Category::Number.plural()
         );
-        assert_eq!(filter_title(None, None), t("All runes"));
+        assert_eq!(filter_title(None, None, None), t("All runes"));
+    }
+
+    #[test]
+    fn filter_titles_name_subcategories_and_scripts() {
+        assert_eq!(
+            filter_title(Some(Category::Mark), Some("Spacing"), None),
+            format!(
+                "{} · {}",
+                Category::Mark.plural(),
+                sub_category_label("Spacing")
+            )
+        );
+        assert_eq!(
+            filter_title(Some(Category::Mark), Some("Spacing"), Some("Latin")),
+            format!(
+                "{} · {}, {}",
+                Category::Mark.plural(),
+                sub_category_label("Spacing"),
+                script_label("Latin")
+            )
+        );
+    }
+
+    #[test]
+    fn visible_runes_filter_by_subcategory_and_script() {
+        use crate::glyphsets::apply_sets;
+
+        let mut font = Font::new("Subsets");
+        apply_sets(
+            &mut font,
+            &[
+                "combining".to_string(),
+                "spacing-mod".to_string(),
+                "latin-ext-c".to_string(),
+            ],
+        );
+        assert_eq!(font.runes.len(), 112 + 80 + 32);
+
+        let mut view = FontViewState::default();
+        view.category = Some(Category::Mark);
+        view.sub_category = Some("Spacing".to_string());
+        let visible = visible_runes(&font, &view);
+        let expected: Vec<u64> = font
+            .runes
+            .iter()
+            .filter(|rune| rune.category == Category::Mark && rune.sub_category == "Spacing")
+            .map(|rune| rune.id)
+            .collect();
+        assert_eq!(visible, expected);
+        assert!(!visible.is_empty());
+        assert_eq!(
+            font.rune_by_name("circumflex")
+                .map(|rune| visible.contains(&rune.id)),
+            Some(true)
+        );
+
+        view.sub_category = Some("Modifier".to_string());
+        view.script = Some("Latin".to_string());
+        let visible = visible_runes(&font, &view);
+        let expected: Vec<u64> = font
+            .runes
+            .iter()
+            .filter(|rune| {
+                rune.category == Category::Mark
+                    && rune.sub_category == "Modifier"
+                    && rune.script == "Latin"
+            })
+            .map(|rune| rune.id)
+            .collect();
+        assert_eq!(visible, expected);
+        assert!(!visible.is_empty());
+        assert_eq!(
+            font.rune_by_name("Vmod").map(|rune| visible.contains(&rune.id)),
+            Some(true)
+        );
     }
 
     #[test]
