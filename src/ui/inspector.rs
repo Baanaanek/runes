@@ -602,6 +602,8 @@ pub fn edit_panel(app: &mut RunesApp, ui: &mut Ui) {
             let mut toggle_visible: Option<(u64, bool)> = None;
             // The JSON layer list runs bottom to top; the inspector shows the
             // topmost layer first so masks sit above the rows they clip.
+            // Names leave room for a kind mark only when some layer has one.
+            let marked = rune.layers.iter().any(|layer| layer_kind_icon(layer.kind).is_some());
             for layer in rune.layers.iter().rev() {
                 let is_master_layer = layer.kind == LayerKind::Master;
                 let active = layer.id == active_layer;
@@ -707,20 +709,16 @@ pub fn edit_panel(app: &mut RunesApp, ui: &mut Ui) {
                     Pos2::new(rect.left() + 29.0, rect.center().y),
                     Vec2::splat(12.0),
                 );
-                icons::paint(
-                    ui.painter(),
-                    kind_rect,
-                    kind_icon,
-                    kind_color,
-                    1.5,
-                );
-                ui.interact(
-                    kind_rect.expand(2.0),
-                    egui::Id::new(("layer-kind", layer.id)),
-                    Sense::hover(),
-                )
-                .on_hover_text(layer.kind.label());
-                let indent = 44.0;
+                if let Some(kind_icon) = kind_icon {
+                    icons::paint(ui.painter(), kind_rect, kind_icon, kind_color, 1.5);
+                    ui.interact(
+                        kind_rect.expand(2.0),
+                        egui::Id::new(("layer-kind", layer.id)),
+                        Sense::hover(),
+                    )
+                    .on_hover_text(layer.kind.label());
+                }
+                let indent = if marked { 44.0 } else { 30.0 };
                 ui.painter().text(
                     Pos2::new(rect.left() + indent, rect.center().y),
                     Align2::LEFT_CENTER,
@@ -1984,16 +1982,16 @@ fn boolean_button(
     command_button(ui, icon, &text, &format!("boolean.{hit}"), enabled, 32.0)
 }
 
-/// One icon per layer kind, so the `paths & layers` list reads without the
-/// kind word competing with the layer name.
-fn layer_kind_icon(kind: LayerKind) -> Icon {
+/// Icon that marks a layer kind in the layer list. Master layers are the
+/// normal case and carry no mark; the row names the kind on the right anyway.
+fn layer_kind_icon(kind: LayerKind) -> Option<Icon> {
     match kind {
-        LayerKind::Master => Icon::Master,
-        LayerKind::Backup => Icon::Layers,
-        LayerKind::Intermediate => Icon::Interpolate,
-        LayerKind::Alternate => Icon::Component,
-        LayerKind::Color => Icon::Palette,
-        LayerKind::Background => Icon::Image,
+        LayerKind::Master => None,
+        LayerKind::Backup => Some(Icon::Layers),
+        LayerKind::Intermediate => Some(Icon::Interpolate),
+        LayerKind::Alternate => Some(Icon::Component),
+        LayerKind::Color => Some(Icon::Palette),
+        LayerKind::Background => Some(Icon::Image),
     }
 }
 
@@ -2146,13 +2144,15 @@ mod tests {
             LayerKind::Background,
         ];
         let mut icons = std::collections::HashSet::new();
-        for kind in kinds {
-            assert!(icons.insert(layer_kind_icon(kind)), "{kind:?} reuses an icon");
+        for kind in kinds.into_iter().filter(|kind| *kind != LayerKind::Master) {
+            let icon = layer_kind_icon(kind).expect("special layers carry a mark");
+            assert!(icons.insert(icon), "{kind:?} reuses an icon");
         }
-        assert_eq!(icons.len(), kinds.len());
-        assert_eq!(layer_kind_icon(LayerKind::Master), Icon::Master);
-        assert_eq!(layer_kind_icon(LayerKind::Color), Icon::Palette);
-        assert_eq!(layer_kind_icon(LayerKind::Background), Icon::Image);
+        assert_eq!(icons.len(), kinds.len() - 1);
+        // Master layers are the normal case: no diamond or other mark.
+        assert_eq!(layer_kind_icon(LayerKind::Master), None);
+        assert_eq!(layer_kind_icon(LayerKind::Color), Some(Icon::Palette));
+        assert_eq!(layer_kind_icon(LayerKind::Background), Some(Icon::Image));
     }
 
     #[test]

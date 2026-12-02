@@ -542,18 +542,8 @@ fn sidebar(app: &mut RunesApp, ui: &mut Ui) {
                     } else {
                         ink::muted()
                     };
-                    icons::paint(
-                        ui.painter(),
-                        Rect::from_center_size(
-                            Pos2::new(rect.left() + 10.0, rect.center().y),
-                            Vec2::splat(12.0),
-                        ),
-                        Icon::Master,
-                        color,
-                        1.5,
-                    );
                     ui.painter().text(
-                        Pos2::new(rect.left() + theme::space::LG + 8.0, rect.center().y),
+                        Pos2::new(rect.left() + 22.0, rect.center().y),
                         Align2::LEFT_CENTER,
                         &master.name,
                         theme::font_medium(theme::type_scale::LABEL),
