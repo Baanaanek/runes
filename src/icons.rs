@@ -1542,7 +1542,8 @@ mod tests {
         }
         assert!(app.contains("Icon::StartNode"));
         assert!(app.contains("t(\"Make Node First\")"));
-        let fontview = include_str!("ui/fontview.rs");
+        // Git checks the sources out with CRLF on Windows.
+        let fontview = include_str!("ui/fontview.rs").replace("\r\n", "\n");
         let duplicate = fontview
             .find("Icon::Duplicate,")
             .expect("the header duplicates with the Duplicate icon");
