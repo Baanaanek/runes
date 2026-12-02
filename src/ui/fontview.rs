@@ -1200,7 +1200,7 @@ fn cell_widget(
         ),
     );
     if has_shapes {
-        let view = render::em_transform(font, master, glyph_area, 3.0);
+        let view = render::rune_transform(font, rune, master, glyph_area, 3.0);
         if lite {
             render::draw_rune_master(ui.painter(), font, rune, master, &view, on_fill);
         } else {
@@ -1355,7 +1355,7 @@ fn list(app: &mut RunesApp, ui: &mut Ui) {
                         );
                     }
                 } else {
-                    let view = render::em_transform(&font, master, glyph_rect, 1.0);
+                    let view = render::rune_transform(&font, rune, master, glyph_rect, 1.0);
                     if app.workspace_lite() {
                         render::draw_rune_master(ui.painter(), &font, rune, master, &view, muted);
                     } else {

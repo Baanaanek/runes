@@ -519,15 +519,55 @@ pub fn draw_rune_master(
 
 /// Computes a transform that fits the font's em box (plus overshoot) into `rect`.
 pub fn em_transform(font: &Font, master: usize, rect: Rect, padding: f32) -> ViewTransform {
+    let (top, bottom) = em_span(font, master);
+    let usable = (rect.height() - padding * 2.0).max(1.0);
+    let scale = usable / (top - bottom).max(1.0);
+    let baseline_y = rect.top() + padding + top * scale;
+    ViewTransform::new(Pos2::new(rect.left() + padding.max(0.0), baseline_y), scale)
+}
+
+/// Top and bottom of the em box in font units, with room for overshoot.
+fn em_span(font: &Font, master: usize) -> (f32, f32) {
     let m = font.master_at(master);
     let upem = font.units_per_em.max(1.0) as f32;
     let top = (m.ascender as f32).max(upem * 0.75);
     let bottom = (m.descender as f32).min(-upem * 0.2);
-    let height = (top - bottom).max(1.0);
-    let usable = (rect.height() - padding * 2.0).max(1.0);
-    let scale = usable / height;
-    let baseline_y = rect.top() + padding + top * scale;
-    ViewTransform::new(Pos2::new(rect.left() + padding.max(0.0), baseline_y), scale)
+    (top, bottom)
+}
+
+/// Fits one rune into `rect`: the em box sets the size and the baseline,
+/// the advance is centred, and a rune wider than the rect shrinks to fit.
+/// Runes without a width, such as combining marks, centre their drawing.
+pub fn rune_transform(
+    font: &Font,
+    rune: &Rune,
+    master: usize,
+    rect: Rect,
+    padding: f32,
+) -> ViewTransform {
+    let (top, bottom) = em_span(font, master);
+    let inner = rect.shrink(padding.max(0.0));
+    let width = rune.base_width(master);
+    let (left, right) = if width > 0.0 {
+        (0.0, width)
+    } else {
+        rune.master_layer(master)
+            .and_then(|layer| font.layer_bounds(layer, master))
+            .map_or((0.0, 0.0), |(min, max)| (min.x, max.x))
+    };
+    let span = (right - left) as f32;
+    let mut scale = inner.height().max(1.0) / (top - bottom).max(1.0);
+    if span * scale > inner.width() {
+        scale = inner.width().max(1.0) / span;
+    }
+    let centre = (left + right) as f32 * 0.5;
+    ViewTransform::new(
+        Pos2::new(
+            inner.center().x - centre * scale,
+            inner.center().y + (top + bottom) * 0.5 * scale,
+        ),
+        scale,
+    )
 }
 
 /// Draws a line of text with kerning, scaled to fit `rect` horizontally.
@@ -761,5 +801,29 @@ mod tests {
         assert_eq!(stack.len(), 2);
         assert!(stack[1].mask);
         assert_eq!(stack[1].id, id);
+    }
+
+    #[test]
+    fn a_rune_sits_in_the_middle_of_its_cell() {
+        let (mut font, mut rune) = font_with_ring();
+        let cell = Rect::from_min_size(Pos2::new(40.0, 10.0), egui::vec2(100.0, 100.0));
+        let view = rune_transform(&font, &rune, 0, cell, 3.0);
+        let em = em_transform(&font, 0, cell, 3.0);
+        let (left, right) = (view.to_screen(P::new(0.0, 0.0)), view.to_screen(P::new(500.0, 0.0)));
+        assert!(((left.x + right.x) * 0.5 - cell.center().x).abs() < 0.01);
+        assert_eq!((view.scale, left.y), (em.scale, em.origin.y), "the em box sets size and baseline");
+
+        // Too wide for the cell: it shrinks until the advance fits.
+        rune.layers[0].width = 3000.0;
+        let view = rune_transform(&font, &rune, 0, cell, 3.0);
+        let (left, right) = (view.to_screen(P::new(0.0, 0.0)), view.to_screen(P::new(3000.0, 0.0)));
+        assert!(left.x >= cell.left() + 2.99 && right.x <= cell.right() - 2.99);
+
+        // No width: the drawing itself is centred.
+        rune.layers[0].width = 0.0;
+        font.runes[0] = rune.clone();
+        let view = rune_transform(&font, &rune, 0, cell, 3.0);
+        let middle = view.to_screen(P::new(250.0, 0.0));
+        assert!((middle.x - cell.center().x).abs() < 0.01);
     }
 }
