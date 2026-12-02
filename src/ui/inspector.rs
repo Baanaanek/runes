@@ -926,7 +926,7 @@ pub fn edit_panel(app: &mut RunesApp, ui: &mut Ui) {
                 let mut remove = None;
                 if active.hints.is_empty() {
                     ui.label(
-                        egui::RichText::new(t("No manual hints. Export snaps the nearest edges to the grid."))
+                        egui::RichText::new(t("No hints. Add a stem to keep its edges sharp at small sizes."))
                             .font(theme::font(theme::type_scale::MICRO))
                             .color(ink::muted()),
                     );

@@ -908,10 +908,6 @@ const DE: &[(&str, &str)] = &[
     ("Use 1–4 letters or digits.", "Verwende 1–4 Buchstaben oder Ziffern."),
     ("Remove feature", "Feature entfernen"),
     ("Add feature", "Feature hinzufügen"),
-    (
-        "Custom parameters are stored with the project.",
-        "Benutzerdefinierte Parameter werden mit dem Projekt gespeichert.",
-    ),
     ("No custom parameters yet.", "Noch keine benutzerdefinierten Parameter."),
     ("Parameter", "Parameter"),
     ("Value", "Wert"),
@@ -1100,10 +1096,6 @@ const DE: &[(&str, &str)] = &[
     ("Add H stem", "H-Stem"),
     ("Add V stem", "V-Stem"),
     ("Remove hint", "Hinweis entfernen"),
-    (
-        "No manual hints. Export snaps the nearest edges to the grid.",
-        "Keine manuellen Hinweise.",
-    ),
     ("Plugins…", "Plug-ins…"),
     ("Plug-ins", "Plug-ins"),
     ("Python", "Python"),
@@ -1128,14 +1120,6 @@ const DE: &[(&str, &str)] = &[
         "Skript beendet und Schrift zurückgegeben.",
     ),
     ("Plug-in {} applied", "Plug-in {} angewendet"),
-    (
-        "GSUB ready: {} single substitutions, {} ligatures ({}).",
-        "GSUB bereit: {} Einzel-Substitutionen, {} Ligaturen ({}).",
-    ),
-    (
-        "Add a feature block to generate GSUB.",
-        "Füge einen Feature-Block hinzu, um GSUB zu erzeugen.",
-    ),
     ("{} already exists, renamed to {}", "{} gibt es schon, umbenannt in {}"),
     ("{} is not a Unicode value", "{} ist kein Unicode-Wert"),
     ("U+{} already belongs to {}", "U+{} gehört bereits zu {}"),
@@ -1261,6 +1245,13 @@ const DE: &[(&str, &str)] = &[
     ("{} files", "{} Dateien"),
     ("Export {}…", "{} exportieren…"),
     ("{} · {} to {}, default {}", "{} · {} bis {}, Standard {}"),
+    ("The code is valid: {} single substitutions, {} ligatures ({}).", "Der Code ist gültig: {} Einzelersetzungen, {} Ligaturen ({})."),
+    ("Added automatically: {}", "Automatisch ergänzt: {}"),
+    ("Runes named like f_i or a.ss01, kerning and anchors become features by themselves.", "Runen mit Namen wie f_i oder a.ss01, Kerning und Anker werden von selbst zu Features."),
+    ("Show the generated code", "Erzeugten Code anzeigen"),
+    ("Kerning and anchors are written directly, without code.", "Kerning und Anker werden direkt geschrieben, ohne Code."),
+    ("Parameters override calculated values in exported fonts: vendorID, fsType, panose, weightClass, widthClass, typoAscender, typoDescender, typoLineGap, hheaAscender, hheaDescender, hheaLineGap, winAscent, winDescent, underlinePosition, underlineThickness, strikeoutPosition, strikeoutSize, postscriptFontName, trademark, manufacturer, vendorURL, licenseURL, description, sampleText.", "Parameter ersetzen berechnete Werte in exportierten Schriften: vendorID, fsType, panose, weightClass, widthClass, typoAscender, typoDescender, typoLineGap, hheaAscender, hheaDescender, hheaLineGap, winAscent, winDescent, underlinePosition, underlineThickness, strikeoutPosition, strikeoutSize, postscriptFontName, trademark, manufacturer, vendorURL, licenseURL, description, sampleText."),
+    ("No hints. Add a stem to keep its edges sharp at small sizes.", "Keine Hints. Füge einen Stamm hinzu, damit seine Kanten in kleinen Größen scharf bleiben."),
 ];
 
 #[cfg(test)]

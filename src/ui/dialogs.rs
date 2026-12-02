@@ -1375,6 +1375,8 @@ fn general_tab(ui: &mut Ui, font: &mut Font) {
                 widgets::field_label(ui, t("Version"));
                 widgets::number_input(ui, &mut major, "", 52.0);
                 widgets::number_input(ui, &mut minor, "", 52.0);
+                // The minor number counts thousandths in every font format.
+                caption(ui, &crate::opentype::version_text(font), ink::faint());
             });
         });
     });
@@ -2315,33 +2317,73 @@ fn features_tab(ui: &mut Ui, font: &mut Font) {
     }
     ui.add_space(theme::space::SM);
     match crate::opentype::feature_report(font) {
-        Ok(report) if report.features > 0 => {
-            ui.label(
-                egui::RichText::new(tr!(
-                    "GSUB ready: {} single substitutions, {} ligatures ({}).",
-                    report.single_substitutions,
-                    report.ligatures,
-                    report.tags.join(", ")
-                ))
-                .font(theme::font(theme::type_scale::MICRO))
-                .color(ink::accent_deep()),
-            );
+        Ok(report) => {
+            if report.features > 0 {
+                caption(
+                    ui,
+                    &tr!(
+                        "The code is valid: {} single substitutions, {} ligatures ({}).",
+                        report.single_substitutions,
+                        report.ligatures,
+                        report.tags.join(", ")
+                    ),
+                    ink::accent_deep(),
+                );
+            }
+            if !report.automatic.is_empty() {
+                caption(
+                    ui,
+                    &tr!("Added automatically: {}", report.automatic.join(", ")),
+                    ink::muted(),
+                );
+                automatic_features(ui, font);
+            } else if report.features == 0 {
+                caption(
+                    ui,
+                    t("Runes named like f_i or a.ss01, kerning and anchors become features by themselves."),
+                    ink::muted(),
+                );
+            }
         }
-        Ok(_) => {
-            ui.label(
-                egui::RichText::new(t("Add a feature block to generate GSUB."))
-                    .font(theme::font(theme::type_scale::MICRO))
-                    .color(ink::muted()),
-            );
-        }
-        Err(error) => {
-            ui.label(
-                egui::RichText::new(error)
-                    .font(theme::font(theme::type_scale::MICRO))
-                    .color(ink::node_corner()),
-            );
-        }
+        Err(error) => caption(ui, &error, ink::node_corner()),
     }
+}
+
+/// The generated code, which can be taken over to edit it.
+fn automatic_features(ui: &mut Ui, font: &mut Font) {
+    egui::CollapsingHeader::new(t("Show the generated code"))
+        .id_salt("fontinfo-automatic-features")
+        .show(ui, |ui| {
+            let generated = crate::opentype::automatic_code(font);
+            if generated.is_empty() {
+                caption(ui, t("Kerning and anchors are written directly, without code."), ink::faint());
+            }
+            for (tag, code) in generated {
+                if font.features.iter().any(|feature| feature.tag.trim() == tag) {
+                    continue;
+                }
+                ui.horizontal(|ui| {
+                    ui.label(
+                        egui::RichText::new(&tag)
+                            .font(theme::font_mono(theme::type_scale::CAPTION))
+                            .color(ink::text()),
+                    );
+                    let edit = widgets::button(ui, t("Edit"), widgets::ButtonKind::Ghost);
+                    crate::ui::hits::record(ui, format!("fontinfo.automatic.{tag}"), edit.rect);
+                    if edit.clicked() {
+                        font.features.push(FontFeature {
+                            tag: tag.clone(),
+                            code: code.clone(),
+                        });
+                    }
+                });
+                ui.label(
+                    egui::RichText::new(code)
+                        .font(theme::font_mono(theme::type_scale::MICRO))
+                        .color(ink::muted()),
+                );
+            }
+        });
 }
 
 /// Contents of the export window. Returns `true` to export and `false` to
@@ -2605,7 +2647,9 @@ fn option(ui: &mut Ui, label: &str, active: bool, hit: &str) -> bool {
 
 fn parameters_tab(ui: &mut Ui, font: &mut Font) {
     ui.label(
-        egui::RichText::new(t("Custom parameters are stored with the project."))
+        egui::RichText::new(t(
+            "Parameters override calculated values in exported fonts: vendorID, fsType, panose, weightClass, widthClass, typoAscender, typoDescender, typoLineGap, hheaAscender, hheaDescender, hheaLineGap, winAscent, winDescent, underlinePosition, underlineThickness, strikeoutPosition, strikeoutSize, postscriptFontName, trademark, manufacturer, vendorURL, licenseURL, description, sampleText.",
+        ))
             .font(theme::font(theme::type_scale::CAPTION))
             .color(ink::muted()),
     );
