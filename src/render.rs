@@ -110,7 +110,7 @@ pub fn flatten_path(path: &RPath, upem: f64) -> Vec<P> {
     flatten(path, upem)
 }
 
-fn point_in_polygon(pt: P, poly: &[P]) -> bool {
+pub fn point_in_polygon(pt: P, poly: &[P]) -> bool {
     let mut inside = false;
     let n = poly.len();
     if n < 3 {

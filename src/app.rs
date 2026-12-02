@@ -164,7 +164,11 @@ pub struct EditorState {
     pub drag: Option<crate::ui::editview::Drag>,
     pub measure: Option<(crate::model::P, crate::model::P)>,
     pub pencil: Option<Vec<crate::model::P>>,
-    pub pen_path: Option<usize>,
+    pub pen_path: Option<crate::ui::editview::PenPath>,
+    /// Whether dragged points catch on nodes, guides and metrics.
+    pub snap: bool,
+    /// Values of the running drag.
+    pub readout: Option<crate::ui::editview::Readout>,
 }
 
 impl Default for EditorState {
@@ -181,6 +185,8 @@ impl Default for EditorState {
             measure: None,
             pencil: None,
             pen_path: None,
+            snap: true,
+            readout: None,
         }
     }
 }
@@ -194,6 +200,22 @@ impl EditorState {
         self.tabs.get_mut(self.active)
     }
 
+    /// Switches the tool. Anchors and guides stay selected only for tools that
+    /// work on them, so Delete never removes something unexpected.
+    pub fn set_tool(&mut self, tool: Tool) {
+        self.tool = tool;
+        self.pen_path = None;
+        if let Some(tab) = self.current_mut() {
+            if tool != Tool::Anchor {
+                tab.anchor = None;
+            }
+            if tool != Tool::Guides {
+                tab.guide = None;
+            }
+        }
+    }
+
+    /// Shows the rune in the active master, in its own tab.
     pub fn open_rune(&mut self, doc: &Document, rune_id: u64) {
         let Some(layer_id) = doc.active_layer_id(rune_id) else {
             return;
@@ -1772,7 +1794,7 @@ impl RunesApp {
                 None
             });
             if let Some(tool) = tool {
-                self.editor.tool = tool;
+                self.editor.set_tool(tool);
             }
         }
         self.actions.extend(actions);
@@ -1782,6 +1804,9 @@ impl RunesApp {
         // A command acts on what the user sees, so text that is still being
         // typed belongs to the document first.
         self.commit_text_edit();
+        // It also ends a drag that is still running.
+        self.editor.drag = None;
+        self.editor.pencil = None;
         match action {
             Action::NewAscii => self.request_pending(PendingAction::NewAscii, ctx),
             Action::NewFromSets => {
@@ -2696,7 +2721,8 @@ impl RunesApp {
                 tab.zoom = 0.5;
                 tab.initialized = true;
             }
-            tab.zoom = (tab.zoom * factor).clamp(0.02, 20.0);
+            tab.zoom = (tab.zoom * factor)
+                .clamp(crate::ui::editview::MIN_ZOOM, crate::ui::editview::MAX_ZOOM);
         }
     }
 

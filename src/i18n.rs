@@ -1295,6 +1295,11 @@ const DE: &[(&str, &str)] = &[
     ("The plug-in returned a font without valid units per em.", "Das Plug-in hat eine Schrift ohne gültige Einheiten pro Geviert zurückgegeben."),
     ("The plug-in returned a font without a master.", "Das Plug-in hat eine Schrift ohne Master zurückgegeben."),
     ("The document is damaged or incomplete: {}", "Das Dokument ist beschädigt oder unvollständig: {}"),
+    ("{} units · {}° · Δ {}, {}", "{} Einheiten · {}° · Δ {}, {}"),
+    ("This layer is locked.", "Diese Ebene ist gesperrt."),
+    ("This layer is hidden. Show it in the layer list to edit it.", "Diese Ebene ist ausgeblendet. Blende sie in der Ebenenliste ein, um sie zu bearbeiten."),
+    ("There is nothing to transform.", "Es gibt nichts zu transformieren."),
+    ("Snap to nodes, guides and metrics (Ctrl switches it off)", "An Knoten, Hilfslinien und Metriken einrasten (Strg schaltet es ab)"),
 ];
 
 #[cfg(test)]

@@ -100,6 +100,7 @@ pub enum Icon {
     Tag,
     VerticalMetrics,
     FontFile,
+    Magnet,
 }
 
 impl Icon {
@@ -196,6 +197,7 @@ impl Icon {
         Icon::Tag,
         Icon::VerticalMetrics,
         Icon::FontFile,
+        Icon::Magnet,
     ];
 
     /// Icon tone while its control is filled with the accent. Secondary and
@@ -302,6 +304,7 @@ impl Icon {
             Icon::Tag => "Tag",
             Icon::VerticalMetrics => "VerticalMetrics",
             Icon::FontFile => "FontFile",
+            Icon::Magnet => "Magnet",
         }
     }
 }
@@ -691,6 +694,30 @@ pub fn paint(painter: &Painter, rect: Rect, icon: Icon, color: Color32, weight: 
             circle(p(12.0, 12.0), 8.0, false);
             line(p(12.0, 11.0), p(12.0, 17.0));
             circle(p(12.0, 7.6), 0.95, true);
+        }
+        Icon::Magnet => {
+            // A horseshoe with the poles at the bottom.
+            poly(&[
+                p(5.0, 19.0),
+                p(5.0, 11.0),
+                p(6.0, 7.5),
+                p(8.6, 5.0),
+                p(12.0, 4.0),
+                p(15.4, 5.0),
+                p(18.0, 7.5),
+                p(19.0, 11.0),
+                p(19.0, 19.0),
+                p(14.6, 19.0),
+                p(14.6, 11.2),
+                p(13.8, 9.2),
+                p(12.0, 8.4),
+                p(10.2, 9.2),
+                p(9.4, 11.2),
+                p(9.4, 19.0),
+                p(5.0, 19.0),
+            ]);
+            line(p(5.0, 15.2), p(9.4, 15.2));
+            line(p(14.6, 15.2), p(19.0, 15.2));
         }
         Icon::Anchor => {
             circle(p(12.0, 5.6), 2.4, false);
@@ -1293,7 +1320,7 @@ mod tests {
 
     #[test]
     fn icon_set_is_complete_unique_and_text_free() {
-        assert_eq!(Icon::ALL.len(), 91);
+        assert_eq!(Icon::ALL.len(), 92);
         let mut names = std::collections::HashSet::new();
         for icon in Icon::ALL {
             assert!(names.insert(icon.name()), "duplicate icon {}", icon.name());
