@@ -122,7 +122,11 @@ pub fn section_label(ui: &mut Ui, text: &str) {
 /// Section label with its icon, laid out to content width so it also works
 /// inside the compact layer header without pushing the trailing buttons.
 pub fn section_label_icon(ui: &mut Ui, icon: Icon, text: &str) {
-    ui.add_space(space::XS);
+    // In a row the space would move the label away from the others.
+    let stacked = ui.layout().is_vertical();
+    if stacked {
+        ui.add_space(space::XS);
+    }
     let font = crate::theme::font_bold(type_scale::LABEL);
     let color = ink::section();
     let galley = ui
@@ -146,7 +150,9 @@ pub fn section_label_icon(ui: &mut Ui, icon: Icon, text: &str) {
         galley,
         color,
     );
-    ui.add_space(space::XS);
+    if stacked {
+        ui.add_space(space::XS);
+    }
 }
 
 /// Dialog section heading in the same quiet case as inspector sections.
@@ -209,25 +215,11 @@ pub fn hairline(ui: &mut Ui) {
     );
 }
 
-/// A framed single-line text input.
+/// Single-line field that writes into `value` while typing. Properties of the
+/// document use [`crate::ui::fields`] instead, which commits once.
 pub fn text_input(ui: &mut Ui, value: &mut String, hint: &str, width: f32) -> Response {
-    let frame = egui::Frame::new()
-        .fill(surface::field())
-        .stroke(Stroke::NONE)
-        .corner_radius(Radius::MD)
-        .inner_margin(Margin::symmetric(space::MD as i8, space::SM as i8));
-    let inner = frame.show(ui, |ui| {
-        ui.add_sized(
-            Vec2::new(width, 18.0),
-            TextEdit::singleline(value)
-                .frame(false)
-                .background_color(Color32::TRANSPARENT)
-                .hint_text(egui::RichText::new(hint).color(ink::faint()))
-                .font(crate::theme::font(type_scale::SMALL))
-                .margin(Vec2::ZERO),
-        )
-    });
-    inner.response
+    let id = ui.next_auto_id().with("text");
+    text_input_with_id(ui, value, hint, width, id)
 }
 
 /// Same field with an explicit id, for buffers that must survive frames.
@@ -238,12 +230,8 @@ pub fn text_input_with_id(
     width: f32,
     id: Id,
 ) -> Response {
-    let frame = egui::Frame::new()
-        .fill(surface::field())
-        .stroke(Stroke::NONE)
-        .corner_radius(Radius::MD)
-        .inner_margin(Margin::symmetric(space::MD as i8, space::SM as i8));
-    frame
+    let focused = ui.memory(|memory| memory.has_focus(id));
+    let response = field_frame(space::SM, focused)
         .show(ui, |ui| {
             ui.add_sized(
                 Vec2::new(width, 18.0),
@@ -256,14 +244,71 @@ pub fn text_input_with_id(
                     .margin(Vec2::ZERO),
             )
         })
-        .inner
+        .inner;
+    response
+}
+
+/// Multi-line field with an explicit id.
+pub fn text_area_with_id(
+    ui: &mut Ui,
+    value: &mut String,
+    hint: &str,
+    width: f32,
+    rows: usize,
+    id: Id,
+) -> Response {
+    let focused = ui.memory(|memory| memory.has_focus(id));
+    let response = field_frame(space::SM, focused)
+        .show(ui, |ui| {
+            ui.add(
+                TextEdit::multiline(value)
+                    .id(id)
+                    .desired_width(width)
+                    .desired_rows(rows)
+                    .frame(false)
+                    .background_color(Color32::TRANSPARENT)
+                    .hint_text(egui::RichText::new(hint).color(ink::faint()))
+                    .font(crate::theme::font(type_scale::SMALL))
+                    .margin(Vec2::ZERO),
+            )
+        })
+        .inner;
+    response
+}
+
+/// Light input surface with a hairline; the focused field gets the accent.
+fn field_frame(vertical: f32, focused: bool) -> egui::Frame {
+    egui::Frame::new()
+        .fill(surface::panel_raised())
+        .stroke(Stroke::new(
+            1.0_f32,
+            if focused {
+                ink::accent()
+            } else {
+                surface::border()
+            },
+        ))
+        .corner_radius(Radius::SM)
+        .inner_margin(Margin::symmetric(space::MD as i8, vertical as i8))
+}
+
+/// Shows which field receives the typing.
+fn focus_ring(ui: &Ui, rect: Rect, focused: bool) {
+    if focused {
+        ui.painter().rect_stroke(
+            rect,
+            Radius::SM,
+            Stroke::new(1.0_f32, ink::accent()),
+            egui::StrokeKind::Inside,
+        );
+    }
 }
 
 /// Text input with a leading icon (search fields).
 pub fn search_input(ui: &mut Ui, value: &mut String, hint: &str, width: f32) -> Response {
     let frame = egui::Frame::new()
-        .fill(surface::field())
-        .stroke(Stroke::NONE)
+        .fill(surface::panel_raised())
+        .stroke(Stroke::new(1.0_f32, surface::border()))
         .corner_radius(Radius::FULL)
         .inner_margin(Margin {
             left: 28,
@@ -318,52 +363,188 @@ pub fn search_input(ui: &mut Ui, value: &mut String, hint: &str, width: f32) -> 
             value.clear();
         }
     }
-    inner.response
+    inner.inner
 }
 
 /// Numeric input with a suffix, drawn as a compact field.
+///
+/// The typed text stays untouched while the field has the focus, so a minus
+/// sign, a trailing comma or an empty field are allowed on the way to a value.
+/// Simple arithmetic works (`600/2`), the arrow keys step by 1 and with Shift
+/// by 10, and Escape restores the value from before the edit. `changed()` is
+/// only set when `value` really changed.
 pub fn number_input(ui: &mut Ui, value: &mut f64, suffix: &str, width: f32) -> Response {
-    let frame = egui::Frame::new()
-        .fill(surface::field())
-        .stroke(Stroke::NONE)
-        .corner_radius(Radius::MD)
-        .inner_margin(Margin::symmetric(space::MD as i8, space::XS as i8));
-    let mut buffer = if (value.fract()).abs() < 0.005 {
-        format!("{}", value.round() as i64)
-    } else {
-        format!("{:.2}", value)
-    };
-    let inner = frame.show(ui, |ui| {
+    #[derive(Clone)]
+    struct Typing {
+        text: String,
+        original: f64,
+    }
+    let mut inner = field_frame(space::XS, false).show(ui, |ui| {
         ui.horizontal(|ui| {
             ui.spacing_mut().item_spacing.x = space::XS;
-            let response = ui.add_sized(
-                Vec2::new(width - 26.0, 17.0),
-                TextEdit::singleline(&mut buffer)
+            let id = ui.next_auto_id().with("number");
+            let focused = ui.memory(|memory| memory.has_focus(id));
+            let typing = focused
+                .then(|| ui.data(|data| data.get_temp::<Typing>(id)))
+                .flatten();
+            let original = typing.as_ref().map_or(*value, |typing| typing.original);
+            let mut text = typing
+                .map(|typing| typing.text)
+                .unwrap_or_else(|| format_number(*value));
+            let step = if focused {
+                ui.input_mut(|input| {
+                    let mut step = 0.0;
+                    for (key, sign) in [(egui::Key::ArrowUp, 1.0), (egui::Key::ArrowDown, -1.0)] {
+                        step += sign * input.count_and_consume_key(egui::Modifiers::NONE, key) as f64;
+                        step += 10.0
+                            * sign
+                            * input.count_and_consume_key(egui::Modifiers::SHIFT, key) as f64;
+                    }
+                    step
+                })
+            } else {
+                0.0
+            };
+            let unit = if suffix.is_empty() { 0.0 } else { 14.0 };
+            let mut response = ui.add_sized(
+                Vec2::new(width - 26.0 - unit, 17.0),
+                TextEdit::singleline(&mut text)
+                    .id(id)
                     .frame(false)
                     .background_color(Color32::TRANSPARENT)
                     .font(crate::theme::font(type_scale::SMALL))
-                    .char_limit(14)
+                    .char_limit(24)
                     .margin(Vec2::ZERO),
             );
+            let mut entered = response
+                .changed()
+                .then(|| evaluate_number(&text))
+                .flatten();
+            if step != 0.0 {
+                entered = Some(*value + step);
+                text = format_number(*value + step);
+            }
+            if response.lost_focus() && ui.input(|input| input.key_pressed(egui::Key::Escape)) {
+                entered = Some(original);
+            }
+            response.flags.remove(egui::response::Flags::CHANGED);
+            if let Some(entered) = entered.filter(|entered| *entered != *value) {
+                *value = entered;
+                response.mark_changed();
+            }
+            if response.has_focus() {
+                ui.data_mut(|data| data.insert_temp(id, Typing { text, original }));
+            } else {
+                ui.data_mut(|data| data.remove::<Typing>(id));
+            }
             if !suffix.is_empty() {
-                ui.label(
-                    egui::RichText::new(suffix)
-                        .font(crate::theme::font(type_scale::CAPTION))
-                        .color(ink::faint()),
+                let room = Vec2::new(unit - space::XS, 17.0);
+                let (rect, _) = ui.allocate_exact_size(room, Sense::hover());
+                ui.painter().text(
+                    rect.right_center(),
+                    egui::Align2::RIGHT_CENTER,
+                    suffix,
+                    crate::theme::font(type_scale::CAPTION),
+                    ink::faint(),
                 );
             }
             response
         })
         .inner
     });
-    if inner.inner.changed() {
-        if let Ok(parsed) = buffer.trim().replace(',', ".").parse::<f64>() {
-            if parsed.is_finite() {
-                *value = parsed;
+    focus_ring(ui, inner.response.rect, inner.inner.has_focus());
+    inner.inner.rect = inner.response.rect;
+    inner.inner
+}
+
+/// Slider with a rail that shows on every surface.
+pub fn slider(ui: &mut Ui, slider: egui::Slider<'_>) -> Response {
+    ui.scope(|ui| {
+        let visuals = ui.visuals_mut();
+        visuals.widgets.inactive.bg_fill = surface::border();
+        visuals.widgets.inactive.fg_stroke.color = ink::text();
+        visuals.selection.bg_fill = ink::accent_dark();
+        ui.add(slider.trailing_fill(true))
+    })
+    .inner
+}
+
+/// Shortest text that keeps two decimals.
+pub fn format_number(value: f64) -> String {
+    let text = format!("{value:.2}");
+    let text = text.trim_end_matches('0').trim_end_matches('.');
+    if text == "-0" {
+        "0".to_string()
+    } else {
+        text.to_string()
+    }
+}
+
+/// Evaluates `+ - * /` and parentheses. Commas count as decimal points.
+pub fn evaluate_number(text: &str) -> Option<f64> {
+    struct Parser<'a> {
+        rest: &'a str,
+        depth: usize,
+    }
+    impl Parser<'_> {
+        fn next_is(&mut self, options: &[char]) -> Option<char> {
+            self.rest = self.rest.trim_start();
+            let ch = self.rest.chars().next().filter(|ch| options.contains(ch))?;
+            self.rest = &self.rest[ch.len_utf8()..];
+            Some(ch)
+        }
+        fn sum(&mut self) -> Option<f64> {
+            let mut value = self.product()?;
+            while let Some(op) = self.next_is(&['+', '-']) {
+                let other = self.product()?;
+                value += if op == '+' { other } else { -other };
             }
+            Some(value)
+        }
+        fn product(&mut self) -> Option<f64> {
+            let mut value = self.factor()?;
+            while let Some(op) = self.next_is(&['*', '/']) {
+                let other = self.factor()?;
+                value = if op == '*' { value * other } else { value / other };
+            }
+            Some(value)
+        }
+        fn factor(&mut self) -> Option<f64> {
+            self.depth += 1;
+            if self.depth > 32 {
+                return None;
+            }
+            let value = if let Some(sign) = self.next_is(&['+', '-', '−']) {
+                let value = self.factor()?;
+                if sign == '+' {
+                    value
+                } else {
+                    -value
+                }
+            } else if self.next_is(&['(']).is_some() {
+                let value = self.sum()?;
+                self.next_is(&[')'])?;
+                value
+            } else {
+                self.rest = self.rest.trim_start();
+                let end = self
+                    .rest
+                    .find(|ch: char| !ch.is_ascii_digit() && ch != '.' && ch != ',')
+                    .unwrap_or(self.rest.len());
+                let (number, rest) = self.rest.split_at(end);
+                self.rest = rest;
+                number.replace(',', ".").parse::<f64>().ok()?
+            };
+            self.depth -= 1;
+            Some(value)
         }
     }
-    inner.inner
+    let mut parser = Parser {
+        rest: text,
+        depth: 0,
+    };
+    let value = parser.sum()?;
+    (parser.rest.trim().is_empty() && value.is_finite()).then_some(value)
 }
 
 /// A flat toggle row used in the start window and preferences.
@@ -424,36 +605,47 @@ pub fn checkbox(ui: &mut Ui, value: &mut bool, label: &str) -> Response {
     response.on_hover_cursor(egui::CursorIcon::PointingHand)
 }
 
-/// Segmented control with icons only.
+/// Segmented control with icons only, drawn as the same quiet capsule as the
+/// header's action group. The chosen segment is a soft green chip.
 pub fn segmented_icons(ui: &mut Ui, icons_list: &[(Icon, &str)], selected: &mut usize) {
-    let size = 28.0;
-    let total = Vec2::new(size * icons_list.len() as f32 + 4.0, size + 4.0);
+    let size = Vec2::new(32.0, 28.0);
+    let inset = 1.0;
+    let total = Vec2::new(
+        size.x * icons_list.len() as f32 + inset * 2.0,
+        size.y + inset * 2.0,
+    );
     let (rect, _) = ui.allocate_exact_size(total, Sense::hover());
-    ui.painter()
-        .rect_filled(rect, Radius::FULL, surface::field());
+    ui.painter().rect(
+        rect,
+        Radius::FULL,
+        surface::panel(),
+        Stroke::new(1.0_f32, surface::border_soft()),
+        egui::StrokeKind::Inside,
+    );
     for (index, (icon, tooltip)) in icons_list.iter().enumerate() {
         let cell = Rect::from_min_size(
-            Pos2::new(rect.left() + 2.0 + index as f32 * size, rect.top() + 2.0),
-            Vec2::splat(size),
+            Pos2::new(rect.left() + inset + index as f32 * size.x, rect.top() + inset),
+            size,
         );
         let response = ui.interact(cell, Id::new(("seg", index, tooltip)), Sense::click());
         crate::ui::hits::record(ui, *tooltip, cell);
-        if *selected == index {
+        let chosen = *selected == index;
+        if chosen {
             ui.painter()
-                .rect_filled(cell.shrink(1.0), Radius::FULL, ink::accent_dark());
+                .rect_filled(cell, Radius::FULL, ink::accent_soft());
         } else if response.has_focus() {
             ui.painter()
-                .rect_filled(cell.shrink(1.0), Radius::FULL, surface::selected());
+                .rect_filled(cell, Radius::FULL, surface::selected());
         } else if response.hovered() {
             ui.painter()
-                .rect_filled(cell.shrink(1.0), Radius::FULL, surface::hover());
+                .rect_filled(cell, Radius::FULL, surface::hover());
         }
         icons::paint(
             ui.painter(),
-            cell.shrink(7.0),
+            Rect::from_center_size(cell.center(), Vec2::splat(16.0)),
             *icon,
-            if *selected == index {
-                icon.on_accent()
+            if chosen {
+                ink::accent_ink()
             } else if response.has_focus() || response.hovered() {
                 ink::text_strong()
             } else {
@@ -464,8 +656,170 @@ pub fn segmented_icons(ui: &mut Ui, icons_list: &[(Icon, &str)], selected: &mut 
         if response.clicked() {
             *selected = index;
         }
-        response.on_hover_text(*tooltip);
+        response
+            .on_hover_text(*tooltip)
+            .on_hover_cursor(egui::CursorIcon::PointingHand);
     }
+}
+
+/// Header button that shows or hides a side panel. It stays quiet: the open
+/// panel itself shows the state, so the icon only darkens a little.
+pub fn panel_toggle(ui: &mut Ui, icon: Icon, open: bool, tooltip: &str) -> Response {
+    let (rect, response) = ui.allocate_exact_size(Vec2::splat(32.0), Sense::click());
+    crate::ui::hits::record(ui, tooltip, rect);
+    let hovered = response.hovered();
+    let focused = response.has_focus();
+    let pressed = response.is_pointer_button_down_on();
+    if pressed || focused {
+        ui.painter().rect_filled(rect, Radius::SM, surface::selected());
+    } else if hovered {
+        ui.painter().rect_filled(rect, Radius::SM, surface::hover());
+    }
+    let color = if hovered || focused || pressed {
+        ink::text_strong()
+    } else if open {
+        ink::muted()
+    } else {
+        ink::icon_muted()
+    };
+    icons::paint(
+        ui.painter(),
+        Rect::from_center_size(rect.center(), Vec2::splat(18.0)),
+        icon,
+        color,
+        1.5,
+    );
+    response
+        .on_hover_text(tooltip)
+        .on_hover_cursor(egui::CursorIcon::PointingHand)
+}
+
+/// Capsule that groups related header actions, like a segmented control.
+pub fn toolbar_group<R>(ui: &mut Ui, add_contents: impl FnOnce(&mut Ui) -> R) -> R {
+    egui::Frame::new()
+        .fill(surface::panel())
+        .stroke(Stroke::new(1.0_f32, surface::border_soft()))
+        .corner_radius(Radius::FULL)
+        .inner_margin(Margin::same(space::HAIR as i8))
+        .show(ui, |ui| {
+            ui.spacing_mut().item_spacing.x = 0.0;
+            add_contents(ui)
+        })
+        .inner
+}
+
+/// Round icon button inside a [`toolbar_group`].
+pub fn group_icon_button(ui: &mut Ui, icon: Icon, tooltip: &str, enabled: bool) -> Response {
+    let sense = if enabled {
+        Sense::click()
+    } else {
+        Sense::hover()
+    };
+    let (rect, response) = ui.allocate_exact_size(Vec2::new(32.0, 28.0), sense);
+    crate::ui::hits::record(ui, tooltip, rect);
+    let hovered = enabled && response.hovered();
+    let focused = enabled && response.has_focus();
+    let pressed = enabled && response.is_pointer_button_down_on();
+    if pressed || focused {
+        ui.painter().rect_filled(rect, Radius::FULL, surface::selected());
+    } else if hovered {
+        ui.painter().rect_filled(rect, Radius::FULL, surface::hover());
+    }
+    let color = if !enabled {
+        ink::alpha(ink::icon_muted(), 110)
+    } else if hovered || focused || pressed {
+        ink::text_strong()
+    } else {
+        ink::muted()
+    };
+    icons::paint(
+        ui.painter(),
+        Rect::from_center_size(rect.center(), Vec2::splat(16.0)),
+        icon,
+        color,
+        1.5,
+    );
+    let response = response.on_hover_text(tooltip);
+    if enabled {
+        response.on_hover_cursor(egui::CursorIcon::PointingHand)
+    } else {
+        response
+    }
+}
+
+/// Thin vertical rule between action clusters in a [`toolbar_group`].
+pub fn group_divider(ui: &mut Ui) {
+    let (rect, _) = ui.allocate_exact_size(Vec2::new(9.0, 28.0), Sense::hover());
+    ui.painter().line_segment(
+        [
+            Pos2::new(rect.center().x, rect.center().y - 7.0),
+            Pos2::new(rect.center().x, rect.center().y + 7.0),
+        ],
+        Stroke::new(1.0_f32, surface::border()),
+    );
+}
+
+/// Capsule that opens a list, with a leading icon and a chevron.
+pub fn pill_dropdown(ui: &mut Ui, icon: Icon, label: &str, tooltip: &str) -> Response {
+    let font = crate::theme::font_medium(type_scale::LABEL);
+    let galley = ui
+        .painter()
+        .layout_no_wrap(label.to_string(), font, ink::text());
+    let icon_size = 14.0;
+    let chevron = 12.0;
+    let pad = space::LG;
+    let gap = space::SM;
+    let size = Vec2::new(
+        pad + icon_size + gap + galley.size().x + gap + chevron + space::MD,
+        30.0,
+    );
+    let (rect, response) = ui.allocate_exact_size(size, Sense::click());
+    crate::ui::hits::record(ui, tooltip, rect);
+    let open = egui::Popup::is_id_open(ui.ctx(), egui::Popup::default_response_id(&response));
+    let bg = if open || response.has_focus() || response.is_pointer_button_down_on() {
+        surface::selected()
+    } else if response.hovered() {
+        surface::hover()
+    } else {
+        surface::panel()
+    };
+    ui.painter().rect(
+        rect,
+        Radius::FULL,
+        bg,
+        Stroke::new(1.0_f32, surface::border_soft()),
+        egui::StrokeKind::Inside,
+    );
+    let mut x = rect.left() + pad;
+    icons::paint(
+        ui.painter(),
+        Rect::from_center_size(
+            Pos2::new(x + icon_size * 0.5, rect.center().y),
+            Vec2::splat(icon_size),
+        ),
+        icon,
+        ink::muted(),
+        1.5,
+    );
+    x += icon_size + gap;
+    ui.painter().galley(
+        Pos2::new(x, rect.center().y - galley.size().y * 0.5),
+        galley,
+        ink::text(),
+    );
+    icons::paint(
+        ui.painter(),
+        Rect::from_center_size(
+            Pos2::new(rect.right() - space::MD - chevron * 0.5, rect.center().y),
+            Vec2::splat(chevron),
+        ),
+        Icon::ChevronDown,
+        ink::muted(),
+        1.5,
+    );
+    response
+        .on_hover_text(tooltip)
+        .on_hover_cursor(egui::CursorIcon::PointingHand)
 }
 
 pub fn chip(ui: &mut Ui, label: &str, selected: bool) -> Response {
@@ -606,4 +960,104 @@ pub fn zoom_control(ui: &mut Ui, zoom: f32) -> i32 {
         },
     );
     change
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn numbers_accept_arithmetic_and_reject_fragments() {
+        assert_eq!(evaluate_number("600/2"), Some(300.0));
+        assert_eq!(evaluate_number("-12,5"), Some(-12.5));
+        assert_eq!(evaluate_number("2*(10+5)-1"), Some(29.0));
+        assert_eq!(evaluate_number("12."), Some(12.0));
+        for fragment in ["", "-", "12+", "1/0", "a", "(1", "1 2"] {
+            assert_eq!(evaluate_number(fragment), None, "{fragment}");
+        }
+        assert_eq!(format_number(12.0), "12");
+        assert_eq!(format_number(12.5), "12.5");
+        assert_eq!(format_number(-0.001), "0");
+        assert_eq!(format_number(100.0), "100");
+    }
+}
+
+/// Field that opens a list of choices, styled like the text fields. Use it
+/// instead of `egui::ComboBox`, whose triangle and frame do not match.
+pub fn select<T: PartialEq + Copy>(
+    ui: &mut Ui,
+    id_salt: &str,
+    current: &mut T,
+    options: &[(T, String)],
+    width: f32,
+) -> Response {
+    let label = options
+        .iter()
+        .find(|(value, _)| value == current)
+        .map(|(_, label)| label.as_str())
+        .unwrap_or_default();
+    let (rect, mut response) =
+        ui.allocate_exact_size(Vec2::new(width, crate::theme::theme_row_height() + space::XXS), Sense::click());
+    crate::ui::hits::record(ui, id_salt, rect);
+    let popup_id = Id::new(("select", id_salt));
+    let open = egui::Popup::is_id_open(ui.ctx(), popup_id);
+    let active = open || response.has_focus();
+    ui.painter().rect(
+        rect,
+        Radius::SM,
+        if response.hovered() && !active {
+            surface::panel()
+        } else {
+            surface::panel_raised()
+        },
+        Stroke::new(
+            1.0_f32,
+            if active {
+                ink::accent()
+            } else {
+                surface::border()
+            },
+        ),
+        egui::StrokeKind::Inside,
+    );
+    let chevron = space::LG;
+    let text_rect = Rect::from_min_max(
+        Pos2::new(rect.left() + space::MD + space::XXS, rect.top()),
+        Pos2::new(rect.right() - chevron - space::MD * 2.0, rect.bottom()),
+    );
+    ui.painter().with_clip_rect(text_rect).text(
+        text_rect.left_center(),
+        Align2::LEFT_CENTER,
+        label,
+        crate::theme::font(type_scale::SMALL),
+        ink::text(),
+    );
+    icons::paint(
+        ui.painter(),
+        Rect::from_center_size(
+            Pos2::new(rect.right() - space::MD - chevron * 0.5, rect.center().y),
+            Vec2::splat(chevron),
+        ),
+        Icon::ChevronDown,
+        ink::muted(),
+        1.5,
+    );
+    let mut chosen = *current;
+    egui::Popup::menu(&response)
+        .id(popup_id)
+        .width(width)
+        .show(|ui| {
+            ui.set_min_width(width - space::MD * 2.0);
+            for (value, label) in options {
+                if ui.selectable_label(*value == chosen, label).clicked() {
+                    chosen = *value;
+                    ui.close();
+                }
+            }
+        });
+    if chosen != *current {
+        *current = chosen;
+        response.mark_changed();
+    }
+    response.on_hover_cursor(egui::CursorIcon::PointingHand)
 }

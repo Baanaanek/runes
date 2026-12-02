@@ -8,6 +8,7 @@ use std::path::PathBuf;
 
 use eframe::egui::{self, Event, Key, Modifiers, PointerButton, Pos2, RawInput, Rect, Vec2};
 
+use crate::clipboard::Clip;
 use crate::app::{Action, Modal, Mode, RunesApp, Tool};
 use crate::document::Document;
 use crate::model::DocumentFile;
@@ -99,10 +100,41 @@ impl Ui {
         self.frame();
     }
 
+    /// Scrolls the surrounding panel with the mouse wheel until the widget is
+    /// visible, as a user would.
+    fn scroll_into_view(&mut self, name: &str) {
+        for _ in 0..4 {
+            let rect = self.hit(name);
+            let clip = hits::clip(name).unwrap().intersect(Rect::from_min_size(
+                Pos2::ZERO,
+                SCREEN,
+            ));
+            if clip.shrink(2.0).contains(rect.center()) || !clip.is_positive() {
+                return;
+            }
+            self.app.screenshot_scroll_inspector = None;
+            self.pointer_moved(clip.center());
+            let delta = clip.center().y - rect.center().y;
+            self.frame_with(
+                vec![Event::MouseWheel {
+                    unit: egui::MouseWheelUnit::Point,
+                    delta: Vec2::new(0.0, delta),
+                    modifiers: Modifiers::default(),
+                }],
+                Modifiers::default(),
+                false,
+            );
+            for _ in 0..40 {
+                self.frame();
+            }
+        }
+    }
+
     /// Dialog windows can settle their height on the first hover frame.
     /// Re-read the hit rectangle after moving the pointer so tests click the
     /// control that is actually under the cursor.
     fn settled_hit(&mut self, name: &str) -> Rect {
+        self.scroll_into_view(name);
         for _ in 0..3 {
             let before = self.hit(name);
             let center = before.center();
@@ -285,96 +317,6 @@ fn sample_path(name: &str) -> PathBuf {
     temp_dir().join(name)
 }
 
-fn font_table<'a>(bytes: &'a [u8], tag: &[u8; 4]) -> &'a [u8] {
-    let count = u16::from_be_bytes([bytes[4], bytes[5]]) as usize;
-    for index in 0..count {
-        let at = 12 + index * 16;
-        if &bytes[at..at + 4] == tag {
-            let offset = u32::from_be_bytes(bytes[at + 8..at + 12].try_into().unwrap()) as usize;
-            let length = u32::from_be_bytes(bytes[at + 12..at + 16].try_into().unwrap()) as usize;
-            return &bytes[offset..offset + length];
-        }
-    }
-    panic!("missing table {:?}", std::str::from_utf8(tag));
-}
-
-fn font_u16(data: &[u8], at: usize) -> u16 {
-    u16::from_be_bytes([data[at], data[at + 1]])
-}
-
-fn font_u32(data: &[u8], at: usize) -> u32 {
-    u32::from_be_bytes([data[at], data[at + 1], data[at + 2], data[at + 3]])
-}
-
-fn font_cmap_glyph(cmap: &[u8], wanted: u16) -> Option<u16> {
-    let count = font_u16(cmap, 2) as usize;
-    let mut subtable = None;
-    for index in 0..count {
-        let at = 4 + index * 8;
-        if font_u16(cmap, at) == 3 && font_u16(cmap, at + 2) == 1 {
-            subtable = Some(font_u32(cmap, at + 4) as usize);
-        }
-    }
-    let at = subtable?;
-    let segments = font_u16(cmap, at + 6) as usize / 2;
-    let end_at = at + 14;
-    let start_at = end_at + segments * 2 + 2;
-    let delta_at = start_at + segments * 2;
-    let range_at = delta_at + segments * 2;
-    for index in 0..segments {
-        let start = font_u16(cmap, start_at + index * 2);
-        let end = font_u16(cmap, end_at + index * 2);
-        if (start..=end).contains(&wanted) {
-            if font_u16(cmap, range_at + index * 2) == 0 {
-                return Some(wanted.wrapping_add(font_u16(cmap, delta_at + index * 2)));
-            }
-        }
-    }
-    None
-}
-
-fn gvar_point_deltas(data: &[u8], cursor: &mut usize, count: usize) -> usize {
-    let mut seen = 0;
-    while seen < count {
-        let control = data[*cursor] as usize;
-        *cursor += 1;
-        if control & 0x80 != 0 {
-            seen += (control & 0x7f) + 1;
-        } else if control & 0x40 != 0 {
-            let run = (control & 0x3f) + 1;
-            *cursor += run * 2;
-            seen += run;
-        } else {
-            let run = (control & 0x3f) + 1;
-            *cursor += run;
-            seen += run;
-        }
-    }
-    seen
-}
-
-fn gvar_skip_points(data: &[u8], cursor: &mut usize) -> usize {
-    let first = data[*cursor];
-    *cursor += 1;
-    let count = if first & 0x80 != 0 {
-        let high = (first & 0x7f) as usize;
-        let low = data[*cursor] as usize;
-        *cursor += 1;
-        high << 8 | low
-    } else {
-        first as usize
-    };
-    let mut seen = 0usize;
-    while seen < count {
-        let header = data[*cursor];
-        *cursor += 1;
-        let run = (header & 0x7f) as usize + 1;
-        *cursor += if header & 0x80 != 0 { run * 2 } else { run };
-        seen += run;
-    }
-    count
-}
-
 fn command() -> Modifiers {
     Modifiers::COMMAND
 }
@@ -396,7 +338,9 @@ fn start_window_creates_document_from_rune_sets() {
     assert_eq!(ui.app.mode, Mode::Start);
     assert!(ui.app.doc.is_none());
 
-    ui.click("Erste Schritte");
+    ui.click("Neu aus Runensätzen…");
+    // The German interface suggests the umlauts as well.
+    ui.click("newdoc.set.latin-1");
     assert!(matches!(ui.app.modal, Modal::NewDocument(_)));
 
     let greek = crate::glyphsets::all_sets()
@@ -428,7 +372,9 @@ fn start_window_creates_document_from_rune_sets() {
 #[test]
 fn new_document_can_start_with_combining_marks() {
     let mut ui = Ui::new();
-    ui.click("Erste Schritte");
+    ui.click("Neu aus Runensätzen…");
+    // The German interface suggests the umlauts as well.
+    ui.click("newdoc.set.latin-1");
 
     let basic = crate::glyphsets::all_sets()
         .into_iter()
@@ -462,7 +408,9 @@ fn new_document_can_start_with_combining_marks() {
 #[test]
 fn new_document_can_start_with_latin_extended_d_via_search() {
     let mut ui = Ui::new();
-    ui.click("Erste Schritte");
+    ui.click("Neu aus Runensätzen…");
+    // The German interface suggests the umlauts as well.
+    ui.click("newdoc.set.latin-1");
     ui.click("newdoc.set.basic-latin");
 
     ui.click("newdoc.search");
@@ -511,7 +459,9 @@ fn new_document_can_start_with_latin_extended_d_via_search() {
 #[test]
 fn new_document_set_tiles_do_not_overlap() {
     let mut ui = Ui::new();
-    ui.click("Erste Schritte");
+    ui.click("Neu aus Runensätzen…");
+    // The first frame of a window only measures its contents.
+    ui.frame();
 
     let mut tiles: Vec<(String, Rect)> = hits::keys()
         .into_iter()
@@ -949,6 +899,7 @@ fn node_drag_moves_geometry_and_undo_redo_restore_it() {
     let mut ui = Ui::new();
     ui.open_demo();
     ui.open_edit("A");
+    ui.app.editor.snap = false;
     ui.key(Key::V, Modifiers::default());
 
     let start = ui.node_pos(0, 0);
@@ -1052,15 +1003,913 @@ fn metric_handles_change_width_and_left_sidebearing() {
         new_width
     );
 
+    // Pulling the left edge outwards adds space. The drawing stays where it is
+    // on screen and the right sidebearing keeps its value.
     let left = view.to_screen(P::new(0.0, 0.0));
-    let old_lsb = ui.layer().lsb;
-    ui.drag(left, Pos2::new(left.x + 40.0, left.y), Modifiers::default());
-    assert!(
-        (ui.layer().lsb - (old_lsb + 40.0 / view.scale as f64)).abs() < 1.5,
-        "lsb {} -> {}",
-        old_lsb,
-        ui.layer().lsb
+    let (old_lsb, old_width) = (ui.layer().lsb, ui.layer().width);
+    let on_screen = view.to_screen(ui.node_pos(0, 0));
+    ui.drag(left, Pos2::new(left.x - 40.0, left.y), Modifiers::default());
+    let added = ui.layer().lsb - old_lsb;
+    assert!((added - 40.0 / view.scale as f64).abs() < 1.5, "added {added}");
+    assert!((ui.layer().width - old_width - added).abs() < 1e-9);
+    let (_, view) = ui.canvas_view();
+    assert!(view.to_screen(ui.node_pos(0, 0)).distance(on_screen) < 0.1);
+    ui.key(Key::Z, command());
+    assert_eq!((ui.layer().lsb, ui.layer().width), (old_lsb, old_width));
+}
+
+fn path_of(ui: &Ui, shape: usize) -> crate::model::RPath {
+    match &ui.layer().shapes[shape] {
+        crate::model::Shape::Path { path } => path.clone(),
+        crate::model::Shape::Component { .. } => panic!("component instead of a path"),
+    }
+}
+
+fn selection(ui: &Ui) -> Vec<(usize, usize)> {
+    ui.app.editor.current().unwrap().selection.clone()
+}
+
+fn font(ui: &Ui) -> &crate::model::Font {
+    &ui.app.doc.as_ref().unwrap().font
+}
+
+#[test]
+fn every_pen_click_is_one_undo_step_and_escape_ends_the_contour() {
+    let mut ui = Ui::new();
+    ui.open_demo();
+    ui.double_click("rune.space");
+    ui.key(Key::P, Modifiers::default());
+    let (_, view) = ui.canvas_view();
+    let at = |x: f64, y: f64| view.to_screen(P::new(x, y));
+    ui.click_at(at(80.0, 120.0), Modifiers::default());
+    // Pressing and dragging sets a smooth node with both handles.
+    ui.drag(at(220.0, 120.0), at(260.0, 180.0), Modifiers::default());
+    let path = path_of(&ui, 0);
+    assert_eq!(path.nodes.len(), 2);
+    assert!(path.nodes[1].smooth);
+    assert_eq!(path.nodes[1].hout, path.nodes[1].hin.mul(-1.0));
+    assert!(path.nodes[1].hout.dist(P::new(40.0, 60.0)) < 2.0);
+    // Shift keeps the next node on a multiple of 45 degrees.
+    ui.click_at(at(120.0, 124.0), shifted());
+    assert_eq!(path_of(&ui, 0).nodes[2].pos.y, path.nodes[1].pos.y);
+
+    ui.key(Key::Z, command());
+    assert_eq!(path_of(&ui, 0), path, "one step back");
+    ui.click_at(at(150.0, 300.0), Modifiers::default());
+    assert_eq!(path_of(&ui, 0).nodes.len(), 3, "the pen continues after undo");
+
+    ui.key(Key::Escape, Modifiers::default());
+    ui.click_at(at(400.0, 300.0), Modifiers::default());
+    assert_eq!(ui.layer().shapes.len(), 2, "Escape ends the contour");
+    ui.key(Key::Escape, Modifiers::default());
+    // Clicking the end of an open contour continues it.
+    let end = path_of(&ui, 0).nodes[2].pos;
+    ui.click_at(view.to_screen(end), Modifiers::default());
+    ui.click_at(at(60.0, 300.0), Modifiers::default());
+    assert_eq!(path_of(&ui, 0).nodes.len(), 4);
+    // Every step can be undone down to the empty layer.
+    for _ in 0..5 {
+        ui.key(Key::Z, command());
+    }
+    assert!(ui.layer().shapes.is_empty());
+    assert!(!ui.app.doc.as_ref().unwrap().can_undo());
+}
+
+#[test]
+fn the_pen_inserts_nodes_into_an_outline_without_changing_it() {
+    let mut ui = Ui::new();
+    ui.open_demo();
+    ui.open_edit("o");
+    let before = path_of(&ui, 0);
+    let middle = before.point_at(0, 1, 0.5);
+    ui.key(Key::P, Modifiers::default());
+    let (_, view) = ui.canvas_view();
+    ui.click_at(view.to_screen(middle), Modifiers::default());
+    let after = path_of(&ui, 0);
+    assert_eq!(after.nodes.len(), before.nodes.len() + 1);
+    assert_eq!(selection(&ui), [(0, 1)]);
+    assert!(after.nodes[1].pos.dist(middle) < 2.0 && after.nodes[1].smooth);
+    ui.key(Key::Z, command());
+    assert_eq!(path_of(&ui, 0), before);
+}
+
+#[test]
+fn rotating_and_scaling_take_the_handles_along() {
+    let mut ui = Ui::new();
+    ui.open_demo();
+    ui.open_edit("o");
+    let before = ui.layer().clone();
+    let (min, max) = font(&ui).layer_bounds(&before, 0).unwrap();
+    let middle = min.lerp(max, 0.5);
+    let (_, view) = ui.canvas_view();
+
+    // Nothing is selected, so the whole drawing turns. Shift gives 90 degrees.
+    ui.key(Key::T, Modifiers::default());
+    let from = view.to_screen(middle.add(P::new(150.0, 0.0)));
+    let to = view.to_screen(middle.add(P::new(4.0, 150.0)));
+    ui.drag(from, to, shifted());
+    let turned = path_of(&ui, 0);
+    let crate::model::Shape::Path { path } = &before.shapes[0] else { panic!() };
+    assert!(turned.nodes[0].hout.dist(path.nodes[0].hout.rotate(std::f64::consts::FRAC_PI_2)) < 1e-6);
+    let box_after = font(&ui).layer_bounds(ui.layer(), 0).unwrap();
+    assert!((box_after.1.x - box_after.0.x - (max.y - min.y)).abs() < 1e-6);
+    ui.key(Key::Z, command());
+    assert_eq!(*ui.layer(), before);
+
+    // Pulling a side of the box scales one direction only.
+    ui.key(Key::S, Modifiers::default());
+    let side = view.to_screen(P::new(max.x, middle.y));
+    ui.drag(side, side + Vec2::new(50.0, 0.0), Modifiers::default());
+    let (low, high) = font(&ui).layer_bounds(ui.layer(), 0).unwrap();
+    assert!((low.x - min.x).abs() < 1e-6 && (high.y - max.y).abs() < 1e-6);
+    assert!((high.x - max.x - 50.0 / view.scale as f64).abs() < 1.5);
+    ui.key(Key::Z, command());
+    assert_eq!(*ui.layer(), before, "a drag is one undo step");
+}
+
+#[test]
+fn escape_takes_a_running_drag_back() {
+    let mut ui = Ui::new();
+    ui.open_demo();
+    ui.open_edit("A");
+    let before = ui.layer().clone();
+    let (_, view) = ui.canvas_view();
+    let node = view.to_screen(ui.node_pos(0, 0));
+    ui.pointer_moved(node);
+    ui.pointer_button(node, true, Modifiers::default());
+    ui.pointer_moved(node + Vec2::new(30.0, 30.0));
+    assert_ne!(*ui.layer(), before);
+    ui.key(Key::Escape, Modifiers::default());
+    assert_eq!(*ui.layer(), before);
+    ui.pointer_moved(node + Vec2::new(60.0, 60.0));
+    ui.pointer_button(node + Vec2::new(60.0, 60.0), false, Modifiers::default());
+    ui.frame();
+    assert_eq!(*ui.layer(), before, "the cancelled drag does not continue");
+    let doc = ui.app.doc.as_ref().unwrap();
+    assert!(!doc.can_undo() && !doc.dirty);
+}
+
+#[test]
+fn clicking_an_outline_selects_its_segment_and_a_double_click_the_contour() {
+    let mut ui = Ui::new();
+    ui.open_demo();
+    ui.open_edit("o");
+    let path = path_of(&ui, 0);
+    let place = path.point_at(0, 1, 0.5);
+    let (_, view) = ui.canvas_view();
+    ui.click_at(view.to_screen(place), Modifiers::default());
+    assert_eq!(selection(&ui), [(0, 0), (0, 1)]);
+    for _ in 0..40 {
+        ui.frame();
+    }
+    ui.click_at(view.to_screen(place), Modifiers::default());
+    ui.click_at(view.to_screen(place), Modifiers::default());
+    assert_eq!(selection(&ui).len(), path.nodes.len());
+    // Alt turns the curve into a line and back into a curve.
+    for _ in 0..40 {
+        ui.frame();
+    }
+    ui.click_at(view.to_screen(place), Modifiers::ALT);
+    assert!(path_of(&ui, 0).is_line_segment(0, 1));
+    let place = path_of(&ui, 0).point_at(0, 1, 0.4);
+    for _ in 0..40 {
+        ui.frame();
+    }
+    ui.click_at(view.to_screen(place), Modifiers::ALT);
+    assert!(!path_of(&ui, 0).is_line_segment(0, 1));
+    // A double click on a node changes its type.
+    for _ in 0..40 {
+        ui.frame();
+    }
+    let smooth = path.nodes[2].smooth;
+    let node = view.to_screen(path.nodes[2].pos);
+    ui.click_at(node, Modifiers::default());
+    ui.click_at(node, Modifiers::default());
+    assert_eq!(path_of(&ui, 0).nodes[2].smooth, !smooth);
+}
+
+#[test]
+fn components_can_be_selected_moved_and_opened() {
+    let mut ui = Ui::new();
+    ui.open_demo();
+    ui.open_edit("period");
+    let (rune, layer) = {
+        let tab = ui.app.editor.current().unwrap();
+        (tab.rune_id, tab.layer_id)
+    };
+    let doc = ui.app.doc.as_mut().unwrap();
+    doc.edit_layer(rune, layer, |layer| {
+        layer.shapes = vec![crate::model::Shape::Component {
+            component: crate::model::Component::new("o"),
+        }];
+    });
+    ui.frame();
+    let (min, max) = font(&ui).layer_bounds(ui.layer(), 0).unwrap();
+    let stem = P::new(min.x + 30.0, (min.y + max.y) * 0.5);
+    let (_, view) = ui.canvas_view();
+    let grip = view.to_screen(stem);
+    ui.click_at(grip, Modifiers::default());
+    assert_eq!(selection(&ui), [(0, 0)]);
+    ui.drag(grip, grip + Vec2::new(40.0, -20.0), Modifiers::default());
+    let moved = font(&ui).layer_bounds(ui.layer(), 0).unwrap().0;
+    assert!((moved.x - min.x - 40.0 / view.scale as f64).abs() <= 1.0);
+    ui.key(Key::ArrowLeft, shifted());
+    let nudged = font(&ui).layer_bounds(ui.layer(), 0).unwrap().0;
+    assert!((moved.x - nudged.x - 10.0).abs() < 1e-9);
+    for _ in 0..40 {
+        ui.frame();
+    }
+    let grip = view.to_screen(P::new(nudged.x + 30.0, (min.y + max.y) * 0.5 + nudged.y - min.y));
+    ui.click_at(grip, Modifiers::default());
+    ui.click_at(grip, Modifiers::default());
+    assert_eq!(ui.app.active_rune_name(), "o", "a double click opens the base");
+}
+
+#[test]
+fn arrow_keys_nudge_wherever_the_pointer_is_but_not_while_typing() {
+    let mut ui = Ui::new();
+    ui.open_demo();
+    ui.open_edit("A");
+    let start = ui.node_pos(0, 0);
+    ui.app.editor.current_mut().unwrap().selection = vec![(0, 0)];
+    ui.pointer_moved(Pos2::new(5.0, 5.0));
+    ui.key(Key::ArrowRight, Modifiers::default());
+    ui.key(Key::ArrowUp, shifted());
+    assert_eq!(ui.node_pos(0, 0), start.add(P::new(1.0, 10.0)));
+    ui.key(Key::Z, command());
+    assert_eq!(ui.node_pos(0, 0), start.add(P::new(1.0, 0.0)), "each press is a step");
+    ui.click("metric.width_key");
+    ui.key(Key::ArrowRight, Modifiers::default());
+    assert_eq!(ui.node_pos(0, 0), start.add(P::new(1.0, 0.0)));
+}
+
+#[test]
+fn the_hand_follows_the_pointer_for_the_whole_drag() {
+    let mut ui = Ui::new();
+    ui.open_demo();
+    ui.open_edit("A");
+    ui.key(Key::H, Modifiers::default());
+    let (canvas, view) = ui.canvas_view();
+    let grip = view.to_font(canvas.center());
+    ui.drag(canvas.center(), canvas.center() + Vec2::new(150.0, 90.0), Modifiers::default());
+    let (_, view) = ui.canvas_view();
+    let now = view.to_screen(grip);
+    assert!(now.distance(canvas.center() + Vec2::new(150.0, 90.0)) < 1.0, "{now:?}");
+}
+
+#[test]
+fn locked_and_hidden_layers_cannot_be_drawn_on() {
+    let mut ui = Ui::new();
+    ui.open_demo();
+    ui.open_edit("A");
+    let (rune, layer) = {
+        let tab = ui.app.editor.current().unwrap();
+        (tab.rune_id, tab.layer_id)
+    };
+    let (_, view) = ui.canvas_view();
+    let node = view.to_screen(ui.node_pos(0, 0));
+    for hide in [false, true] {
+        let target = ui.app.doc.as_mut().unwrap().layer_mut(rune, layer).unwrap();
+        target.locked = !hide;
+        target.visible = !hide;
+        let before = ui.layer().clone();
+        ui.key(Key::V, Modifiers::default());
+        ui.drag(node, node + Vec2::new(40.0, 40.0), Modifiers::default());
+        ui.app.editor.current_mut().unwrap().selection = if hide { vec![] } else { vec![(0, 0)] };
+        ui.key(Key::ArrowUp, Modifiers::default());
+        ui.key(Key::R, Modifiers::default());
+        ui.drag(node, node + Vec2::new(40.0, 40.0), Modifiers::default());
+        ui.key(Key::P, Modifiers::default());
+        ui.click_at(node + Vec2::new(70.0, 0.0), Modifiers::default());
+        assert_eq!(*ui.layer(), before, "hidden: {hide}");
+        assert!(!ui.app.doc.as_ref().unwrap().can_undo());
+    }
+}
+
+/// The window turns the clipboard chords into events of their own.
+fn window_event(ui: &mut Ui, event: Event) {
+    ui.frame_with(vec![event], command(), false);
+    ui.frame();
+}
+
+#[test]
+fn outlines_travel_through_the_system_clipboard() {
+    let mut ui = Ui::new();
+    ui.open_demo();
+    ui.open_edit("o");
+    let ring = ui.layer().shapes.clone();
+    ui.key(Key::A, command());
+    window_event(&mut ui, Event::Cut);
+    assert!(ui.layer().shapes.is_empty());
+    ui.key(Key::Z, command());
+    assert_eq!(ui.layer().shapes, ring);
+    assert_eq!(selection(&ui).len(), 8, "undo brings the selection back");
+
+    ui.open_edit("space");
+    let text = ui.app.clipboard.take().unwrap().to_text();
+    window_event(&mut ui, Event::Paste(text));
+    assert_eq!(ui.layer().shapes, ring);
+    assert_eq!(selection(&ui).len(), 8, "what was pasted is selected");
+    window_event(&mut ui, Event::Paste("some text".to_string()));
+    assert_eq!(ui.layer().shapes, ring, "other text is not an outline");
+
+    ui.app.editor.current_mut().unwrap().selection = vec![(0, 0), (0, 1), (0, 2), (0, 3)];
+    ui.key(Key::D, command());
+    assert_eq!(ui.layer().shapes.len(), 3);
+    assert_eq!(selection(&ui), [(2, 0), (2, 1), (2, 2), (2, 3)]);
+    assert_eq!(ui.app.mode, Mode::Edit);
+}
+
+#[test]
+fn cutting_in_the_editor_never_touches_the_runes_of_the_font_view() {
+    let mut ui = Ui::new();
+    ui.open_demo();
+    let count = font(&ui).runes.len();
+    ui.app.font_view.selected = font(&ui).runes.iter().map(|rune| rune.id).collect();
+    ui.open_edit("A");
+    for event in [Event::Cut, Event::Copy] {
+        window_event(&mut ui, event);
+    }
+    ui.key(Key::Delete, Modifiers::default());
+    ui.app.actions.push(Action::ShowKerning);
+    ui.frame();
+    window_event(&mut ui, Event::Cut);
+    ui.key(Key::Delete, Modifiers::default());
+    assert_eq!(font(&ui).runes.len(), count);
+    assert!(!ui.app.doc.as_ref().unwrap().can_undo());
+}
+
+#[test]
+fn a_component_never_contains_itself_after_pasting() {
+    let mut ui = Ui::new();
+    ui.open_demo();
+    ui.open_edit("o");
+    let shapes = vec![crate::model::Shape::Component {
+        component: crate::model::Component::new("o"),
+    }];
+    let clip = Clip::Outline {
+        shapes,
+        anchors: Vec::new(),
+    };
+    let before = ui.layer().clone();
+    window_event(&mut ui, Event::Paste(clip.to_text()));
+    assert_eq!(*ui.layer(), before);
+}
+
+#[test]
+fn select_all_and_ranges_follow_the_filter() {
+    let mut ui = Ui::new();
+    ui.open_demo();
+    ui.app.font_view.search = "period".to_string();
+    ui.frame();
+    ui.key(Key::A, command());
+    let names: Vec<String> = {
+        let font = font(&ui);
+        let selected = &ui.app.font_view.selected;
+        let chosen = font.runes.iter().filter(|rune| selected.contains(&rune.id));
+        chosen.map(|rune| rune.name.clone()).collect()
+    };
+    assert!(!names.is_empty() && names.iter().all(|name| name.contains("period")), "{names:?}");
+
+    let visible = [1, 2, 3, 4, 5, 6];
+    let mut view = crate::app::FontViewState::new();
+    let plain = Modifiers::default();
+    view.click(2, plain, &visible);
+    view.click(5, shifted(), &visible);
+    view.click(3, shifted(), &visible);
+    let mut selected = view.selected.clone();
+    selected.sort_unstable();
+    assert_eq!(selected, [2, 3, 4, 5]);
+    view.click(6, command(), &visible);
+    view.click(3, command(), &visible);
+    assert!(view.selected.contains(&6) && !view.selected.contains(&3));
+    view.click(1, plain, &visible);
+    assert_eq!(view.selected, [1]);
+}
+
+#[test]
+fn a_double_click_in_the_list_opens_the_rune() {
+    let mut ui = Ui::new();
+    ui.open_demo();
+    ui.app.font_view.grid_mode = 1;
+    ui.frame();
+    ui.double_click("row.A");
+    assert_eq!(ui.app.mode, Mode::Edit);
+    assert_eq!(ui.app.active_rune_name(), "A");
+}
+
+#[test]
+fn dropped_and_passed_files_open_like_any_other() {
+    let mut ui = Ui::new();
+    let dir = temp_dir();
+    let ttf = dir.join("Dropped.ttf");
+    let mut source = crate::demo::build_demo_font();
+    source.family_name = "Dropped".to_string();
+    std::fs::write(&ttf, crate::opentype::build_ttf(&source, 0).unwrap()).unwrap();
+    ui.app.open_path(ttf.clone());
+    assert_eq!(font(&ui).family_name, "Dropped");
+    let doc = ui.app.doc.as_ref().unwrap();
+    assert!(doc.path.is_none() && doc.dirty, "saving must not overwrite the font");
+    let _ = std::fs::remove_file(&ttf);
+}
+
+fn drawn_box(ui: &Ui) -> (P, P) {
+    let layer = ui.layer();
+    font(ui).layer_bounds(layer, layer.master).unwrap()
+}
+
+fn type_number(ui: &mut Ui, field: &str, digits: &[&str]) {
+    ui.click(field);
+    ui.key(Key::A, command());
+    for digit in digits {
+        ui.type_text(digit);
+    }
+    ui.key(Key::Enter, Modifiers::default());
+    ui.frame();
+}
+
+#[test]
+fn the_inspector_moves_resizes_turns_and_aligns() {
+    let mut ui = Ui::new();
+    ui.open_demo();
+    ui.open_edit("o");
+    let original = ui.layer().clone();
+    let (min, _) = drawn_box(&ui);
+    type_number(&mut ui, "selection.width", &["2", "0", "0"]);
+    let (low, high) = drawn_box(&ui);
+    assert!((high.x - low.x - 200.0).abs() < 1e-6 && (low.x - min.x).abs() < 1e-6);
+    type_number(&mut ui, "selection.width", &["0"]);
+    assert_eq!(drawn_box(&ui), (low, high), "a width of zero is ignored");
+    type_number(&mut ui, "selection.y", &["-", "5"]);
+    assert!((drawn_box(&ui).0.y + 5.0).abs() < 1e-6);
+    ui.key(Key::Z, command());
+    ui.key(Key::Z, command());
+    assert_eq!(*ui.layer(), original);
+
+    ui.open_edit("A");
+    let letter = ui.layer().clone();
+    for name in ["rotate_left", "rotate_right", "flip_vertical"] {
+        ui.click(&format!("selection.{name}"));
+        assert_ne!(*ui.layer(), letter, "{name}");
+        if name != "rotate_left" {
+            ui.key(Key::Z, command());
+        }
+        if name == "rotate_right" {
+            ui.key(Key::Z, command());
+        }
+    }
+    assert_eq!(*ui.layer(), letter);
+
+    ui.open_edit("o");
+    ui.click("contour.1");
+    let (inner, _) = ui.layer().shapes[1].bbox().unwrap();
+    type_number(&mut ui, "selection.x", &["0"]);
+    assert_eq!(ui.layer().shapes[1].bbox().unwrap().0.x, 0.0);
+    assert_eq!(ui.layer().shapes[0], original.shapes[0], "only the selection moves");
+    assert!(inner.x > 0.0);
+    ui.app.editor.select(ui.layer().full_selection());
+    ui.frame();
+    ui.click("selection.align_center");
+    let middle = |index: usize| {
+        let (low, high) = ui.layer().shapes[index].bbox().unwrap();
+        low.x + high.x
+    };
+    assert!((middle(0) - middle(1)).abs() <= 1.0);
+}
+
+#[test]
+fn filters_apply_to_the_selection_with_one_undo_step() {
+    let mut ui = Ui::new();
+    ui.open_demo();
+    ui.open_edit("o");
+    let original = ui.layer().clone();
+    let (min, _) = drawn_box(&ui);
+    ui.click("filter.offset");
+    assert!((min.x - drawn_box(&ui).0.x - 10.0).abs() <= 1.0);
+    assert!(ui.layer().shapes[1].bbox().unwrap().0.x > original.shapes[1].bbox().unwrap().0.x);
+    ui.key(Key::Z, command());
+    assert_eq!(*ui.layer(), original);
+
+    ui.open_edit("H");
+    let corners = ui.layer().shapes.iter().map(|shape| match shape {
+        crate::model::Shape::Path { path } => path.nodes.len(),
+        _ => 0,
+    });
+    let corners: usize = corners.sum();
+    ui.app.editor.select(vec![(0, 0)]);
+    ui.frame();
+    ui.click("filter.round");
+    let nodes = ui.layer().full_selection().len();
+    assert_eq!(nodes, corners + 1, "one corner became two nodes");
+}
+
+#[test]
+fn components_are_found_added_and_placed_in_the_inspector() {
+    let mut ui = Ui::new();
+    ui.open_demo();
+    ui.open_edit("A");
+    let shapes = ui.layer().shapes.len();
+    ui.click("component.add");
+    ui.click("component.search");
+    ui.type_text("o");
+    ui.frame();
+    assert!(hits::get("component.pick.A").is_none(), "A cannot contain itself");
+    ui.click("component.pick.o");
+    assert_eq!(ui.layer().shapes.len(), shapes + 1);
+    assert_eq!(selection(&ui), [(shapes, 0)]);
+    type_number(&mut ui, &format!("component.{shapes}.x"), &["4", "0"]);
+    type_number(&mut ui, &format!("component.{shapes}.width"), &["5", "0"]);
+    let placed = |ui: &Ui| match &ui.layer().shapes[shapes] {
+        crate::model::Shape::Component { component } => component.transform,
+        _ => panic!("no component"),
+    };
+    assert_eq!((placed(&ui).tx, placed(&ui).a, placed(&ui).d), (40.0, 0.5, 1.0));
+    ui.key(Key::Z, command());
+    assert_eq!((placed(&ui).tx, placed(&ui).a), (40.0, 1.0));
+}
+
+#[test]
+fn layers_between_the_masters_are_added_and_moved() {
+    let mut ui = Ui::new();
+    ui.open_demo();
+    ui.open_edit("o");
+    assert!(hits::get("layer.add_intermediate").is_none(), "one master has no between");
+    {
+        let font = &mut ui.app.doc.as_mut().unwrap().font;
+        font.axes.weight = true;
+        font.masters[0].weight = 400.0;
+        let bold = font.duplicate_master(0).unwrap();
+        font.masters[bold].weight = 800.0;
+    }
+    ui.frame();
+    ui.click("layer.add_intermediate");
+    assert_eq!(ui.layer().condition, "{600}");
+    ui.click("layer.condition");
+    ui.key(Key::A, command());
+    ui.type_text("500");
+    ui.key(Key::Enter, Modifiers::default());
+    ui.frame();
+    assert_eq!(ui.layer().condition, "{500}");
+    ui.click("layer.add_alternate");
+    assert_eq!(ui.layer().condition, "[wght>=600]");
+    ui.click("layer.name");
+    ui.key(Key::A, command());
+    ui.type_text("Open");
+    ui.key(Key::Enter, Modifiers::default());
+    ui.frame();
+    assert_eq!(ui.layer().name, "Open");
+    ui.key(Key::Z, command());
+    ui.key(Key::Z, command());
+    assert_eq!(ui.layer().kind, crate::model::LayerKind::Master, "the tab finds another layer");
+}
+
+#[test]
+fn the_text_preview_follows_the_drawing_and_the_design_space() {
+    let mut ui = Ui::new();
+    ui.open_demo();
+    {
+        let font = &mut ui.app.doc.as_mut().unwrap().font;
+        font.axes.weight = true;
+        font.masters[0].weight = 400.0;
+        let bold = font.duplicate_master(0).unwrap();
+        font.masters[bold].weight = 800.0;
+        font.masters[bold].name = "Heavy".to_string();
+    }
+    ui.key(Key::T, command_shift());
+    ui.frame();
+    assert!(ui.app.proof.open && ui.app.mode == Mode::Font);
+    ui.click("proof.text");
+    ui.key(Key::A, command());
+    ui.type_text("HoH/A q");
+    assert_eq!(ui.app.proof.text, "HoH/A q");
+    assert_eq!(ui.app.proof.location, [400.0]);
+    ui.click("proof.place.Heavy");
+    assert_eq!(ui.app.proof.location, [800.0]);
+    let axis = ui.hit("proof.axis.wght");
+    ui.click_at(Pos2::new(axis.left() + 3.0, axis.center().y), Modifiers::default());
+    assert!(ui.app.proof.location[0] < 500.0, "{:?}", ui.app.proof.location);
+
+    // A master that does not fit is named, and the preview goes on.
+    let font = &mut ui.app.doc.as_mut().unwrap().font;
+    let rune = font.runes.iter_mut().find(|rune| rune.name == "o").unwrap();
+    rune.master_layer_mut(1).unwrap().shapes.pop();
+    ui.frame();
+    ui.frame();
+    assert!(hits::get("proof.paper").is_some());
+
+    // The window belongs to the document and makes room for dialogs.
+    ui.app.actions.push(Action::FontInfo);
+    ui.frame();
+    ui.frame();
+    assert!(hits::get("proof.paper").is_none());
+    ui.key(Key::Escape, Modifiers::default());
+    ui.frame();
+    assert!(hits::get("proof.paper").is_some());
+}
+
+#[test]
+fn findings_lead_to_the_contour_and_can_be_fixed() {
+    let mut ui = Ui::new();
+    ui.open_demo();
+    {
+        let font = &mut ui.app.doc.as_mut().unwrap().font;
+        let rune = font.runes.iter_mut().find(|rune| rune.name == "H").unwrap();
+        let open = crate::model::RPath::new(
+            vec![
+                crate::model::Node::corner(0.0, 0.0),
+                crate::model::Node::corner(90.0, 0.0),
+                crate::model::Node::corner(90.0, 90.0),
+            ],
+            false,
+        );
+        if let crate::model::Shape::Path { path } = &mut rune.layers[0].shapes[0] {
+            path.reverse_direction();
+        }
+        rune.layers[0].shapes.push(crate::model::Shape::Path { path: open });
+    }
+    ui.app.actions.push(Action::CheckFont);
+    ui.frame();
+    ui.frame();
+    ui.click("check.OpenContour");
+    ui.click("check.OpenContour.0");
+    assert_eq!((ui.app.mode, ui.app.active_rune_name()), (Mode::Edit, "H".to_string()));
+    let last = ui.layer().shapes.len() - 1;
+    assert_eq!(selection(&ui), [(last, 0), (last, 1), (last, 2)]);
+
+    ui.click("check.fix.Direction");
+    assert!(hits::get("check.Direction").is_none(), "the list is up to date");
+    ui.key(Key::Z, command());
+    ui.frame();
+    assert!(hits::get("check.Direction").is_some());
+}
+
+#[test]
+fn accented_letters_are_built_with_a_shortcut() {
+    let mut ui = Ui::new();
+    ui.open_demo();
+    let ids: Vec<u64> = {
+        let doc = ui.app.doc.as_mut().unwrap();
+        let mark = doc.add_rune("dieresiscomb", Some(0x308));
+        let layer = doc.rune(mark).unwrap().layers[0].id;
+        doc.add_rectangle(mark, layer, 0.0, 560.0, 80.0, 80.0);
+        vec![doc.add_rune("odieresis", Some(0xF6)), doc.add_rune("Adieresis", Some(0xC4))]
+    };
+    ui.app.font_view.selected = ids.clone();
+    ui.frame();
+    ui.key(Key::D, command_shift());
+    let built = |id: &u64| font(&ui).runes.iter().find(|rune| rune.id == *id).unwrap().layers[0].shapes.len();
+    assert_eq!(ids.iter().map(built).collect::<Vec<_>>(), [2, 2]);
+    assert_eq!(font(&ui).runes.len(), 15, "nothing was duplicated");
+}
+
+#[test]
+fn a_new_em_square_scales_the_drawings_when_wanted() {
+    for scale in [true, false] {
+        let mut ui = Ui::new();
+        ui.open_demo();
+        let before = font(&ui).clone();
+        ui.app.actions.push(Action::FontInfo);
+        ui.frame();
+        ui.frame();
+        assert!(hits::get("fontinfo.scale").is_none());
+        type_number(&mut ui, "fontinfo.units", &["2", "0", "0", "0"]);
+        if !scale {
+            ui.click("fontinfo.scale");
+        }
+        ui.click("Fertig");
+        let factor = if scale { 2.0 } else { 1.0 };
+        assert_eq!(font(&ui).units_per_em, 2000.0);
+        let width = |font: &crate::model::Font| font.rune_by_name("H").unwrap().layers[0].width;
+        assert_eq!(width(font(&ui)), width(&before) * factor);
+        ui.key(Key::Z, command());
+        assert_eq!(*font(&ui), before);
+    }
+}
+
+#[test]
+fn the_start_window_asks_before_it_replaces_unsaved_work() {
+    let mut ui = Ui::new();
+    ui.open_demo();
+    ui.app.doc.as_mut().unwrap().mark_dirty();
+    ui.app.mode = Mode::Start;
+    ui.frame();
+    ui.click("Neu aus Runensätzen…");
+    assert!(matches!(ui.app.modal, Modal::UnsavedChanges));
+}
+
+#[test]
+fn rune_sets_are_added_to_an_open_font_without_repeating_characters() {
+    let mut ui = Ui::new();
+    ui.open_demo();
+    let known = font(&ui).runes.len();
+    ui.app.font_view.status = Some(crate::ui::fontview::Status::Drawn);
+    ui.app.actions.push(Action::AddSets);
+    ui.frame();
+    ui.frame();
+    ui.click("newdoc.set.basic-latin");
+    ui.click("Runen hinzufügen");
+    assert_eq!(font(&ui).runes.len(), 95, "A, H, o and the others are there already");
+    assert_eq!(ui.app.font_view.selected.len(), 95 - known);
+    assert_eq!(ui.app.font_view.status, None, "the new runes are visible");
+    ui.key(Key::Z, command());
+    assert_eq!(font(&ui).runes.len(), known);
+}
+
+#[test]
+fn the_sidebar_filters_by_status_and_tag() {
+    use crate::ui::fontview::{visible_runes, Status};
+    let mut ui = Ui::new();
+    ui.open_demo();
+    let empty = {
+        let doc = ui.app.doc.as_mut().unwrap();
+        let empty = doc.add_rune("B", Some(0x42));
+        doc.edit_rune(empty, |rune| rune.tags = vec!["todo".to_string()]);
+        empty
+    };
+    ui.frame();
+    let shown = |ui: &Ui| visible_runes(font(ui), &ui.app.font_view);
+    ui.click("sidebar.status.NotDrawn");
+    assert_eq!(shown(&ui), [empty], "the space counts as finished");
+    ui.click("sidebar.status.NotDrawn");
+    assert_eq!(shown(&ui).len(), font(&ui).runes.len());
+    assert!(hits::get("sidebar.status.Incompatible").is_none());
+    ui.click("sidebar.tag.todo");
+    assert_eq!(shown(&ui), [empty]);
+    ui.app.doc.as_mut().unwrap().edit_rune(empty, |rune| rune.tags.clear());
+    ui.frame();
+    assert_eq!(ui.app.font_view.tag, None);
+    ui.app.font_view.status = Some(Status::Uppercase);
+    let names: Vec<&str> = shown(&ui)
+        .into_iter()
+        .filter_map(|id| font(&ui).runes.iter().find(|rune| rune.id == id))
+        .map(|rune| rune.name.as_str())
+        .collect();
+    assert!(names.contains(&"A") && !names.contains(&"o") && !names.contains(&"period"));
+}
+
+#[test]
+fn the_dark_palette_is_chosen_in_the_preferences() {
+    let mut ui = Ui::new();
+    ui.open_demo();
+    ui.app.actions.push(Action::Preferences);
+    ui.frame();
+    ui.frame();
+    ui.click("prefs.appearance.Dark");
+    assert!(crate::theme::is_dark() && ui.ctx.style().visuals.dark_mode);
+    ui.click("prefs.appearance.Light");
+    assert!(!crate::theme::is_dark());
+}
+
+fn secondary_click(ui: &mut Ui, pos: Pos2) {
+    ui.time += 0.5;
+    ui.pointer_moved(pos);
+    for pressed in [true, false] {
+        ui.frame_with(
+            vec![Event::PointerButton {
+                pos,
+                button: PointerButton::Secondary,
+                pressed,
+                modifiers: Modifiers::default(),
+            }],
+            Modifiers::default(),
+            false,
+        );
+    }
+    ui.frame();
+}
+
+#[test]
+fn the_canvas_menu_acts_on_what_was_right_clicked() {
+    let mut ui = Ui::new();
+    ui.open_demo();
+    ui.open_edit("H");
+    ui.app.editor.select(Vec::new());
+    ui.frame();
+    let (_, view) = ui.canvas_view();
+    let area = |ui: &Ui| match &ui.layer().shapes[0] {
+        crate::model::Shape::Path { path } => path.signed_area(),
+        _ => panic!("not a path"),
+    };
+    let before = area(&ui);
+
+    // The node under the pointer becomes the selection, and the menu opens.
+    let node = view.to_screen(ui.node_pos(0, 1));
+    secondary_click(&mut ui, node);
+    assert_eq!(ui.app.editor.current().unwrap().selection, vec![(0, 1)]);
+    ui.click("canvas.menu.reverse_direction");
+    assert!((area(&ui) + before).abs() < 1e-6, "the contour turned around");
+    assert!(hits::get("canvas.menu.reverse_direction").is_none(), "the menu closed");
+    // Reversing renumbers the nodes; the selection follows its node.
+    let selection = ui.app.editor.current().unwrap().selection.clone();
+    assert_eq!(selection.len(), 1);
+
+    // Empty space keeps the selection, so the menu acts on it.
+    let (canvas, _) = ui.canvas_view();
+    secondary_click(&mut ui, canvas.left_top() + Vec2::splat(20.0));
+    assert_eq!(ui.app.editor.current().unwrap().selection, selection);
+    ui.click("canvas.menu.delete");
+    let nodes = match &ui.layer().shapes[0] {
+        crate::model::Shape::Path { path } => path.nodes.len(),
+        _ => panic!("not a path"),
+    };
+    let original = crate::demo::build_demo_font();
+    let h = original.rune_by_name("H").unwrap().master_layer(0).unwrap();
+    let crate::model::Shape::Path { path } = &h.shapes[0] else { panic!("not a path") };
+    assert_eq!(nodes, path.nodes.len() - 1);
+}
+
+#[test]
+fn a_long_tab_strip_scrolls_and_keeps_the_active_tab_in_view() {
+    let mut ui = Ui::new();
+    ui.open_demo();
+    let doc = ui.app.doc.as_mut().unwrap();
+    let mut ids = Vec::new();
+    for number in 0..30 {
+        let id = doc.font.take_id();
+        let mut rune = crate::model::Rune::new(id, format!("extra{number:02}"), None);
+        rune.layers.push(crate::model::Layer::new_master(doc.font.take_id(), "Regular", 0, 500.0));
+        doc.font.runes.push(rune);
+        ids.push(id);
+    }
+    for id in ids {
+        ui.app.open_in_editor(id);
+    }
+    for _ in 0..40 {
+        ui.frame();
+    }
+    let last = format!("tab.{}", ui.app.editor.tabs.len() - 1);
+    let strip = hits::clip(&last).unwrap();
+    assert!(strip.right() < SCREEN.x, "the add button keeps its place");
+    assert!(strip.contains(ui.hit(&last).center()), "the active tab is in view");
+    assert!(!strip.contains(ui.hit("tab.0").center()));
+
+    // The ordinary wheel scrolls the strip back to the first tab.
+    ui.pointer_moved(strip.center());
+    ui.frame_with(
+        vec![Event::MouseWheel {
+            unit: egui::MouseWheelUnit::Point,
+            delta: Vec2::new(0.0, 10_000.0),
+            modifiers: Modifiers::default(),
+        }],
+        Modifiers::default(),
+        false,
     );
+    for _ in 0..40 {
+        ui.frame();
+    }
+    assert!(strip.contains(ui.hit("tab.0").center()));
+    ui.click("tab.0");
+    assert_eq!(ui.app.editor.active, 0);
+
+    // A middle click closes a tab.
+    let count = ui.app.editor.tabs.len();
+    let pos = ui.hit("tab.1").center();
+    ui.time += 0.5;
+    for pressed in [true, false] {
+        ui.frame_with(
+            vec![Event::PointerButton {
+                pos,
+                button: PointerButton::Middle,
+                pressed,
+                modifiers: Modifiers::default(),
+            }],
+            Modifiers::default(),
+            false,
+        );
+    }
+    ui.frame();
+    assert_eq!(ui.app.editor.tabs.len(), count - 1);
+}
+
+#[test]
+fn control_tab_walks_through_the_tabs_both_ways() {
+    let mut ui = Ui::new();
+    ui.open_demo();
+    for rune in ["A", "H", "o"] {
+        ui.open_edit(rune);
+    }
+    let backwards = Modifiers {
+        shift: true,
+        ..Modifiers::CTRL
+    };
+    for (modifiers, name) in [(Modifiers::CTRL, "A"), (backwards, "o"), (backwards, "H")] {
+        ui.key(Key::Tab, modifiers);
+        assert_eq!(ui.app.active_rune_name(), name);
+    }
+}
+
+#[test]
+fn undo_closes_tabs_of_runes_that_no_longer_exist() {
+    let mut ui = Ui::new();
+    ui.open_demo();
+    ui.open_edit("A");
+    let id = ui.app.doc.as_mut().unwrap().add_rune("new", None);
+    ui.app.open_in_editor(id);
+    ui.frame();
+    assert_eq!(ui.app.editor.tabs.len(), 2);
+    ui.key(Key::Z, command());
+    assert_eq!(ui.app.editor.tabs.len(), 1);
+    assert_eq!(ui.app.active_rune_name(), "A");
 }
 
 #[test]
@@ -1164,6 +2013,7 @@ fn project_file_roundtrip_through_the_app_restores_complete_state() {
     font.kerning.clear();
     font.kerning.push(crate::model::KerningPair::glyph("A", "V", -70.0));
 
+    font.sync_sidebearings();
     let path = sample_path("app-complete.runes");
     let mut doc = Document::new(font.clone());
     doc.active_master = bold;
@@ -1304,6 +2154,7 @@ fn import_commands_guard_unsaved_changes() {
     for (action, pending) in [
         (Action::ImportOpenType, "ImportOpenType"),
         (Action::ImportUfo, "ImportUfo"),
+        (Action::ImportGlyphs, "ImportGlyphs"),
     ] {
         ui.app.actions.push(action);
         ui.frame();
@@ -1385,7 +2236,7 @@ fn wheel_zoom_changes_scale_and_hit_testing_stays_consistent() {
     ui.frame();
     let after_plain = ui.app.editor.current().unwrap();
     assert_eq!(after_plain.zoom, zoom_before, "wheel without modifier pans");
-    assert_ne!(after_plain.center, center_before);
+    assert!(after_plain.center.y > center_before.y, "scrolling up shows what is above");
 
     // Ctrl+wheel zooms around the pointer.
     for _ in 0..6 {
@@ -1598,6 +2449,11 @@ fn add_extremes_from_path_menu_is_undoable_and_survives_reload() {
         }
     }
 
+    // Turned, the curves have their extremes between the nodes.
+    let (rune, id) = (ui.app.editor.current().unwrap().rune_id, ui.layer().id);
+    let layer = ui.app.doc.as_mut().unwrap().layer_mut(rune, id).unwrap();
+    let all = layer.full_selection();
+    layer.transform_selection(&all, crate::drawing::rotation(0.4));
     let before = nodes(&ui);
     ui.click("menu.path");
     ui.click("path.add_extremes");
@@ -2033,7 +2889,7 @@ fn release_audit_full_journey_survives_restart_and_exports() {
     // First session: create from the start window, add a rune, edit geometry,
     // undo/redo, and save through the real shortcuts.
     let mut first = Ui::new();
-    first.click("Erste Schritte");
+    first.click("Neu aus Runensätzen…");
     assert!(matches!(first.app.modal, Modal::NewDocument(_)));
     first.click("Dokument erstellen");
     assert_eq!(first.app.mode, Mode::Font);
@@ -2076,6 +2932,7 @@ fn release_audit_full_journey_survives_restart_and_exports() {
     first.key(Key::S, command_shift());
     assert!(project.exists(), "Save As writes the project");
     assert!(!first.app.doc.as_ref().unwrap().dirty);
+    first.app.doc.as_mut().unwrap().font.sync_sidebearings();
     let expected_font = first.app.doc.as_ref().unwrap().font.clone();
     drop(first);
 
@@ -2378,18 +3235,6 @@ fn remove_overlap_cleans_selected_contours_and_undo_restores_selection() {
         .unwrap()
         .add_rectangle(rune_id, layer_id, 250.0, 100.0, 300.0, 300.0);
     let added = base_count;
-    if let Some(crate::model::Shape::Path { path }) = ui
-        .app
-        .doc
-        .as_mut()
-        .unwrap()
-        .layer_mut(rune_id, layer_id)
-        .unwrap()
-        .shapes
-        .get_mut(added)
-    {
-        path.reverse();
-    }
     let selection_before = vec![(0, 0), (added, 0)];
     if let Some(tab) = ui.app.editor.current_mut() {
         tab.selection = selection_before.clone();
@@ -3097,8 +3942,8 @@ fn cff_export_and_open_type_import_work_through_the_real_dialogs() {
     assert!(matches!(
         ui.app.modal,
         Modal::ExportFont(ref state)
-            if state.format == crate::ui::dialogs::ExportFormat::OpenTypeCff
-                && state.mode == crate::ui::dialogs::ExportMode::Static
+            if state.request.flavour == crate::opentype::Flavour::Cff
+                && matches!(state.request.scope, crate::fontexport::Scope::Master(_))
     ));
     let otf_path = sample_path("Runes-Test.otf");
     ui.app.dialogs.set_save(&otf_path);
@@ -3150,6 +3995,50 @@ fn ufo_export_and_import_work_through_the_real_dialogs() {
     assert!(doc.dirty);
     assert!(doc.font.rune_by_name("A").is_some());
     let _ = std::fs::remove_dir_all(&ufo);
+}
+
+#[test]
+fn glyphs_sources_open_as_unsaved_documents() {
+    const SOURCE: &str = r#"{
+.formatVersion = 3;
+axes = ({name = Weight; tag = wght;});
+familyName = "Moved \"Over\"";
+fontMaster = (
+{axesValues = (300); id = m1; name = Light;},
+{axesValues = (700); id = m2; name = Bold;}
+);
+glyphs = (
+{glyphname = H; unicode = 72; layers = (
+{layerId = m1; width = 600; shapes = ({closed = 1; nodes = ((500,0,l),(500,700,l),(100,700,l),(100,0,l));});},
+{layerId = m2; width = 640; shapes = ({closed = 1; nodes = ((540,0,l),(540,700,l),(100,700,l),(100,0,l));});}
+);},
+{glyphname = Hbar; layers = ({layerId = m1; width = 600; shapes = ({ref = H;});});}
+);
+}"#;
+    let mut ui = Ui::new();
+    ui.open_demo();
+    let path = sample_path("Runes-Interaction.glyphs");
+    std::fs::write(&path, SOURCE).unwrap();
+    ui.app.open_path(path.clone());
+    ui.frame();
+    let doc = ui.app.doc.as_ref().expect("imported Glyphs source");
+    assert!(doc.dirty, "an imported source is unsaved");
+    assert!(doc.path.is_none(), "saving must not overwrite the source");
+    assert_eq!(doc.font.family_name, "Moved \"Over\"");
+    assert_eq!(doc.font.masters.len(), 2);
+    let names: Vec<&str> = doc.font.runes.iter().map(|rune| rune.name.as_str()).collect();
+    assert_eq!(names, ["H", "Hbar"]);
+    let h = doc.font.rune_by_name("H").unwrap();
+    assert_eq!(h.unicode, Some(0x48));
+    assert_eq!((h.base_width(0), h.base_width(1)), (600.0, 640.0));
+    assert_eq!(ui.app.mode, Mode::Font);
+
+    // A broken source leaves the open document alone and says why.
+    std::fs::write(&path, "{ familyName = ;").unwrap();
+    ui.app.open_path(path.clone());
+    assert_eq!(ui.app.doc.as_ref().unwrap().font.family_name, "Moved \"Over\"");
+    assert!(ui.app.toast.as_ref().is_some_and(|(text, _)| text.contains("Zeile 1")));
+    let _ = std::fs::remove_file(&path);
 }
 
 #[test]
@@ -3654,7 +4543,7 @@ fn variable_export_dialog_writes_fvar_gvar_and_document_roundtrips() {
     ui.frame();
     assert!(matches!(
         &ui.app.modal,
-        Modal::ExportFont(state) if state.mode == crate::ui::dialogs::ExportMode::Variable
+        Modal::ExportFont(state) if state.request.scope == crate::fontexport::Scope::Variable
     ));
     let ttf_path = sample_path("Runes-Variable.ttf");
     ui.app.dialogs.set_save(&ttf_path);
@@ -3669,71 +4558,18 @@ fn variable_export_dialog_writes_fvar_gvar_and_document_roundtrips() {
             String::from_utf8_lossy(tag)
         );
     }
-    let fvar = font_table(&bytes, b"fvar");
-    assert_eq!(font_u16(fvar, 8), 3, "wght, wdth and CSTM");
-    assert_eq!(font_u16(fvar, 12), 1, "named instance");
-    assert_eq!(&fvar[16..20], b"wght");
-    assert_eq!(&fvar[36..40], b"wdth");
-    assert_eq!(&fvar[56..60], b"CSTM");
-    let instance_at = 16 + 3 * 20;
-    assert_eq!(font_u32(fvar, instance_at + 4), 700 * 65_536);
-    assert_eq!(font_u32(fvar, instance_at + 8), 125 * 65_536);
-    assert_eq!(font_u32(fvar, instance_at + 12), 65_536);
-
-    let gvar = font_table(&bytes, b"gvar");
-    assert_eq!(font_u16(gvar, 4), 3);
-    assert_eq!(font_u16(gvar, 12), font_u16(font_table(&bytes, b"maxp"), 4));
-    let cmap = font_table(&bytes, b"cmap");
-    let glyf = font_table(&bytes, b"glyf");
-    let loca = font_table(&bytes, b"loca");
-    let gid = font_cmap_glyph(cmap, b'A' as u16).expect("A mapping") as usize;
-    let glyph_start = font_u32(loca, gid * 4) as usize;
-    let contours = i16::from_be_bytes([glyf[glyph_start], glyf[glyph_start + 1]]) as usize;
-    let points = if contours == 0 {
-        0
-    } else {
-        font_u16(glyf, glyph_start + 10 + (contours - 1) * 2) as usize + 1
-    };
-    let data_start = font_u32(gvar, 16) as usize;
-    let long_offsets = font_u16(gvar, 14) & 1 != 0;
-    let gvar_offset = |index: usize| -> usize {
-        if long_offsets {
-            font_u32(gvar, 20 + index * 4) as usize
-        } else {
-            font_u16(gvar, 20 + index * 2) as usize * 2
-        }
-    };
-    let glyph_start = data_start + gvar_offset(gid);
-    let glyph_end = data_start + gvar_offset(gid + 1);
-    let glyph_data = &gvar[glyph_start..glyph_end];
-    assert!(!glyph_data.is_empty(), "A has gvar data");
-    let tuples = font_u16(glyph_data, 0) as usize & 0x0fff;
-    let mut data_cursor = font_u16(glyph_data, 2) as usize;
-    for index in 0..tuples {
-        let header = 4 + index * (4 + 2 * 3);
-        let size = font_u16(glyph_data, header) as usize;
-        assert_eq!(font_u16(glyph_data, header + 2) & 0x8000, 0x8000);
-        let end = data_cursor + size;
-        let mut cursor = data_cursor;
-        assert_eq!(gvar_skip_points(&glyph_data[..end], &mut cursor), points + 4);
-        assert_eq!(gvar_point_deltas(&glyph_data[..end], &mut cursor, points + 4), points + 4);
-        assert_eq!(gvar_point_deltas(&glyph_data[..end], &mut cursor, points + 4), points + 4);
-        assert_eq!(cursor, end);
-        data_cursor = end;
+    let mut face = ttf_parser::Face::parse(&bytes, 0).expect("variable font parses");
+    let axes: Vec<String> =
+        face.variation_axes().into_iter().map(|axis| axis.tag.to_string()).collect();
+    assert_eq!(axes, ["wght", "wdth", "CSTM"]);
+    let glyph = face.glyph_index('A').expect("A mapping");
+    let regular = face.glyph_hor_advance(glyph).unwrap();
+    let outline = face.glyph_bounding_box(glyph).unwrap();
+    for (tag, value) in [(b"wght", 700.0), (b"wdth", 125.0), (b"CSTM", 1.0)] {
+        face.set_variation(ttf_parser::Tag::from_bytes(tag), value).unwrap();
     }
-    let hvar = font_table(&bytes, b"HVAR");
-    let ivs = font_u32(hvar, 4) as usize;
-    assert_eq!(font_u16(hvar, ivs), 1, "HVAR item variation store format");
-    let item_data = ivs + font_u32(hvar, ivs + 8) as usize;
-    assert_eq!(font_u16(hvar, item_data), font_u16(font_table(&bytes, b"maxp"), 4));
-    assert_eq!(font_u16(hvar, item_data + 2), 1, "one advance region");
-    assert_eq!(font_u16(hvar, item_data + 4), 1, "one advance region index");
-    let delta_at = item_data + 6 + 2 + gid * 2;
-    assert_eq!(
-        i16::from_be_bytes([hvar[delta_at], hvar[delta_at + 1]]),
-        40,
-        "HVAR advance delta matches the gvar phantom points"
-    );
+    assert_eq!(face.glyph_hor_advance(glyph), Some(regular + 40));
+    assert_eq!(face.glyph_bounding_box(glyph).unwrap().x_min, outline.x_min + 110);
     assert!(!ui.app.doc.as_ref().unwrap().dirty, "export is read-only");
 
     let reopened = Document::open(&document_path).expect("reopen variable document");
@@ -4287,6 +5123,79 @@ fn automatic_alignment_tracks_a_dragged_source_and_locks_keyed_handles() {
     assert_eq!(ui.app.doc.as_ref().unwrap().font.rune_by_name("A").unwrap().master_layer(0).unwrap().width, followed);
 }
 
+fn sidebearing(ui: &Ui, name: &str) -> f64 {
+    let font = &ui.app.doc.as_ref().unwrap().font;
+    font.sidebearings(font.rune_by_name(name).unwrap().master_layer(0).unwrap(), 0)
+        .0
+}
+
+#[test]
+fn inspector_fields_commit_and_survive_a_changed_selection() {
+    let mut ui = Ui::new();
+    ui.open_demo();
+    let id = |ui: &Ui, name: &str| ui.app.doc.as_ref().unwrap().font.rune_by_name(name).unwrap().id;
+    let (a, h) = (id(&ui, "A"), id(&ui, "H"));
+    ui.app.font_view.selected = vec![a];
+    ui.frame();
+
+    // Enter commits the name.
+    ui.click("inspector.rune_name");
+    ui.key(Key::A, command());
+    ui.type_text("Alpha");
+    assert_eq!(ui.app.doc.as_ref().unwrap().rune(a).unwrap().name, "A");
+    ui.key(Key::Enter, Modifiers::default());
+    assert_eq!(ui.app.doc.as_ref().unwrap().rune(a).unwrap().name, "Alpha");
+
+    // Escape drops the text.
+    ui.click("inspector.rune_name");
+    ui.type_text("X");
+    ui.key(Key::Escape, Modifiers::default());
+    assert_eq!(ui.app.doc.as_ref().unwrap().rune(a).unwrap().name, "Alpha");
+
+    // Selecting another rune keeps what was typed.
+    ui.click("inspector.unicode");
+    ui.key(Key::A, command());
+    ui.type_text("0041 0391");
+    ui.app.font_view.selected = vec![h];
+    ui.pointer_moved(Pos2::new(700.0, 890.0));
+    ui.ctx.memory_mut(|memory| {
+        if let Some(focused) = memory.focused() {
+            memory.surrender_focus(focused);
+        }
+    });
+    ui.frame();
+    let rune = ui.app.doc.as_ref().unwrap().rune(a).unwrap().clone();
+    assert_eq!(rune.unicode, Some(0x41));
+    assert_eq!(rune.extra_unicodes, vec![0x391]);
+    ui.key(Key::Z, command());
+    ui.key(Key::Z, command());
+    assert_eq!(ui.app.doc.as_ref().unwrap().rune(a).unwrap().name, "A");
+    assert!(!ui.app.doc.as_ref().unwrap().can_undo());
+}
+
+#[test]
+fn number_fields_accept_signs_and_count_as_one_step() {
+    let mut ui = Ui::new();
+    ui.open_demo();
+    let h = ui.app.doc.as_ref().unwrap().font.rune_by_name("H").unwrap().id;
+    ui.app.font_view.selected = vec![h];
+    ui.frame();
+    let before = sidebearing(&ui, "H");
+    ui.click("metric.lsb");
+    ui.key(Key::A, command());
+    for text in ["-", "1", "2"] {
+        ui.type_text(text);
+    }
+    assert_eq!(sidebearing(&ui, "H"), -12.0);
+    ui.key(Key::ArrowUp, Modifiers::default());
+    assert_eq!(sidebearing(&ui, "H"), -11.0);
+    ui.key(Key::Enter, Modifiers::default());
+    ui.frame();
+    ui.key(Key::Z, command());
+    assert_eq!(sidebearing(&ui, "H"), before);
+    assert!(!ui.app.doc.as_ref().unwrap().can_undo());
+}
+
 #[test]
 fn metric_keys_edit_apply_undo_and_persist_through_the_ui() {
     let mut ui = Ui::new();
@@ -4294,18 +5203,8 @@ fn metric_keys_edit_apply_undo_and_persist_through_the_ui() {
     let h_id = ui.app.doc.as_ref().unwrap().font.rune_by_name("H").unwrap().id;
     {
         let doc = ui.app.doc.as_mut().unwrap();
-        for layer in &mut doc
-            .font
-            .runes
-            .iter_mut()
-            .find(|rune| rune.id == h_id)
-            .unwrap()
-            .layers
-        {
-            if layer.kind == crate::model::LayerKind::Master {
-                layer.lsb = 40.0;
-            }
-        }
+        let layer = doc.active_layer_id(h_id).unwrap();
+        doc.font.set_layer_lsb(h_id, layer, 40.0);
         doc.dirty = false;
     }
     ui.frame();
@@ -4331,7 +5230,7 @@ fn metric_keys_edit_apply_undo_and_persist_through_the_ui() {
         let doc = ui.app.doc.as_ref().unwrap();
         let a = doc.font.rune_by_name("A").unwrap();
         assert_eq!(a.lsb_key, "=H");
-        assert_eq!(a.master_layer(0).unwrap().lsb, 40.0);
+        assert_eq!(sidebearing(&ui, "A"), 40.0);
     }
 
     // Each commit is one undo step; redo puts keys and values back.
@@ -4340,13 +5239,13 @@ fn metric_keys_edit_apply_undo_and_persist_through_the_ui() {
     ui.click("Auswahl (V)");
     ui.key(Key::Z, command());
     assert_eq!(ui.app.doc.as_ref().unwrap().font.rune_by_name("A").unwrap().lsb_key, "");
-    assert_eq!(ui.app.doc.as_ref().unwrap().font.rune_by_name("A").unwrap().master_layer(0).unwrap().lsb, 0.0);
+    assert_ne!(sidebearing(&ui, "A"), 40.0);
     ui.key(Key::Z, command());
     assert_eq!(ui.app.doc.as_ref().unwrap().font.rune_by_name("A").unwrap().master_layer(0).unwrap().width, 600.0);
     ui.key(Key::Z, command_shift());
     ui.key(Key::Z, command_shift());
     assert_eq!(ui.app.doc.as_ref().unwrap().font.rune_by_name("A").unwrap().master_layer(0).unwrap().width, 202.0);
-    assert_eq!(ui.app.doc.as_ref().unwrap().font.rune_by_name("A").unwrap().master_layer(0).unwrap().lsb, 40.0);
+    assert_eq!(sidebearing(&ui, "A"), 40.0);
 
     // A source edit is picked up by the explicit apply button, as one undo step.
     {
@@ -4379,7 +5278,7 @@ fn metric_keys_edit_apply_undo_and_persist_through_the_ui() {
     assert_eq!(a.width_key, "=I+20");
     assert_eq!(a.lsb_key, "=H");
     assert_eq!(a.master_layer(0).unwrap().width, 520.0);
-    assert_eq!(a.master_layer(0).unwrap().lsb, 40.0);
+    assert_eq!(sidebearing(&ui, "A"), 40.0);
 
     let _ = std::fs::remove_file(&path);
 }
@@ -4420,8 +5319,9 @@ fn edit_menu_cut_copies_then_removes_the_selected_rune() {
     ui.frame();
     ui.click("menu.edit");
     ui.click(crate::i18n::t("Cut"));
+    let copied = matches!(&ui.app.clipboard, Some(Clip::Runes(runes)) if runes.len() == 1);
+    assert!(copied, "Cut fills the clipboard");
     let doc = ui.app.doc.as_ref().unwrap();
-    assert_eq!(doc.clipboard.len(), 1, "Cut fills the clipboard");
     assert!(doc.font.rune_by_name("A").is_none(), "Cut removes the source");
     assert_eq!(doc.font.runes.len(), before - 1);
     assert!(ui.app.font_view.selected.is_empty());
@@ -4540,5 +5440,150 @@ fn handbook_is_available_without_an_open_document() {
     assert!(hits::get("handbook.tab.lite").is_some());
     ui.click("handbook.close");
     assert!(matches!(ui.app.modal, Modal::None));
+}
+
+/// Opens H and changes it four times through the canvas and the menus.
+/// Returns the font after each state, starting with the opened one.
+fn edited_for_history() -> (Ui, Vec<crate::model::Font>) {
+    let mut ui = Ui::new();
+    ui.open_demo();
+    ui.open_edit("H");
+    let mut states = vec![font(&ui).clone()];
+    let (_, view) = ui.canvas_view();
+    let node = view.to_screen(ui.node_pos(0, 0));
+    ui.drag(node, node + Vec2::new(30.0, -20.0), Modifiers::default());
+    states.push(font(&ui).clone());
+    ui.key(Key::P, Modifiers::default());
+    ui.click_at(view.to_screen(P::new(-150.0, 300.0)), Modifiers::default());
+    ui.key(Key::Escape, Modifiers::default());
+    ui.key(Key::V, Modifiers::default());
+    states.push(font(&ui).clone());
+    ui.key(Key::A, command());
+    ui.app.actions.push(Action::ReverseDirection);
+    ui.frame();
+    states.push(font(&ui).clone());
+    // Far from the last click, so it is no double click that smooths the node.
+    ui.time += 1.0;
+    ui.click_at(view.to_screen(ui.node_pos(0, 1)), Modifiers::default());
+    ui.key(Key::Delete, Modifiers::default());
+    states.push(font(&ui).clone());
+    for pair in states.windows(2) {
+        assert_ne!(pair[0], pair[1], "every edit changes the font");
+    }
+    (ui, states)
+}
+
+#[test]
+fn history_window_jumps_to_the_state_of_a_row() {
+    // The twin that undoes from the keyboard; it goes first because both
+    // share the hit list of the thread.
+    let (mut undone, _) = edited_for_history();
+    for _ in 0..3 {
+        undone.key(Key::Z, command());
+    }
+    let (mut ui, states) = edited_for_history();
+    let steps = |ui: &Ui| {
+        let (steps, done) = ui.app.doc.as_ref().unwrap().history();
+        (steps.iter().map(|step| step.key()).collect::<Vec<_>>(), done)
+    };
+    assert_eq!(
+        steps(&ui),
+        (vec!["Move", "Draw Path", "Reverse Direction", "Delete"], 4)
+    );
+
+    ui.click("menu.window");
+    ui.click(crate::i18n::t("History"));
+    assert!(ui.app.history.open);
+    for row in 0..=4 {
+        assert!(hits::get(&format!("history.{row}")).is_some(), "row {row}");
+    }
+    assert!(hits::get("history.5").is_none());
+
+    // A click on a row is the same as pressing undo until it is reached.
+    ui.click("history.1");
+    assert_eq!(*font(&ui), states[1]);
+    assert_eq!(*font(&ui), *font(&undone));
+    assert_eq!(selection(&ui), selection(&undone));
+    let layer = |ui: &Ui| ui.app.editor.current().unwrap().layer_id;
+    assert_eq!(layer(&ui), layer(&undone));
+    assert_eq!(steps(&ui), steps(&undone));
+    assert!(ui.app.doc.as_ref().unwrap().dirty);
+
+    // Undone rows stay and lead forward again.
+    assert!(hits::get("history.4").is_some());
+    ui.click("history.3");
+    assert_eq!(*font(&ui), states[3]);
+    assert_eq!(steps(&ui).1, 3);
+
+    // Back at the opened state the document is clean.
+    ui.click("history.0");
+    assert_eq!(*font(&ui), states[0]);
+    let doc = ui.app.doc.as_ref().unwrap();
+    assert!(!doc.dirty && !doc.title().contains('•'));
+    ui.click("history.4");
+    assert_eq!(*font(&ui), states[4]);
+    assert!(ui.app.doc.as_ref().unwrap().dirty);
+
+    // A new edit drops the rows that were undone.
+    ui.click("history.2");
+    ui.app.actions.push(Action::SelectAll);
+    ui.app.actions.push(Action::Delete);
+    ui.frame();
+    assert_eq!(steps(&ui), (vec!["Move", "Draw Path", "Delete"], 3));
+    ui.frame();
+    assert!(hits::get("history.4").is_none());
+
+    // The history never reaches the file.
+    let path = sample_path("history.runes");
+    ui.app.dialogs.set_save(&path);
+    ui.key(Key::S, command_shift());
+    let text = std::fs::read_to_string(&path).unwrap();
+    assert!(!text.contains("Draw Path") && !text.contains("history"));
+
+    ui.app.actions.push(Action::ShowHistory);
+    ui.frame();
+    assert!(!ui.app.history.open);
+    ui.frame();
+    assert!(hits::get("history.0").is_none());
+}
+
+#[test]
+fn history_window_keeps_the_current_step_in_view() {
+    let mut ui = Ui::new();
+    ui.open_demo();
+    ui.open_edit("H");
+    let opened = font(&ui).clone();
+    let tab = ui.app.editor.current().unwrap().clone();
+    let doc = ui.app.doc.as_mut().unwrap();
+    for step in 0..60 {
+        let guide = crate::model::Guide::horizontal(f64::from(step));
+        doc.add_guide(tab.rune_id, tab.layer_id, guide);
+    }
+    ui.app.actions.push(Action::ShowHistory);
+    for _ in 0..30 {
+        ui.frame();
+    }
+    let visible = |ui: &Ui, row: usize| {
+        let name = format!("history.{row}");
+        hits::clip(&name).unwrap().contains(ui.hit(&name).center())
+    };
+    assert!(visible(&ui, 60), "the newest step shows when the window opens");
+    assert!(!visible(&ui, 0), "the list is longer than the window");
+
+    ui.click("history.0");
+    assert_eq!(ui.app.doc.as_ref().unwrap().history().1, 0);
+    assert_eq!(*font(&ui), opened);
+    assert!(visible(&ui, 0));
+    ui.app.actions.push(Action::JumpInHistory(60));
+    for _ in 0..30 {
+        ui.frame();
+    }
+    assert!(visible(&ui, 60));
+    // Undo from the keyboard moves the list along.
+    ui.key(Key::Z, command());
+    for _ in 0..30 {
+        ui.frame();
+    }
+    assert!(visible(&ui, 59));
 }
 

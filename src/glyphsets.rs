@@ -9,7 +9,7 @@ mod tables;
 
 #[derive(Clone)]
 pub struct Entry {
-    cp: u32,
+    pub cp: u32,
     name: String,
     category: Category,
     /// Glyphs subcategory (Modifier, Spacing, Superscript, ...); empty when
@@ -635,6 +635,27 @@ pub fn glyph_info(cp: u32) -> Option<GlyphInfo> {
     }
 }
 
+/// The friendly name of a code point: from the glyph database where it is
+/// known, otherwise the `uniXXXX` form every font tool understands.
+pub fn name_for(cp: u32) -> String {
+    static NAMES: std::sync::OnceLock<std::collections::HashMap<u32, String>> =
+        std::sync::OnceLock::new();
+    let names = NAMES.get_or_init(|| {
+        let mut map = std::collections::HashMap::new();
+        for entry in all_sets().into_iter().flat_map(|set| set.entries) {
+            map.entry(entry.cp).or_insert(entry.name);
+        }
+        map
+    });
+    names.get(&cp).cloned().unwrap_or_else(|| {
+        if cp > 0xFFFF {
+            format!("u{cp:05X}")
+        } else {
+            format!("uni{cp:04X}")
+        }
+    })
+}
+
 /// Fills category and script from the glyph database when the rune carries a
 /// known Unicode value. Shared glyphs intentionally end up without a script.
 pub fn assign_unicode_info(rune: &mut Rune) {
@@ -650,7 +671,8 @@ pub fn assign_unicode_info(rune: &mut Rune) {
 pub fn apply_sets(font: &mut Font, set_ids: &[String]) {
     let sets = all_sets();
     let mut existing: std::collections::HashSet<u32> =
-        font.runes.iter().filter_map(|r| r.unicode).collect();
+        font.runes.iter().flat_map(|r| r.codepoints().collect::<Vec<_>>()).collect();
+    let default_width = font.default_width();
     for set in sets {
         if !set_ids.iter().any(|id| id == set.id) {
             continue;
@@ -659,11 +681,16 @@ pub fn apply_sets(font: &mut Font, set_ids: &[String]) {
             if existing.contains(&entry.cp) {
                 continue;
             }
-            let mut rune = Rune::new(font.take_id(), entry.name.clone(), Some(entry.cp));
+            let name = font.unique_name(&entry.name);
+            let mut rune = Rune::new(font.take_id(), name, Some(entry.cp));
             rune.category = entry.category;
             rune.sub_category = entry.sub_category.to_string();
             rune.script = entry.script.to_string();
-            let width = if entry.cp == 0x20 { 250.0 } else { 500.0 };
+            let width = if entry.cp == 0x20 {
+                (default_width * 0.5).round()
+            } else {
+                default_width
+            };
             for (index, master) in font.masters.clone().iter().enumerate() {
                 let id = font.take_id();
                 let mut layer = Layer::new_master(id, &master.name, index, width);

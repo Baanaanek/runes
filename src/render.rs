@@ -2,11 +2,11 @@
 //!
 //! Paths are flattened into polygons, counters are detected by nesting depth and
 //! painted in the surrounding colour so that letters such as `o` show real
-//! holes. Components are expanded recursively.
+//! holes. Components are expanded by `crate::outline`.
 
 use eframe::egui::{self, Color32, Painter, Pos2, Rect, Shape, Stroke};
 
-use crate::model::{Affine, Font, Layer, RPath, Rune, Shape as FontShape, P};
+use crate::model::{Font, Layer, RPath, Rune, P};
 
 /// Maps font units (y up) to screen pixels (y down).
 #[derive(Clone, Copy, Debug)]
@@ -48,8 +48,8 @@ pub struct Contour {
     pub depth: usize,
     /// Index into `Layer::shapes`.
     pub shape: usize,
-    /// Index into `RPath::nodes` of the node that starts this contour.
-    pub path_index: usize,
+    /// The contour came out of the component at `shape`.
+    pub from_component: bool,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -110,7 +110,7 @@ pub fn flatten_path(path: &RPath, upem: f64) -> Vec<P> {
     flatten(path, upem)
 }
 
-fn point_in_polygon(pt: P, poly: &[P]) -> bool {
+pub fn point_in_polygon(pt: P, poly: &[P]) -> bool {
     let mut inside = false;
     let n = poly.len();
     if n < 3 {
@@ -134,8 +134,20 @@ fn point_in_polygon(pt: P, poly: &[P]) -> bool {
 
 /// Flattens all shapes of a layer including components.
 pub fn layer_contours(font: &Font, layer: &Layer, master: usize) -> Vec<Contour> {
-    let mut out = Vec::new();
-    collect_contours(font, layer, master, Affine::IDENTITY, 0, &mut out);
+    let mut out: Vec<Contour> = font
+        .placed_paths(layer, master)
+        .into_iter()
+        .filter_map(|placed| {
+            let points = flatten(&placed.path, font.units_per_em);
+            (points.len() >= 2).then(|| Contour {
+                points,
+                closed: placed.path.closed,
+                depth: 0,
+                shape: placed.shape,
+                from_component: placed.from_component,
+            })
+        })
+        .collect();
     // Nesting depth against every other closed contour.
     let closed_indices: Vec<usize> = out
         .iter()
@@ -166,7 +178,10 @@ pub fn layer_contours(font: &Font, layer: &Layer, master: usize) -> Vec<Contour>
                 && bmin.y <= amin.y - 0.01
                 && bmax.x >= amax.x + 0.01
                 && bmax.y >= amax.y + 0.01;
-            if encloses && point_in_polygon(probe, polygon) {
+            // A contour whose edges cross the other one overlaps it, like a
+            // crossbar laid over the stems; only a contour wholly inside is
+            // a counter.
+            if encloses && point_in_polygon(probe, polygon) && !outlines_cross(points, polygon) {
                 depth += 1;
             }
         }
@@ -174,6 +189,28 @@ pub fn layer_contours(font: &Font, layer: &Layer, master: usize) -> Vec<Contour>
     }
 
     out
+}
+
+/// Whether an edge of one closed polygon properly crosses an edge of the
+/// other. Edges that only touch do not count.
+fn outlines_cross(a: &[P], b: &[P]) -> bool {
+    let turn = |o: P, p: P, q: P| (p.x - o.x) * (q.y - o.y) - (p.y - o.y) * (q.x - o.x);
+    fn edges(points: &[P]) -> impl Iterator<Item = (P, P)> + '_ {
+        let count = points.len();
+        (0..count).map(move |i| (points[i], points[(i + 1) % count]))
+    }
+    let b_edges: Vec<(P, P)> = edges(b).collect();
+    edges(a).any(|(p1, p2)| {
+        b_edges.iter().any(|&(q1, q2)| {
+            let separate = p1.x.max(p2.x) < q1.x.min(q2.x)
+                || q1.x.max(q2.x) < p1.x.min(p2.x)
+                || p1.y.max(p2.y) < q1.y.min(q2.y)
+                || q1.y.max(q2.y) < p1.y.min(p2.y);
+            !separate
+                && turn(p1, p2, q1) * turn(p1, p2, q2) < -1e-9
+                && turn(q1, q2, p1) * turn(q1, q2, p2) < -1e-9
+        })
+    })
 }
 
 fn bbox_of(points: &[P]) -> (P, P) {
@@ -186,58 +223,6 @@ fn bbox_of(points: &[P]) -> (P, P) {
         max.y = max.y.max(p.y);
     }
     (min, max)
-}
-
-fn collect_contours(
-    font: &Font,
-    layer: &Layer,
-    master: usize,
-    transform: Affine,
-    depth: usize,
-    out: &mut Vec<Contour>,
-) {
-    if depth > 6 {
-        return;
-    }
-    for (shape_index, shape) in layer.shapes.iter().enumerate() {
-        match shape {
-            FontShape::Path { path } => {
-                let mut path = path.clone();
-                if !transform.is_identity() {
-                    path.transform(transform);
-                }
-                let points = flatten(&path, font.units_per_em);
-                if points.len() >= 2 {
-                    out.push(Contour {
-                        points,
-                        closed: path.closed,
-                        depth: 0,
-                        shape: shape_index,
-                        path_index: 0,
-                    });
-                }
-            }
-            FontShape::Component { component } => {
-                let Some(base) = font.rune_by_name(&component.base) else {
-                    continue;
-                };
-                let Some(base_layer) = base.master_layer(master) else {
-                    continue;
-                };
-                let Some(resolved) = component.resolved_transform_in(font, layer, master) else {
-                    continue;
-                };
-                collect_contours(
-                    font,
-                    base_layer,
-                    master,
-                    transform.mul(resolved),
-                    depth + 1,
-                    out,
-                );
-            }
-        }
-    }
 }
 
 /// Paints a layer's outlines using a non-zero winding scanline fill so that
@@ -504,16 +489,7 @@ pub fn draw_outlines_masked(
     }
 }
 
-/// Visible layers of one master in painting order (bottom to top), excluding
-/// non-exporting background layers.
-pub fn layer_stack<'a>(rune: &'a Rune, master: usize) -> Vec<&'a Layer> {
-    rune.layers
-        .iter()
-        .filter(|l| {
-            l.master == master && l.visible && l.kind != crate::model::LayerKind::Background
-        })
-        .collect()
-}
+pub use crate::outline::layer_stack;
 
 /// Fills a glyph with all visible layers of its master, applying masks.
 pub fn draw_rune(
@@ -538,6 +514,13 @@ pub fn draw_rune(
                 screen_polygons(view, &mask_contours)
             })
             .collect();
+        let fill = layer
+            .fill_rgb()
+            .map(|[red, green, blue]| {
+                // The caller's opacity still applies, as in ghosted previews.
+                Color32::from_rgb(red, green, blue).gamma_multiply(fill.a() as f32 / 255.0)
+            })
+            .unwrap_or(fill);
         draw_outlines_masked(painter, view, &contours, &masks, fill, None);
     }
 }
@@ -561,20 +544,55 @@ pub fn draw_rune_master(
 
 /// Computes a transform that fits the font's em box (plus overshoot) into `rect`.
 pub fn em_transform(font: &Font, master: usize, rect: Rect, padding: f32) -> ViewTransform {
-    let m = font.master_at(master);
-    let upem = font.units_per_em.max(1.0) as f32;
-    let top = (m.ascender as f32).max(upem * 0.75);
-    let bottom = (m.descender as f32).min(-upem * 0.2);
-    let height = (top - bottom).max(1.0);
+    let (top, bottom) = em_span(font, master);
     let usable = (rect.height() - padding * 2.0).max(1.0);
-    let scale = usable / height;
+    let scale = usable / (top - bottom).max(1.0);
     let baseline_y = rect.top() + padding + top * scale;
     ViewTransform::new(Pos2::new(rect.left() + padding.max(0.0), baseline_y), scale)
 }
 
-/// Fits a specific glyph tightly (used by the start window tiles).
-pub fn glyph_bounds(rune: &Rune, master: usize) -> Option<(P, P)> {
-    rune.master_layer(master)?.bbox()
+/// Top and bottom of the em box in font units, with room for overshoot.
+fn em_span(font: &Font, master: usize) -> (f32, f32) {
+    let m = font.master_at(master);
+    let upem = font.units_per_em.max(1.0) as f32;
+    let top = (m.ascender as f32).max(upem * 0.75);
+    let bottom = (m.descender as f32).min(-upem * 0.2);
+    (top, bottom)
+}
+
+/// Fits one rune into `rect`: the em box sets the size and the baseline,
+/// the advance is centred, and a rune wider than the rect shrinks to fit.
+/// Runes without a width, such as combining marks, centre their drawing.
+pub fn rune_transform(
+    font: &Font,
+    rune: &Rune,
+    master: usize,
+    rect: Rect,
+    padding: f32,
+) -> ViewTransform {
+    let (top, bottom) = em_span(font, master);
+    let inner = rect.shrink(padding.max(0.0));
+    let width = rune.base_width(master);
+    let (left, right) = if width > 0.0 {
+        (0.0, width)
+    } else {
+        rune.master_layer(master)
+            .and_then(|layer| font.layer_bounds(layer, master))
+            .map_or((0.0, 0.0), |(min, max)| (min.x, max.x))
+    };
+    let span = (right - left) as f32;
+    let mut scale = inner.height().max(1.0) / (top - bottom).max(1.0);
+    if span * scale > inner.width() {
+        scale = inner.width().max(1.0) / span;
+    }
+    let centre = (left + right) as f32 * 0.5;
+    ViewTransform::new(
+        Pos2::new(
+            inner.center().x - centre * scale,
+            inner.center().y + (top + bottom) * 0.5 * scale,
+        ),
+        scale,
+    )
 }
 
 /// Draws a line of text with kerning, scaled to fit `rect` horizontally.
@@ -624,7 +642,7 @@ pub fn draw_text_line(
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::model::{Font, Layer, Node, Rune};
+    use crate::model::{Affine, Font, Layer, Node, Rune, Shape as FontShape};
 
     fn font_with_ring() -> (Font, Rune) {
         let mut font = Font::new("Test");
@@ -640,6 +658,32 @@ mod tests {
         let stored = rune.clone();
         font.runes.push(rune);
         (font, stored)
+    }
+
+    #[test]
+    fn a_crossbar_over_a_notch_is_no_counter() {
+        // A "U" open at the top with a bar laid across both stems: the bar's
+        // first corner lies inside a stem, but the bar overlaps the outline.
+        let u = [(0.0, 0.0), (600.0, 0.0), (600.0, 700.0), (400.0, 700.0), (400.0, 200.0), (200.0, 200.0), (200.0, 700.0), (0.0, 700.0)];
+        let bar = [(100.0, 400.0), (500.0, 400.0), (500.0, 500.0), (100.0, 500.0)];
+        let path = |points: &[(f64, f64)]| FontShape::Path {
+            path: RPath::new(points.iter().map(|&(x, y)| Node::corner(x, y)).collect(), true),
+        };
+        let mut font = Font::new("Test");
+        let mut rune = Rune::new(font.take_id(), "A", Some(65));
+        let mut layer = Layer::new_master(font.take_id(), "Regular", 0, 600.0);
+        layer.shapes = vec![path(&u), path(&bar)];
+        rune.layers.push(layer);
+        font.runes.push(rune);
+        let contours = layer_contours(&font, &font.runes[0].layers[0], 0);
+        assert!(contours.iter().all(|c| c.kind() == ContourKind::Fill));
+        assert!(crate::check::turned_contours(&font, &font.runes[0].layers[0]).is_empty());
+
+        // The same bar inside the bowl, clear of the outline, is a counter.
+        font.runes[0].layers[0].shapes[1] = path(&[(250.0, 300.0), (350.0, 300.0), (350.0, 400.0), (250.0, 400.0)]);
+        font.runes[0].layers[0].shapes[0] = path(&[(0.0, 0.0), (600.0, 0.0), (600.0, 700.0), (0.0, 700.0)]);
+        let contours = layer_contours(&font, &font.runes[0].layers[0], 0);
+        assert_eq!(contours[1].kind(), ContourKind::Counter);
     }
 
     #[test]
@@ -808,5 +852,29 @@ mod tests {
         assert_eq!(stack.len(), 2);
         assert!(stack[1].mask);
         assert_eq!(stack[1].id, id);
+    }
+
+    #[test]
+    fn a_rune_sits_in_the_middle_of_its_cell() {
+        let (mut font, mut rune) = font_with_ring();
+        let cell = Rect::from_min_size(Pos2::new(40.0, 10.0), egui::vec2(100.0, 100.0));
+        let view = rune_transform(&font, &rune, 0, cell, 3.0);
+        let em = em_transform(&font, 0, cell, 3.0);
+        let (left, right) = (view.to_screen(P::new(0.0, 0.0)), view.to_screen(P::new(500.0, 0.0)));
+        assert!(((left.x + right.x) * 0.5 - cell.center().x).abs() < 0.01);
+        assert_eq!((view.scale, left.y), (em.scale, em.origin.y), "the em box sets size and baseline");
+
+        // Too wide for the cell: it shrinks until the advance fits.
+        rune.layers[0].width = 3000.0;
+        let view = rune_transform(&font, &rune, 0, cell, 3.0);
+        let (left, right) = (view.to_screen(P::new(0.0, 0.0)), view.to_screen(P::new(3000.0, 0.0)));
+        assert!(left.x >= cell.left() + 2.99 && right.x <= cell.right() - 2.99);
+
+        // No width: the drawing itself is centred.
+        rune.layers[0].width = 0.0;
+        font.runes[0] = rune.clone();
+        let view = rune_transform(&font, &rune, 0, cell, 3.0);
+        let middle = view.to_screen(P::new(250.0, 0.0));
+        assert!((middle.x - cell.center().x).abs() < 0.01);
     }
 }

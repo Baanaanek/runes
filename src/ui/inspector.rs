@@ -6,6 +6,7 @@ use eframe::egui::{
 
 use crate::app::{Action, RunesApp, Tool};
 use crate::boolean::BooleanOp;
+use crate::document::StepName;
 use crate::i18n::{t, tn};
 use crate::icons::{self, Icon};
 use crate::model::{
@@ -15,6 +16,8 @@ use crate::model::{
 use crate::render;
 use crate::theme::{self, ink, surface, Radius};
 use crate::tr;
+use crate::ui::fields::{self, TextTarget};
+use crate::ui::shaping;
 use crate::ui::widgets;
 
 pub fn font_panel(app: &mut RunesApp, ui: &mut Ui) {
@@ -65,67 +68,29 @@ pub fn font_panel(app: &mut RunesApp, ui: &mut Ui) {
                 });
             });
 
-            let mut name = rune.name.clone();
-            let mut unicode = rune
-                .unicode
-                .map(|cp| format!("{:04X}", cp))
-                .unwrap_or_default();
-            let mut width = rune.master_layer(master).map(|l| l.width).unwrap_or(0.0);
-            let mut lsb = rune.master_layer(master).map(|l| l.lsb).unwrap_or(0.0);
-            let width_keyed = !rune.width_key.trim().is_empty();
-            let lsb_keyed = !rune.lsb_key.trim().is_empty();
-            let mut left_group = rune.left_group.clone();
-            let mut right_group = rune.right_group.clone();
-            let mut mutation = false;
-
-            labelled_icon(ui, Icon::Text, t("Name"), |ui| {
-                let response = widgets::text_input(ui, &mut name, t("Rune name"), 170.0);
-                crate::ui::hits::record(ui, "inspector.rune_name", response.rect);
-                if response.lost_focus() {
-                    mutation = true;
-                }
-            });
-            labelled_icon(ui, Icon::Hash, t("Unicode"), |ui| {
-                if widgets::text_input(ui, &mut unicode, "0041", 80.0).lost_focus() {
-                    mutation = true;
-                }
-            });
+            for (icon, label, target, hint, hit) in [
+                (Icon::Text, t("Name"), TextTarget::RuneName(id), t("Rune name"), "inspector.rune_name"),
+                (Icon::Hash, t("Unicode"), TextTarget::Unicode(id), "0041", "inspector.unicode"),
+            ] {
+                labelled_icon(ui, icon, label, |ui| {
+                    let response = fields::text(app, ui, target, hint, field_width(ui, 1));
+                    crate::ui::hits::record(ui, hit, response.rect);
+                });
+            }
             ui.add_space(theme::space::XS);
-            ui.horizontal(|ui| {
-                widgets::field_label_icon(ui, Icon::Width, t("Width"));
-                let width_response = ui
-                    .add_enabled_ui(!width_keyed, |ui| {
-                        widgets::number_input(ui, &mut width, "", 62.0)
-                    })
-                    .inner;
-                if width_response.changed() {
-                    mutation = true;
-                }
-                if width_keyed {
-                    width_response.on_hover_text(t("Set by a metric key"));
-                }
-                ui.add_space(theme::space::MD);
-                widgets::field_label_icon(ui, Icon::Sidebearing, t("LSB"));
-                let lsb_response = ui
-                    .add_enabled_ui(!lsb_keyed, |ui| {
-                        widgets::number_input(ui, &mut lsb, "", 48.0)
-                    })
-                    .inner;
-                if lsb_response.changed() {
-                    mutation = true;
-                }
-                if lsb_keyed {
-                    lsb_response.on_hover_text(t("Set by a metric key"));
-                }
-            });
+            if let Some(layer) = rune.master_layer(master) {
+                metric_fields(app, ui, &rune, layer.id);
+            }
 
             ui.add_space(theme::space::XS);
             labelled_icon(ui, Icon::Kerning, t("Kerning"), |ui| {
-                if widgets::text_input(ui, &mut left_group, t("left group"), 72.0).lost_focus() {
-                    mutation = true;
-                }
-                if widgets::text_input(ui, &mut right_group, t("right group"), 72.0).lost_focus() {
-                    mutation = true;
+                let width = field_width(ui, 2);
+                for (target, hint, hit) in [
+                    (TextTarget::LeftGroup(id), t("left group"), "inspector.left_group"),
+                    (TextTarget::RightGroup(id), t("right group"), "inspector.right_group"),
+                ] {
+                    let response = fields::text(app, ui, target, hint, width);
+                    crate::ui::hits::record(ui, hit, response.rect);
                 }
             });
 
@@ -138,11 +103,7 @@ pub fn font_panel(app: &mut RunesApp, ui: &mut Ui) {
                     let response = widgets::color_swatch(ui, widgets::rune_color(color), selected);
                     if response.clicked() {
                         if let Some(doc) = app.doc.as_mut() {
-                            doc.snapshot();
-                            if let Some(rune) = doc.rune_mut(id) {
-                                rune.color = color;
-                            }
-                            doc.touch();
+                            doc.edit_rune_as(StepName::new("Colour"), id, |rune| rune.color = color);
                         }
                     }
                 }
@@ -151,48 +112,61 @@ pub fn font_panel(app: &mut RunesApp, ui: &mut Ui) {
             ui.add_space(theme::space::MD);
             let mut category = rune.category;
             labelled_icon(ui, Icon::Tag, t("Category"), |ui| {
-                egui::ComboBox::from_id_salt("inspector-category")
-                    .selected_text(category.label())
-                    .width(132.0)
-                    .show_ui(ui, |ui| {
-                        for option in crate::model::Category::ALL {
-                            ui.selectable_value(&mut category, option, option.label());
-                        }
-                    });
+                let options: Vec<_> = crate::model::Category::ALL
+                    .iter()
+                    .map(|option| (*option, option.label().to_string()))
+                    .collect();
+                let width = field_width(ui, 1) + 2.0 * theme::space::MD + theme::space::XS;
+                widgets::select(ui, "inspector-category", &mut category, &options, width);
             });
             if category != rune.category {
-                mutation = true;
+                if let Some(doc) = app.doc.as_mut() {
+                    doc.edit_rune_as(StepName::new("Category"), id, |rune| {
+                        rune.set_category(category)
+                    });
+                }
             }
 
-            if mutation {
-                if let Some(doc) = app.doc.as_mut() {
-                    doc.snapshot();
-                    let parsed_unicode = u32::from_str_radix(unicode.trim_start_matches("U+"), 16)
-                        .ok()
-                        .filter(|cp| char::from_u32(*cp).is_some());
-                    let new_width = width.max(0.0);
-                    if let Some(rune) = doc.rune_mut(id) {
-                        let trimmed = name.trim().to_string();
-                        if !trimmed.is_empty() {
-                            rune.name = trimmed;
-                        }
-                        let unicode_changed = rune.unicode != parsed_unicode;
-                        rune.unicode = parsed_unicode;
-                        rune.left_group = left_group.clone();
-                        rune.right_group = right_group.clone();
-                        rune.set_category(category);
-                        if unicode_changed {
-                            crate::glyphsets::assign_unicode_info(rune);
-                        }
-                        for layer in &mut rune.layers {
-                            if layer.kind == LayerKind::Master {
-                                layer.width = new_width;
-                                layer.lsb = lsb;
-                            }
-                        }
+            ui.add_space(theme::space::XS);
+            let mut export = rune.export;
+            let mut locked = rune.locked;
+            ui.horizontal(|ui| {
+                if widgets::checkbox(ui, &mut export, t("Export")).changed() {
+                    if let Some(doc) = app.doc.as_mut() {
+                        doc.edit_rune_as(StepName::new("Export Setting"), id, |rune| {
+                            rune.export = export
+                        });
                     }
-                    doc.align_metric_keys();
-                    doc.touch();
+                }
+                ui.add_space(theme::space::MD);
+                if widgets::checkbox(ui, &mut locked, t("Locked")).changed() {
+                    if let Some(doc) = app.doc.as_mut() {
+                        doc.edit_rune_as(StepName::new("Lock"), id, |rune| rune.locked = locked);
+                    }
+                }
+            });
+            if !lite {
+                ui.add_space(theme::space::XS);
+                for (icon, label, target, hint, hit) in [
+                    (
+                        Icon::Tag,
+                        t("Tags"),
+                        TextTarget::Tags(id),
+                        t("separated by commas"),
+                        "inspector.tags",
+                    ),
+                    (
+                        Icon::Export,
+                        t("Export name"),
+                        TextTarget::ProductionName(id),
+                        t("automatic"),
+                        "inspector.production_name",
+                    ),
+                ] {
+                    labelled_icon(ui, icon, label, |ui| {
+                        let response = fields::text(app, ui, target, hint, field_width(ui, 1));
+                        crate::ui::hits::record(ui, hit, response.rect);
+                    });
                 }
             }
 
@@ -229,15 +203,12 @@ pub fn font_panel(app: &mut RunesApp, ui: &mut Ui) {
                 info_row_icon(ui, Icon::Layers, t("Layers"), &rune.layers.len().to_string());
             }
 
-            if !rune.note.is_empty() {
-                ui.add_space(theme::space::MD);
-                widgets::section_label_icon(ui, Icon::Document, t("Note"));
-                ui.label(
-                    egui::RichText::new(&rune.note)
-                        .font(theme::font(theme::type_scale::CAPTION))
-                        .color(ink::muted()),
-                );
-            }
+            ui.add_space(theme::space::MD);
+            widgets::section_label_icon(ui, Icon::Document, t("Note"));
+            let note_width = (ui.available_width() - theme::space::XXL).max(80.0);
+            let response =
+                fields::multiline(app, ui, TextTarget::Note(id), t("Add a note"), note_width, 2);
+            crate::ui::hits::record(ui, "inspector.note", response.rect);
             ui.add_space(theme::space::XL);
         });
 }
@@ -288,93 +259,23 @@ pub fn edit_panel(app: &mut RunesApp, ui: &mut Ui) {
                 .color(ink::faint()),
         );
 
+        ui.add_space(theme::space::LG);
+        if let Some(layer) = &layer {
+            shaping::selection_section(app, ui, &tab, layer);
+        }
+
+        ui.add_space(theme::space::LG);
+        shaping::add_component_row(app, ui, &tab);
         if !lite {
             component_semantics_section(app, ui, tab.rune_id, tab.layer_id, layer.as_ref());
         }
 
         ui.add_space(theme::space::LG);
         widgets::section_label_icon(ui, Icon::Ruler, t("Metrics"));
-        let mut width = layer.as_ref().map(|l| l.width).unwrap_or(500.0);
-        let mut lsb = layer.as_ref().map(|l| l.lsb).unwrap_or(0.0);
-        let width_keyed = !rune.width_key.trim().is_empty();
-        let lsb_keyed = !rune.lsb_key.trim().is_empty();
-        let mut changed_width = false;
-        ui.horizontal(|ui| {
-            widgets::field_label(ui, t("Width"));
-            let width_response = ui
-                .add_enabled_ui(!width_keyed, |ui| {
-                    widgets::number_input(ui, &mut width, "", 66.0)
-                })
-                .inner;
-            if width_response.changed() {
-                changed_width = true;
-            }
-            if width_keyed {
-                width_response.on_hover_text(t("Set by a metric key"));
-            }
-            ui.add_space(theme::space::SM);
-            widgets::field_label(ui, t("LSB"));
-            let lsb_response = ui
-                .add_enabled_ui(!lsb_keyed, |ui| {
-                    widgets::number_input(ui, &mut lsb, "", 48.0)
-                })
-                .inner;
-            if lsb_response.changed() {
-                changed_width = true;
-            }
-            if lsb_keyed {
-                lsb_response.on_hover_text(t("Set by a metric key"));
-            }
-        });
-        if changed_width {
-            if let Some(doc) = app.doc.as_mut() {
-                doc.set_metrics(tab.rune_id, tab.layer_id, width, lsb);
-            }
-        }
+        metric_fields(app, ui, &rune, tab.layer_id);
 
         metric_keys_section(app, ui, &rune, master);
         vertical_metrics_section(app, ui, &font, master);
-
-        ui.add_space(theme::space::MD);
-        widgets::section_label_icon(ui, Icon::Cursor, t("Selection"));
-        let selection = tab.selection.len();
-        if selection == 0 {
-            ui.label(
-                egui::RichText::new(t("Nothing selected"))
-                    .font(theme::font(theme::type_scale::CAPTION))
-                    .color(ink::faint()),
-            );
-        } else {
-            info_row(ui, t("Points"), &selection.to_string());
-            if selection >= 2 {
-                if let Some(layer) = &layer {
-                    let mut min = crate::model::P::new(f64::MAX, f64::MAX);
-                    let mut max = crate::model::P::new(f64::MIN, f64::MIN);
-                    for (si, ni) in &tab.selection {
-                        if let Some(crate::model::Shape::Path { path }) = layer.shapes.get(*si) {
-                            if let Some(node) = path.nodes.get(*ni) {
-                                min.x = min.x.min(node.pos.x);
-                                min.y = min.y.min(node.pos.y);
-                                max.x = max.x.max(node.pos.x);
-                                max.y = max.y.max(node.pos.y);
-                            }
-                        }
-                    }
-                    if min.x <= max.x {
-                        info_row(
-                            ui,
-                            t("Size"),
-                            &format!("{} × {}", (max.x - min.x).round(), (max.y - min.y).round()),
-                        );
-                    }
-                }
-            }
-            ui.horizontal(|ui| {
-                if widgets::button(ui, t("Delete"), widgets::ButtonKind::Ghost).clicked() {
-                    app.actions.push(Action::Delete);
-                }
-            });
-        }
 
         let boolean_count = {
             let mut shapes: Vec<usize> = tab.selection.iter().map(|(shape, _)| *shape).collect();
@@ -560,6 +461,13 @@ pub fn edit_panel(app: &mut RunesApp, ui: &mut Ui) {
                 }),
         );
 
+        if let (false, Some(layer)) = (lite, &layer) {
+            ui.add_space(theme::space::LG);
+            widgets::hairline(ui);
+            ui.add_space(theme::space::XS);
+            shaping::filter_section(app, ui, &tab, layer);
+        }
+
         ui.add_space(theme::space::LG);
         widgets::hairline(ui);
         ui.add_space(theme::space::XS);
@@ -638,17 +546,11 @@ pub fn edit_panel(app: &mut RunesApp, ui: &mut Ui) {
             if let Some(index) = selected_anchor {
                 if let Some(anchor) = anchors.get(index) {
                     ui.add_space(theme::space::XS);
-                    let mut name = anchor.name.clone();
                     ui.horizontal(|ui| {
                         widgets::field_label(ui, t("Name"));
-                        if widgets::text_input(ui, &mut name, t("Anchor name"), 150.0).lost_focus()
-                            && name != anchor.name
-                        {
-                            if let Some(doc) = app.doc.as_mut() {
-                                doc.snapshot();
-                                doc.rename_anchor(tab.rune_id, tab.layer_id, index, &name);
-                            }
-                        }
+                        let target = TextTarget::AnchorName(tab.rune_id, tab.layer_id, index);
+                        let response = fields::text(app, ui, target, t("Anchor name"), field_width(ui, 1));
+                        crate::ui::hits::record(ui, "inspector.anchor_name", response.rect);
                     });
                     let mut x = anchor.pos.x;
                     let mut y = anchor.pos.y;
@@ -666,8 +568,7 @@ pub fn edit_panel(app: &mut RunesApp, ui: &mut Ui) {
                     });
                     if moved {
                         if let Some(doc) = app.doc.as_mut() {
-                            doc.snapshot();
-                            doc.move_anchor(
+                            doc.set_anchor_position(
                                 tab.rune_id,
                                 tab.layer_id,
                                 index,
@@ -692,6 +593,7 @@ pub fn edit_panel(app: &mut RunesApp, ui: &mut Ui) {
                     if widgets::icon_button(ui, Icon::Plus, 22.0, t("Add backup layer")).clicked() {
                         app.actions.push(Action::AddBackupLayer);
                     }
+                    shaping::design_space_buttons(app, ui, tab.rune_id);
                 });
             });
     
@@ -905,6 +807,10 @@ pub fn edit_panel(app: &mut RunesApp, ui: &mut Ui) {
             }
     
             if let Some(active) = &layer {
+                shaping::layer_properties(app, ui, tab.rune_id, active);
+            }
+
+            if let Some(active) = &layer {
                 if active.kind == LayerKind::Color {
                     ui.add_space(theme::space::MD);
                     ui.horizontal(|ui| {
@@ -1003,7 +909,7 @@ pub fn edit_panel(app: &mut RunesApp, ui: &mut Ui) {
                 let mut remove = None;
                 if active.hints.is_empty() {
                     ui.label(
-                        egui::RichText::new(t("No manual hints. Export snaps the nearest edges to the grid."))
+                        egui::RichText::new(t("No hints. Add a stem to keep its edges sharp at small sizes."))
                             .font(theme::font(theme::type_scale::MICRO))
                             .color(ink::muted()),
                     );
@@ -1123,6 +1029,126 @@ pub fn edit_panel(app: &mut RunesApp, ui: &mut Ui) {
     });
 }
 
+/// Advance and both sidebearings of one layer. Sidebearings follow from the
+/// outline: changing the left one moves the drawing, changing the right one
+/// moves the advance edge.
+fn metric_fields(app: &mut RunesApp, ui: &mut Ui, rune: &crate::model::Rune, layer_id: u64) {
+    let Some(doc) = &app.doc else { return };
+    let Some(layer) = rune.layers.iter().find(|layer| layer.id == layer_id) else {
+        return;
+    };
+    let values = MetricField::ALL.map(|field| doc.font.metric_value(layer, layer.master, field));
+    let mut entered = None;
+    // Three equal columns, label above the value, so the row never runs
+    // past the inspector edge.
+    let gap = theme::space::SM;
+    let column = ((ui.available_width() - 2.0 * gap) / 3.0).floor();
+    ui.horizontal(|ui| {
+        ui.spacing_mut().item_spacing.x = gap;
+        for (field, mut value) in MetricField::ALL.into_iter().zip(values) {
+            let (icon, label, hit) = match field {
+                MetricField::Width => (Icon::Width, t("Width"), "metric.width"),
+                MetricField::Lsb => (Icon::Sidebearing, t("LSB"), "metric.lsb"),
+                MetricField::Rsb => (Icon::Sidebearing, t("RSB"), "metric.rsb"),
+            };
+            let keyed = !field.key(rune).is_empty()
+                || (field == MetricField::Rsb && !rune.width_key.trim().is_empty());
+            let response = ui
+                .allocate_ui_with_layout(
+                    Vec2::new(column, theme::space::XXXL * 2.0),
+                    Layout::top_down(Align::Min),
+                    |ui| {
+                        ui.spacing_mut().item_spacing.y = theme::space::XS;
+                        widgets::field_label_icon(ui, icon, label);
+                        ui.add_enabled_ui(!keyed && !rune.locked && !layer.locked, |ui| {
+                            // The number field adds its frame around the text.
+                            widgets::number_input(ui, &mut value, "", column + theme::space::MD)
+                        })
+                        .inner
+                    },
+                )
+                .inner;
+            crate::ui::hits::record(ui, hit, response.rect);
+            if response.changed() {
+                entered = Some((field, value));
+            }
+            if keyed {
+                response.on_disabled_hover_text(t("Set by a metric key"));
+            }
+        }
+    });
+    if let (Some((field, value)), Some(doc)) = (entered, app.doc.as_mut()) {
+        doc.set_metric(rune.id, layer_id, field, value);
+    }
+}
+
+/// Values that apply to every selected rune at once.
+fn batch_section(app: &mut RunesApp, ui: &mut Ui, ids: &[u64]) {
+    widgets::section_label_icon(ui, Icon::Width, t("Batch metrics"));
+    let mut apply = None;
+    for (index, field) in MetricField::ALL.into_iter().enumerate() {
+        ui.horizontal(|ui| {
+            let label = match field {
+                MetricField::Width => t("Width"),
+                MetricField::Lsb => t("LSB"),
+                MetricField::Rsb => t("RSB"),
+            };
+            let (rect, _) = ui.allocate_exact_size(Vec2::new(44.0, 20.0), Sense::hover());
+            ui.painter().text(
+                rect.left_center(),
+                Align2::LEFT_CENTER,
+                label,
+                theme::font(theme::type_scale::CAPTION),
+                ink::muted(),
+            );
+            let response =
+                widgets::number_input(ui, &mut app.batch_metrics[index], t("units"), 110.0);
+            crate::ui::hits::record(ui, format!("batch.{index}"), response.rect);
+            let entered = response.lost_focus() && ui.input(|i| i.key_pressed(egui::Key::Enter));
+            let button = widgets::button(ui, t("Apply"), widgets::ButtonKind::Secondary);
+            crate::ui::hits::record(ui, format!("batch.{index}.apply"), button.rect);
+            if entered || button.clicked() {
+                apply = Some((field, app.batch_metrics[index]));
+            }
+        });
+    }
+    if let (Some((field, value)), Some(doc)) = (apply, app.doc.as_mut()) {
+        let changed = doc.set_metric_for(ids, field, value);
+        app.notify(tr!("{} {} changed", changed, t(tn(changed, "rune", "runes"))));
+    }
+
+    ui.add_space(theme::space::MD);
+    widgets::field_label_icon(ui, Icon::Palette, t("Colour"));
+    ui.horizontal(|ui| {
+        ui.spacing_mut().item_spacing.x = theme::space::XS;
+        for color in RuneColor::ALL {
+            if widgets::color_swatch(ui, widgets::rune_color(color), false).clicked() {
+                if let Some(doc) = app.doc.as_mut() {
+                    doc.named(StepName::new("Colour"), |doc| {
+                        doc.edit_runes(ids, |rune| rune.color = color)
+                    });
+                }
+            }
+        }
+    });
+    ui.add_space(theme::space::SM);
+    let all_exported = app.doc.as_ref().is_some_and(|doc| {
+        doc.font
+            .runes
+            .iter()
+            .filter(|rune| ids.contains(&rune.id))
+            .all(|rune| rune.export)
+    });
+    let mut export = all_exported;
+    if widgets::checkbox(ui, &mut export, t("Export")).changed() {
+        if let Some(doc) = app.doc.as_mut() {
+            doc.named(StepName::new("Export Setting"), |doc| {
+                doc.edit_runes(ids, |rune| rune.export = export)
+            });
+        }
+    }
+}
+
 fn multi_selection(app: &mut RunesApp, ui: &mut Ui, ids: &[u64]) {
     ScrollArea::vertical()
         .auto_shrink([false, false])
@@ -1140,15 +1166,7 @@ fn multi_selection(app: &mut RunesApp, ui: &mut Ui, ids: &[u64]) {
                     .color(ink::faint()),
             );
             ui.add_space(theme::space::LG);
-            widgets::section_label_icon(ui, Icon::Width, t("Batch width"));
-            let mut width = 500.0;
-            let mut apply = false;
-            ui.horizontal(|ui| {
-                if widgets::number_input(ui, &mut width, t("units"), 90.0).changed() {
-                    apply = true;
-                }
-            });
-            let _ = apply;
+            batch_section(app, ui, ids);
             ui.add_space(theme::space::LG);
             if widgets::button(ui, t("Duplicate selection"), widgets::ButtonKind::Secondary)
                 .clicked()
@@ -1252,12 +1270,7 @@ fn background_section(
     ui.horizontal(|ui| {
         widgets::field_label(ui, t("Opacity"));
         let mut opacity = (image.opacity as f64 * 100.0).clamp(0.0, 100.0);
-        if ui
-            .add(
-                egui::Slider::new(&mut opacity, 5.0..=100.0)
-                    .show_value(false)
-                    .trailing_fill(true),
-            )
+        if widgets::slider(ui, egui::Slider::new(&mut opacity, 5.0..=100.0).show_value(false))
             .changed()
         {
             if let Some(doc) = app.doc.as_mut() {
@@ -1275,7 +1288,7 @@ fn background_section(
     ui.horizontal(|ui| {
         widgets::field_label(ui, t("Image scale"));
         let mut percent = image.scale * 100.0;
-        if widgets::number_input(ui, &mut percent, "%", 58.0).changed() {
+        if widgets::number_input(ui, &mut percent, "%", 68.0).changed() {
             let scale = (percent / 100.0).clamp(0.01, 40.0);
             if let Some(doc) = app.doc.as_mut() {
                 doc.update_background_image(rune_id, layer_id, |image| image.scale = scale);
@@ -1329,12 +1342,15 @@ fn metric_keys_section(
     let mut apply = false;
     ui.horizontal(|ui| {
         widgets::section_label_icon(ui, Icon::MetricKey, t("Metric keys"));
-        widgets::badge(ui, t("Automatic"), ink::muted());
         ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
             // A labelled action instead of a 22 px key glyph: the old icon
             // was both hard to recognise and the smallest target in the row.
             if widgets::button(ui, t("Align keys"), widgets::ButtonKind::Secondary).clicked() {
                 apply = true;
+            }
+            // Longer translations need the room for the button.
+            if ui.available_width() > 90.0 {
+                widgets::badge(ui, t("Automatic"), ink::muted());
             }
         });
     });
@@ -1353,27 +1369,24 @@ fn metric_keys_section(
         }
     }
 
-    if app.metric_keys.rune != Some(rune.id) {
-        app.metric_keys.rune = Some(rune.id);
-        app.metric_keys.width = rune.width_key.clone();
-        app.metric_keys.lsb = rune.lsb_key.clone();
+    for (target, label, hit) in [
+        (TextTarget::WidthKey(rune.id), t("Width key"), "metric.width_key"),
+        (TextTarget::LsbKey(rune.id), t("LSB key"), "metric.lsb_key"),
+        (TextTarget::RsbKey(rune.id), t("RSB key"), "metric.rsb_key"),
+    ] {
+        ui.horizontal(|ui| {
+            let (rect, _) = ui.allocate_exact_size(Vec2::new(62.0, 20.0), Sense::hover());
+            ui.painter().text(
+                rect.left_center(),
+                Align2::LEFT_CENTER,
+                label,
+                theme::font(theme::type_scale::CAPTION),
+                ink::muted(),
+            );
+            let response = fields::text(app, ui, target, "=A", 92.0);
+            crate::ui::hits::record(ui, hit, response.rect);
+        });
     }
-    metric_key_row(
-        app,
-        ui,
-        rune,
-        MetricField::Width,
-        t("Width key"),
-        "metric.width_key",
-    );
-    metric_key_row(
-        app,
-        ui,
-        rune,
-        MetricField::Lsb,
-        t("LSB key"),
-        "metric.lsb_key",
-    );
 
     let statuses: Vec<(String, bool)> = {
         let Some(font) = app.doc.as_ref().map(|doc| &doc.font) else {
@@ -1382,21 +1395,17 @@ fn metric_keys_section(
         let Some(current) = font.runes.iter().find(|current| current.id == rune.id) else {
             return;
         };
-        [MetricField::Width, MetricField::Lsb]
+        MetricField::ALL
             .into_iter()
             .filter_map(|field| {
-                let key = match field {
-                    MetricField::Width => current.width_key.trim(),
-                    MetricField::Lsb => current.lsb_key.trim(),
-                };
-                if key.is_empty() {
+                if field.key(current).is_empty() {
                     return None;
                 }
-                let label = t(if field == MetricField::Width {
-                    "Width"
-                } else {
-                    "LSB"
-                });
+                let label = match field {
+                    MetricField::Width => t("Width"),
+                    MetricField::Lsb => t("LSB"),
+                    MetricField::Rsb => t("RSB"),
+                };
                 Some(match font.metric_key_state(current.id, master, field) {
                     Ok(value) => (format!("{label} → {}", metric_value(value)), false),
                     Err(MetricKeyError::Syntax) => {
@@ -1437,16 +1446,10 @@ fn vertical_metrics_section(
     let Some(master_data) = font.masters.get(master) else {
         return;
     };
-    if app.vertical_metric_master != Some(master) {
-        app.vertical_metric_master = Some(master);
-        app.vertical_metric_gesture = false;
-    }
-
     ui.add_space(theme::space::MD);
             widgets::section_label_icon(ui, Icon::VerticalMetrics, t("Vertical metrics"));
     let mut values = VerticalMetric::ALL.map(|metric| metric.value(master_data));
     let mut changed = None;
-    let mut lost_focus = false;
     for row in [[0usize, 1usize], [2usize, 3usize]] {
         ui.horizontal(|ui| {
             for index in row {
@@ -1456,9 +1459,7 @@ fn vertical_metrics_section(
                 if response.changed() {
                     changed = Some((metric, values[index]));
                 }
-                if response.lost_focus() {
-                    lost_focus = true;
-                }
+                crate::ui::hits::record(ui, format!("vertical.{}", metric.key()), response.rect);
                 ui.add_space(theme::space::SM);
             }
         });
@@ -1471,56 +1472,10 @@ fn vertical_metrics_section(
 
     if let Some((metric, value)) = changed {
         if let Some(doc) = app.doc.as_mut() {
-            if !app.vertical_metric_gesture {
-                doc.snapshot();
-                app.vertical_metric_gesture = true;
+            if (metric.value(master_data) - value).abs() > 1e-9 {
+                doc.snapshot_coalesced(format!("vertical-{master}-{}", metric.key()));
+                doc.set_vertical_metric(master, metric, value);
             }
-            doc.set_vertical_metric(master, metric, value);
-        }
-    }
-    if lost_focus {
-        app.vertical_metric_gesture = false;
-    }
-}
-
-fn metric_key_row(
-    app: &mut RunesApp,
-    ui: &mut Ui,
-    rune: &crate::model::Rune,
-    field: MetricField,
-    label: &str,
-    hit: &str,
-) {
-    let stored = match field {
-        MetricField::Width => rune.width_key.clone(),
-        MetricField::Lsb => rune.lsb_key.clone(),
-    };
-    let id = ui.make_persistent_id(("metric-key", rune.id, field == MetricField::Width));
-    let focused = ui.ctx().memory(|memory| memory.has_focus(id));
-    let mut text = if focused {
-        match field {
-            MetricField::Width => app.metric_keys.width.clone(),
-            MetricField::Lsb => app.metric_keys.lsb.clone(),
-        }
-    } else {
-        stored
-    };
-    let response = ui
-        .horizontal(|ui| {
-            widgets::field_label(ui, label);
-            widgets::text_input_with_id(ui, &mut text, "=A", 92.0, id)
-        })
-        .inner;
-    crate::ui::hits::record(ui, hit, response.rect);
-    match field {
-        MetricField::Width => app.metric_keys.width = text.clone(),
-        MetricField::Lsb => app.metric_keys.lsb = text.clone(),
-    }
-    if response.lost_focus() {
-        let width_key = app.metric_keys.width.trim().to_string();
-        let lsb_key = app.metric_keys.lsb.trim().to_string();
-        if let Some(doc) = app.doc.as_mut() {
-            doc.set_metric_keys(rune.id, &width_key, &lsb_key);
         }
     }
 }
@@ -1716,8 +1671,7 @@ fn component_semantics_section(
         return;
     }
 
-    ui.add_space(theme::space::LG);
-    widgets::section_label_icon(ui, Icon::Component, t("Component semantics"));
+    ui.add_space(theme::space::XS);
     let mut updates = Vec::new();
     for (index, component) in components {
         let mut semantic = component.semantic;
@@ -1746,6 +1700,7 @@ fn component_semantics_section(
                     });
                 });
 
+                shaping::placement_fields(app, ui, (rune_id, layer_id), index, &component);
                 ui.horizontal_wrapped(|ui| {
                     ui.spacing_mut().item_spacing.x = theme::space::XXS;
                     widgets::field_label(ui, t("Semantic"));
@@ -1944,6 +1899,16 @@ fn preview_card(
         });
 }
 
+/// Text width for one of `count` fields that share the rest of a row. The
+/// field frame adds its padding on both sides.
+fn field_width(ui: &Ui, count: usize) -> f32 {
+    let count = count.max(1) as f32;
+    let gaps = ui.spacing().item_spacing.x * (count - 1.0);
+    // Padding on both sides plus the hairline the frame draws around it.
+    ((ui.available_width() - gaps) / count - 2.0 * theme::space::MD - theme::space::XS)
+        .max(theme::space::XXXL)
+}
+
 fn labelled_icon(ui: &mut Ui, icon: Icon, label: &str, add: impl FnOnce(&mut Ui)) {
     ui.horizontal(|ui| {
         let (rect, _) = ui.allocate_exact_size(Vec2::new(62.0, 20.0), Sense::hover());
@@ -1968,6 +1933,40 @@ fn labelled_icon(ui: &mut Ui, icon: Icon, label: &str, add: impl FnOnce(&mut Ui)
     });
 }
 
+/// Small icon button of a row of commands.
+pub fn tool_button(ui: &mut Ui, icon: Icon, label: &str, hit: &str, enabled: bool) -> bool {
+    command_button(ui, icon, label, &format!("selection.{hit}"), enabled, 28.0)
+}
+
+fn command_button(
+    ui: &mut Ui,
+    icon: Icon,
+    tooltip: &str,
+    hit: &str,
+    enabled: bool,
+    size: f32,
+) -> bool {
+    let (rect, response) = ui.allocate_exact_size(Vec2::splat(size), Sense::click());
+    crate::ui::hits::record(ui, hit, rect);
+    let active = enabled && (response.hovered() || response.has_focus());
+    if active {
+        let fill = if response.has_focus() {
+            surface::selected()
+        } else {
+            surface::hover()
+        };
+        ui.painter().rect_filled(rect, Radius::SM, fill);
+    }
+    let color = match (enabled, active) {
+        (false, _) => ink::faint(),
+        (true, true) => ink::text_strong(),
+        (true, false) => ink::text(),
+    };
+    icons::paint(ui.painter(), rect.shrink(size * 0.125), icon, color, 1.6);
+    let response = response.on_hover_text(tooltip);
+    enabled && response.clicked()
+}
+
 fn boolean_button(
     ui: &mut Ui,
     icon: Icon,
@@ -1977,39 +1976,12 @@ fn boolean_button(
     hit: &str,
     disabled_hint: &str,
 ) -> bool {
-    let (rect, response) = ui.allocate_exact_size(Vec2::splat(32.0), Sense::click());
-    crate::ui::hits::record(ui, format!("boolean.{hit}"), rect);
-    if enabled && (response.hovered() || response.has_focus()) {
-        ui.painter().rect_filled(
-            rect,
-            Radius::SM,
-            if response.has_focus() {
-                surface::selected()
-            } else {
-                surface::hover()
-            },
-        );
-    }
-    icons::paint(
-        ui.painter(),
-        rect.shrink(4.0),
-        icon,
-        if !enabled {
-            ink::faint()
-        } else if response.hovered() || response.has_focus() {
-            ink::text_strong()
-        } else {
-            ink::text()
-        },
-        1.6,
-    );
     let text = if enabled {
         format!("{label} — {tooltip}")
     } else {
         format!("{label} — {disabled_hint}")
     };
-    let response = response.on_hover_text(text);
-    enabled && response.clicked()
+    command_button(ui, icon, &text, &format!("boolean.{hit}"), enabled, 32.0)
 }
 
 /// One icon per layer kind, so the `paths & layers` list reads without the
@@ -2185,7 +2157,7 @@ mod tests {
 
     #[test]
     fn inspector_sections_pair_their_labels_with_icons() {
-        let source = include_str!("inspector.rs");
+        let source = concat!(include_str!("inspector.rs"), include_str!("shaping.rs"));
         assert!(source.contains(
             "section_label_icon(ui, Icon::Layers, if lite { t(\"Paths\") } else { t(\"Paths & layers\") })"
         ));
@@ -2198,7 +2170,7 @@ mod tests {
             ("Layers", "Layers"),
             ("Node", "Contours"),
             ("Hinting", "Hinting"),
-            ("Width", "Batch width"),
+            ("Width", "Batch metrics"),
             ("Grid", "Glyphs"),
             ("Image", "Background image"),
             ("MetricKey", "Metric keys"),

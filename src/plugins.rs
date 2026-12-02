@@ -8,11 +8,16 @@
 
 use std::fs;
 use std::path::{Path, PathBuf};
-use std::process::Command;
-use std::time::{SystemTime, UNIX_EPOCH};
+use std::process::{Command, Stdio};
+use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 
-use crate::model::{DocumentFile, Font};
+use crate::i18n::{t, tn};
+use crate::model::{DocumentFile, DocumentParseError, Font};
 use crate::store::app_data_dir;
+use crate::tr;
+
+/// A script that takes longer is stopped, because the editor waits for it.
+const TIME_LIMIT: Duration = Duration::from_secs(120);
 
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct PluginInfo {
@@ -55,7 +60,7 @@ impl PluginsState {
     pub fn reload(&mut self) {
         self.error = None;
         if let Err(error) = fs::create_dir_all(&self.dir) {
-            self.error = Some(format!("Cannot create {}: {error}", self.dir.display()));
+            self.error = Some(tr!("Could not create {}: {}", self.dir.display(), error));
             self.scripts.clear();
             return;
         }
@@ -75,17 +80,10 @@ impl PluginsState {
         }
         self.scripts = scripts;
         self.status = if self.scripts.is_empty() {
-            "Put a .py file in the plug-in folder, then reload.".to_string()
+            t("Put a .py file in the plug-in folder, then reload.").to_string()
         } else {
-            format!(
-                "{} {}",
-                self.scripts.len(),
-                if self.scripts.len() == 1 {
-                    "plug-in"
-                } else {
-                    "plug-ins"
-                }
-            )
+            let count = self.scripts.len();
+            tr!(tn(count, "{} plug-in", "{} plug-ins"), count)
         };
     }
 
@@ -96,7 +94,8 @@ impl PluginsState {
 
 fn scan_plugins(dir: &Path) -> Result<Vec<PluginInfo>, String> {
     let mut scripts = Vec::new();
-    let entries = fs::read_dir(dir).map_err(|error| format!("Cannot read {}: {error}", dir.display()))?;
+    let entries = fs::read_dir(dir)
+        .map_err(|error| tr!("Could not read {}: {}", dir.display(), error))?;
     for entry in entries.flatten() {
         let path = entry.path();
         if path.extension().and_then(|ext| ext.to_str()) != Some("py") {
@@ -118,82 +117,118 @@ pub struct PluginResult {
     pub log: String,
 }
 
-/// Runs `script` against `font` and returns the edited font. The script receives
-/// the input path as its first argument and the output path as its second; the
-/// same paths are also available as `RUNES_INPUT` and `RUNES_OUTPUT`.
-pub fn run_script(font: &Font, script: &Path, python: &str) -> Result<PluginResult, String> {
+pub fn run_script(
+    font: &Font,
+    active_master: usize,
+    script: &Path,
+    python: &str,
+) -> Result<PluginResult, String> {
     if !script.is_file() {
-        return Err(format!("Plug-in not found: {}", script.display()));
+        return Err(tr!("Plug-in not found: {}", script.display()));
     }
     let python = python.trim();
     if python.is_empty() {
-        return Err("No Python command configured.".to_string());
+        return Err(t("No Python command configured.").to_string());
     }
     let nonce = SystemTime::now()
         .duration_since(UNIX_EPOCH)
         .map(|duration| duration.as_nanos())
         .unwrap_or(0);
     let dir = std::env::temp_dir().join(format!("runes-plugin-{}-{nonce}", std::process::id()));
-    fs::create_dir_all(&dir).map_err(|error| format!("Cannot create plug-in temp folder: {error}"))?;
+    fs::create_dir_all(&dir)
+        .map_err(|error| tr!("Could not create {}: {}", dir.display(), error))?;
+    let document = DocumentFile::wrap_document(font.clone(), active_master);
+    let result = run_in(&dir, &document, script, python, TIME_LIMIT);
+    let _ = fs::remove_dir_all(&dir);
+    result
+}
+
+fn run_in(
+    dir: &Path,
+    document: &DocumentFile,
+    script: &Path,
+    python: &str,
+    limit: Duration,
+) -> Result<PluginResult, String> {
     let input = dir.join("font.json");
     let output = dir.join("result.json");
-    let document = DocumentFile::wrap(font.clone());
-    fs::write(
-        &input,
-        document
-            .to_json()
-            .map_err(|error| format!("Cannot write plug-in input: {error}"))?,
-    )
-    .map_err(|error| format!("Cannot write plug-in input: {error}"))?;
-
-    let result = Command::new(python)
+    let log_path = dir.join("log.txt");
+    let failed = |error: std::io::Error| tr!("The plug-in could not be prepared: {}", error);
+    fs::write(&input, document.to_json()?).map_err(failed)?;
+    // The messages go to a file. A pipe nobody reads would block the script.
+    let log_file = fs::File::create(&log_path).map_err(failed)?;
+    let mut command = Command::new(python);
+    command
         .arg(script)
         .arg(&input)
         .arg(&output)
         .env("RUNES_INPUT", &input)
         .env("RUNES_OUTPUT", &output)
-        .output()
-        .map_err(|error| format!("Cannot start {python}: {error}"))?;
-
-    let mut log = String::from_utf8_lossy(&result.stdout).trim().to_string();
-    let stderr = String::from_utf8_lossy(&result.stderr).trim().to_string();
-    if !stderr.is_empty() {
-        if !log.is_empty() {
-            log.push('\n');
-        }
-        log.push_str(&stderr);
+        .env("PYTHONIOENCODING", "utf-8")
+        .stdin(Stdio::null())
+        .stdout(log_file.try_clone().map_err(failed)?)
+        .stderr(log_file);
+    #[cfg(windows)]
+    {
+        use std::os::windows::process::CommandExt;
+        const CREATE_NO_WINDOW: u32 = 0x0800_0000;
+        command.creation_flags(CREATE_NO_WINDOW);
     }
-    if !result.status.success() {
-        let _ = fs::remove_dir_all(&dir);
-        return Err(if log.is_empty() {
-            format!("Plug-in failed with {}.", result.status)
-        } else {
-            format!("Plug-in failed with {}:\n{log}", result.status)
-        });
+    let mut child = command
+        .spawn()
+        .map_err(|error| tr!("Could not start {}: {}", python, error))?;
+    let started = Instant::now();
+    let status = loop {
+        if let Some(status) = child.try_wait().map_err(failed)? {
+            break status;
+        }
+        if started.elapsed() > limit {
+            let _ = child.kill();
+            let _ = child.wait();
+            return Err(tr!("The plug-in was stopped after {} seconds.", limit.as_secs()));
+        }
+        std::thread::sleep(Duration::from_millis(15));
+    };
+    let log = String::from_utf8_lossy(&fs::read(&log_path).unwrap_or_default())
+        .trim()
+        .to_string();
+    if !status.success() {
+        return Err(format!("{}\n{log}", tr!("The plug-in failed ({}).", status))
+            .trim_end()
+            .to_string());
     }
     if !output.is_file() {
-        let _ = fs::remove_dir_all(&dir);
-        return Err("Plug-in did not write its output file.".to_string());
+        return Err(t("The plug-in did not write its output file.").to_string());
     }
     let text = fs::read_to_string(&output)
-        .map_err(|error| format!("Cannot read plug-in output: {error}"))?;
-    let _ = fs::remove_dir_all(&dir);
-    let font = parse_plugin_output(&text)?;
-    Ok(PluginResult { font, log })
+        .map_err(|error| tr!("The plug-in output could not be read: {}", error))?;
+    Ok(PluginResult {
+        font: parse_plugin_output(&text)?,
+        log,
+    })
 }
 
-/// Accepts either a full document wrapper or a bare font object. This makes
-/// short scripts possible while keeping `.runes` compatibility.
 pub fn parse_plugin_output(text: &str) -> Result<Font, String> {
-    if let Ok(font) = DocumentFile::from_json(text) {
-        return Ok(font);
-    }
-    let font: Font =
-        serde_json::from_str(text).map_err(|error| format!("Invalid plug-in output: {error}"))?;
+    let font: Font = match DocumentFile::parse(text) {
+        Ok(file) => file.font,
+        // Only text without a document header can be a bare font. Any other
+        // error is the reason the document was refused and must stay visible.
+        Err(DocumentParseError::MissingFormat) => serde_json::from_str(text)
+            .map_err(|error| tr!("The plug-in output is not valid: {}", error))?,
+        Err(DocumentParseError::NoMasters) => return Err(no_master()),
+        Err(error) => return Err(error.to_string()),
+    };
     if font.masters.is_empty() {
-        return Err("Plug-in returned a font without a master.".to_string());
+        return Err(no_master());
+    }
+    if !font.units_per_em.is_finite() || font.units_per_em <= 0.0 {
+        return Err(t("The plug-in returned a font without valid units per em.").to_string());
     }
     Ok(font)
+}
+
+fn no_master() -> String {
+    t("The plug-in returned a font without a master.").to_string()
 }
 
 pub fn python_command() -> String {
@@ -222,6 +257,55 @@ mod tests {
         let bare = serde_json::to_string(&font).unwrap();
         assert_eq!(parse_plugin_output(&bare).unwrap(), font);
         assert!(parse_plugin_output("{}").is_err());
+    }
+
+    #[test]
+    fn errors_of_the_document_wrapper_stay_visible() {
+        let wrapped = DocumentFile::wrap(build_demo_font()).to_json().unwrap();
+        let edited = |edit: &dyn Fn(&mut serde_json::Value)| {
+            let mut value: serde_json::Value = serde_json::from_str(&wrapped).unwrap();
+            edit(&mut value);
+            parse_plugin_output(&value.to_string()).unwrap_err()
+        };
+        let newer = edited(&|value| value["format_version"] = 999.into());
+        assert_eq!(newer, DocumentParseError::FutureVersion(999).to_string());
+        let empty = edited(&|value| value["font"]["masters"] = serde_json::json!([]));
+        assert_eq!(empty, no_master());
+        let mut bare = build_demo_font();
+        bare.masters.clear();
+        let bare = parse_plugin_output(&serde_json::to_string(&bare).unwrap());
+        assert_eq!(bare.unwrap_err(), no_master());
+    }
+
+    /// Needs Python, which is not part of the toolchain; without it the test
+    /// only checks that the missing program is reported.
+    #[test]
+    fn scripts_edit_the_font_and_cannot_hang_the_editor() {
+        let dir = std::env::temp_dir().join(format!("runes-plugin-run-{}", std::process::id()));
+        fs::create_dir_all(&dir).unwrap();
+        let script = dir.join("rename.py");
+        let code = [
+            "import json, sys",
+            "data = json.load(open(sys.argv[1], encoding='utf-8'))",
+            "data['font']['family_name'] = 'Edited'",
+            "json.dump(data, open(sys.argv[2], 'w', encoding='utf-8'))",
+            "print('x' * 200000)",
+        ];
+        fs::write(&script, code.join("\n")).unwrap();
+        let font = build_demo_font();
+        assert!(run_script(&font, 0, &script, "runes-no-such-program").is_err());
+        let python = python_command();
+        let available = Command::new(&python).arg("--version").output();
+        if available.is_ok_and(|output| output.status.success()) {
+            let result = run_script(&font, 0, &script, &python).unwrap();
+            assert_eq!(result.font.family_name, "Edited");
+            assert_eq!(result.log.len(), 200_000);
+            fs::write(&script, "while True: pass").unwrap();
+            let document = DocumentFile::wrap(font);
+            let limit = Duration::from_millis(300);
+            assert!(run_in(&dir, &document, &script, &python, limit).is_err());
+        }
+        let _ = fs::remove_dir_all(&dir);
     }
 
     #[test]

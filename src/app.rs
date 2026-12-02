@@ -8,11 +8,15 @@ use eframe::CreationContext;
 
 use crate::boolean::BooleanOp;
 use crate::demo;
-use crate::document::{Document, FileError, SelectionSnapshot};
+use crate::clipboard::Clip;
+use crate::document::{Document, FileError, SelectionSnapshot, StepName};
+use crate::fileio::sanitize_file_name;
+use crate::fontexport::{Request, Scope};
 use crate::glyphsets;
 use crate::i18n::{t, tn};
 use crate::icons::Icon;
 use crate::model::Font;
+use crate::opentype::Flavour;
 use crate::store::{Preferences, WorkspaceMode};
 use crate::theme::{self, ink, surface, Radius};
 use crate::tr;
@@ -84,6 +88,8 @@ pub struct FontViewState {
     pub category: Option<crate::model::Category>,
     pub sub_category: Option<String>,
     pub script: Option<String>,
+    pub status: Option<ui::fontview::Status>,
+    pub tag: Option<String>,
     pub selected: Vec<u64>,
     pub grid_mode: usize,
     pub zoom: f32,
@@ -102,16 +108,41 @@ impl FontViewState {
         }
     }
 
+    /// Removes every filter, so that nothing is hidden.
+    pub fn show_all(&mut self) {
+        self.search.clear();
+        self.category = None;
+        self.sub_category = None;
+        self.script = None;
+        self.status = None;
+        self.tag = None;
+    }
+
     pub fn selection_set(&self) -> HashSet<u64> {
         self.selected.iter().copied().collect()
     }
-}
 
-#[derive(Clone, Debug, Default)]
-pub struct MetricKeyState {
-    pub rune: Option<u64>,
-    pub width: String,
-    pub lsb: String,
+    /// Applies a click on a rune. Ctrl toggles it; Shift adds everything
+    /// between it and the rune that was clicked before, in the visible order.
+    pub fn click(&mut self, id: u64, modifiers: egui::Modifiers, visible: &[u64]) {
+        let place = |id: u64| visible.iter().position(|other| *other == id);
+        let last = self.selected.last().copied().and_then(place);
+        match (place(id), last) {
+            (Some(to), Some(from)) if modifiers.shift => {
+                let range = &visible[from.min(to)..=from.max(to)];
+                // The anchor of the range stays last, so the next Shift-click
+                // starts from the same rune.
+                self.selected.retain(|other| !range.contains(other));
+                self.selected.extend(range.iter().filter(|other| **other != visible[from]));
+                self.selected.push(visible[from]);
+            }
+            _ if modifiers.command && self.selected.contains(&id) => {
+                self.selected.retain(|other| *other != id);
+            }
+            _ if modifiers.command || modifiers.shift => self.selected.push(id),
+            _ => self.selected = vec![id],
+        }
+    }
 }
 
 #[derive(Clone, Debug)]
@@ -168,7 +199,11 @@ pub struct EditorState {
     pub drag: Option<crate::ui::editview::Drag>,
     pub measure: Option<(crate::model::P, crate::model::P)>,
     pub pencil: Option<Vec<crate::model::P>>,
-    pub pen_path: Option<usize>,
+    pub pen_path: Option<crate::ui::editview::PenPath>,
+    /// Whether dragged points catch on nodes, guides and metrics.
+    pub snap: bool,
+    /// Values of the running drag.
+    pub readout: Option<crate::ui::editview::Readout>,
 }
 
 impl Default for EditorState {
@@ -185,6 +220,8 @@ impl Default for EditorState {
             measure: None,
             pencil: None,
             pen_path: None,
+            snap: true,
+            readout: None,
         }
     }
 }
@@ -198,12 +235,38 @@ impl EditorState {
         self.tabs.get_mut(self.active)
     }
 
+    /// Switches the tool. Anchors and guides stay selected only for tools that
+    /// work on them, so Delete never removes something unexpected.
+    pub fn set_tool(&mut self, tool: Tool) {
+        self.tool = tool;
+        self.pen_path = None;
+        if let Some(tab) = self.current_mut() {
+            if tool != Tool::Anchor {
+                tab.anchor = None;
+            }
+            if tool != Tool::Guides {
+                tab.guide = None;
+            }
+        }
+    }
+
+    /// Shows the rune in the active master, in its own tab.
     pub fn open_rune(&mut self, doc: &Document, rune_id: u64) {
+        let Some(layer_id) = doc.active_layer_id(rune_id) else {
+            return;
+        };
         if let Some(index) = self.tabs.iter().position(|t| t.rune_id == rune_id) {
             self.active = index;
+            let tab = &mut self.tabs[index];
+            let master = doc.layer(rune_id, tab.layer_id).map(|layer| layer.master);
+            if master != Some(doc.active_master) {
+                tab.layer_id = layer_id;
+                tab.selection.clear();
+                tab.anchor = None;
+                tab.guide = None;
+            }
             return;
         }
-        let layer_id = doc.active_layer_id(rune_id).unwrap_or(0);
         self.tabs.push(Tab {
             rune_id,
             layer_id,
@@ -224,8 +287,8 @@ impl EditorState {
     pub fn close_tab(&mut self, index: usize) {
         if index < self.tabs.len() {
             self.tabs.remove(index);
-            if self.active >= self.tabs.len() {
-                self.active = self.tabs.len().saturating_sub(1);
+            if self.active > index || self.active >= self.tabs.len() {
+                self.active = self.active.saturating_sub(1);
             }
         }
     }
@@ -243,6 +306,8 @@ pub enum Modal {
     About,
     UnsavedChanges,
     FileError(FileError),
+    /// Work that a window left behind when it ended unexpectedly.
+    Recovery(Vec<crate::recovery::Abandoned>),
 }
 
 /// A document-changing command that waits until unsaved edits are handled.
@@ -251,15 +316,18 @@ pub enum PendingAction {
     Open(PathBuf),
     NewAscii,
     NewFromSets,
+    NewSample,
     CloseDocument,
     ImportOpenType,
     ImportUfo,
+    ImportGlyphs,
     Quit,
 }
 
 #[derive(Clone, Debug)]
 pub enum Action {
     NewAscii,
+    NewSample,
     NewFromSets,
     OpenDialog,
     OpenPath(PathBuf),
@@ -272,14 +340,28 @@ pub enum Action {
     ExportUfo,
     ImportOpenType,
     ImportUfo,
+    ImportGlyphs,
     LoadBackgroundImage,
     RemoveBackgroundImage,
     Undo,
     Redo,
+    /// Undoes or redoes until this many steps of the history are done.
+    JumpInHistory(usize),
     Copy,
     Cut,
+    /// Asks for the system clipboard, unless Runes filled it itself.
     Paste,
+    PasteText(String),
+    /// Copies the selected outlines, or the rune without a selection.
     Duplicate,
+    DuplicateRune,
+    /// Adds the characters of rune sets to the open document.
+    AddSets,
+    /// Builds accented letters from their parts.
+    BuildComposites,
+    ShowProof,
+    CheckFont,
+    ShowHistory,
     Delete,
     SelectAll,
     Deselect,
@@ -320,14 +402,30 @@ pub enum Action {
     SaveWindowPreferences,
 }
 
+impl Action {
+    /// Name for the history steps of an action whose operation would call
+    /// them something less telling. Most operations name their steps alone.
+    fn step_name(&self) -> Option<StepName> {
+        Some(match self {
+            Action::Cut => StepName::new("Cut"),
+            Action::Paste | Action::PasteText(_) => StepName::new("Paste"),
+            Action::Duplicate | Action::DuplicateRune => StepName::new("Duplicate"),
+            Action::Delete => StepName::new("Delete"),
+            Action::RemoveBackgroundImage => StepName::new("Remove Background Image"),
+            _ => return None,
+        })
+    }
+}
+
 pub struct RunesApp {
     pub prefs: Preferences,
     pub doc: Option<Document>,
     pub mode: Mode,
     pub font_view: FontViewState,
-    pub metric_keys: MetricKeyState,
-    pub vertical_metric_master: Option<usize>,
-    pub vertical_metric_gesture: bool,
+    /// Text typed into a document property that is not committed yet.
+    pub text_edit: Option<ui::fields::TextEditBuffer>,
+    /// Width, left and right sidebearing for the whole selection.
+    pub batch_metrics: [f64; 3],
     pub kerning: KerningState,
     pub editor: EditorState,
     pub modal: Modal,
@@ -350,6 +448,16 @@ pub struct RunesApp {
     /// Documentation captures keep one named menu open (RUNES_MENU).
     screenshot_menu: Option<String>,
     pub dialogs: crate::fileio::FileDialogs,
+    pub filter_values: ui::shaping::FilterValues,
+    pub proof: ui::windows::ProofState,
+    pub check: ui::windows::CheckState,
+    pub history: ui::windows::HistoryState,
+    /// Search text while a component is being added.
+    pub component_query: Option<String>,
+    /// What was copied last in this window.
+    pub clipboard: Option<Clip>,
+    /// Copies of unsaved work; tests and captures run without them.
+    recovery: Option<crate::recovery::Recovery>,
 }
 
 impl RunesApp {
@@ -398,7 +506,8 @@ impl RunesApp {
         });
     }
 
-    pub fn new(cc: &CreationContext<'_>) -> Self {
+    /// Starts the editor, with a file that was passed on the command line.
+    pub fn new(cc: &CreationContext<'_>, file: Option<PathBuf>) -> Self {
         let prefs = Preferences::load();
         theme::install(&cc.egui_ctx);
         let screenshot_path = std::env::var("RUNES_SCREENSHOT").ok().map(PathBuf::from);
@@ -408,9 +517,23 @@ impl RunesApp {
             // preferences, so labels in docs stay consistent.
             crate::i18n::set_lang(crate::i18n::Lang::De);
             app.forced_quit = true;
+            app.prefs.appearance = match std::env::var("RUNES_APPEARANCE").as_deref() {
+                Ok("dark") => theme::Appearance::Dark,
+                _ => theme::Appearance::Light,
+            };
             app.prepare_screenshot_scene();
+            return app;
+        }
+        let recovery = crate::recovery::Recovery::new(crate::store::app_data_dir().join("recovery"));
+        let abandoned = recovery.abandoned();
+        app.recovery = Some(recovery);
+        if let Some(path) = file {
+            app.open_path(path);
         } else if !app.prefs.show_start_window {
             app.new_ascii_document();
+        }
+        if !abandoned.is_empty() && matches!(app.modal, Modal::None) {
+            app.modal = Modal::Recovery(abandoned);
         }
         app
     }
@@ -432,9 +555,8 @@ impl RunesApp {
             doc: None,
             mode: Mode::Start,
             font_view: FontViewState::new(),
-            metric_keys: MetricKeyState::default(),
-            vertical_metric_master: None,
-            vertical_metric_gesture: false,
+            text_edit: None,
+            batch_metrics: [500.0, 50.0, 50.0],
             kerning: KerningState::default(),
             editor: EditorState::default(),
             modal: Modal::None,
@@ -445,7 +567,9 @@ impl RunesApp {
             show_sidebar: true,
             show_inspector: true,
             pending_action: None,
-            screenshot_scroll_inspector: None,
+            screenshot_scroll_inspector: std::env::var("RUNES_SCROLL")
+                .ok()
+                .and_then(|offset| offset.parse().ok()),
             screenshot_path,
             screenshot_frames: 0,
             screenshot_requested: false,
@@ -454,6 +578,13 @@ impl RunesApp {
             icon_gallery: false,
             screenshot_menu: std::env::var("RUNES_MENU").ok(),
             dialogs: crate::fileio::FileDialogs::Native,
+            filter_values: Default::default(),
+            proof: Default::default(),
+            check: Default::default(),
+            history: Default::default(),
+            component_query: None,
+            clipboard: None,
+            recovery: None,
         }
     }
 
@@ -485,6 +616,22 @@ impl RunesApp {
             ));
             return;
         }
+        if view == "sample" || view == "sample-edit" {
+            self.doc = Some(Document::new(crate::testfont::build_test_font()));
+            self.mode = Mode::Font;
+            if view == "sample-edit" {
+                if let Some(id) = self
+                    .doc
+                    .as_ref()
+                    .and_then(|d| d.font.rune_by_name("a").map(|r| r.id))
+                {
+                    self.font_view.selected = vec![id];
+                    self.editor.open_rune(self.doc.as_ref().unwrap(), id);
+                    self.mode = Mode::Edit;
+                }
+            }
+            return;
+        }
         let font = demo::build_demo_font();
         self.doc = Some(Document::new(font));
         self.mode = if view == "edit" || view == "lite-edit" {
@@ -497,6 +644,73 @@ impl RunesApp {
             if let Some(doc) = self.doc.as_mut() {
                 doc.active_master = 0;
             }
+        }
+        if view == "proof" {
+            if let Some(doc) = self.doc.as_mut() {
+                let font = &mut doc.font;
+                font.axes.weight = true;
+                font.masters[0].weight = 400.0;
+                if let Some(bold) = font.duplicate_master(0) {
+                    font.masters[bold].name = "Bold".to_string();
+                    font.masters[bold].weight = 700.0;
+                    for layer in font.runes.iter_mut().filter_map(|rune| rune.master_layer_mut(bold)) {
+                        for shape in &mut layer.shapes {
+                            if let crate::model::Shape::Path { path } = shape {
+                                *path = crate::filters::offset_path(path, 24.0);
+                            }
+                        }
+                    }
+                }
+            }
+            self.proof.open = true;
+            self.proof.text = "Alle noe Hotel Anton: HnoH TAL".to_string();
+            self.proof.location = vec![610.0];
+            return;
+        }
+        if view == "check" {
+            if let Some(doc) = self.doc.as_mut() {
+                crate::glyphsets::apply_sets(&mut doc.font, &["basic-latin".to_string()]);
+                let rune = doc.font.runes.iter_mut().find(|rune| rune.name == "o");
+                if let Some(crate::model::Shape::Path { path }) =
+                    rune.and_then(|rune| rune.layers[0].shapes.first_mut())
+                {
+                    path.reverse_direction();
+                }
+            }
+            self.check.open = true;
+            self.check.expanded.insert(crate::check::Check::Direction);
+            return;
+        }
+        if view == "history" {
+            if let Some(doc) = self.doc.as_mut() {
+                use crate::document::StepName;
+                let o = doc.font.rune_by_name("o").map(|rune| (rune.id, rune.layers[0].id));
+                if let Some((rune, layer)) = o {
+                    let shapes = |change: fn(&mut crate::model::RPath)| {
+                        move |layer: &mut crate::model::Layer| {
+                            for shape in &mut layer.shapes {
+                                if let crate::model::Shape::Path { path } = shape {
+                                    change(path);
+                                }
+                            }
+                        }
+                    };
+                    doc.edit_layer_as(StepName::new("Move"), rune, layer, shapes(|path| {
+                        for node in &mut path.nodes {
+                            node.pos = node.pos.add(crate::model::P::new(20.0, 0.0));
+                        }
+                    }));
+                    doc.edit_layer_as(StepName::filter("Offset"), rune, layer, shapes(|path| {
+                        *path = crate::filters::offset_path(path, 12.0);
+                    }));
+                    doc.edit_layer_as(StepName::new("Reverse Direction"), rune, layer, shapes(|path| {
+                        path.reverse_direction();
+                    }));
+                    doc.undo();
+                }
+            }
+            self.history.open = true;
+            return;
         }
         if view == "font-multi" {
             if let Some(doc) = &self.doc {
@@ -534,7 +748,7 @@ impl RunesApp {
                 .join("Runes-Test.ufo");
             let _ = std::fs::remove_dir_all(&dir);
             if let Some(doc) = &self.doc {
-                if crate::ufo::export_ufo(&doc.font, doc.active_master, &dir).is_ok() {
+                if crate::ufo::export(&doc.font, &dir).is_ok() {
                     self.notify(tr!("Exported {} as UFO", "Runes-Test.ufo"));
                 }
             }
@@ -633,8 +847,8 @@ impl RunesApp {
                 .map(|doc| doc.font.clone())
                 .unwrap_or_else(|| crate::demo::build_demo_font());
             let mut state = ui::dialogs::ExportFontState::new(&font, master);
-            state.mode = ui::dialogs::ExportMode::Static;
-            state.format = ui::dialogs::ExportFormat::OpenTypeCff;
+            state.request.scope = Scope::Master(master);
+            state.request.flavour = Flavour::Cff;
             self.modal = Modal::ExportFont(state);
         }
         if view == "export-variable" {
@@ -1286,11 +1500,7 @@ impl RunesApp {
     pub fn new_ascii_document(&mut self) {
         let mut font = Font::new(t("Untitled"));
         glyphsets::apply_sets(&mut font, &["basic-latin".to_string()]);
-        self.doc = Some(Document::new(font));
-        self.editor = EditorState::default();
-        self.font_view = FontViewState::new();
-        self.mode = Mode::Font;
-        self.modal = Modal::None;
+        self.adopt(Document::new(font));
     }
 
     pub fn document(&self) -> Option<&Document> {
@@ -1311,25 +1521,56 @@ impl RunesApp {
         self.prefs.save();
     }
 
+    /// Opens a Runes file, a font, a UFO or a Glyphs source. Everything but
+    /// Runes files is an import, so saving never overwrites the source.
     pub fn open_path(&mut self, path: PathBuf) {
-        match Document::open(&path) {
+        let extension = path
+            .extension()
+            .map(|extension| extension.to_string_lossy().to_lowercase())
+            .unwrap_or_default();
+        match extension.as_str() {
+            "otf" | "ttf" | "ttc" => self.import_open_type_from(&path),
+            "ufo" | "designspace" => self.import_ufo_from(&path),
+            "glyphs" | "glyphspackage" => self.import_glyphs_from(&path),
+            _ if path.is_dir() => self.import_ufo_from(&path),
+            _ => match Document::open(&path) {
+                Ok(doc) => {
+                    let name = doc.font.family_name.clone();
+                    self.prefs.touch(&path, &name);
+                    self.recent_fonts.insert(path, Some(doc.font.clone()));
+                    self.adopt(doc);
+                    self.notify(tr!("{} opened", name));
+                }
+                Err(error) => self.show_file_error(error),
+            },
+        }
+    }
+
+    /// Makes a document the open one and forgets the state of the last one.
+    pub fn adopt(&mut self, mut doc: Document) {
+        if self.workspace_lite() {
+            doc.active_master = 0;
+        }
+        self.doc = Some(doc);
+        self.mode = Mode::Font;
+        self.editor = EditorState::default();
+        self.font_view = FontViewState::new();
+        self.kerning = KerningState::default();
+        self.pending_action = None;
+        self.modal = Modal::None;
+    }
+
+    /// Continues work that a window left behind.
+    pub fn restore_abandoned(&mut self, entry: &crate::recovery::Abandoned) {
+        match entry.restore() {
             Ok(doc) => {
                 let name = doc.font.family_name.clone();
-                self.prefs.touch(&path, &name);
-                self.recent_fonts
-                    .insert(path.clone(), Some(doc.font.clone()));
-                self.doc = Some(doc);
-                self.mode = Mode::Font;
-                self.editor = EditorState::default();
-                self.font_view = FontViewState::new();
-                if self.workspace_lite() {
-                    if let Some(doc) = self.doc.as_mut() {
-                        doc.active_master = 0;
-                    }
+                if let Some(recovery) = self.recovery.as_mut() {
+                    recovery.write(&doc);
                 }
-                self.pending_action = None;
-                self.modal = Modal::None;
-                self.notify(tr!("{} opened", name));
+                entry.discard();
+                self.adopt(doc);
+                self.notify(tr!("{} restored", name));
             }
             Err(error) => self.show_file_error(error),
         }
@@ -1358,6 +1599,9 @@ impl RunesApp {
         match action {
             PendingAction::Open(path) => self.open_path(path),
             PendingAction::NewAscii => self.new_ascii_document(),
+            PendingAction::NewSample => {
+                self.adopt(Document::new(crate::testfont::build_test_font()))
+            }
             PendingAction::NewFromSets => {
                 self.modal = Modal::NewDocument(ui::dialogs::NewDocumentState::new())
             }
@@ -1370,6 +1614,7 @@ impl RunesApp {
             }
             PendingAction::ImportOpenType => self.import_open_type(),
             PendingAction::ImportUfo => self.import_ufo(),
+            PendingAction::ImportGlyphs => self.import_glyphs(),
             PendingAction::Quit => {
                 self.forced_quit = true;
                 ctx.send_viewport_cmd(egui::ViewportCommand::Close);
@@ -1392,6 +1637,8 @@ impl RunesApp {
                 let path = doc.path.clone();
                 if let Some(path) = path {
                     self.prefs.touch(&path, &name);
+                    let font = self.doc.as_ref().map(|doc| doc.font.clone());
+                    self.recent_fonts.insert(path, font);
                 }
                 self.notify(t("Saved"));
             }
@@ -1437,14 +1684,20 @@ impl RunesApp {
             return;
         };
         let mut count = 0;
-        for id in ids {
-            if let Some(rune) = doc.font.runes.iter().find(|r| r.id == id) {
-                let svg = crate::export::rune_svg(&doc.font, rune, doc.active_master);
-                let path = dir.join(format!("{}.svg", sanitize_file_name(&rune.name)));
-                if std::fs::write(&path, svg).is_ok() {
-                    count += 1;
-                }
+        let mut used = std::collections::HashSet::new();
+        for rune in ids.iter().filter_map(|id| doc.rune(*id)) {
+            let svg = crate::export::rune_svg(&doc.font, rune, doc.active_master);
+            let stem = crate::fileio::unique_file_stem(&rune.name, &mut used);
+            let path = dir.join(format!("{stem}.svg"));
+            if let Err(error) = crate::fileio::write_atomically(&path, svg.as_bytes()) {
+                self.notify(tr!(
+                    "Could not write {}: {}",
+                    path.display().to_string(),
+                    error.to_string()
+                ));
+                return;
             }
+            count += 1;
         }
         self.notify(tr!(
             "{} {} exported as SVG",
@@ -1453,115 +1706,74 @@ impl RunesApp {
         ));
     }
 
-    /// Writes a static TrueType font for one master. Export is read-only, so it
-    /// deliberately does not create an undo step.
-    pub fn export_ttf(&mut self, master: usize) -> bool {
-        if self.workspace_lite() {
-            self.notify(t("TrueType export is available in Runes."));
-            return false;
-        }
-        let Some(doc) = &self.doc else {
-            return false;
-        };
-        let font = doc.font.clone();
-        let start_dir = doc
-            .path
-            .as_ref()
-            .and_then(|path| path.parent())
-            .map(PathBuf::from);
-        let family = font.export_settings.family(&font);
-        let style = font.export_settings.style();
-        let default_name = format!(
-            "{}-{}.ttf",
-            sanitize_file_name(family),
-            sanitize_file_name(style)
-        );
-        let Some(path) = self.dialogs.save_file_with_filter(
-            &default_name,
-            start_dir.as_deref(),
-            "TrueType Font",
-            &["ttf"],
-        ) else {
-            return false;
-        };
-        let path = with_extension(path, "ttf");
-        let bytes = match crate::opentype::build_ttf(&font, master) {
-            Ok(bytes) => bytes,
-            Err(error) => {
-                self.notify(error);
-                return false;
-            }
-        };
-        if let Err(error) = std::fs::write(&path, bytes) {
-            self.notify(tr!(
-                "Could not write {}: {}",
-                path.display().to_string(),
-                error.to_string()
-            ));
-            return false;
-        }
-        let name = path
-            .file_name()
-            .map(|name| name.to_string_lossy().to_string())
-            .unwrap_or_else(|| path.display().to_string());
-        self.notify(tr!("Exported {} as TrueType", name));
-        true
-    }
-
-    /// Writes a static CFF OpenType font for one master. CFF keeps cubic
-    /// outlines and resolves mask layers before writing.
-    pub fn export_otf(&mut self, master: usize) -> bool {
+    /// Writes the requested fonts. Export is read-only, so it deliberately does
+    /// not create an undo step.
+    pub fn export_font(&mut self, mut request: Request) -> bool {
         let Some(doc) = &self.doc else {
             return false;
         };
         let lite = self.workspace_lite();
         let font = if lite {
+            request.scope = Scope::Master(0);
+            request.flavour = Flavour::Cff;
             doc.font.lite_export()
         } else {
             doc.font.clone()
         };
-        let master = if lite { 0 } else { master };
         let start_dir = doc
             .path
             .as_ref()
             .and_then(|path| path.parent())
             .map(PathBuf::from);
-        let family = font.export_settings.family(&font);
-        let style = font.export_settings.style();
-        let default_name = format!(
-            "{}-{}.otf",
-            sanitize_file_name(family),
-            sanitize_file_name(style)
-        );
-        let Some(path) = self.dialogs.save_file_with_filter(
-            &default_name,
-            start_dir.as_deref(),
-            "OpenType CFF Font",
-            &["otf"],
-        ) else {
+        let extension = request.extension();
+        // Ask for the target first: cancelling must not cost any time.
+        let target = if request.scope == Scope::Family {
+            self.dialogs.pick_folder()
+        } else {
+            self.dialogs
+                .save_file_with_filter(
+                    &format!("{}.{extension}", request.stem(&font)),
+                    start_dir.as_deref(),
+                    &tr!("{} font", extension.to_uppercase()),
+                    &[extension],
+                )
+                .map(|path| with_extension(path, extension))
+        };
+        let Some(target) = target else {
             return false;
         };
-        let path = with_extension(path, "otf");
-        let bytes = match crate::opentype::build_otf(&font, master) {
-            Ok(bytes) => bytes,
+        let files = match request.build(&font) {
+            Ok(files) => files,
             Err(error) => {
                 self.notify(error);
                 return false;
             }
         };
-        if let Err(error) = std::fs::write(&path, bytes) {
-            self.notify(tr!(
-                "Could not write {}: {}",
-                path.display().to_string(),
-                error.to_string()
-            ));
-            return false;
+        let count = files.len();
+        for (name, bytes) in files {
+            let path = if request.scope == Scope::Family {
+                target.join(name)
+            } else {
+                target.clone()
+            };
+            if let Err(error) = crate::fileio::write_atomically(&path, &bytes) {
+                self.notify(tr!(
+                    "Could not write {}: {}",
+                    path.display().to_string(),
+                    error.to_string()
+                ));
+                return false;
+            }
         }
-        let name = path
+        let name = target
             .file_name()
             .map(|name| name.to_string_lossy().to_string())
-            .unwrap_or_else(|| path.display().to_string());
-        self.notify(tr!("Exported {} as CFF OpenType", name));
+            .unwrap_or_else(|| target.display().to_string());
+        self.notify(if request.scope == Scope::Family {
+            tr!("{} fonts exported to {}", count, name)
+        } else {
+            tr!("Exported {}", name)
+        });
         true
     }
 
@@ -1572,19 +1784,16 @@ impl RunesApp {
         else {
             return;
         };
-        match crate::fontimport::import_font(&path) {
+        self.import_open_type_from(&path);
+    }
+
+    fn import_open_type_from(&mut self, path: &std::path::Path) {
+        match crate::fontimport::import_font(path) {
             Ok(font) => {
                 let name = font.family_name.clone();
                 let mut doc = Document::new(font);
                 doc.mark_dirty();
-                if self.workspace_lite() {
-                    doc.active_master = 0;
-                }
-                self.doc = Some(doc);
-                self.mode = Mode::Font;
-                self.editor = EditorState::default();
-                self.font_view = FontViewState::new();
-                self.modal = Modal::None;
+                self.adopt(doc);
                 self.notify(tr!("{} imported as OpenType", name));
             }
             Err(error) => self.notify(error),
@@ -1599,17 +1808,52 @@ impl RunesApp {
         let Some(dir) = self.dialogs.pick_folder() else {
             return;
         };
-        match crate::ufo::import_ufo(&dir) {
+        self.import_ufo_from(&dir);
+    }
+
+    fn import_ufo_from(&mut self, path: &std::path::Path) {
+        if self.workspace_lite() {
+            self.notify(t("UFO import is available in Runes."));
+            return;
+        }
+        match crate::ufo::import(path) {
             Ok(font) => {
                 let name = font.family_name.clone();
                 let mut doc = Document::new(font);
                 doc.mark_dirty();
-                self.doc = Some(doc);
-                self.mode = Mode::Font;
-                self.editor = EditorState::default();
-                self.font_view = FontViewState::new();
-                self.modal = Modal::None;
+                self.adopt(doc);
                 self.notify(tr!("{} imported from UFO", name));
+            }
+            Err(error) => self.notify(error),
+        }
+    }
+
+    pub fn import_glyphs(&mut self) {
+        if self.workspace_lite() {
+            self.notify(t("Glyphs import is available in Runes."));
+            return;
+        }
+        let Some(path) = self
+            .dialogs
+            .pick_file_with_filter(t("Glyphs File"), &["glyphs"])
+        else {
+            return;
+        };
+        self.import_glyphs_from(&path);
+    }
+
+    fn import_glyphs_from(&mut self, path: &std::path::Path) {
+        if self.workspace_lite() {
+            self.notify(t("Glyphs import is available in Runes."));
+            return;
+        }
+        match crate::glyphs::import(path) {
+            Ok(font) => {
+                let name = font.family_name.clone();
+                let mut doc = Document::new(font);
+                doc.mark_dirty();
+                self.adopt(doc);
+                self.notify(tr!("{} imported from Glyphs", name));
             }
             Err(error) => self.notify(error),
         }
@@ -1626,67 +1870,16 @@ impl RunesApp {
         let Some(dir) = self.dialogs.pick_folder() else {
             return;
         };
-        match crate::ufo::export_ufo(&doc.font, doc.active_master, &dir) {
-            Ok(()) => {
-                let name = dir
+        match crate::ufo::export(&doc.font, &dir) {
+            Ok(target) => {
+                let name = target
                     .file_name()
                     .map(|name| name.to_string_lossy().to_string())
-                    .unwrap_or_else(|| dir.display().to_string());
+                    .unwrap_or_else(|| target.display().to_string());
                 self.notify(tr!("Exported {} as UFO", name));
             }
             Err(error) => self.notify(error),
         }
-    }
-
-    /// Writes the variable TrueType design space (fvar + gvar + HVAR) from the
-    /// document's current axes, instances and masters. Export never mutates the
-    /// document and therefore creates no undo step.
-    pub fn export_variable_ttf(&mut self) -> bool {
-        if self.workspace_lite() {
-            self.notify(t("Variable fonts are available in Runes."));
-            return false;
-        }
-        let Some(doc) = &self.doc else {
-            return false;
-        };
-        let font = doc.font.clone();
-        let start_dir = doc
-            .path
-            .as_ref()
-            .and_then(|path| path.parent())
-            .map(PathBuf::from);
-        let family = font.export_settings.family(&font);
-        let default_name = format!("{}-VF.ttf", sanitize_file_name(family));
-        let Some(path) = self.dialogs.save_file_with_filter(
-            &default_name,
-            start_dir.as_deref(),
-            "Variable TrueType Font",
-            &["ttf"],
-        ) else {
-            return false;
-        };
-        let path = with_extension(path, "ttf");
-        let bytes = match crate::opentype::build_variable_ttf(&font) {
-            Ok(bytes) => bytes,
-            Err(error) => {
-                self.notify(error);
-                return false;
-            }
-        };
-        if let Err(error) = std::fs::write(&path, bytes) {
-            self.notify(tr!(
-                "Could not write {}: {}",
-                path.display().to_string(),
-                error.to_string()
-            ));
-            return false;
-        }
-        let name = path
-            .file_name()
-            .map(|name| name.to_string_lossy().to_string())
-            .unwrap_or_else(|| path.display().to_string());
-        self.notify(tr!("Exported {} as variable TrueType", name));
-        true
     }
 
     pub fn selected_or_current_rune_ids(&self) -> Vec<u64> {
@@ -1780,16 +1973,44 @@ impl RunesApp {
             if !typing && input.consume_key(Modifiers::COMMAND, Key::A) {
                 actions.push(Action::SelectAll);
             }
-            if !typing && input.consume_key(Modifiers::COMMAND, Key::C) {
-                actions.push(Action::Copy);
-            }
-            if !typing && input.consume_key(Modifiers::COMMAND, Key::V) {
-                actions.push(Action::Paste);
+            if !typing {
+                // The window reports these chords as events of their own and
+                // only sends the keys where there is no clipboard.
+                input.events.retain(|event| {
+                    let action = match event {
+                        egui::Event::Copy => Action::Copy,
+                        egui::Event::Cut => Action::Cut,
+                        egui::Event::Paste(text) => Action::PasteText(text.clone()),
+                        _ => return true,
+                    };
+                    actions.push(action);
+                    false
+                });
+                if input.consume_key(Modifiers::COMMAND | Modifiers::SHIFT, Key::D) {
+                    actions.push(Action::BuildComposites);
+                }
+                for (key, action) in [
+                    (Key::C, Action::Copy),
+                    (Key::X, Action::Cut),
+                    (Key::V, Action::Paste),
+                    (Key::D, Action::Duplicate),
+                ] {
+                    if input.consume_key(Modifiers::COMMAND, key) {
+                        actions.push(action);
+                    }
+                }
             }
             if input.consume_key(Modifiers::COMMAND, Key::I) {
                 actions.push(Action::FontInfo);
             }
-            if input.consume_key(Modifiers::COMMAND, Key::T) {
+            if input.consume_key(Modifiers::CTRL | Modifiers::SHIFT, Key::Tab) {
+                actions.push(Action::PrevTab);
+            } else if input.consume_key(Modifiers::CTRL, Key::Tab) {
+                actions.push(Action::NextTab);
+            }
+            if input.consume_key(Modifiers::COMMAND | Modifiers::SHIFT, Key::T) {
+                actions.push(Action::ShowProof);
+            } else if input.consume_key(Modifiers::COMMAND, Key::T) {
                 actions.push(Action::NextTab);
             }
             if input.consume_key(Modifiers::COMMAND | Modifiers::SHIFT, Key::W) {
@@ -1820,9 +2041,6 @@ impl RunesApp {
             {
                 actions.push(Action::Delete);
             }
-            if !typing && input.consume_key(Modifiers::COMMAND, Key::X) {
-                actions.push(Action::Cut);
-            }
         });
         // Single-letter tool shortcuts only apply while drawing and never
         // while a text field owns the keyboard.
@@ -1852,15 +2070,32 @@ impl RunesApp {
                 None
             });
             if let Some(tool) = tool {
-                self.editor.tool = tool;
+                self.editor.set_tool(tool);
             }
         }
         self.actions.extend(actions);
     }
 
     pub fn handle(&mut self, action: Action, ctx: &egui::Context) {
+        // A command acts on what the user sees, so text that is still being
+        // typed belongs to the document first.
+        self.commit_text_edit();
+        // It also ends a drag that is still running.
+        self.editor.drag = None;
+        self.editor.pencil = None;
+        if let Some(doc) = self.doc.as_mut() {
+            doc.name_steps(action.step_name());
+        }
+        self.run(action, ctx);
+        if let Some(doc) = self.doc.as_mut() {
+            doc.name_steps(None);
+        }
+    }
+
+    fn run(&mut self, action: Action, ctx: &egui::Context) {
         match action {
             Action::NewAscii => self.request_pending(PendingAction::NewAscii, ctx),
+            Action::NewSample => self.request_pending(PendingAction::NewSample, ctx),
             Action::NewFromSets => {
                 self.request_pending(PendingAction::NewFromSets, ctx)
             }
@@ -1882,43 +2117,20 @@ impl RunesApp {
             Action::ExportUfo => self.export_ufo(),
             Action::ImportOpenType => self.request_pending(PendingAction::ImportOpenType, ctx),
             Action::ImportUfo => self.request_pending(PendingAction::ImportUfo, ctx),
+            Action::ImportGlyphs => self.request_pending(PendingAction::ImportGlyphs, ctx),
             Action::ExportFont => {
                 if let Some(doc) = &self.doc {
-                    let mut state = ui::dialogs::ExportFontState::new(
-                        &doc.font,
-                        doc.active_master,
-                    );
-                    if self.workspace_lite() {
-                        state.mode = ui::dialogs::ExportMode::Static;
-                        state.format = ui::dialogs::ExportFormat::OpenTypeCff;
-                        state.master = doc.active_master;
-                    }
+                    let state =
+                        ui::dialogs::ExportFontState::new(&doc.font, doc.active_master);
                     self.modal = Modal::ExportFont(state);
                 }
             }
             Action::LoadBackgroundImage => {
-                let Some(tab) = self.editor.current().cloned() else {
-                    return;
-                };
-                let Some(path) = self.dialogs.pick_image() else {
-                    return;
-                };
-                let path = path.to_string_lossy().to_string();
-                if let Err(error) = self.background_images.get(ctx, &path) {
-                    self.notify(error);
-                    return;
+                if self.editor.current().is_some() {
+                    if let Some(path) = self.dialogs.pick_image() {
+                        self.load_background_image(path, ctx);
+                    }
                 }
-                let top = self
-                    .doc
-                    .as_ref()
-                    .map(|doc| doc.font.master_at(doc.active_master).ascender)
-                    .unwrap_or(0.0);
-                let mut image = crate::model::BackgroundImage::new(path);
-                image.y = top;
-                if let Some(doc) = self.doc.as_mut() {
-                    doc.set_background_image(tab.rune_id, tab.layer_id, Some(image));
-                }
-                self.notify(t("Background image loaded"));
             }
             Action::RemoveBackgroundImage => {
                 let Some(tab) = self.editor.current().cloned() else {
@@ -1939,9 +2151,6 @@ impl RunesApp {
                 }
             }
             Action::Undo => {
-                let is_edit = self.mode == Mode::Edit;
-                let ctx = ctx.clone();
-                let _ = ctx;
                 let current = self.current_selection_snapshot();
                 let restored = self
                     .doc
@@ -1954,12 +2163,7 @@ impl RunesApp {
                 if self.mode == Mode::Kerning {
                     self.kerning.group_key = None;
                 }
-                self.metric_keys.rune = None;
-                self.vertical_metric_gesture = false;
-                self.vertical_metric_master = None;
-                if is_edit {
-                    self.clamp_editor_selection();
-                }
+                self.repair_editor_tabs();
             }
             Action::Redo => {
                 let current = self.current_selection_snapshot();
@@ -1974,199 +2178,96 @@ impl RunesApp {
                 if self.mode == Mode::Kerning {
                     self.kerning.group_key = None;
                 }
-                self.metric_keys.rune = None;
-                self.vertical_metric_gesture = false;
-                self.vertical_metric_master = None;
-                self.clamp_editor_selection();
+                self.repair_editor_tabs();
+            }
+            Action::JumpInHistory(done) => {
+                // Step by step, so every selection lands where a row of undos
+                // would have put it.
+                loop {
+                    let current = self.current_selection_snapshot();
+                    let Some(doc) = self.doc.as_mut() else { break };
+                    let Some(selection) = doc.step_towards(done, current) else {
+                        break;
+                    };
+                    self.apply_selection_snapshot(selection);
+                }
+                if self.mode == Mode::Kerning {
+                    self.kerning.group_key = None;
+                }
+                self.repair_editor_tabs();
             }
             Action::Copy => {
-                if self.mode == Mode::Edit {
-                    if let Some(id) = self.editor.current().map(|t| t.rune_id) {
-                        if let Some(doc) = self.doc.as_mut() {
-                            doc.copy_runes(&[id]);
-                        }
-                        self.notify(t("Rune copied"));
-                    }
-                } else {
-                    let selected = self.font_view.selected.clone();
-                    let mut copied = 0;
-                    if let Some(doc) = self.doc.as_mut() {
-                        doc.copy_runes(&selected);
-                        copied = doc.clipboard.len();
-                    }
-                    if copied > 0 {
-                        self.notify(tr!("{} {} copied", copied, t(tn(copied, "rune", "runes"))));
-                    }
-                }
+                self.copy_selection(ctx);
             }
             Action::Cut => {
-                // In Edit View Cut removes the selected anchor or nodes; the
-                // drawing clipboard is the project-level rune clipboard, so
-                // there is no partial outline to paste back.
-                if self.mode == Mode::Edit {
-                    if let Some(tab) = self.editor.current().cloned() {
-                        if let Some(index) = tab.anchor {
-                            let removed = self
-                                .doc
-                                .as_mut()
-                                .map(|doc| doc.remove_anchor(tab.rune_id, tab.layer_id, index))
-                                .unwrap_or(false);
-                            if removed {
-                                if let Some(tab) = self.editor.current_mut() {
-                                    tab.anchor = None;
-                                }
-                                self.notify(t("Anchor deleted"));
-                            }
-                            return;
-                        }
-                        if !tab.selection.is_empty() {
-                            if let Some(doc) = self.doc.as_mut() {
-                                doc.delete_nodes(tab.rune_id, tab.layer_id, &tab.selection);
-                            }
-                            if let Some(tab) = self.editor.current_mut() {
-                                tab.selection.clear();
-                            }
-                            self.notify(t("Nodes deleted"));
-                            return;
-                        }
-                    }
-                }
-                let selected = self.font_view.selected.clone();
-                let copied = self
-                    .doc
-                    .as_mut()
-                    .map(|doc| {
-                        doc.copy_runes(&selected);
-                        doc.clipboard.len()
-                    })
-                    .unwrap_or(0);
-                let removed = self
-                    .doc
-                    .as_mut()
-                    .map(|doc| doc.delete_runes(&selected))
-                    .unwrap_or(0);
-                if copied > 0 {
-                    self.font_view.selected.clear();
-                    self.notify(tr!(
-                        "{} {} cut",
-                        copied,
-                        t(tn(copied, "rune", "runes"))
-                    ));
-                }
-                let _ = removed;
-            }
-            Action::Paste => {
-                let new_ids = match self.doc.as_mut() {
-                    Some(doc) => doc.paste_runes(),
-                    None => Vec::new(),
+                // Without a selection there is nothing a cut could take away.
+                let selected = match self.mode {
+                    Mode::Edit => self.editor.current().is_some_and(|tab| {
+                        !tab.selection.is_empty() || tab.anchor.is_some()
+                    }),
+                    Mode::Font => !self.font_view.selected.is_empty(),
+                    _ => false,
                 };
-                if !new_ids.is_empty() {
-                    self.font_view.selected = new_ids.clone();
-                    self.notify(tr!(
-                        "{} {} pasted",
-                        new_ids.len(),
-                        t(tn(new_ids.len(), "rune", "runes"))
-                    ));
+                if selected {
+                    self.copy_selection(ctx);
+                    self.delete_selection();
                 }
             }
+            Action::Paste => match self.clipboard.clone() {
+                Some(clip) => self.paste(clip),
+                None => ctx.send_viewport_cmd(egui::ViewportCommand::RequestPaste),
+            },
+            Action::PasteText(text) => match Clip::from_text(&text) {
+                Some(clip) => self.paste(clip),
+                None => self.notify(t("The clipboard contains no runes or outlines.")),
+            },
             Action::Duplicate => {
-                let ids = self.selected_or_current_rune_ids();
-                let mut created = Vec::new();
-                if let Some(doc) = self.doc.as_mut() {
-                    for id in ids {
-                        if let Some(new_id) = doc.duplicate_rune(id) {
-                            created.push(new_id);
+                let tab = self.editor.current().cloned();
+                match tab.filter(|tab| self.mode == Mode::Edit && !tab.selection.is_empty()) {
+                    Some(tab) => {
+                        let clip = self
+                            .doc
+                            .as_ref()
+                            .and_then(|doc| doc.layer(tab.rune_id, tab.layer_id))
+                            .and_then(|layer| Clip::from_layer(layer, &tab.selection, None));
+                        if let Some(clip) = clip {
+                            self.paste(clip);
                         }
                     }
-                }
-                if !created.is_empty() {
-                    self.mode = Mode::Font;
-                    self.font_view.selected = created.clone();
-                    self.notify(t("Rune duplicated"));
+                    None => self.duplicate_runes(),
                 }
             }
-            Action::Delete => {
-                if self.mode == Mode::Edit {
-                    if let Some(tab) = self.editor.current().cloned() {
-                        if self.editor.tool == Tool::Guides {
-                            if let Some(index) = tab.guide {
-                                let removed = self
-                                    .doc
-                                    .as_mut()
-                                    .map(|doc| doc.remove_guide(tab.rune_id, tab.layer_id, index))
-                                    .unwrap_or(false);
-                                if removed {
-                                    if let Some(tab) = self.editor.current_mut() {
-                                        tab.guide = None;
-                                    }
-                                    self.notify(t("Guide deleted"));
-                                    return;
-                                }
-                            }
-                        }
-                        if let Some(index) = tab.anchor {
-                            let removed = self
-                                .doc
-                                .as_mut()
-                                .map(|doc| doc.remove_anchor(tab.rune_id, tab.layer_id, index))
-                                .unwrap_or(false);
-                            if removed {
-                                if let Some(tab) = self.editor.current_mut() {
-                                    tab.anchor = None;
-                                }
-                                self.notify(t("Anchor deleted"));
-                                return;
-                            }
-                        }
-                        let selection = tab.selection.clone();
-                        if !selection.is_empty() {
-                            if let Some(doc) = self.doc.as_mut() {
-                                doc.delete_nodes(tab.rune_id, tab.layer_id, &selection);
-                            }
-                            if let Some(tab) = self.editor.current_mut() {
-                                tab.selection.clear();
-                            }
-                        }
-                    }
-                } else if self.mode == Mode::Font {
-                    let selected = self.font_view.selected.clone();
-                    let removed = self
-                        .doc
-                        .as_mut()
-                        .map(|doc| doc.delete_runes(&selected))
-                        .unwrap_or(0);
-                    if removed > 0 {
-                        self.font_view.selected.clear();
-                        self.notify(tr!(
-                            "{} {} deleted",
-                            removed,
-                            t(tn(removed, "rune", "runes"))
-                        ));
-                    }
+            Action::DuplicateRune => self.duplicate_runes(),
+            Action::AddSets => {
+                if self.doc.is_some() {
+                    self.modal = Modal::NewDocument(ui::dialogs::NewDocumentState::extend());
                 }
+            }
+            Action::BuildComposites => self.build_composites(),
+            Action::ShowProof => self.proof.open = self.doc.is_some() && !self.proof.open,
+            Action::CheckFont => self.check.open = self.doc.is_some() && !self.check.open,
+            Action::ShowHistory => self.history.open = self.doc.is_some() && !self.history.open,
+            Action::Delete => {
+                self.delete_selection();
             }
             Action::SelectAll => {
                 if self.mode == Mode::Edit {
                     if let Some(doc) = &self.doc {
                         let tab = self.editor.current().cloned();
                         if let Some(tab) = tab {
-                            let mut selection = Vec::new();
-                            if let Some(layer) = doc.layer(tab.rune_id, tab.layer_id) {
-                                for (si, shape) in layer.shapes.iter().enumerate() {
-                                    if let crate::model::Shape::Path { path } = shape {
-                                        for ni in 0..path.nodes.len() {
-                                            selection.push((si, ni));
-                                        }
-                                    }
-                                }
-                            }
+                            let selection = doc
+                                .layer(tab.rune_id, tab.layer_id)
+                                .map(|layer| layer.full_selection())
+                                .unwrap_or_default();
                             if let Some(tab) = self.editor.current_mut() {
                                 tab.selection = selection;
                             }
                         }
                     }
-                } else if let Some(doc) = &self.doc {
-                    self.font_view.selected = doc.font.runes.iter().map(|r| r.id).collect();
+                } else if let (Mode::Font, Some(doc)) = (self.mode, &self.doc) {
+                    // Only what the filter shows; nobody expects Delete to
+                    // reach runes that are out of sight.
+                    self.font_view.selected = ui::fontview::visible_runes(&doc.font, &self.font_view);
                 }
             }
             Action::Deselect => {
@@ -2530,6 +2631,150 @@ impl RunesApp {
         }
     }
 
+    fn copy_selection(&mut self, ctx: &egui::Context) {
+        let Some(doc) = self.doc.as_ref() else { return };
+        let (clip, message) = match self.mode {
+            Mode::Edit => {
+                let Some(tab) = self.editor.current() else {
+                    return;
+                };
+                let clip = doc
+                    .layer(tab.rune_id, tab.layer_id)
+                    .and_then(|layer| Clip::from_layer(layer, &tab.selection, tab.anchor));
+                (clip, t("Outlines copied").to_string())
+            }
+            Mode::Font => {
+                let selected = self.font_view.selection_set();
+                let runes: Vec<_> = doc
+                    .font
+                    .runes
+                    .iter()
+                    .filter(|rune| selected.contains(&rune.id))
+                    .cloned()
+                    .collect();
+                let count = runes.len();
+                let message = tr!("{} {} copied", count, t(tn(count, "rune", "runes")));
+                ((count > 0).then_some(Clip::Runes(runes)), message)
+            }
+            _ => return,
+        };
+        if let Some(clip) = clip {
+            ctx.copy_text(clip.to_text());
+            self.clipboard = Some(clip);
+            self.notify(message);
+        }
+    }
+
+    fn paste(&mut self, clip: Clip) {
+        let Some(doc) = self.doc.as_mut() else { return };
+        match (self.mode, clip) {
+            (Mode::Edit, clip) => {
+                let Some(tab) = self.editor.current().cloned() else {
+                    return;
+                };
+                if doc.is_locked(tab.rune_id, tab.layer_id) {
+                    self.notify(t("This layer is locked."));
+                    return;
+                }
+                let (shapes, anchors) = match clip {
+                    Clip::Outline { shapes, anchors } => (shapes, anchors),
+                    // Copied runes add what they draw in this master.
+                    Clip::Runes(runes) => {
+                        let master = doc.active_master;
+                        let layers = || runes.iter().filter_map(|rune| rune.master_layer(master));
+                        (
+                            layers().flat_map(|layer| layer.shapes.clone()).collect(),
+                            layers().flat_map(|layer| layer.anchors.clone()).collect(),
+                        )
+                    }
+                };
+                let selection = doc.paste_outline(tab.rune_id, tab.layer_id, &shapes, &anchors);
+                if let Some(tab) = self.editor.current_mut() {
+                    tab.selection = selection;
+                    tab.anchor = None;
+                }
+            }
+            (Mode::Font, Clip::Runes(runes)) => {
+                let created = doc.paste_runes(&runes);
+                let count = created.len();
+                if count > 0 {
+                    self.font_view.scroll_to = created.first().copied();
+                    self.font_view.selected = created;
+                    self.notify(tr!("{} {} pasted", count, t(tn(count, "rune", "runes"))));
+                }
+            }
+            (Mode::Font, Clip::Outline { .. }) => {
+                self.notify(t("Open a rune to paste outlines into it."));
+            }
+            _ => {}
+        }
+    }
+
+    fn duplicate_runes(&mut self) {
+        let ids = self.selected_or_current_rune_ids();
+        let Some(doc) = self.doc.as_mut() else { return };
+        let created = doc.duplicate_runes(&ids);
+        if !created.is_empty() {
+            self.mode = Mode::Font;
+            self.font_view.scroll_to = created.first().copied();
+            self.font_view.selected = created;
+            self.notify(t("Rune duplicated"));
+        }
+    }
+
+    fn build_composites(&mut self) {
+        let ids = self.selected_or_current_rune_ids();
+        // One rune on its own is rebuilt; of many, only empty ones are filled.
+        let replace = ids.len() == 1;
+        let Some(doc) = self.doc.as_mut() else { return };
+        let report = doc.build_composites(&ids, replace);
+        let message = if report.built > 0 {
+            tr!("{} {} built", report.built, t(tn(report.built, "rune", "runes")))
+        } else if report.missing.is_empty() {
+            t("There is nothing to build here.").to_string()
+        } else {
+            tr!("Missing: {}", report.missing.join(", "))
+        };
+        self.notify(message);
+        self.repair_editor_tabs();
+    }
+
+    fn delete_selection(&mut self) {
+        let Some(doc) = self.doc.as_mut() else { return };
+        match self.mode {
+            Mode::Edit => {
+                let guides = self.editor.tool == Tool::Guides;
+                let Some(tab) = self.editor.current_mut() else {
+                    return;
+                };
+                let (rune, layer) = (tab.rune_id, tab.layer_id);
+                if doc.is_locked(rune, layer) {
+                    self.notify(t("This layer is locked."));
+                } else if let Some(index) = tab.guide.take().filter(|_| guides) {
+                    if doc.remove_guide(rune, layer, index) {
+                        self.notify(t("Guide deleted"));
+                    }
+                } else if let Some(index) = tab.anchor.take() {
+                    if doc.remove_anchor(rune, layer, index) {
+                        self.notify(t("Anchor deleted"));
+                    }
+                } else if !tab.selection.is_empty() {
+                    let selection = std::mem::take(&mut tab.selection);
+                    doc.delete_nodes(rune, layer, &selection);
+                }
+            }
+            Mode::Font => {
+                let selected = std::mem::take(&mut self.font_view.selected);
+                let removed = doc.delete_runes(&selected);
+                if removed > 0 {
+                    self.notify(tr!("{} {} deleted", removed, t(tn(removed, "rune", "runes"))));
+                }
+                self.repair_editor_tabs();
+            }
+            _ => {}
+        }
+    }
+
     /// Unique selected shape indices that are closed paths.
     pub fn boolean_shape_indices(&self) -> Vec<usize> {
         let Some(tab) = self.editor.current() else {
@@ -2755,55 +3000,33 @@ impl RunesApp {
         }
     }
 
-    /// Font Info can add, remove or reorder masters. Open editor tabs may
-    /// still point at a layer that no longer exists; move them to the active
-    /// master layer of the same rune and drop stale selections.
-    pub fn repair_editor_after_master_change(&mut self) {
-        self.vertical_metric_master = None;
-        self.vertical_metric_gesture = false;
+    /// Font Info, undo and redo can remove runes, layers and nodes that open
+    /// tabs point at. Tabs of missing runes close, the others fall back to the
+    /// layer of the active master and drop stale selections.
+    pub fn repair_editor_tabs(&mut self) {
         let Some(doc) = self.doc.as_ref() else {
             return;
         };
-        let active_master = doc.active_master;
-        for tab in &mut self.editor.tabs {
-            if doc.layer(tab.rune_id, tab.layer_id).is_some() {
+        for index in (0..self.editor.tabs.len()).rev() {
+            let tab = &mut self.editor.tabs[index];
+            let Some(fallback) = doc.active_layer_id(tab.rune_id) else {
+                self.editor.close_tab(index);
                 continue;
-            }
-            let fallback = doc
-                .font
-                .runes
-                .iter()
-                .find(|rune| rune.id == tab.rune_id)
-                .and_then(|rune| rune.master_layer(active_master).or_else(|| rune.layers.first()))
-                .map(|layer| layer.id);
-            if let Some(layer_id) = fallback {
-                tab.layer_id = layer_id;
+            };
+            if doc.layer(tab.rune_id, tab.layer_id).is_none() {
+                tab.layer_id = fallback;
                 tab.selection.clear();
                 tab.anchor = None;
                 tab.guide = None;
             }
-        }
-        self.clamp_editor_selection();
-    }
-
-    fn clamp_editor_selection(&mut self) {
-        let Some(tab) = self.editor.current().cloned() else {
-            return;
-        };
-        let Some(doc) = &self.doc else { return };
-        let Some(layer) = doc.layer(tab.rune_id, tab.layer_id) else {
-            return;
-        };
-        let mut valid = Vec::new();
-        for (si, ni) in tab.selection {
-            if let Some(crate::model::Shape::Path { path }) = layer.shapes.get(si) {
-                if ni < path.nodes.len() {
-                    valid.push((si, ni));
-                }
+            if let Some(layer) = doc.layer(tab.rune_id, tab.layer_id) {
+                tab.selection = layer.valid_selection(&tab.selection);
+                tab.anchor = tab.anchor.filter(|index| *index < layer.anchors.len());
+                tab.guide = tab.guide.filter(|index| *index < layer.guides.len());
             }
         }
-        if let Some(tab) = self.editor.current_mut() {
-            tab.selection = valid;
+        if self.editor.tabs.is_empty() && self.mode == Mode::Edit {
+            self.mode = Mode::Font;
         }
     }
 
@@ -2813,7 +3036,8 @@ impl RunesApp {
                 tab.zoom = 0.5;
                 tab.initialized = true;
             }
-            tab.zoom = (tab.zoom * factor).clamp(0.02, 20.0);
+            tab.zoom = (tab.zoom * factor)
+                .clamp(crate::ui::editview::MIN_ZOOM, crate::ui::editview::MAX_ZOOM);
         }
     }
 
@@ -2844,8 +3068,13 @@ impl RunesApp {
             style.visuals.popup_shadow = theme::shadow::popup();
             style.visuals.widgets.inactive.weak_bg_fill = egui::Color32::TRANSPARENT;
             style.visuals.widgets.inactive.bg_stroke = Stroke::NONE;
-            style.visuals.widgets.hovered.weak_bg_fill = surface::field();
+            style.visuals.widgets.hovered.weak_bg_fill = surface::hover();
+            style.visuals.widgets.hovered.bg_stroke = Stroke::NONE;
             style.visuals.widgets.hovered.corner_radius = Radius::SM;
+            style.visuals.widgets.open.weak_bg_fill = surface::selected();
+            style.visuals.widgets.open.bg_stroke = Stroke::NONE;
+            style.visuals.widgets.open.corner_radius = Radius::SM;
+            style.spacing.item_spacing.x = theme::space::SM;
             style.spacing.button_padding = Vec2::new(theme::space::MD, theme::space::SM);
             style.spacing.menu_margin = egui::Margin::same(theme::space::SM as i8);
             style.spacing.interact_size.y = theme::theme_row_height();
@@ -2878,6 +3107,10 @@ impl RunesApp {
                     actions.push(Action::NewFromSets);
                     ui.close();
                 }
+                if menu_icon_item(ui, Icon::FontFile, t("Open Sample Font"), true).clicked() {
+                    actions.push(Action::NewSample);
+                    ui.close();
+                }
                 ui.separator();
                 if menu_icon_item(ui, Icon::Folder, t("Open…\tCtrl+O"), true).clicked() {
                     actions.push(Action::OpenDialog);
@@ -2897,6 +3130,12 @@ impl RunesApp {
                         && menu_icon_item(ui, Icon::FontFile, t("UFO Package…"), true).clicked()
                     {
                         actions.push(Action::ImportUfo);
+                        ui.close();
+                    }
+                    if !lite
+                        && menu_icon_item(ui, Icon::FontFile, t("Glyphs File…"), true).clicked()
+                    {
+                        actions.push(Action::ImportGlyphs);
                         ui.close();
                     }
                 });
@@ -3014,33 +3253,42 @@ impl RunesApp {
                     ui.close();
                 }
                 ui.separator();
-                let cut_ready = self.mode == Mode::Font && !self.font_view.selected.is_empty();
+                let outlines = self.mode == Mode::Edit && self.editor.current().is_some();
+                let cut_ready = match self.mode {
+                    Mode::Edit => self.editor.current().is_some_and(|tab| {
+                        !tab.selection.is_empty() || tab.anchor.is_some()
+                    }),
+                    Mode::Font => !self.font_view.selected.is_empty(),
+                    _ => false,
+                };
+                let copy_ready = cut_ready || outlines;
+                let paste_ready = self.doc.is_some() && (outlines || self.mode == Mode::Font);
                 if menu_icon_item(ui, Icon::Cut, t("Cut\tCtrl+X"), cut_ready).clicked() {
                     actions.push(Action::Cut);
                     ui.close();
                 }
-                if menu_icon_item(ui, Icon::Copy, t("Copy\tCtrl+C"), true).clicked() {
+                if menu_icon_item(ui, Icon::Copy, t("Copy\tCtrl+C"), copy_ready).clicked() {
                     actions.push(Action::Copy);
                     ui.close();
                 }
-                if menu_icon_item(ui, Icon::Paste, t("Paste\tCtrl+V"), true).clicked() {
+                if menu_icon_item(ui, Icon::Paste, t("Paste\tCtrl+V"), paste_ready).clicked() {
                     actions.push(Action::Paste);
                     ui.close();
                 }
-                if menu_icon_item(ui, Icon::Duplicate, t("Duplicate"), true).clicked() {
+                if menu_icon_item(ui, Icon::Duplicate, t("Duplicate\tCtrl+D"), copy_ready).clicked() {
                     actions.push(Action::Duplicate);
                     ui.close();
                 }
                 ui.separator();
-                if menu_icon_item(ui, Icon::SelectAll, t("Select All\tCtrl+A"), true).clicked() {
+                if menu_icon_item(ui, Icon::SelectAll, t("Select All\tCtrl+A"), paste_ready).clicked() {
                     actions.push(Action::SelectAll);
                     ui.close();
                 }
-                if menu_icon_item(ui, Icon::Deselect, t("Deselect All"), true).clicked() {
+                if menu_icon_item(ui, Icon::Deselect, t("Deselect All"), cut_ready).clicked() {
                     actions.push(Action::Deselect);
                     ui.close();
                 }
-                if menu_icon_item(ui, Icon::Trash, t("Delete\tDel"), true).clicked() {
+                if menu_icon_item(ui, Icon::Trash, t("Delete\tDel"), cut_ready).clicked() {
                     actions.push(Action::Delete);
                     ui.close();
                 }
@@ -3106,8 +3354,26 @@ impl RunesApp {
                     actions.push(Action::AddRune);
                     ui.close();
                 }
-                if menu_icon_item(ui, Icon::Duplicate, t("Duplicate Rune"), true).clicked() {
-                    actions.push(Action::Duplicate);
+                if menu_icon_item(ui, Icon::RuneSet, t("Add Rune Sets…"), self.doc.is_some()).clicked() {
+                    actions.push(Action::AddSets);
+                    ui.close();
+                }
+                let rune_ready = !self.selected_or_current_rune_ids().is_empty();
+                if menu_icon_item(ui, Icon::Duplicate, t("Duplicate Rune"), rune_ready).clicked() {
+                    actions.push(Action::DuplicateRune);
+                    ui.close();
+                }
+                let compose = menu_icon_item(
+                    ui,
+                    Icon::CategoryMark,
+                    t("Build from Components\tCtrl+Shift+D"),
+                    rune_ready,
+                )
+                .on_hover_text(t(
+                    "Puts accented letters together from a letter and its marks. Anchors decide where the marks go.",
+                ));
+                if compose.clicked() {
+                    actions.push(Action::BuildComposites);
                     ui.close();
                 }
                 let create_component = menu_icon_item(ui, Icon::Component, t("Create Component from Selection"), self.mode == Mode::Edit && self.selected_path_count() > 0)
@@ -3297,6 +3563,19 @@ impl RunesApp {
                     self.mode = Mode::Start;
                     ui.close();
                 }
+                let ready = self.doc.is_some() && self.mode != Mode::Start;
+                if menu_icon_item(ui, Icon::Text, t("Text Preview\tCtrl+Shift+T"), ready).clicked() {
+                    actions.push(Action::ShowProof);
+                    ui.close();
+                }
+                if menu_icon_item(ui, Icon::Check, t("Check Font"), ready).clicked() {
+                    actions.push(Action::CheckFont);
+                    ui.close();
+                }
+                if menu_icon_item(ui, Icon::Undo, t("History"), ready).clicked() {
+                    actions.push(Action::ShowHistory);
+                    ui.close();
+                }
                 if menu_icon_item(ui, Icon::PanelLeft, t("Toggle Sidebar"), true).clicked() {
                     self.show_sidebar = !self.show_sidebar;
                     ui.close();
@@ -3345,32 +3624,70 @@ impl RunesApp {
                 &help_menu.response,
                 self.screenshot_menu.as_deref(),
             );
-
-            ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                if self.doc.is_some() {
-                    let mut dark = false;
-                    let _ = &mut dark;
-                    // Document title sits quietly on the right.
-                    let title = self
-                        .doc
-                        .as_ref()
-                        .map(|d| {
-                            if d.dirty {
-                                format!("{} •", d.font.family_name)
-                            } else {
-                                d.font.family_name.clone()
-                            }
-                        })
-                        .unwrap_or_default();
-                    ui.label(
-                        egui::RichText::new(title)
-                            .font(theme::font(theme::type_scale::LABEL))
-                            .color(ink::muted()),
-                    );
-                }
-            });
+            // The document name and its unsaved dot already stand in the
+            // window title and the font header, so the bar ends here.
         });
         self.actions.extend(actions);
+    }
+
+    fn keep_recovery_copy(&mut self, ctx: &egui::Context) {
+        let Some(recovery) = self.recovery.as_mut() else {
+            return;
+        };
+        if self.forced_quit {
+            recovery.clear();
+            return;
+        }
+        match &self.doc {
+            // A drag in progress would be stored half done.
+            Some(_) if self.editor.drag.is_some() => {}
+            Some(doc) => {
+                if let Some(wait) = recovery.update(doc) {
+                    ctx.request_repaint_after(wait);
+                }
+            }
+            None => recovery.clear(),
+        }
+    }
+
+    /// Opens a file that is dropped on the window. An image becomes the
+    /// tracing reference of the layer that is being drawn.
+    fn handle_dropped_files(&mut self, ctx: &egui::Context) {
+        let dropped = ctx.input(|input| input.raw.dropped_files.first()?.path.clone());
+        let Some(path) = dropped.filter(|_| matches!(self.modal, Modal::None)) else {
+            return;
+        };
+        let extension = path
+            .extension()
+            .map(|extension| extension.to_string_lossy().to_lowercase())
+            .unwrap_or_default();
+        let is_image = matches!(extension.as_str(), "png" | "jpg" | "jpeg" | "bmp" | "webp");
+        if is_image && self.mode == Mode::Edit {
+            self.load_background_image(path, ctx);
+        } else if path.is_dir()
+            || extension == "ufo"
+            || crate::fileio::OPENABLE.contains(&extension.as_str())
+        {
+            self.request_open(path, ctx);
+        } else {
+            self.notify(t("Runes cannot open this kind of file."));
+        }
+    }
+
+    fn load_background_image(&mut self, path: PathBuf, ctx: &egui::Context) {
+        let Some(tab) = self.editor.current().cloned() else {
+            return;
+        };
+        let path = path.to_string_lossy().to_string();
+        if let Err(error) = self.background_images.get(ctx, &path) {
+            self.notify(error);
+            return;
+        }
+        let Some(doc) = self.doc.as_mut() else { return };
+        let mut image = crate::model::BackgroundImage::new(path);
+        image.y = doc.font.master_at(doc.active_master).ascender;
+        doc.set_background_image(tab.rune_id, tab.layer_id, Some(image));
+        self.notify(t("Background image loaded"));
     }
 
     fn show_status_toast(&mut self, ctx: &egui::Context) {
@@ -3425,11 +3742,11 @@ impl RunesApp {
                 );
                 ui.add_space(theme::space::LG);
                 egui::Grid::new("icon-gallery")
-                    .num_columns(9)
+                    .num_columns(12)
                     .spacing(Vec2::new(8.0, 8.0))
                     .show(ui, |ui| {
                         for (index, icon) in Icon::ALL.iter().enumerate() {
-                            if index > 0 && index % 9 == 0 {
+                            if index > 0 && index % 12 == 0 {
                                 ui.end_row();
                             }
                             let (rect, _) =
@@ -3517,12 +3834,20 @@ impl RunesApp {
             .map(|doc| doc.title())
             .unwrap_or_else(|| t("Runes").to_string());
         ctx.send_viewport_cmd(egui::ViewportCommand::Title(window_title));
+        theme::set_dark(ctx, self.prefs.appearance.is_dark(ctx));
         if self.icon_gallery {
             self.show_icon_gallery(ctx);
             self.handle_screenshot(ctx);
             return;
         }
+        self.commit_orphaned_text_edit(ctx);
+        let idle = ctx.memory(|memory| memory.focused().is_none())
+            && ctx.input(|input| !input.pointer.any_down() && input.keys_down.is_empty());
+        if let (true, Some(doc)) = (idle, self.doc.as_mut()) {
+            doc.end_coalescing();
+        }
         if ctx.input(|i| i.viewport().close_requested()) && !self.forced_quit {
+            self.commit_text_edit();
             if self.doc.as_ref().map(|d| d.dirty).unwrap_or(false) {
                 ctx.send_viewport_cmd(egui::ViewportCommand::CancelClose);
                 self.pending_action = Some(PendingAction::Quit);
@@ -3531,31 +3856,26 @@ impl RunesApp {
                 self.forced_quit = true;
             }
         }
+        self.keep_recovery_copy(ctx);
+        self.handle_dropped_files(ctx);
         self.handle_builtin_shortcuts(ctx);
 
+        // The menu bar and the view header below read as one calm band: no
+        // rule between them, only the header closes it with a hairline.
         egui::TopBottomPanel::top("chrome")
             .exact_height(theme::Theme::default().menubar_height)
+            .show_separator_line(false)
             .frame(
                 egui::Frame::new()
                     .fill(surface::paper())
-                    .inner_margin(egui::Margin::symmetric(theme::space::LG as i8, theme::space::XS as i8)),
+                    .inner_margin(egui::Margin {
+                        left: (theme::space::XL - theme::space::XXS) as i8,
+                        right: theme::space::MD as i8,
+                        top: theme::space::XS as i8,
+                        bottom: 0,
+                    }),
             )
             .show(ctx, |ui| {
-                let strip = ui.max_rect().expand2(Vec2::new(
-                    theme::space::XL + theme::space::XS,
-                    0.0,
-                ));
-                ui.painter()
-                    .rect_filled(strip, Radius::NONE, surface::paper());
-                ui.painter().line_segment(
-                    [
-                        Pos2::new(strip.left(), strip.bottom() - 0.5),
-                        Pos2::new(strip.right(), strip.bottom() - 0.5),
-                    ],
-                    theme::shadow::hairline(),
-                );
-                ui.style_mut().spacing.button_padding =
-                    Vec2::new(theme::space::SM, theme::space::XS);
                 ui.horizontal_centered(|ui| {
                     self.show_menu(ui);
                 });
@@ -3572,6 +3892,7 @@ impl RunesApp {
                 Mode::Kerning => ui::kerning::show(self, ui),
             });
 
+        ui::windows::show(self, ctx);
         ui::dialogs::show(self, ctx);
         self.show_status_toast(ctx);
 
@@ -3594,22 +3915,6 @@ impl eframe::App for RunesApp {
     }
 }
 
-fn sanitize_file_name(name: &str) -> String {
-    let mut out = String::new();
-    for ch in name.chars() {
-        if "\\/:*?\"<>|".contains(ch) {
-            out.push('-');
-        } else {
-            out.push(ch);
-        }
-    }
-    if out.trim().is_empty() {
-        "Untitled".to_string()
-    } else {
-        out.trim().to_string()
-    }
-}
-
 fn with_extension(path: PathBuf, extension: &str) -> PathBuf {
     match path.extension() {
         Some(existing) if existing.eq_ignore_ascii_case(extension) => path,
@@ -3625,6 +3930,70 @@ fn maybe_open_screenshot_menu(
 ) {
     if requested == Some(name) {
         egui::Popup::open_id(ui.ctx(), egui::Popup::default_response_id(response));
+    }
+}
+
+impl RunesApp {
+    /// The canvas context menu: the clipboard and the path commands that act
+    /// on what was clicked, with the same conditions as in the menu bar.
+    pub fn canvas_menu(&self, ui: &mut egui::Ui, actions: &mut Vec<Action>) {
+        menu_begin(ui);
+        let selected = self
+            .editor
+            .current()
+            .is_some_and(|tab| !tab.selection.is_empty() || tab.anchor.is_some());
+        let paths = self.selected_path_count() > 0;
+        let mut item = |ui: &mut egui::Ui, hit: &str, icon: Icon, label: &str, ready: bool, action: Action| {
+            let response = menu_icon_item(ui, icon, label, ready);
+            crate::ui::hits::record(ui, format!("canvas.menu.{hit}"), response.rect);
+            if response.clicked() {
+                actions.push(action);
+                ui.close();
+            }
+        };
+        item(ui, "cut", Icon::Cut, t("Cut\tCtrl+X"), selected, Action::Cut);
+        item(ui, "copy", Icon::Copy, t("Copy\tCtrl+C"), true, Action::Copy);
+        item(ui, "paste", Icon::Paste, t("Paste\tCtrl+V"), true, Action::Paste);
+        item(ui, "duplicate", Icon::Duplicate, t("Duplicate\tCtrl+D"), true, Action::Duplicate);
+        item(ui, "delete", Icon::Trash, t("Delete\tDel"), selected, Action::Delete);
+        ui.separator();
+        item(
+            ui,
+            "make_node_first",
+            Icon::StartNode,
+            t("Make Node First"),
+            self.make_node_first_target().is_some(),
+            Action::MakeNodeFirst,
+        );
+        item(
+            ui,
+            "reverse_direction",
+            Icon::ReverseDirection,
+            t("Reverse Direction"),
+            self.path_direction_ready(),
+            Action::ReverseDirection,
+        );
+        item(ui, "add_extremes", Icon::Node, t("Add Extremes"), true, Action::AddExtremes { force: false });
+        item(ui, "remove_overlap", Icon::RemoveOverlap, t("Remove Overlap"), self.remove_overlap_ready(), Action::RemoveOverlap);
+        item(
+            ui,
+            "create_component",
+            Icon::Component,
+            t("Create Component from Selection"),
+            paths,
+            Action::CreateComponent,
+        );
+        item(
+            ui,
+            "decompose",
+            Icon::Decompose,
+            t("Decompose Components"),
+            self.active_layer_has_components(),
+            Action::DecomposeComponents,
+        );
+        ui.separator();
+        item(ui, "select_all", Icon::SelectAll, t("Select All\tCtrl+A"), true, Action::SelectAll);
+        item(ui, "deselect", Icon::Deselect, t("Deselect All"), selected, Action::Deselect);
     }
 }
 
@@ -3717,7 +4086,7 @@ fn menu_row(
         })
 }
 
-pub fn run() -> eframe::Result<()> {
+pub fn run(file: Option<PathBuf>) -> eframe::Result<()> {
     // The taskbar icon uses the same fixed light palette as the window.
     let icon = egui::IconData {
         rgba: theme::app_icon_rgba(),
@@ -3742,6 +4111,6 @@ pub fn run() -> eframe::Result<()> {
     eframe::run_native(
         "Runes",
         options,
-        Box::new(|cc| Ok(Box::new(RunesApp::new(cc)))),
+        Box::new(|cc| Ok(Box::new(RunesApp::new(cc, file)))),
     )
 }

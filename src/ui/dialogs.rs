@@ -8,10 +8,12 @@ use eframe::egui::{
 
 use crate::app::{Modal, PendingAction, RunesApp};
 use crate::document::Document;
+use crate::fontexport::{Container, Request, Scope};
 use crate::glyphsets;
 use crate::i18n::{t, tn};
 use crate::icons::{self, Icon};
 use crate::model::{CustomParameter, Font, FontFeature};
+use crate::opentype::Flavour;
 use crate::theme::{self, ink, surface, Radius};
 use crate::tr;
 use crate::ui::widgets;
@@ -22,17 +24,33 @@ pub struct NewDocumentState {
     pub search: String,
     /// Script selected in the left pane of the set picker.
     pub script: String,
+    /// Adds the runes to the open document instead of creating one.
+    pub extend: bool,
 }
 
 impl NewDocumentState {
     pub fn new() -> Self {
         let mut selected = HashSet::new();
         selected.insert("basic-latin".to_string());
+        // German needs ä, ö, ü and ß.
+        if crate::i18n::lang() == crate::i18n::Lang::De {
+            selected.insert("latin-1".to_string());
+        }
         Self {
             name: t("Untitled").to_string(),
             selected,
             search: String::new(),
             script: "Latin".to_string(),
+            extend: false,
+        }
+    }
+
+    /// The same dialog for a document that is already open.
+    pub fn extend() -> Self {
+        Self {
+            selected: HashSet::new(),
+            extend: true,
+            ..Self::new()
         }
     }
 }
@@ -42,38 +60,27 @@ pub struct FontInfoState {
     pub master: usize,
     /// Edits happen on a private copy and become one undo step on Done.
     pub draft: Font,
+    /// Whether a new number of units per em scales the drawings along.
+    pub scale_drawings: bool,
     pub interpolation: InterpolationState,
 }
 
-#[derive(Clone, Copy, PartialEq, Eq)]
-pub enum ExportMode {
-    Variable,
-    Static,
-}
-
-#[derive(Clone, Copy, PartialEq, Eq)]
-pub enum ExportFormat {
-    TrueType,
-    OpenTypeCff,
-}
-
 pub struct ExportFontState {
-    pub master: usize,
-    pub mode: ExportMode,
-    pub format: ExportFormat,
+    pub request: Request,
 }
 
 impl ExportFontState {
     pub fn new(font: &Font, master: usize) -> Self {
-        let variable = font.has_variable_axes() && font.masters.len() > 1;
         Self {
-            master,
-            mode: if variable {
-                ExportMode::Variable
-            } else {
-                ExportMode::Static
+            request: Request {
+                scope: if font.has_variable_axes() && font.masters.len() > 1 {
+                    Scope::Variable
+                } else {
+                    Scope::Master(master)
+                },
+                flavour: Flavour::TrueType,
+                container: Container::Desktop,
             },
-            format: ExportFormat::TrueType,
         }
     }
 }
@@ -112,6 +119,7 @@ impl FontInfoState {
             tab: 0,
             master: 0.min(font.masters.len().saturating_sub(1)),
             draft: font.clone(),
+            scale_drawings: true,
             interpolation: InterpolationState::new(font),
         }
     }
@@ -145,15 +153,25 @@ pub fn show(app: &mut RunesApp, ctx: &egui::Context) {
             if !open || response.closed {
                 return;
             }
+            if response.created && state.extend {
+                let ids: Vec<String> = state.selected.iter().cloned().collect();
+                let created = app.doc.as_mut().map(|doc| doc.add_sets(&ids)).unwrap_or_default();
+                let count = created.len();
+                app.notify(tr!("{} {} added", count, t(tn(count, "rune", "runes"))));
+                if count > 0 {
+                    app.mode = crate::app::Mode::Font;
+                    app.font_view.show_all();
+                    app.font_view.scroll_to = created.first().copied();
+                    app.font_view.selected = created;
+                }
+                return;
+            }
             if response.created {
                 let mut font = Font::new(state.name.trim());
                 let ids: Vec<String> = state.selected.iter().cloned().collect();
                 glyphsets::apply_sets(&mut font, &ids);
                 font.repair_layers();
-                app.doc = Some(Document::new(font));
-                app.mode = crate::app::Mode::Font;
-                app.font_view = crate::app::FontViewState::new();
-                app.editor = crate::app::EditorState::default();
+                app.adopt(Document::new(font));
                 app.notify(t("New document created"));
                 return;
             }
@@ -163,6 +181,7 @@ pub fn show(app: &mut RunesApp, ctx: &egui::Context) {
             let mut open = true;
             let mut apply = false;
             let mut close = false;
+            let units = app.doc.as_ref().map_or(1000.0, |doc| doc.font.units_per_em);
             egui::Window::new(t("Font Info"))
                 .id(Id::new("font-info"))
                 .open(&mut open)
@@ -172,8 +191,9 @@ pub fn show(app: &mut RunesApp, ctx: &egui::Context) {
                 .default_height(620.0)
                 .anchor(Align2::CENTER_CENTER, Vec2::ZERO)
                 .frame(window_frame())
+                .order(egui::Order::Foreground)
                 .show(ctx, |ui| {
-                    let modal = font_info_body(ui, &mut state, app.workspace_lite());
+                    let modal = font_info_body(ui, &mut state, app.workspace_lite(), units);
                     apply = modal.apply;
                     close = modal.close;
                 });
@@ -199,8 +219,12 @@ pub fn show(app: &mut RunesApp, ctx: &egui::Context) {
                     draft.normalize_variable_space();
                 }
                 if let Some(doc) = app.doc.as_mut() {
+                    if state.scale_drawings {
+                        let units = std::mem::replace(&mut draft.units_per_em, doc.font.units_per_em);
+                        draft.scale_to_units(units);
+                    }
                     if doc.font != draft {
-                        doc.snapshot();
+                        doc.snapshot_as(crate::document::StepName::new("Font Info"));
                         doc.font = draft;
                         doc.font.repair_layers();
                         doc.active_master = previous_master_id
@@ -210,15 +234,14 @@ pub fn show(app: &mut RunesApp, ctx: &egui::Context) {
                         app.notify(t("Font info updated"));
                     }
                 }
-                app.repair_editor_after_master_change();
+                app.repair_editor_tabs();
                 return;
             }
             app.modal = Modal::FontInfo(state);
         }
         Modal::ExportFont(mut state) => {
             let mut open = true;
-            let mut export = false;
-            let mut cancel = false;
+            let mut choice = None;
             egui::Window::new(t("Export OpenType"))
                 .id(Id::new("export-font"))
                 .open(&mut open)
@@ -227,328 +250,20 @@ pub fn show(app: &mut RunesApp, ctx: &egui::Context) {
                 .default_width(500.0)
                 .anchor(Align2::CENTER_CENTER, Vec2::ZERO)
                 .frame(window_frame())
-                .show(ctx, |ui| {
-                    let Some(doc) = app.doc.as_ref() else {
+                .order(egui::Order::Foreground)
+                .show(ctx, |ui| match app.doc.as_ref() {
+                    Some(doc) => {
+                        choice = export_dialog(ui, doc, &mut state.request, app.workspace_lite());
+                    }
+                    None => {
                         ui.label(t("No document"));
-                        return;
-                    };
-                    let font = &doc.font;
-                    state.master = state.master.min(font.masters.len().saturating_sub(1));
-                    let lite = app.workspace_lite();
-                    if lite {
-                        state.master = doc.active_master;
-                        state.mode = ExportMode::Static;
-                        state.format = ExportFormat::OpenTypeCff;
                     }
-                    let variable_available =
-                        !lite && font.has_variable_axes() && font.masters.len() > 1;
-                    if !variable_available {
-                        state.mode = ExportMode::Static;
-                    }
-                    let variable = state.mode == ExportMode::Variable && variable_available;
-                    ui.horizontal(|ui| {
-                        ui.spacing_mut().item_spacing.x = theme::space::LG;
-                        let (rect, _) = ui.allocate_exact_size(Vec2::splat(36.0), Sense::hover());
-                        ui.painter().rect_filled(rect, Radius::MD, ink::accent_soft());
-                        icons::paint(ui.painter(), rect, Icon::Export, ink::accent_deep(), 1.7);
-                        ui.vertical(|ui| {
-                            ui.label(
-                                egui::RichText::new(if variable {
-                                    t("Variable TrueType")
-                                } else if state.format == ExportFormat::OpenTypeCff {
-                                    t("CFF OpenType")
-                                } else {
-                                    t("Static TrueType")
-                                })
-                                .font(theme::font(theme::type_scale::LARGE))
-                                .color(ink::text_strong()),
-                            );
-                            ui.label(
-                                egui::RichText::new(if variable {
-                                    t("The design space, its axes and named instances.")
-                                } else if state.format == ExportFormat::OpenTypeCff {
-                                    t("Cubic outlines, metrics and names for one master.")
-                                } else {
-                                    t("Outlines, metrics and names for one master.")
-                                })
-                                .font(theme::font(theme::type_scale::CAPTION))
-                                .color(ink::muted()),
-                            );
-                        });
-                    });
-                    ui.add_space(theme::space::LG);
-                    if variable_available {
-                        ui.horizontal(|ui| {
-                            let variable_button = widgets::button(
-                                ui,
-                                t("Design space"),
-                                if variable {
-                                    widgets::ButtonKind::Primary
-                                } else {
-                                    widgets::ButtonKind::Ghost
-                                },
-                            );
-                            crate::ui::hits::record(
-                                ui,
-                                "export.mode.variable",
-                                variable_button.rect,
-                            );
-                            if variable_button.clicked() {
-                                state.mode = ExportMode::Variable;
-                                state.format = ExportFormat::TrueType;
-                            }
-                            let static_button = widgets::button(
-                                ui,
-                                t("Single master"),
-                                if !variable {
-                                    widgets::ButtonKind::Primary
-                                } else {
-                                    widgets::ButtonKind::Ghost
-                                },
-                            );
-                            crate::ui::hits::record(ui, "export.mode.static", static_button.rect);
-                            if static_button.clicked() {
-                                state.mode = ExportMode::Static;
-                            }
-                        });
-                        ui.add_space(theme::space::LG);
-                    }
-                    widgets::section_label_icon(ui, Icon::FontFile, t("Outline format"));
-                    ui.horizontal(|ui| {
-                        if !lite {
-                            let ttf = widgets::button(
-                                ui,
-                                t("TrueType"),
-                                if state.format == ExportFormat::TrueType {
-                                    widgets::ButtonKind::Primary
-                                } else {
-                                    widgets::ButtonKind::Ghost
-                                },
-                            );
-                            crate::ui::hits::record(ui, "export.format.ttf", ttf.rect);
-                            if ttf.clicked() {
-                                state.format = ExportFormat::TrueType;
-                            }
-                        }
-                        let cff = widgets::button(
-                            ui,
-                            t("OpenType CFF"),
-                            if state.format == ExportFormat::OpenTypeCff {
-                                widgets::ButtonKind::Primary
-                            } else {
-                                widgets::ButtonKind::Ghost
-                            },
-                        );
-                        crate::ui::hits::record(ui, "export.format.cff", cff.rect);
-                        if cff.clicked() {
-                            state.format = ExportFormat::OpenTypeCff;
-                            state.mode = ExportMode::Static;
-                        }
-                        ui.label(
-                            egui::RichText::new(if state.format == ExportFormat::OpenTypeCff {
-                                t("Cubic CFF outlines, one master.")
-                            } else {
-                                t("Quadratic TrueType outlines.")
-                            })
-                            .font(theme::font(theme::type_scale::MICRO))
-                            .color(ink::faint()),
-                        );
-                    });
-                    ui.add_space(theme::space::MD);
-                    if variable {
-                        let axis_count = usize::from(font.axes.weight)
-                            + usize::from(font.axes.width)
-                            + font.axes.custom.len();
-                        let mut axis_lines = Vec::new();
-                        if font.axes.weight {
-                            axis_lines.push(format!(
-                                "wght · {}",
-                                font.masters
-                                    .iter()
-                                    .map(|master| format!("{:.0}", master.weight))
-                                    .collect::<Vec<_>>()
-                                    .join(" / ")
-                            ));
-                        }
-                        if font.axes.width {
-                            axis_lines.push(format!(
-                                "wdth · {}",
-                                font.masters
-                                    .iter()
-                                    .map(|master| format!("{:.0}", master.width))
-                                    .collect::<Vec<_>>()
-                                    .join(" / ")
-                            ));
-                        }
-                        for axis in &font.axes.custom {
-                            axis_lines.push(format!(
-                                "{} · {:.0}–{:.0} (default {:.0})",
-                                axis.tag, axis.min, axis.max, axis.default
-                            ));
-                        }
-                        widgets::section_label_icon(ui, Icon::Master, t("Design space"));
-                        egui::Frame::new()
-                            .fill(surface::panel())
-                            .stroke(Stroke::new(1.0_f32, surface::border_soft()))
-                            .corner_radius(Radius::MD)
-                            .inner_margin(Margin::same(theme::space::LG as i8))
-                            .show(ui, |ui| {
-                                ui.label(
-                                    egui::RichText::new(tr!(
-                                        "{} axes · {} named instances",
-                                        axis_count,
-                                        font.instances.len()
-                                    ))
-                                    .font(theme::font(theme::type_scale::LABEL))
-                                    .color(ink::text()),
-                                );
-                                for line in axis_lines {
-                                    ui.label(
-                                        egui::RichText::new(line)
-                                            .font(theme::font_mono(theme::type_scale::CAPTION))
-                                            .color(ink::muted()),
-                                    );
-                                }
-                                ui.add_space(theme::space::XS);
-                                ui.label(
-                                    egui::RichText::new(tr!(
-                                        "{} glyphs · {} units per em",
-                                        font.runes.iter().filter(|rune| rune.export).count() + 1,
-                                        font.units_per_em.round() as i64
-                                    ))
-                                    .font(theme::font(theme::type_scale::CAPTION))
-                                    .color(ink::faint()),
-                                );
-                            });
-                        ui.add_space(theme::space::MD);
-                        ui.label(
-                            egui::RichText::new(t(
-                                "Exports fvar axes and instances, plus gvar deltas interpolated from every master. Masks are resolved; CFF is available for single-master exports.",
-                            ))
-                            .font(theme::font(theme::type_scale::MICRO))
-                            .color(ink::faint()),
-                        );
-                    } else {
-                        widgets::section_label_icon(ui, Icon::Master, t("Master"));
-                        if !lite {
-                            let selected = format!(
-                                "{} · {:.0}",
-                                font.master_at(state.master).name,
-                                font.master_at(state.master).weight
-                            );
-                            let combo = egui::ComboBox::from_id_salt("export-master")
-                                .selected_text(selected)
-                                .width(ui.available_width())
-                                .show_ui(ui, |ui| {
-                                    for (index, master) in font.masters.iter().enumerate() {
-                                        if ui
-                                            .selectable_label(
-                                                state.master == index,
-                                                format!("{} · {:.0}", master.name, master.weight),
-                                            )
-                                            .clicked()
-                                        {
-                                            state.master = index;
-                                        }
-                                    }
-                                });
-                            crate::ui::hits::record(ui, "export.master", combo.response.rect);
-                        }
-                        ui.add_space(theme::space::LG);
-                        egui::Frame::new()
-                            .fill(surface::panel())
-                            .stroke(Stroke::new(1.0_f32, surface::border_soft()))
-                            .corner_radius(Radius::MD)
-                            .inner_margin(Margin::same(theme::space::LG as i8))
-                            .show(ui, |ui| {
-                                ui.horizontal(|ui| {
-                                    let glyphs = font
-                                        .runes
-                                        .iter()
-                                        .filter(|rune| {
-                                            rune.export && rune.master_layer(state.master).is_some()
-                                        })
-                                        .count()
-                                        + 1;
-                                    ui.vertical(|ui| {
-                                        ui.label(
-                                            egui::RichText::new(tr!("{} glyphs", glyphs))
-                                                .font(theme::font(theme::type_scale::SMALL))
-                                                .color(ink::text()),
-                                        );
-                                        ui.label(
-                                            egui::RichText::new(tr!(
-                                                "{} units per em",
-                                                font.units_per_em.round() as i64
-                                            ))
-                                            .font(theme::font(theme::type_scale::CAPTION))
-                                            .color(ink::faint()),
-                                        );
-                                    });
-                                    ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
-                                        ui.label(
-                                            egui::RichText::new(format!(
-                                                "{} / {}",
-                                                font.export_settings.family(font),
-                                                font.export_settings.style()
-                                            ))
-                                            .font(theme::font_mono(theme::type_scale::CAPTION))
-                                            .color(ink::muted()),
-                                        );
-                                    });
-                                });
-                            });
-                        ui.add_space(theme::space::MD);
-                        ui.label(
-                            egui::RichText::new(t(
-                                "Masks are resolved before export; feature code and color glyphs are included. CFF keeps the original cubic curves.",
-                            ))
-                            .font(theme::font(theme::type_scale::MICRO))
-                            .color(ink::faint()),
-                        );
-                    }
-                    ui.add_space(theme::space::XL);
-                    widgets::hairline(ui);
-                    ui.add_space(theme::space::SM);
-                    ui.horizontal(|ui| {
-                        ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
-                            let button = widgets::button(
-                                ui,
-                                if variable {
-                                    t("Export variable TTF…")
-                                } else if lite || state.format == ExportFormat::OpenTypeCff {
-                                    t("Export OTF…")
-                                } else {
-                                    t("Export TTF…")
-                                },
-                                widgets::ButtonKind::Primary,
-                            );
-                            crate::ui::hits::record(ui, "export.ttf", button.rect);
-                            if button.clicked() {
-                                export = true;
-                            }
-                            if widgets::button(ui, t("Cancel"), widgets::ButtonKind::Secondary)
-                                .clicked()
-                            {
-                                cancel = true;
-                            }
-                        });
-                    });
                 });
-            if !open || cancel {
+            if !open || choice == Some(false) {
                 return;
             }
-            if export {
-                let exported = if state.mode == ExportMode::Variable {
-                    app.export_variable_ttf()
-                } else if state.format == ExportFormat::OpenTypeCff {
-                    app.export_otf(state.master)
-                } else {
-                    app.export_ttf(state.master)
-                };
-                if exported {
-                    return;
-                }
+            if choice == Some(true) && app.export_font(state.request) {
+                return;
             }
             app.modal = Modal::ExportFont(state);
         }
@@ -562,6 +277,7 @@ pub fn show(app: &mut RunesApp, ctx: &egui::Context) {
                 .default_width(420.0)
                 .anchor(Align2::CENTER_CENTER, Vec2::ZERO)
                 .frame(window_frame())
+                .order(egui::Order::Foreground)
                 .show(ctx, |ui| {
                     widgets::heading(ui, t("Workspace"));
                     ui.label(
@@ -604,6 +320,17 @@ pub fn show(app: &mut RunesApp, ctx: &egui::Context) {
                     widgets::hairline(ui);
                     ui.add_space(theme::space::SM);
                     widgets::heading(ui, t("Appearance"));
+                    ui.horizontal(|ui| {
+                        for appearance in theme::Appearance::ALL {
+                            let active = app.prefs.appearance == appearance;
+                            let response = widgets::chip(ui, appearance.label(), active);
+                            crate::ui::hits::record(ui, format!("prefs.appearance.{appearance:?}"), response.rect);
+                            if response.clicked() && !active {
+                                app.prefs.appearance = appearance;
+                                changed = true;
+                            }
+                        }
+                    });
                     ui.add_space(theme::space::SM);
                     let mut show = app.prefs.show_start_window;
                     if widgets::checkbox(ui, &mut show, t("Show the start window on launch")).changed()
@@ -615,12 +342,7 @@ pub fn show(app: &mut RunesApp, ctx: &egui::Context) {
                     ui.horizontal(|ui| {
                         widgets::field_label(ui, t("Node size"));
                         let mut size = app.prefs.node_size;
-                        if ui
-                            .add(
-                                egui::Slider::new(&mut size, 0.7..=1.6)
-                                    .show_value(false)
-                                    .trailing_fill(true),
-                            )
+                        if widgets::slider(ui, egui::Slider::new(&mut size, 0.7..=1.6).show_value(false))
                             .changed()
                         {
                             app.prefs.node_size = size;
@@ -709,6 +431,7 @@ pub fn show(app: &mut RunesApp, ctx: &egui::Context) {
                 .default_width(560.0)
                 .anchor(Align2::CENTER_CENTER, Vec2::ZERO)
                 .frame(window_frame())
+                .order(egui::Order::Foreground)
                 .show(ctx, |ui| {
                     ui.label(
                         egui::RichText::new(t(
@@ -814,22 +537,27 @@ pub fn show(app: &mut RunesApp, ctx: &egui::Context) {
                     app.modal = Modal::Plugins(state);
                     return;
                 };
-                match crate::plugins::run_script(&doc.font, &script.path, &state.python) {
+                match crate::plugins::run_script(
+                    &doc.font,
+                    doc.active_master,
+                    &script.path,
+                    &state.python,
+                ) {
                     Ok(result) => {
                         let changed = app
                             .doc
                             .as_mut()
                             .map(|doc| doc.replace_font(result.font))
                             .unwrap_or(false);
-                        app.editor = crate::app::EditorState::default();
-                        app.font_view = crate::app::FontViewState::new();
-                        app.mode = crate::app::Mode::Font;
                         state.log = if result.log.is_empty() {
                             t("Script finished and returned the font.").to_string()
                         } else {
                             result.log
                         };
                         if changed {
+                            app.editor = crate::app::EditorState::default();
+                            app.font_view = crate::app::FontViewState::new();
+                            app.mode = crate::app::Mode::Font;
                             app.notify(tr!("Plug-in {} applied", script.name));
                         }
                     }
@@ -849,6 +577,7 @@ pub fn show(app: &mut RunesApp, ctx: &egui::Context) {
                 .default_width(520.0)
                 .anchor(Align2::CENTER_CENTER, Vec2::ZERO)
                 .frame(window_frame())
+                .order(egui::Order::Foreground)
                 .show(ctx, |ui| {
                     let rows = [
                         ("New document", "Ctrl+N"),
@@ -858,9 +587,12 @@ pub fn show(app: &mut RunesApp, ctx: &egui::Context) {
                         ("Font Info", "Ctrl+I"),
                         ("Undo / Redo", "Ctrl+Z / Ctrl+Shift+Z"),
                         ("Select all", "Ctrl+A"),
-                        ("Copy / Paste", "Ctrl+C / Ctrl+V"),
+                        ("Cut / Copy / Paste", "Ctrl+X / Ctrl+C / Ctrl+V"),
+                        ("Duplicate", "Ctrl+D"),
+                        ("Build from Components", "Ctrl+Shift+D"),
                         ("Delete", "Del"),
                         ("Font View", "Ctrl+1"),
+                        ("Text Preview", "Ctrl+Shift+T"),
                         ("Next tab", "Ctrl+Tab"),
                         ("Close tab", "Ctrl+W"),
                         ("Zoom in / out", "Ctrl++ / Ctrl+-"),
@@ -869,6 +601,11 @@ pub fn show(app: &mut RunesApp, ctx: &egui::Context) {
                         ("Nudge points", "Arrows (Shift ×10, Ctrl ×100)"),
                         ("Constrain handle", "Shift while dragging"),
                         ("Independent handle", "Alt while dragging"),
+                        ("Move without snapping", "Ctrl while dragging"),
+                        ("Line to curve and back", "Alt+click"),
+                        ("Corner or smooth node", "Double-click"),
+                        ("Pan", "Space+drag"),
+                        ("Cancel a drag, end a contour", "Esc"),
                     ];
                     egui::Grid::new("shortcut-grid")
                         .num_columns(2)
@@ -907,6 +644,7 @@ pub fn show(app: &mut RunesApp, ctx: &egui::Context) {
                 .default_width(380.0)
                 .anchor(Align2::CENTER_CENTER, Vec2::ZERO)
                 .frame(window_frame())
+                .order(egui::Order::Foreground)
                 .show(ctx, |ui| {
                     ui.label(
                         egui::RichText::new(if opening {
@@ -985,6 +723,70 @@ pub fn show(app: &mut RunesApp, ctx: &egui::Context) {
                 app.pending_action = None;
             }
         }
+        Modal::Recovery(mut entries) => {
+            let mut open = true;
+            let mut restore = None;
+            let mut discard = None;
+            egui::Window::new(t("Unsaved Work Found"))
+                .open(&mut open)
+                .collapsible(false)
+                .resizable(false)
+                .default_width(440.0)
+                .anchor(Align2::CENTER_CENTER, Vec2::ZERO)
+                .frame(window_frame())
+                .order(egui::Order::Foreground)
+                .show(ctx, |ui| {
+                    caption(
+                        ui,
+                        t("Runes ended unexpectedly. These documents had changes that were not saved."),
+                        ink::text(),
+                    );
+                    ui.add_space(theme::space::MD);
+                    for (index, entry) in entries.iter().enumerate() {
+                        ui.horizontal(|ui| {
+                            ui.vertical(|ui| {
+                                ui.label(
+                                    egui::RichText::new(&entry.name)
+                                        .font(theme::font_bold(theme::type_scale::BODY))
+                                        .color(ink::text_strong()),
+                                );
+                                caption(ui, &crate::store::relative_time(entry.time), ink::faint());
+                            });
+                            ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
+                                let remove =
+                                    widgets::button(ui, t("Discard"), widgets::ButtonKind::Ghost);
+                                crate::ui::hits::record(ui, format!("recovery.discard.{index}"), remove.rect);
+                                if remove.clicked() {
+                                    discard = Some(index);
+                                }
+                                let take =
+                                    widgets::button(ui, t("Restore"), widgets::ButtonKind::Primary);
+                                crate::ui::hits::record(ui, format!("recovery.restore.{index}"), take.rect);
+                                if take.clicked() {
+                                    restore = Some(index);
+                                }
+                            });
+                        });
+                        ui.add_space(theme::space::SM);
+                    }
+                    caption(
+                        ui,
+                        t("Documents you neither restore nor discard are offered again next time."),
+                        ink::faint(),
+                    );
+                });
+            if let Some(index) = restore {
+                let entry = entries.remove(index);
+                app.restore_abandoned(&entry);
+            } else {
+                if let Some(index) = discard {
+                    entries.remove(index).discard();
+                }
+                if open && !entries.is_empty() {
+                    app.modal = Modal::Recovery(entries);
+                }
+            }
+        }
         Modal::FileError(error) => {
             let mut open = true;
             let mut close = false;
@@ -995,6 +797,7 @@ pub fn show(app: &mut RunesApp, ctx: &egui::Context) {
                 .default_width(440.0)
                 .anchor(Align2::CENTER_CENTER, Vec2::ZERO)
                 .frame(window_frame())
+                .order(egui::Order::Foreground)
                 .show(ctx, |ui| {
                     ui.horizontal(|ui| {
                         let (rect, _) = ui.allocate_exact_size(Vec2::splat(36.0), Sense::hover());
@@ -1072,6 +875,7 @@ pub fn show(app: &mut RunesApp, ctx: &egui::Context) {
                 .default_width(360.0)
                 .anchor(Align2::CENTER_CENTER, Vec2::ZERO)
                 .frame(window_frame())
+                .order(egui::Order::Foreground)
                 .show(ctx, |ui| {
                     ui.vertical_centered(|ui| {
                         let (rect, _) = ui.allocate_exact_size(Vec2::splat(68.0), Sense::hover());
@@ -1121,6 +925,7 @@ fn handbook_window(ctx: &egui::Context, guide: &mut HandbookGuide, modal: &mut M
         .min_width(560.0)
         .anchor(Align2::CENTER_CENTER, Vec2::ZERO)
         .frame(window_frame())
+        .order(egui::Order::Foreground)
         .show(ctx, |ui| {
             ui.horizontal(|ui| {
                 for candidate in [HandbookGuide::Runes, HandbookGuide::Lite] {
@@ -1275,13 +1080,19 @@ fn new_document_window(
 ) -> DialogResult {
     let mut created = false;
     let mut closed = false;
-    egui::Window::new(t("New Document"))
+    let title = if state.extend { t("Add Rune Sets") } else { t("New Document") };
+    let taken: HashSet<u32> = match &app.doc {
+        Some(doc) if state.extend => doc.font.runes.iter().flat_map(|rune| rune.codepoints()).collect(),
+        _ => HashSet::new(),
+    };
+    egui::Window::new(title)
         .open(open)
         .collapsible(false)
         .resizable(false)
         .default_width(820.0)
         .anchor(Align2::CENTER_CENTER, Vec2::ZERO)
         .frame(window_frame())
+        .order(egui::Order::Foreground)
         .show(ctx, |ui| {
             ui.horizontal(|ui| {
                 ui.label(
@@ -1290,12 +1101,7 @@ fn new_document_window(
                         .color(ink::text_strong()),
                 );
                 ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
-                    let search = ui.add_sized(
-                        Vec2::new(150.0, 24.0),
-                        egui::TextEdit::singleline(&mut state.search)
-                            .hint_text(t("Search sets"))
-                            .font(theme::font(theme::type_scale::LABEL)),
-                    );
+                    let search = widgets::search_input(ui, &mut state.search, t("Search sets"), 170.0);
                     crate::ui::hits::record(ui, "newdoc.search", search.rect);
                 });
             });
@@ -1367,8 +1173,7 @@ fn new_document_window(
                                         "Cyrillic" => 'Я',
                                         _ => '¶',
                                     };
-                                    let colour =
-                                        if active { ink::on_accent() } else { ink::text() };
+                                    let colour = if active { ink::text_strong() } else { ink::text() };
                                     ui.painter().text(
                                         Pos2::new(rect.left() + 20.0, rect.center().y),
                                         Align2::CENTER_CENTER,
@@ -1388,7 +1193,7 @@ fn new_document_window(
                                         Align2::RIGHT_CENTER,
                                         set_count.to_string(),
                                         theme::font(theme::type_scale::TINY),
-                                        if active { ink::on_accent() } else { ink::faint() },
+                                        if active { ink::muted() } else { ink::faint() },
                                     );
                                     if response.clicked() {
                                         state.script = script.to_string();
@@ -1477,13 +1282,21 @@ fn new_document_window(
                                                 egui::StrokeKind::Inside,
                                             );
                                         }
-                                        let sample: String =
-                                            set.sample_chars().into_iter().collect();
+                                        let font = theme::font(theme::type_scale::HERO);
+                                        // Characters the interface font
+                                        // lacks would show as boxes.
+                                        let mut sample: String = ui.fonts(|fonts| {
+                                            let shown = set.sample_chars().into_iter();
+                                            shown.filter(|ch| fonts.has_glyph(&font, *ch)).collect()
+                                        });
+                                        if let (true, Some(first)) = (sample.is_empty(), set.entries.first()) {
+                                            sample = format!("{:04X}", first.cp);
+                                        }
                                         ui.painter().text(
                                             Pos2::new(rect.center().x, rect.top() + 34.0),
                                             Align2::CENTER_CENTER,
-                                            if sample.is_empty() { "Aa" } else { &sample },
-                                            theme::font(theme::type_scale::HERO),
+                                            sample,
+                                            font,
                                             ink::text(),
                                         );
                                         let name_size = if set.name.chars().count() > 22 {
@@ -1543,15 +1356,20 @@ fn new_document_window(
             ui.add_space(theme::space::LG);
             widgets::hairline(ui);
             ui.add_space(theme::space::SM);
-            let total: usize = sets
+            // Sets overlap, and the font may have some of the characters.
+            let total = sets
                 .iter()
-                .filter(|s| state.selected.contains(s.id))
-                .map(|s| s.count())
-                .sum();
+                .filter(|set| state.selected.contains(set.id))
+                .flat_map(|set| set.entries.iter().map(|entry| entry.cp))
+                .filter(|code| !taken.contains(code))
+                .collect::<HashSet<u32>>()
+                .len();
             ui.horizontal(|ui| {
-                widgets::field_label(ui, t("Font name"));
-                widgets::text_input(ui, &mut state.name, t("Untitled"), 170.0);
-                ui.add_space(theme::space::LG);
+                if !state.extend {
+                    widgets::field_label(ui, t("Font name"));
+                    widgets::text_input(ui, &mut state.name, t("Untitled"), 170.0);
+                    ui.add_space(theme::space::LG);
+                }
                 ui.label(
                     egui::RichText::new(tr!(
                         "{} {} · {} sets",
@@ -1565,9 +1383,9 @@ fn new_document_window(
                 ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
                     if widgets::button_enabled(
                         ui,
-                        t("Create Document"),
+                        if state.extend { t("Add Runes") } else { t("Create Document") },
                         widgets::ButtonKind::Primary,
-                        !state.selected.is_empty(),
+                        total > 0,
                     )
                     .clicked()
                     {
@@ -1579,7 +1397,6 @@ fn new_document_window(
                 });
             });
         });
-    let _ = app;
     DialogResult {
         created: created || closed,
         closed,
@@ -1591,7 +1408,7 @@ struct FontInfoResult {
     close: bool,
 }
 
-fn font_info_body(ui: &mut Ui, state: &mut FontInfoState, lite: bool) -> FontInfoResult {
+fn font_info_body(ui: &mut Ui, state: &mut FontInfoState, lite: bool, units: f64) -> FontInfoResult {
     let mut apply = false;
     let mut close = false;
     let tabs = [
@@ -1622,7 +1439,7 @@ fn font_info_body(ui: &mut Ui, state: &mut FontInfoState, lite: bool) -> FontInf
     ui.add_space(theme::space::LG);
 
     match state.tab {
-        0 => general_tab(ui, &mut state.draft),
+        0 => general_tab(ui, state, units),
         1 => masters_tab(ui, &mut state.draft, &mut state.master),
         2 => interpolation_tab(ui, state),
         3 => variable_tab(ui, &mut state.draft),
@@ -1665,7 +1482,8 @@ fn font_info_body(ui: &mut Ui, state: &mut FontInfoState, lite: bool) -> FontInf
     FontInfoResult { apply, close }
 }
 
-fn general_tab(ui: &mut Ui, font: &mut Font) {
+fn general_tab(ui: &mut Ui, state: &mut FontInfoState, units: f64) {
+    let font = &mut state.draft;
     let mut family = font.family_name.clone();
     let mut upem = font.units_per_em;
     let mut major = font.version_major as f64;
@@ -1689,13 +1507,21 @@ fn general_tab(ui: &mut Ui, font: &mut Font) {
         ui.vertical(|ui| {
             ui.horizontal(|ui| {
                 widgets::field_label(ui, t("Units per em"));
-                widgets::number_input(ui, &mut upem, "", 74.0);
+                let response = widgets::number_input(ui, &mut upem, "", 74.0);
+                crate::ui::hits::record(ui, "fontinfo.units", response.rect);
             });
+            if font.units_per_em != units {
+                let response =
+                    widgets::checkbox(ui, &mut state.scale_drawings, t("Scale the drawings along"));
+                crate::ui::hits::record(ui, "fontinfo.scale", response.rect);
+            }
             ui.add_space(theme::space::XS);
             ui.horizontal(|ui| {
                 widgets::field_label(ui, t("Version"));
                 widgets::number_input(ui, &mut major, "", 52.0);
                 widgets::number_input(ui, &mut minor, "", 52.0);
+                // The minor number counts thousandths in every font format.
+                caption(ui, &crate::opentype::version_text(font), ink::faint());
             });
         });
     });
@@ -2023,11 +1849,7 @@ fn interpolation_tab(ui: &mut Ui, state: &mut FontInfoState) {
     ui.horizontal(|ui| {
         ui.vertical(|ui| {
             widgets::field_label(ui, t("Position"));
-            let response = ui.add(
-                egui::Slider::new(&mut interpolation.t, 0.0..=100.0)
-                    .suffix("%")
-                    .trailing_fill(true),
-            );
+            let response = widgets::slider(ui, egui::Slider::new(&mut interpolation.t, 0.0..=100.0).suffix("%"));
             crate::ui::hits::record(ui, "fontinfo.interpolate.position", response.rect);
             if response.changed() {
                 interpolation.error = None;
@@ -2636,38 +2458,339 @@ fn features_tab(ui: &mut Ui, font: &mut Font) {
     }
     ui.add_space(theme::space::SM);
     match crate::opentype::feature_report(font) {
-        Ok(report) if report.features > 0 => {
-            ui.label(
-                egui::RichText::new(tr!(
-                    "GSUB ready: {} single substitutions, {} ligatures ({}).",
-                    report.single_substitutions,
-                    report.ligatures,
-                    report.tags.join(", ")
-                ))
-                .font(theme::font(theme::type_scale::MICRO))
-                .color(ink::accent_deep()),
-            );
+        Ok(report) => {
+            if report.features > 0 {
+                caption(
+                    ui,
+                    &tr!(
+                        "The code is valid: {} single substitutions, {} ligatures ({}).",
+                        report.single_substitutions,
+                        report.ligatures,
+                        report.tags.join(", ")
+                    ),
+                    ink::accent_deep(),
+                );
+            }
+            if !report.automatic.is_empty() {
+                caption(
+                    ui,
+                    &tr!("Added automatically: {}", report.automatic.join(", ")),
+                    ink::muted(),
+                );
+                automatic_features(ui, font);
+            } else if report.features == 0 {
+                caption(
+                    ui,
+                    t("Runes named like f_i or a.ss01, kerning and anchors become features by themselves."),
+                    ink::muted(),
+                );
+            }
         }
-        Ok(_) => {
-            ui.label(
-                egui::RichText::new(t("Add a feature block to generate GSUB."))
-                    .font(theme::font(theme::type_scale::MICRO))
-                    .color(ink::muted()),
-            );
-        }
-        Err(error) => {
-            ui.label(
-                egui::RichText::new(error)
-                    .font(theme::font(theme::type_scale::MICRO))
-                    .color(ink::node_corner()),
-            );
-        }
+        Err(error) => caption(ui, &error, ink::node_corner()),
     }
+}
+
+/// The generated code, which can be taken over to edit it.
+fn automatic_features(ui: &mut Ui, font: &mut Font) {
+    egui::CollapsingHeader::new(t("Show the generated code"))
+        .id_salt("fontinfo-automatic-features")
+        .show(ui, |ui| {
+            let generated = crate::opentype::automatic_code(font);
+            if generated.is_empty() {
+                caption(ui, t("Kerning and anchors are written directly, without code."), ink::faint());
+            }
+            for (tag, code) in generated {
+                if font.features.iter().any(|feature| feature.tag.trim() == tag) {
+                    continue;
+                }
+                ui.horizontal(|ui| {
+                    ui.label(
+                        egui::RichText::new(&tag)
+                            .font(theme::font_mono(theme::type_scale::CAPTION))
+                            .color(ink::text()),
+                    );
+                    let edit = widgets::button(ui, t("Edit"), widgets::ButtonKind::Ghost);
+                    crate::ui::hits::record(ui, format!("fontinfo.automatic.{tag}"), edit.rect);
+                    if edit.clicked() {
+                        font.features.push(FontFeature {
+                            tag: tag.clone(),
+                            code: code.clone(),
+                        });
+                    }
+                });
+                ui.label(
+                    egui::RichText::new(code)
+                        .font(theme::font_mono(theme::type_scale::MICRO))
+                        .color(ink::muted()),
+                );
+            }
+        });
+}
+
+/// Contents of the export window. Returns `true` to export and `false` to
+/// cancel.
+fn export_dialog(
+    ui: &mut Ui,
+    doc: &crate::document::Document,
+    request: &mut Request,
+    lite: bool,
+) -> Option<bool> {
+    let font = &doc.font;
+    let masters = font.masters.len();
+    let variable_available = !lite && font.has_variable_axes() && masters > 1;
+    let family_available = !lite && masters + font.instances.len() > 1;
+    if lite {
+        request.scope = Scope::Master(doc.active_master);
+        request.flavour = Flavour::Cff;
+    }
+    match request.scope {
+        Scope::Variable if !variable_available => request.scope = Scope::Master(doc.active_master),
+        Scope::Family if !family_available => request.scope = Scope::Master(doc.active_master),
+        Scope::Master(index) => request.scope = Scope::Master(index.min(masters.saturating_sub(1))),
+        Scope::Instance(index) if index >= font.instances.len() => {
+            request.scope = Scope::Master(doc.active_master);
+        }
+        _ => {}
+    }
+
+    let (title, description) = match request.scope {
+        Scope::Variable => (
+            t("Variable TrueType"),
+            t("The design space, its axes and named instances."),
+        ),
+        Scope::Family => (t("Font family"), t("One file for every style, saved to a folder.")),
+        _ => (t("Static font"), t("Outlines, metrics and names of one style.")),
+    };
+    ui.horizontal(|ui| {
+        ui.spacing_mut().item_spacing.x = theme::space::LG;
+        let (rect, _) = ui.allocate_exact_size(Vec2::splat(36.0), Sense::hover());
+        ui.painter().rect_filled(rect, Radius::MD, ink::accent_soft());
+        icons::paint(ui.painter(), rect, Icon::Export, ink::accent_deep(), 1.7);
+        ui.vertical(|ui| {
+            ui.label(
+                egui::RichText::new(title)
+                    .font(theme::font(theme::type_scale::LARGE))
+                    .color(ink::text_strong()),
+            );
+            caption(ui, description, ink::muted());
+        });
+    });
+    ui.add_space(theme::space::LG);
+
+    if variable_available || family_available {
+        ui.horizontal(|ui| {
+            let single = matches!(request.scope, Scope::Master(_) | Scope::Instance(_));
+            if variable_available
+                && option(ui, t("Design space"), request.scope == Scope::Variable, "export.mode.variable")
+            {
+                request.scope = Scope::Variable;
+                request.flavour = Flavour::TrueType;
+            }
+            if option(ui, t("Single style"), single, "export.mode.static") && !single {
+                request.scope = Scope::Master(doc.active_master);
+            }
+            if family_available
+                && option(ui, t("Whole family"), request.scope == Scope::Family, "export.mode.family")
+            {
+                request.scope = Scope::Family;
+            }
+        });
+        ui.add_space(theme::space::LG);
+    }
+
+    widgets::section_label_icon(ui, Icon::FontFile, t("Outline format"));
+    ui.horizontal(|ui| {
+        if !lite
+            && option(ui, t("TrueType"), request.flavour == Flavour::TrueType, "export.format.ttf")
+        {
+            request.flavour = Flavour::TrueType;
+        }
+        if option(ui, t("OpenType CFF"), request.flavour == Flavour::Cff, "export.format.cff") {
+            request.flavour = Flavour::Cff;
+            // Variable fonts are always TrueType.
+            if request.scope == Scope::Variable {
+                request.scope = Scope::Master(doc.active_master);
+            }
+        }
+        caption(
+            ui,
+            match request.flavour {
+                Flavour::TrueType => t("Quadratic TrueType outlines."),
+                Flavour::Cff => t("The original cubic curves."),
+            },
+            ink::faint(),
+        );
+    });
+    ui.add_space(theme::space::MD);
+
+    widgets::section_label_icon(ui, Icon::Export, t("File type"));
+    ui.horizontal(|ui| {
+        for container in Container::ALL {
+            let (label, hit) = match container {
+                Container::Desktop => (request.flavour.extension().to_uppercase(), "desktop"),
+                Container::Woff2 => ("WOFF2".to_string(), "woff2"),
+                Container::Woff => ("WOFF".to_string(), "woff"),
+            };
+            let active = request.container == container;
+            if option(ui, &label, active, &format!("export.container.{hit}")) {
+                request.container = container;
+            }
+        }
+        caption(
+            ui,
+            match request.container {
+                Container::Desktop => t("For installing and for other programs."),
+                Container::Woff2 => t("Compressed for websites."),
+                Container::Woff => t("For very old browsers."),
+            },
+            ink::faint(),
+        );
+    });
+    ui.add_space(theme::space::MD);
+
+    if matches!(request.scope, Scope::Master(_) | Scope::Instance(_)) && !lite {
+        widgets::section_label_icon(ui, Icon::Master, t("Style"));
+        let label = |scope: Scope| match scope {
+            Scope::Instance(index) => {
+                format!("{} · {:.0}", font.instances[index].name, font.instances[index].weight)
+            }
+            Scope::Master(index) => {
+                let master = font.master_at(index);
+                format!("{} · {:.0}", master.name, master.weight)
+            }
+            _ => String::new(),
+        };
+        let combo = egui::ComboBox::from_id_salt("export-master")
+            .selected_text(label(request.scope))
+            .width(ui.available_width())
+            .show_ui(ui, |ui| {
+                caption(ui, t("Masters"), ink::faint());
+                for index in 0..masters {
+                    let scope = Scope::Master(index);
+                    ui.selectable_value(&mut request.scope, scope, label(scope));
+                }
+                if !font.instances.is_empty() {
+                    caption(ui, t("Instances"), ink::faint());
+                }
+                for index in 0..font.instances.len() {
+                    let scope = Scope::Instance(index);
+                    ui.selectable_value(&mut request.scope, scope, label(scope));
+                }
+            });
+        crate::ui::hits::record(ui, "export.master", combo.response.rect);
+        ui.add_space(theme::space::MD);
+    }
+
+    egui::Frame::new()
+        .fill(surface::panel())
+        .stroke(Stroke::new(1.0_f32, surface::border_soft()))
+        .corner_radius(Radius::MD)
+        .inner_margin(Margin::same(theme::space::LG as i8))
+        .show(ui, |ui| {
+            ui.set_width(ui.available_width());
+            let files = request.file_count(font);
+            let name = match request.scope {
+                Scope::Family => tr!("{} files", files),
+                _ => format!("{}.{}", request.stem(font), request.extension()),
+            };
+            ui.label(
+                egui::RichText::new(name)
+                    .font(theme::font_mono(theme::type_scale::CAPTION))
+                    .color(ink::text()),
+            );
+            if request.scope == Scope::Variable {
+                export_axes(ui, font);
+            }
+            caption(
+                ui,
+                &tr!(
+                    "{} glyphs · {} units per em",
+                    font.runes.iter().filter(|rune| rune.export).count() + 1,
+                    font.units_per_em.round() as i64
+                ),
+                ink::faint(),
+            );
+        });
+    ui.add_space(theme::space::MD);
+    ui.label(
+        egui::RichText::new(if request.scope == Scope::Variable {
+            t("Intermediate and alternate layers, anchors and kerning are included. The masters have to be compatible.")
+        } else {
+            t("Masks are resolved. Features, kerning, anchors, hints and color layers are included.")
+        })
+        .font(theme::font(theme::type_scale::MICRO))
+        .color(ink::faint()),
+    );
+    ui.add_space(theme::space::XL);
+    widgets::hairline(ui);
+    ui.add_space(theme::space::SM);
+    ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
+        let label = match request.scope {
+            Scope::Family => t("Export family…").to_string(),
+            Scope::Variable => t("Export variable font…").to_string(),
+            _ => tr!("Export {}…", request.extension().to_uppercase()),
+        };
+        let button = widgets::button(ui, &label, widgets::ButtonKind::Primary);
+        crate::ui::hits::record(ui, "export.ttf", button.rect);
+        let cancel = widgets::button(ui, t("Cancel"), widgets::ButtonKind::Secondary);
+        if button.clicked() {
+            Some(true)
+        } else if cancel.clicked() {
+            Some(false)
+        } else {
+            None
+        }
+    })
+    .inner
+}
+
+/// The axes with the range they will have in the exported font.
+fn export_axes(ui: &mut Ui, font: &Font) {
+    match font.design_space() {
+        Ok(space) => {
+            for axis in &space.axes {
+                caption(
+                    ui,
+                    &tr!(
+                        "{} · {} to {}, default {}",
+                        axis.tag_text(),
+                        widgets::format_number(axis.min),
+                        widgets::format_number(axis.max),
+                        widgets::format_number(axis.default)
+                    ),
+                    ink::muted(),
+                );
+            }
+        }
+        Err(error) => caption(ui, &error, ink::node_corner()),
+    }
+}
+
+fn caption(ui: &mut Ui, text: &str, color: egui::Color32) {
+    ui.label(
+        egui::RichText::new(text)
+            .font(theme::font(theme::type_scale::CAPTION))
+            .color(color),
+    );
+}
+
+/// One of several choices; returns whether it was clicked.
+fn option(ui: &mut Ui, label: &str, active: bool, hit: &str) -> bool {
+    let kind = if active {
+        widgets::ButtonKind::Primary
+    } else {
+        widgets::ButtonKind::Ghost
+    };
+    let response = widgets::button(ui, label, kind);
+    crate::ui::hits::record(ui, hit, response.rect);
+    response.clicked()
 }
 
 fn parameters_tab(ui: &mut Ui, font: &mut Font) {
     ui.label(
-        egui::RichText::new(t("Custom parameters are stored with the project."))
+        egui::RichText::new(t(
+            "Parameters override calculated values in exported fonts: vendorID, fsType, panose, weightClass, widthClass, typoAscender, typoDescender, typoLineGap, hheaAscender, hheaDescender, hheaLineGap, winAscent, winDescent, underlinePosition, underlineThickness, strikeoutPosition, strikeoutSize, postscriptFontName, trademark, manufacturer, vendorURL, licenseURL, description, sampleText.",
+        ))
             .font(theme::font(theme::type_scale::CAPTION))
             .color(ink::muted()),
     );
@@ -2746,7 +2869,7 @@ fn notes_tab(ui: &mut Ui, font: &mut Font) {
     crate::ui::hits::record(ui, "fontinfo.notes", response.rect);
 }
 
-fn window_frame() -> egui::Frame {
+pub(crate) fn window_frame() -> egui::Frame {
     egui::Frame::new()
         .fill(surface::panel_raised())
         .stroke(Stroke::NONE)

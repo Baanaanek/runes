@@ -6,6 +6,8 @@
 //! way round. The grid draws undrawn runes as ghost letters from the bundled
 //! sans-serif UI face.
 
+use std::collections::{BTreeMap, HashMap, HashSet};
+
 use eframe::egui::{
     self, Align, Align2, Color32, CornerRadius, Layout, Margin, Pos2, Rect, ScrollArea, Sense,
     Stroke, Ui, Vec2,
@@ -16,7 +18,7 @@ use eframe::egui::scroll_area::ScrollBarVisibility;
 use crate::app::{Action, FontViewState, RunesApp};
 use crate::i18n::{script_label, sub_category_label, t, tn};
 use crate::icons::{self, Icon};
-use crate::model::{Category, Font, Rune};
+use crate::model::{Category, Font, LayerKind, Rune};
 use crate::render;
 use crate::theme::{self, ink, surface, Radius};
 use crate::tr;
@@ -108,81 +110,80 @@ pub fn show(app: &mut RunesApp, ui: &mut Ui) {
 fn toolbar(app: &mut RunesApp, ui: &mut Ui) {
     let Some(doc) = &app.doc else { return };
     let font = &doc.font;
-    let master = font.master_at(doc.active_master);
     let title = font.family_name.clone();
     let lite = app.workspace_lite();
+    // The window title already names the file and the sidebar lists the
+    // masters, so the header only adds what neither shows: the rune count.
     let subtitle = if lite {
-        t("Runes Lite").to_string()
+        tr!("{} · {} runes", t("Runes Lite"), font.runes.len())
     } else {
-        master.name.clone()
+        tr!("{} runes", font.runes.len())
     };
-    let count = font.runes.len();
     let active_master = doc.active_master;
     let master_names: Vec<String> = font.masters.iter().map(|m| m.name.clone()).collect();
+    let selected = app.font_view.selected.len();
 
     ui.horizontal_centered(|ui| {
-        if widgets::toggle_icon_button(
-            ui,
-            Icon::PanelLeft,
-            32.0,
-            app.show_sidebar,
-            t("Toggle Sidebar"),
-        )
-        .clicked()
+        ui.spacing_mut().item_spacing.x = theme::space::SM;
+        if widgets::panel_toggle(ui, Icon::PanelLeft, app.show_sidebar, t("Toggle Sidebar"))
+            .clicked()
         {
             app.show_sidebar = !app.show_sidebar;
         }
         ui.add_space(theme::space::XS);
         ui.vertical(|ui| {
-            ui.spacing_mut().item_spacing.y = theme::space::XXS;
+            ui.spacing_mut().item_spacing.y = 1.0;
             ui.label(
                 egui::RichText::new(title)
-                    .font(theme::font_bold(theme::type_scale::TITLE))
+                    .font(theme::font_bold(theme::type_scale::LARGE))
                     .color(ink::text_strong()),
             );
             ui.label(
-                egui::RichText::new(tr!("{} · {} runes", subtitle, count))
+                egui::RichText::new(subtitle)
                     .font(theme::font(theme::type_scale::CAPTION))
-                    .color(ink::faint()),
+                    .color(ink::section()),
             );
         });
-        ui.add_space(theme::space::LG);
-        if !lite {
+        ui.add_space(theme::space::XL);
+        widgets::segmented_icons(
+            ui,
+            &[(Icon::Grid, t("Grid view")), (Icon::List, t("List view"))],
+            &mut app.font_view.grid_mode,
+        );
+        // With a single master there is nothing to switch.
+        if !lite && master_names.len() > 1 {
+            let label = master_names
+                .get(active_master)
+                .cloned()
+                .unwrap_or_default();
+            let response = widgets::pill_dropdown(ui, Icon::Master, &label, t("Master"));
             let mut chosen_master = active_master;
-            ui.scope(|ui| {
-                ui.spacing_mut().button_padding = Vec2::new(theme::space::LG, theme::space::SM);
-                egui::ComboBox::from_id_salt("fv-master-switch")
-                    .selected_text(
-                        master_names
-                            .get(active_master)
-                            .cloned()
-                            .unwrap_or_default(),
-                    )
-                    .width(112.0)
-                    .show_ui(ui, |ui| {
-                        for (index, name) in master_names.iter().enumerate() {
-                            ui.selectable_value(&mut chosen_master, index, name);
+            egui::Popup::menu(&response)
+                .id(egui::Id::new("fv-master-switch"))
+                .show(|ui| {
+                    ui.set_min_width(response.rect.width().max(160.0));
+                    for (index, name) in master_names.iter().enumerate() {
+                        if ui
+                            .selectable_label(chosen_master == index, name)
+                            .clicked()
+                        {
+                            chosen_master = index;
+                            ui.close();
                         }
-                    });
-            });
+                    }
+                });
             if chosen_master != active_master {
                 if let Some(doc) = app.doc.as_mut() {
                     doc.active_master = chosen_master;
                 }
             }
         }
-        ui.add_space(theme::space::SM);
-        widgets::segmented_icons(
-            ui,
-            &[(Icon::Grid, t("Grid view")), (Icon::List, t("List view"))],
-            &mut app.font_view.grid_mode,
-        );
 
         ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
-            if widgets::toggle_icon_button(
+            ui.spacing_mut().item_spacing.x = theme::space::SM;
+            if widgets::panel_toggle(
                 ui,
                 Icon::PanelRight,
-                32.0,
                 app.show_inspector,
                 t("Toggle Inspector"),
             )
@@ -190,23 +191,41 @@ fn toolbar(app: &mut RunesApp, ui: &mut Ui) {
             {
                 app.show_inspector = !app.show_inspector;
             }
+            ui.add_space(theme::space::XS);
             if widgets::button(ui, t("Edit Rune"), widgets::ButtonKind::Primary).clicked() {
                 app.actions.push(Action::ShowEditView);
             }
-            ui.add_space(theme::space::SM);
-            if widgets::icon_button(ui, Icon::Trash, 30.0, t("Delete selected runes")).clicked() {
-                app.actions.push(Action::Delete);
-            }
-            if widgets::icon_button(ui, Icon::Kerning, 30.0, t("Kerning")).clicked() {
-                app.actions.push(Action::ShowKerning);
-            }
-            if widgets::icon_button(ui, Icon::Duplicate, 30.0, t("Duplicate selected runes")).clicked()
-            {
-                app.actions.push(Action::Duplicate);
-            }
-            if widgets::icon_button(ui, Icon::Plus, 30.0, t("Add rune")).clicked() {
-                app.actions.push(Action::AddRune);
-            }
+            ui.add_space(theme::space::XS);
+            // Right to left: the destructive action sits apart at the end.
+            widgets::toolbar_group(ui, |ui| {
+                if widgets::group_icon_button(
+                    ui,
+                    Icon::Trash,
+                    t("Delete selected runes"),
+                    selected > 0,
+                )
+                .clicked()
+                {
+                    app.actions.push(Action::Delete);
+                }
+                widgets::group_divider(ui);
+                if widgets::group_icon_button(ui, Icon::Kerning, t("Kerning"), true).clicked() {
+                    app.actions.push(Action::ShowKerning);
+                }
+                if widgets::group_icon_button(
+                    ui,
+                    Icon::Duplicate,
+                    t("Duplicate selected runes"),
+                    selected > 0,
+                )
+                .clicked()
+                {
+                    app.actions.push(Action::Duplicate);
+                }
+                if widgets::group_icon_button(ui, Icon::Plus, t("Add rune"), true).clicked() {
+                    app.actions.push(Action::AddRune);
+                }
+            });
         });
     });
 }
@@ -231,7 +250,9 @@ fn sidebar(app: &mut RunesApp, ui: &mut Ui) {
             let total = font.runes.len();
             let all_active = app.font_view.category.is_none()
                 && app.font_view.sub_category.is_none()
-                && app.font_view.script.is_none();
+                && app.font_view.script.is_none()
+                && app.font_view.status.is_none()
+                && app.font_view.tag.is_none();
             section_header(ui, t("Categories"));
             if side_row(
                 ui,
@@ -245,9 +266,9 @@ fn sidebar(app: &mut RunesApp, ui: &mut Ui) {
             )
             .0
             {
-                app.font_view.category = None;
-                app.font_view.sub_category = None;
-                app.font_view.script = None;
+                let search = std::mem::take(&mut app.font_view.search);
+                app.font_view.show_all();
+                app.font_view.search = search;
             }
 
             for category in Category::ALL {
@@ -452,6 +473,47 @@ fn sidebar(app: &mut RunesApp, ui: &mut Ui) {
                             }
                         }
                     }
+                }
+            }
+
+            let incompatible = incompatible_runes(&font);
+            ui.add_space(theme::space::LG);
+            section_header(ui, t("Status"));
+            for status in Status::ALL {
+                let count = font.runes.iter().filter(|rune| status.matches(rune, &incompatible)).count();
+                let active = app.font_view.status == Some(status);
+                if count == 0 && !active {
+                    continue;
+                }
+                let style = RowStyle {
+                    icon: Some(status.icon()),
+                    count: Some(count),
+                    active,
+                    ..RowStyle::default()
+                };
+                if side_row(ui, &format!("sidebar.status.{status:?}"), status.label(), style).0 {
+                    app.font_view.status = (!active).then_some(status);
+                }
+            }
+            let tags = tags(&font);
+            // A filter whose last rune lost the tag would hide everything.
+            if app.font_view.tag.as_ref().is_some_and(|tag| !tags.contains_key(tag.as_str())) {
+                app.font_view.tag = None;
+            }
+            if !tags.is_empty() {
+                ui.add_space(theme::space::LG);
+                section_header(ui, t("Tags"));
+            }
+            for (tag, count) in tags {
+                let active = app.font_view.tag.as_deref() == Some(tag);
+                let style = RowStyle {
+                    icon: Some(Icon::Tag),
+                    count: Some(count),
+                    active,
+                    ..RowStyle::default()
+                };
+                if side_row(ui, &format!("sidebar.tag.{tag}"), tag, style).0 {
+                    app.font_view.tag = (!active).then(|| tag.to_string());
                 }
             }
 
@@ -778,8 +840,93 @@ pub fn ghost_char(name: &str, unicode: Option<u32>) -> Option<char> {
 }
 
 /// Filtered and ordered rune ids for the current view.
-fn visible_runes(font: &Font, view: &FontViewState) -> Vec<u64> {
+/// How far a rune is, for the filter in the sidebar.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Status {
+    Drawn,
+    NotDrawn,
+    Incompatible,
+    NotExported,
+    Uppercase,
+    Lowercase,
+}
+
+impl Status {
+    pub const ALL: [Status; 6] = [
+        Status::Drawn,
+        Status::NotDrawn,
+        Status::Incompatible,
+        Status::NotExported,
+        Status::Uppercase,
+        Status::Lowercase,
+    ];
+
+    fn label(self) -> &'static str {
+        match self {
+            Status::Drawn => t("Drawn"),
+            Status::NotDrawn => t("Not drawn"),
+            Status::Incompatible => t("Masters do not fit"),
+            Status::NotExported => t("Not exported"),
+            Status::Uppercase => t("Uppercase"),
+            Status::Lowercase => t("Lowercase"),
+        }
+    }
+
+    fn icon(self) -> Icon {
+        match self {
+            Status::Drawn => Icon::Check,
+            Status::NotDrawn => Icon::Dot,
+            Status::Incompatible => Icon::Warning,
+            Status::NotExported => Icon::EyeOff,
+            Status::Uppercase | Status::Lowercase => Icon::Text,
+        }
+    }
+
+    fn matches(self, rune: &Rune, incompatible: &HashSet<u64>) -> bool {
+        let drawn = || {
+            let mut layers = rune.layers.iter();
+            layers.any(|layer| layer.kind == LayerKind::Master && !layer.shapes.is_empty())
+        };
+        let mut character = rune.codepoints().filter_map(char::from_u32);
+        match self {
+            Status::Drawn => drawn(),
+            // A space is finished without a drawing.
+            Status::NotDrawn => !drawn() && rune.category != Category::Separator,
+            Status::Incompatible => incompatible.contains(&rune.id),
+            Status::NotExported => !rune.export,
+            Status::Uppercase => character.any(char::is_uppercase),
+            Status::Lowercase => character.any(char::is_lowercase),
+        }
+    }
+}
+
+fn incompatible_runes(font: &Font) -> HashSet<u64> {
+    if font.masters.len() < 2 {
+        return HashSet::new();
+    }
+    font.compatibility_issues().into_iter().map(|(rune, _)| rune).collect()
+}
+
+/// Tags in use, with the number of runes that carry them.
+fn tags(font: &Font) -> BTreeMap<&str, usize> {
+    let mut tags = BTreeMap::new();
+    for tag in font.runes.iter().flat_map(|rune| &rune.tags) {
+        *tags.entry(tag.as_str()).or_insert(0) += 1;
+    }
+    tags
+}
+
+pub fn visible_runes(font: &Font, view: &FontViewState) -> Vec<u64> {
+    let incompatible = match view.status {
+        Some(Status::Incompatible) => incompatible_runes(font),
+        _ => HashSet::new(),
+    };
     let query = view.search.trim().to_lowercase();
+    // A single character finds the rune that shows it.
+    let character = {
+        let mut characters = view.search.trim().chars();
+        characters.next().filter(|_| characters.next().is_none())
+    };
     font.runes
         .iter()
         .filter(|rune| {
@@ -798,28 +945,28 @@ fn visible_runes(font: &Font, view: &FontViewState) -> Vec<u64> {
                     return false;
                 }
             }
+            if view.status.is_some_and(|status| !status.matches(rune, &incompatible)) {
+                return false;
+            }
+            if view.tag.as_ref().is_some_and(|tag| !rune.tags.contains(tag)) {
+                return false;
+            }
             if query.is_empty() {
+                return true;
+            }
+            if character.is_some_and(|character| rune.codepoints().any(|code| code == character as u32)) {
                 return true;
             }
             if let Some(rest) = query.strip_prefix('u') {
                 if let Some(hex) = rest.strip_prefix('+') {
-                    if let Some(cp) = u32::from_str_radix(hex, 16).ok() {
-                        return rune.unicode == Some(cp);
+                    if let Ok(cp) = u32::from_str_radix(hex, 16) {
+                        return rune.codepoints().any(|code| code == cp);
                     }
                 }
             }
-            if let Some(cp) = u32::from_str_radix(query.trim_start_matches("0x"), 16).ok() {
-                if let Some(codepoint) = rune.unicode {
-                    if codepoint == cp {
-                        return true;
-                    }
-                }
-            }
+            let hex = query.trim_start_matches("0x");
             rune.name.to_lowercase().contains(&query)
-                || rune
-                    .unicode
-                    .map(|cp| format!("{:04x}", cp).contains(&query))
-                    .unwrap_or(false)
+                || rune.codepoints().any(|code| format!("{code:04x}").contains(hex))
                 || rune.tags.iter().any(|t| t.to_lowercase().contains(&query))
         })
         .map(|r| r.id)
@@ -834,7 +981,8 @@ fn grid(app: &mut RunesApp, ui: &mut Ui) {
     let font = doc.font.clone();
     let master = doc.active_master;
     let visible = visible_runes(&font, &app.font_view);
-    let selected: std::collections::HashSet<u64> = app.font_view.selected.iter().copied().collect();
+    let runes: HashMap<u64, &Rune> = font.runes.iter().map(|rune| (rune.id, rune)).collect();
+    let selected = app.font_view.selection_set();
 
     ui.horizontal(|ui| {
         let title_icon = app
@@ -893,7 +1041,7 @@ fn grid(app: &mut RunesApp, ui: &mut Ui) {
             // Group by script when unfiltered to keep the overview readable.
             let mut groups: Vec<(String, Vec<u64>)> = Vec::new();
             for id in &visible {
-                let Some(rune) = font.runes.iter().find(|r| r.id == *id) else {
+                let Some(rune) = runes.get(id) else {
                     continue;
                 };
                 let label = if app.font_view.script.is_some() || rune.script.is_empty() {
@@ -907,7 +1055,7 @@ fn grid(app: &mut RunesApp, ui: &mut Ui) {
                 }
             }
 
-            let mut clicked_cell: Option<(u64, egui::Response, bool)> = None;
+            let mut clicked_cell: Option<(u64, bool)> = None;
             let multi = app.font_view.selected.len() > 1;
             for (group_label, ids) in groups {
                 if !group_label.is_empty() {
@@ -915,13 +1063,8 @@ fn grid(app: &mut RunesApp, ui: &mut Ui) {
                     ui.horizontal(|ui| {
                         // The script mark is a real character, not an icon: it
                         // names the writing system more directly than a symbol.
-                        let script = font
-                            .runes
-                            .iter()
-                            .find(|r| ids.contains(&r.id))
-                            .map(|r| r.script.clone())
-                            .unwrap_or_default();
-                        let mark = script_glyph(&script);
+                        let script = ids.first().and_then(|id| runes.get(id));
+                        let mark = script_glyph(script.map_or("", |rune| &rune.script));
                         let (mark_rect, _) =
                             ui.allocate_exact_size(Vec2::splat(20.0), Sense::hover());
                         ui.painter().rect_filled(
@@ -965,7 +1108,7 @@ fn grid(app: &mut RunesApp, ui: &mut Ui) {
                             if index > 0 && index % columns == 0 {
                                 ui.end_row();
                             }
-                            let Some(rune) = font.runes.iter().find(|r| r.id == *id) else {
+                            let Some(rune) = runes.get(id) else {
                                 continue;
                             };
                             let response = cell_widget(
@@ -978,33 +1121,26 @@ fn grid(app: &mut RunesApp, ui: &mut Ui) {
                                 multi && selected.contains(id),
                                 app.workspace_lite(),
                             );
+                            if app.font_view.scroll_to == Some(*id) {
+                                app.font_view.scroll_to = None;
+                                response.scroll_to_me(Some(Align::Center));
+                            }
                             if response.double_clicked() {
-                                clicked_cell = Some((*id, response.clone(), true));
+                                clicked_cell = Some((*id, true));
                             } else if response.clicked() {
-                                clicked_cell = Some((*id, response.clone(), false));
+                                clicked_cell = Some((*id, false));
                             }
                         }
                     });
             }
 
-            if let Some((id, response, double)) = clicked_cell {
+            if let Some((id, double)) = clicked_cell {
                 if double {
                     app.open_in_editor(id);
                     return;
                 }
                 let modifiers = ui.input(|i| i.modifiers);
-                if modifiers.command || modifiers.shift {
-                    if app.font_view.selected.contains(&id) {
-                        if modifiers.command {
-                            app.font_view.selected.retain(|x| *x != id);
-                        }
-                    } else {
-                        app.font_view.selected.push(id);
-                    }
-                } else {
-                    app.font_view.selected = vec![id];
-                }
-                let _ = response;
+                app.font_view.click(id, modifiers, &visible);
             }
         });
 }
@@ -1021,6 +1157,9 @@ fn cell_widget(
 ) -> egui::Response {
     let (rect, response) = ui.allocate_exact_size(size, Sense::click());
     crate::ui::hits::record(ui, format!("rune.{}", rune.name), rect);
+    if !ui.is_rect_visible(rect) {
+        return response;
+    }
     let hovered = response.hovered();
     let has_shapes = rune
         .master_layer(master)
@@ -1078,7 +1217,7 @@ fn cell_widget(
         ),
     );
     if has_shapes {
-        let view = render::em_transform(font, master, glyph_area, 3.0);
+        let view = render::rune_transform(font, rune, master, glyph_area, 3.0);
         if lite {
             render::draw_rune_master(ui.painter(), font, rune, master, &view, on_fill);
         } else {
@@ -1151,7 +1290,8 @@ fn list(app: &mut RunesApp, ui: &mut Ui) {
     let font = doc.font.clone();
     let master = doc.active_master;
     let visible = visible_runes(&font, &app.font_view);
-    let selected: std::collections::HashSet<u64> = app.font_view.selected.iter().copied().collect();
+    let runes: HashMap<u64, &Rune> = font.runes.iter().map(|rune| (rune.id, rune)).collect();
+    let selected = app.font_view.selection_set();
 
     let (header, _) = ui.allocate_exact_size(Vec2::new(ui.available_width(), 28.0), Sense::hover());
     let x_of = |frac: f32| header.left() + header.width() * frac;
@@ -1178,8 +1318,8 @@ fn list(app: &mut RunesApp, ui: &mut Ui) {
         .show(ui, |ui| {
             ui.set_max_width(content_width(ui.available_width()));
             let multi = app.font_view.selected.len() > 1;
-            for id in visible {
-                let Some(rune) = font.runes.iter().find(|r| r.id == id) else {
+            for &id in &visible {
+                let Some(rune) = runes.get(&id) else {
                     continue;
                 };
                 let is_selected = selected.contains(&id);
@@ -1187,6 +1327,14 @@ fn list(app: &mut RunesApp, ui: &mut Ui) {
                     Vec2::new(ui.available_width(), 32.0),
                     Sense::click(),
                 );
+                crate::ui::hits::record(ui, format!("row.{}", rune.name), rect);
+                if app.font_view.scroll_to == Some(id) {
+                    app.font_view.scroll_to = None;
+                    response.scroll_to_me(Some(Align::Center));
+                }
+                if !ui.is_rect_visible(rect) {
+                    continue;
+                }
                 let muted = if is_selected && multi {
                     ink::text_strong()
                 } else if is_selected {
@@ -1224,7 +1372,7 @@ fn list(app: &mut RunesApp, ui: &mut Ui) {
                         );
                     }
                 } else {
-                    let view = render::em_transform(&font, master, glyph_rect, 1.0);
+                    let view = render::rune_transform(&font, rune, master, glyph_rect, 1.0);
                     if app.workspace_lite() {
                         render::draw_rune_master(ui.painter(), &font, rune, master, &view, muted);
                     } else {
@@ -1266,22 +1414,14 @@ fn list(app: &mut RunesApp, ui: &mut Ui) {
                     muted,
                 );
 
-                if response.clicked() {
-                    let modifiers = ui.input(|i| i.modifiers);
-                    if modifiers.command || modifiers.shift {
-                        if app.font_view.selected.contains(&id) {
-                            if modifiers.command {
-                                app.font_view.selected.retain(|x| *x != id);
-                            }
-                        } else {
-                            app.font_view.selected.push(id);
-                        }
-                    } else {
-                        app.font_view.selected = vec![id];
-                    }
-                } else if response.double_clicked() {
+                // The second click of a double click counts as a click, too.
+                if response.double_clicked() {
                     app.open_in_editor(id);
                     return;
+                }
+                if response.clicked() {
+                    let modifiers = ui.input(|i| i.modifiers);
+                    app.font_view.click(id, modifiers, &visible);
                 }
             }
         });

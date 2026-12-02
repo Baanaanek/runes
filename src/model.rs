@@ -6,6 +6,8 @@
 
 use serde::{Deserialize, Serialize};
 
+use crate::shared::Shared;
+
 pub const FORMAT_VERSION: u32 = 4;
 pub const FILE_EXTENSION: &str = "runes";
 
@@ -281,30 +283,27 @@ impl RPath {
             .add(p3.mul(t * t * t))
     }
 
+    /// Exact bounds of the drawn curve. Off-curve handles are construction aids
+    /// and never enlarge the box; curve extremes inside a segment do.
     pub fn bbox(&self) -> Option<(P, P)> {
-        if self.nodes.is_empty() {
-            return None;
-        }
-        let mut min = self.nodes[0].pos;
-        let mut max = self.nodes[0].pos;
-        let include = |p: P, min: &mut P, max: &mut P| {
+        let first = self.nodes.first()?.pos;
+        let mut min = first;
+        let mut max = first;
+        let mut include = |p: P| {
             min.x = min.x.min(p.x);
             min.y = min.y.min(p.y);
             max.x = max.x.max(p.x);
             max.y = max.y.max(p.y);
         };
-        for n in &self.nodes {
-            include(n.pos, &mut min, &mut max);
-            if !n.hin.is_zero() {
-                include(n.pos.add(n.hin), &mut min, &mut max);
-            }
-            if !n.hout.is_zero() {
-                include(n.pos.add(n.hout), &mut min, &mut max);
-            }
+        for node in &self.nodes {
+            include(node.pos);
         }
         for (a, b) in self.segments() {
-            for i in 1..16 {
-                include(self.point_at(a, b, i as f64 / 16.0), &mut min, &mut max);
+            if self.is_line_segment(a, b) {
+                continue;
+            }
+            for t in extremum_params(self.segment_points(a, b)) {
+                include(self.point_at(a, b, t));
             }
         }
         Some((min, max))
@@ -332,9 +331,18 @@ impl RPath {
         }
     }
 
+    /// Whether the contour encloses an area: three nodes, or two nodes joined
+    /// by at least one real curve. Anything less is an invisible remnant.
+    pub fn is_fillable(&self) -> bool {
+        self.closed
+            && (self.nodes.len() >= 3
+                || (self.nodes.len() == 2
+                    && !(self.is_line_segment(0, 1) && self.is_line_segment(1, 0))))
+    }
+
     /// Whether a contour has enough nodes for a meaningful direction change.
     pub fn can_reverse_direction(&self) -> bool {
-        self.nodes.len() >= if self.closed { 3 } else { 2 }
+        self.is_fillable() || (!self.closed && self.nodes.len() >= 2)
     }
 
     /// Reverses traversal while keeping the start node of a closed contour, so
@@ -362,6 +370,45 @@ impl RPath {
         } else {
             Some(count - 1 - index)
         }
+    }
+
+    /// Joins neighbouring nodes that lie on the same point. The joined node
+    /// enters like the first and leaves like the last of them. A segment that
+    /// loops back to its own start is a drawing, not a duplicate.
+    pub fn merge_coincident_nodes(&mut self, tolerance: f64) -> bool {
+        let before = self.nodes.len();
+        let mut merged: Vec<Node> = Vec::with_capacity(before);
+        for node in self.nodes.drain(..) {
+            match merged.last_mut() {
+                Some(previous) if joinable(previous, &node, tolerance) => {
+                    previous.hout = node.hout;
+                    previous.smooth = false;
+                }
+                _ => merged.push(node),
+            }
+        }
+        self.nodes = merged;
+        if self.closed {
+            self.merge_closing_node(tolerance);
+        }
+        self.nodes.len() != before
+    }
+
+    /// Joins the last node of a closed path with the first when both lie on the
+    /// same point.
+    pub fn merge_closing_node(&mut self, tolerance: f64) -> bool {
+        if !self.closed || self.nodes.len() < 3 {
+            return false;
+        }
+        let last = self.nodes.len() - 1;
+        if !joinable(&self.nodes[last], &self.nodes[0], tolerance) {
+            return false;
+        }
+        let hin = self.nodes[last].hin;
+        self.nodes.pop();
+        self.nodes[0].hin = hin;
+        self.nodes[0].smooth = handles_are_collinear(hin, self.nodes[0].hout);
+        true
     }
 
     /// Rotates a closed contour so the given node becomes its start point.
@@ -548,14 +595,33 @@ impl RPath {
     pub fn signed_area(&self) -> f64 {
         let mut area = 0.0;
         for (a, b) in self.segments() {
-            for i in 0..8 {
-                let p0 = self.point_at(a, b, i as f64 / 8.0);
-                let p1 = self.point_at(a, b, (i + 1) as f64 / 8.0);
-                area += p0.x * p1.y - p1.x * p0.y;
-            }
+            // Green's theorem for a cubic curve. Straight lines come out exactly.
+            let [p0, p1, p2, p3] = self.segment_points(a, b);
+            let cross = |a: P, b: P| a.x * b.y - b.x * a.y;
+            area += 6.0 * (cross(p0, p1) + cross(p2, p3))
+                + 3.0 * (cross(p0, p2) + cross(p1, p2) + cross(p1, p3))
+                + cross(p0, p3);
         }
-        area * 0.5
+        area / 20.0
     }
+}
+
+/// Whether `next` only repeats `previous`: same point, no loop in between.
+fn joinable(previous: &Node, next: &Node, tolerance: f64) -> bool {
+    previous.pos.dist(next.pos) < tolerance
+        && previous.hout.len() < tolerance
+        && next.hin.len() < tolerance
+}
+
+/// Whether two handles leave a node in opposite directions, so the outline
+/// passes through it without a corner.
+pub fn handles_are_collinear(hin: P, hout: P) -> bool {
+    let (a, b) = (hin.len(), hout.len());
+    if a < 1e-6 || b < 1e-6 {
+        return false;
+    }
+    let cross = (hin.x * hout.y - hin.y * hout.x) / (a * b);
+    cross.abs() < 0.02 && hin.dot(hout) < 0.0
 }
 
 fn control_polygon_length([p0, p1, p2, p3]: [P; 4]) -> f64 {
@@ -710,6 +776,17 @@ impl Default for Component {
 }
 
 impl Component {
+    /// A plain reference at the position of the base rune.
+    pub fn new(base: impl Into<String>) -> Self {
+        Self {
+            base: base.into(),
+            transform: Affine::IDENTITY,
+            semantic: ComponentSemantic::Plain,
+            anchor: String::new(),
+            parent_anchor: String::new(),
+        }
+    }
+
     /// The anchor that keeps a cap, corner or smart component attached. If the
     /// named anchor is missing, the visual centre of the base layer is used so
     /// the component still transforms around a stable point.
@@ -1245,21 +1322,31 @@ pub struct Rune {
     pub width_key: String,
     #[serde(default, skip_serializing_if = "String::is_empty")]
     pub lsb_key: String,
+    #[serde(default, skip_serializing_if = "String::is_empty")]
+    pub rsb_key: String,
+    /// Further code points that map to this rune besides `unicode`.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub extra_unicodes: Vec<u32>,
     pub locked: bool,
-    pub layers: Vec<Layer>,
+    pub layers: Shared<Layer>,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum MetricField {
     Width,
     Lsb,
+    Rsb,
 }
 
 impl MetricField {
-    fn value(self, layer: &Layer) -> f64 {
+    pub const ALL: [MetricField; 3] = [MetricField::Width, MetricField::Lsb, MetricField::Rsb];
+
+    /// The key a rune stores for this metric.
+    pub fn key(self, rune: &Rune) -> &str {
         match self {
-            MetricField::Width => layer.width,
-            MetricField::Lsb => layer.lsb,
+            MetricField::Width => rune.width_key.trim(),
+            MetricField::Lsb => rune.lsb_key.trim(),
+            MetricField::Rsb => rune.rsb_key.trim(),
         }
     }
 }
@@ -1334,8 +1421,10 @@ impl Rune {
             right_group: String::new(),
             width_key: String::new(),
             lsb_key: String::new(),
+            rsb_key: String::new(),
+            extra_unicodes: Vec::new(),
             locked: false,
-            layers: Vec::new(),
+            layers: Shared::new(),
         }
     }
 
@@ -1349,6 +1438,13 @@ impl Rune {
         }
     }
 
+    /// Every code point mapped to this rune, primary value first.
+    pub fn codepoints(&self) -> impl Iterator<Item = u32> + '_ {
+        self.unicode
+            .into_iter()
+            .chain(self.extra_unicodes.iter().copied())
+    }
+
     pub fn display_char(&self) -> Option<char> {
         self.unicode.and_then(char::from_u32)
     }
@@ -1356,7 +1452,7 @@ impl Rune {
     pub fn unicode_string(&self) -> String {
         match self.unicode {
             Some(cp) => format!("U+{:04X}", cp),
-            None => "Unencoded".to_string(),
+            None => crate::i18n::t("Unencoded").to_string(),
         }
     }
 
@@ -1683,6 +1779,14 @@ impl KerningPair {
     pub fn is_group(&self) -> bool {
         self.left_is_group || self.right_is_group
     }
+
+    /// Whether both entries address the same pair, whatever their values.
+    pub fn same_key(&self, other: &KerningPair) -> bool {
+        self.left == other.left
+            && self.right == other.right
+            && self.left_is_group == other.left_is_group
+            && self.right_is_group == other.right_is_group
+    }
 }
 
 #[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
@@ -1709,8 +1813,8 @@ pub struct Font {
     pub masters: Vec<Master>,
     #[serde(default)]
     pub instances: Vec<Instance>,
-    pub runes: Vec<Rune>,
-    pub kerning: Vec<KerningPair>,
+    pub runes: Shared<Rune>,
+    pub kerning: Shared<KerningPair>,
     pub next_id: u64,
 }
 
@@ -1762,8 +1866,8 @@ impl Font {
             features: Vec::new(),
             masters: Vec::new(),
             instances: Vec::new(),
-            runes: Vec::new(),
-            kerning: Vec::new(),
+            runes: Shared::new(),
+            kerning: Shared::new(),
             next_id: 1,
         };
         let master = Master::regular(font.take_id());
@@ -2247,20 +2351,23 @@ impl Font {
     }
 
     pub fn rune_by_unicode(&self, cp: u32) -> Option<&Rune> {
-        self.runes.iter().find(|r| r.unicode == Some(cp))
+        self.runes
+            .iter()
+            .find(|r| r.unicode == Some(cp))
+            .or_else(|| self.runes.iter().find(|r| r.extra_unicodes.contains(&cp)))
+    }
+
+    /// Advance of a newly created rune, relative to the em.
+    pub fn default_width(&self) -> f64 {
+        (self.units_per_em * 0.5).round()
     }
 
     /// Adds a rune with one empty master layer per master.
     pub fn add_rune(&mut self, mut rune: Rune) -> usize {
         if rune.layers.is_empty() {
             for (index, master) in self.masters.clone().iter().enumerate() {
-                let width = if rune.unicode.is_some() {
-                    self.units_per_em * 0.5
-                } else {
-                    self.units_per_em * 0.5
-                };
-                let mut layer = Layer::new_master(self.take_id(), &master.name, index, width);
-                layer.id = rune.id * 1000 + index as u64;
+                let width = self.default_width();
+                let layer = Layer::new_master(self.take_id(), &master.name, index, width);
                 rune.layers.push(layer);
             }
         }
@@ -2358,34 +2465,55 @@ impl Font {
             .unwrap_or(0.0)
     }
 
-    /// Updates, inserts or removes (value 0) one entry. Returns `true` when the
-    /// font actually changed. Callers that need history snapshot first.
+    /// Updates, inserts or removes one entry. Returns `true` when the font
+    /// actually changed. Callers that need history snapshot first.
+    ///
+    /// Zero normally removes the entry. It is kept as an explicit exception
+    /// when a broader group pair would otherwise apply, because "no kerning
+    /// here" is a different statement than "use the group value".
     pub fn set_kerning_entry(&mut self, entry: KerningPair) -> bool {
-        let index = self.kerning.iter().position(|pair| {
-            pair.left == entry.left
-                && pair.right == entry.right
-                && pair.left_is_group == entry.left_is_group
-                && pair.right_is_group == entry.right_is_group
-        });
+        let index = self.kerning.iter().position(|pair| pair.same_key(&entry));
+        let redundant = entry.value == 0.0 && !self.overrides_group_kerning(&entry);
         match index {
-            Some(index) if entry.value == 0.0 => {
+            Some(index) if redundant => {
                 self.kerning.remove(index);
                 true
             }
+            Some(index) if self.kerning[index].value == entry.value => false,
             Some(index) => {
-                if self.kerning[index].value == entry.value {
-                    false
-                } else {
-                    self.kerning[index].value = entry.value;
-                    true
-                }
+                self.kerning[index].value = entry.value;
+                true
             }
-            None if entry.value != 0.0 => {
+            None if redundant => false,
+            None => {
                 self.kerning.push(entry);
                 true
             }
-            None => false,
         }
+    }
+
+    /// Whether a less specific entry with a value applies to the same pair.
+    fn overrides_group_kerning(&self, entry: &KerningPair) -> bool {
+        let groups = |name: &str, is_group: bool, left: bool| {
+            let mut names = vec![(name.to_string(), is_group)];
+            if !is_group {
+                let group = self.kerning_group_name(name, left);
+                if !group.is_empty() {
+                    names.push((group, true));
+                }
+            }
+            names
+        };
+        let lefts = groups(&entry.left, entry.left_is_group, true);
+        let rights = groups(&entry.right, entry.right_is_group, false);
+        lefts.iter().any(|(left, left_group)| {
+            rights.iter().any(|(right, right_group)| {
+                (*left_group, *right_group) != (entry.left_is_group, entry.right_is_group)
+                    && self
+                        .kerning_entry(left, right, *left_group, *right_group)
+                        .is_some_and(|pair| pair.value != 0.0)
+            })
+        })
     }
 
     pub fn remove_kerning_at(&mut self, index: usize) -> Option<KerningPair> {
@@ -2418,12 +2546,9 @@ impl Font {
         let layer = rune
             .master_layer(master)
             .ok_or(MetricKeyError::UnknownTarget)?;
-        let key = match field {
-            MetricField::Width => rune.width_key.trim(),
-            MetricField::Lsb => rune.lsb_key.trim(),
-        };
+        let key = field.key(rune);
         if key.is_empty() {
-            return Ok(field.value(layer));
+            return Ok(self.metric_value(layer, master, field));
         }
         let key = MetricKey::parse(key)?;
         let target = self
@@ -2446,58 +2571,112 @@ impl Font {
         self.resolve_metric_key(rune_id, master, field, &mut Vec::new())
     }
 
-    /// Applies all width and LSB keys of every master layer. Values are resolved
-    /// from the state before any write, so chains do not depend on rune order.
-    /// Invalid, unknown or cyclic keys are left untouched and reported.
+    /// The current value of a metric. Sidebearings come from the outline.
+    pub fn metric_value(&self, layer: &Layer, master: usize, field: MetricField) -> f64 {
+        match field {
+            MetricField::Width => layer.width,
+            MetricField::Lsb => self.sidebearings(layer, master).0,
+            MetricField::Rsb => self.sidebearings(layer, master).1,
+        }
+    }
+
+    /// Applies all metric keys of every master layer. Invalid, unknown or cyclic
+    /// keys are left untouched and reported.
+    ///
+    /// A sidebearing key moves the outline and thereby changes the advance, so
+    /// the keys are applied in passes until nothing changes. A width key wins
+    /// over a right sidebearing key on the same rune.
     pub fn apply_metric_keys(&mut self) -> MetricKeyReport {
-        let mut updates = Vec::new();
+        const MAX_PASSES: usize = 4;
+        let mut changed = std::collections::HashSet::new();
         let mut unresolved = 0;
-        for rune in &self.runes {
-            let masters: Vec<usize> = rune
-                .layers
-                .iter()
-                .filter(|layer| layer.kind == LayerKind::Master)
-                .map(|layer| layer.master)
-                .collect();
-            for master in masters {
-                for field in [MetricField::Width, MetricField::Lsb] {
-                    match self.metric_key_state(rune.id, master, field) {
-                        Ok(value) => {
-                            let value = if field == MetricField::Width {
-                                value.max(0.0)
-                            } else {
-                                value
-                            };
-                            let current = rune
-                                .master_layer(master)
-                                .map(|layer| field.value(layer))
-                                .unwrap_or(value);
-                            if (current - value).abs() > 1e-9 {
-                                updates.push((rune.id, master, field, value));
-                            }
+        for _ in 0..MAX_PASSES {
+            let mut updates = Vec::new();
+            unresolved = 0;
+            for rune in &self.runes {
+                if MetricField::ALL.iter().all(|field| field.key(rune).is_empty()) {
+                    continue;
+                }
+                for layer in &rune.layers {
+                    if layer.kind != LayerKind::Master {
+                        continue;
+                    }
+                    for field in [MetricField::Lsb, MetricField::Rsb, MetricField::Width] {
+                        if field.key(rune).is_empty()
+                            || (field == MetricField::Rsb && !rune.width_key.trim().is_empty())
+                        {
+                            continue;
                         }
-                        Err(_) => unresolved += 1,
+                        match self.metric_key_state(rune.id, layer.master, field) {
+                            Ok(value) => {
+                                let value = if field == MetricField::Width {
+                                    value.max(0.0)
+                                } else {
+                                    value
+                                };
+                                let current = self.metric_value(layer, layer.master, field);
+                                if (current - value).abs() > 1e-6 {
+                                    updates.push((rune.id, layer.id, layer.master, field, value));
+                                }
+                            }
+                            Err(_) => unresolved += 1,
+                        }
                     }
                 }
             }
-        }
-        for (rune_id, master, field, value) in &updates {
-            if let Some(layer) = self
-                .runes
-                .iter_mut()
-                .find(|rune| rune.id == *rune_id)
-                .and_then(|rune| rune.master_layer_mut(*master))
-            {
-                match field {
-                    MetricField::Width => layer.width = *value,
-                    MetricField::Lsb => layer.lsb = *value,
-                }
+            if updates.is_empty() {
+                break;
+            }
+            for (rune_id, layer_id, master, field, value) in updates {
+                changed.insert((rune_id, master, field as u8));
+                self.set_layer_metric(rune_id, layer_id, field, value);
             }
         }
         MetricKeyReport {
-            changed: updates.len(),
+            changed: changed.len(),
             unresolved,
         }
+    }
+
+    /// Sets one metric of one layer and keeps the opposite side where it is.
+    pub fn set_layer_metric(
+        &mut self,
+        rune_id: u64,
+        layer_id: u64,
+        field: MetricField,
+        value: f64,
+    ) -> bool {
+        if field == MetricField::Lsb {
+            return self.set_layer_lsb(rune_id, layer_id, value);
+        }
+        let Some(layer) = self
+            .runes
+            .iter()
+            .find(|rune| rune.id == rune_id)
+            .and_then(|rune| rune.layers.iter().find(|layer| layer.id == layer_id))
+        else {
+            return false;
+        };
+        let width = match field {
+            MetricField::Rsb => {
+                layer.width + value - self.metric_value(layer, layer.master, MetricField::Rsb)
+            }
+            _ => value,
+        }
+        .max(0.0);
+        if (layer.width - width).abs() < 1e-9 {
+            return false;
+        }
+        let Some(layer) = self
+            .runes
+            .iter_mut()
+            .find(|rune| rune.id == rune_id)
+            .and_then(|rune| rune.layers.iter_mut().find(|layer| layer.id == layer_id))
+        else {
+            return false;
+        };
+        layer.width = width;
+        true
     }
 
     /// All layers of a rune that belong to the given master (master layer first,
@@ -2524,7 +2703,7 @@ impl Font {
                 .collect();
             for m in missing {
                 let name = self.masters[m].name.clone();
-                let width = self.units_per_em * 0.5;
+                let width = self.default_width();
                 let id = self.take_id();
                 let mut layer = Layer::new_master(id, &name, m, width);
                 layer.id = id;
@@ -2532,6 +2711,135 @@ impl Font {
             }
             self.runes[i].layers.retain(|l| l.master < master_count);
         }
+    }
+
+    /// Brings a font from outside (file, plug-in, import) into a state every
+    /// editor function can rely on: unique identifiers and names, a fresh id
+    /// counter, one master layer per master and matching axis coordinates.
+    pub fn repair(&mut self) {
+        let highest = self
+            .masters
+            .iter()
+            .map(|master| master.id)
+            .chain(self.instances.iter().map(|instance| instance.id))
+            .chain(self.runes.iter().map(|rune| rune.id))
+            .chain(
+                self.runes
+                    .iter()
+                    .flat_map(|rune| rune.layers.iter().map(|layer| layer.id)),
+            )
+            .max()
+            .unwrap_or(0);
+        self.next_id = self.next_id.max(highest.saturating_add(1)).max(1);
+
+        let mut ids = std::collections::HashSet::new();
+        let mut names = std::collections::HashSet::new();
+        let mut damaged = Vec::new();
+        for (index, rune) in self.runes.iter().enumerate() {
+            let mut layer_ids = std::collections::HashSet::new();
+            let id_ok = ids.insert(rune.id);
+            let name_ok = !rune.name.trim().is_empty() && names.insert(rune.name.clone());
+            let layers_ok = rune.layers.iter().all(|layer| layer_ids.insert(layer.id));
+            if !(id_ok && name_ok && layers_ok) {
+                damaged.push((index, id_ok, name_ok, layers_ok));
+            }
+        }
+        for (index, id_ok, name_ok, layers_ok) in damaged {
+            if !id_ok {
+                self.runes[index].id = self.take_id();
+            }
+            if !name_ok {
+                let name = self.runes[index].name.trim().to_string();
+                let base = if name.is_empty() {
+                    "rune".to_string()
+                } else {
+                    name
+                };
+                self.runes[index].name = self.unique_name(&base);
+            }
+            if !layers_ok {
+                for layer in 0..self.runes[index].layers.len() {
+                    let id = self.take_id();
+                    self.runes[index].layers[layer].id = id;
+                }
+            }
+        }
+
+        let defaults: Vec<f64> = self.axes.custom.iter().map(|axis| axis.default).collect();
+        for master in &mut self.masters {
+            master.custom_axis_values.truncate(defaults.len());
+            let known = master.custom_axis_values.len();
+            master.custom_axis_values.extend(&defaults[known..]);
+        }
+        self.repair_layers();
+    }
+
+    /// Renames a rune together with everything that refers to it by name:
+    /// components, kerning pairs, metric keys and feature code. Returns the
+    /// name that was actually used, or `None` when nothing changed.
+    pub fn rename_rune(&mut self, rune_id: u64, name: &str) -> Option<String> {
+        let name: String = name.split_whitespace().collect();
+        let index = self.runes.iter().position(|rune| rune.id == rune_id)?;
+        let old = self.runes[index].name.clone();
+        if name.is_empty() || name == old {
+            return None;
+        }
+        let name = self.unique_name(&name);
+        self.runes[index].name = name.clone();
+
+        let uses = |shape: &Shape| matches!(shape, Shape::Component { component } if component.base == old);
+        for index in 0..self.runes.len() {
+            if self.runes[index]
+                .layers
+                .iter()
+                .any(|layer| layer.shapes.iter().any(uses))
+            {
+                for layer in &mut self.runes[index].layers {
+                    for shape in &mut layer.shapes {
+                        if let Shape::Component { component } = shape {
+                            if component.base == old {
+                                component.base = name.clone();
+                            }
+                        }
+                    }
+                }
+            }
+            for field in MetricField::ALL {
+                let Ok(key) = MetricKey::parse(field.key(&self.runes[index])) else {
+                    continue;
+                };
+                if key.target != old {
+                    continue;
+                }
+                let text = if key.offset == 0.0 {
+                    format!("={name}")
+                } else {
+                    format!("={name}{:+}", key.offset)
+                };
+                let rune = &mut self.runes[index];
+                match field {
+                    MetricField::Width => rune.width_key = text,
+                    MetricField::Lsb => rune.lsb_key = text,
+                    MetricField::Rsb => rune.rsb_key = text,
+                }
+            }
+        }
+        if self.kerning.iter().any(|pair| {
+            (!pair.left_is_group && pair.left == old) || (!pair.right_is_group && pair.right == old)
+        }) {
+            for pair in &mut self.kerning {
+                if !pair.left_is_group && pair.left == old {
+                    pair.left = name.clone();
+                }
+                if !pair.right_is_group && pair.right == old {
+                    pair.right = name.clone();
+                }
+            }
+        }
+        for feature in &mut self.features {
+            feature.code = rename_in_feature_code(&feature.code, &old, &name);
+        }
+        Some(name)
     }
 }
 
@@ -2541,6 +2849,40 @@ impl Font {
 
 fn mix(a: f64, b: f64, t: f64) -> f64 {
     a + (b - a) * t
+}
+
+/// Replaces a glyph name in feature code. Class names, comments and keywords
+/// that merely look like the glyph name stay untouched.
+fn rename_in_feature_code(code: &str, old: &str, new: &str) -> String {
+    const KEYWORDS: &[&str] = &[
+        "sub", "substitute", "by", "from", "pos", "position", "feature", "lookup", "script",
+        "language", "ignore", "mark", "table", "include", "rsub", "enum", "anchor", "name",
+    ];
+    let is_name = |c: char| c.is_ascii_alphanumeric() || matches!(c, '.' | '_' | '-');
+    let mut out = String::with_capacity(code.len());
+    for line in code.split_inclusive('\n') {
+        let (text, comment) = line.split_at(line.find('#').unwrap_or(line.len()));
+        let mut rest = text;
+        let mut previous = ' ';
+        while let Some(first) = rest.chars().next() {
+            if !is_name(first) {
+                out.push(first);
+                previous = first;
+                rest = &rest[first.len_utf8()..];
+                continue;
+            }
+            let end = rest.find(|c| !is_name(c)).unwrap_or(rest.len());
+            let token = &rest[..end];
+            let replace = token == old
+                && previous != '@'
+                && (previous == '\\' || !KEYWORDS.contains(&token));
+            out.push_str(if replace { new } else { token });
+            previous = 'x';
+            rest = &rest[end..];
+        }
+        out.push_str(comment);
+    }
+    out
 }
 
 fn normalize_axis_tag(tag: &str) -> String {
@@ -2628,19 +2970,19 @@ fn interpolate_layers(a: &Layer, b: &Layer, t: f64) -> Result<Layer, &'static st
             _ => return Err("shapes are not interpolation-compatible"),
         }
     }
-    if a.anchors.len() != b.anchors.len() {
-        return Err("anchor counts differ");
-    }
-    let mut anchors = Vec::with_capacity(a.anchors.len());
-    for (a_anchor, b_anchor) in a.anchors.iter().zip(&b.anchors) {
-        if a_anchor.name != b_anchor.name {
-            return Err("anchor names differ");
-        }
-        anchors.push(Anchor {
-            name: a_anchor.name.clone(),
-            pos: mix_point(a_anchor.pos, b_anchor.pos, t),
-        });
-    }
+    // Anchors pair by name, their order carries no meaning. An anchor that only
+    // one source has cannot be interpolated and must not block the outline.
+    let anchors = a
+        .anchors
+        .iter()
+        .filter_map(|anchor| {
+            let other = b.anchors.iter().find(|other| other.name == anchor.name)?;
+            Some(Anchor {
+                name: anchor.name.clone(),
+                pos: mix_point(anchor.pos, other.pos, t),
+            })
+        })
+        .collect();
 
     let mut layer = a.clone();
     layer.id = 0;
@@ -2654,6 +2996,14 @@ fn interpolate_layers(a: &Layer, b: &Layer, t: f64) -> Result<Layer, &'static st
     // Guides are construction aids; the intermediate master inherits the first
     // source's guides instead of trying to pair arbitrary guide lists.
     layer.guides = a.guides.clone();
+    if a.hints.len() == b.hints.len()
+        && a.hints.iter().zip(&b.hints).all(|(a, b)| a.axis == b.axis)
+    {
+        for (hint, other) in layer.hints.iter_mut().zip(&b.hints) {
+            hint.position = mix(hint.position, other.position, t);
+            hint.width = mix(hint.width, other.width, t);
+        }
+    }
     layer.background = None;
     layer.mask = false;
     Ok(layer)
@@ -2700,20 +3050,24 @@ pub enum DocumentParseError {
 
 impl std::fmt::Display for DocumentParseError {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        match self {
-            Self::Damaged(detail) => write!(f, "The document is damaged or incomplete: {detail}"),
-            Self::WrongFormat => write!(f, "This file is not a Runes document."),
-            Self::MissingFormat => write!(f, "The file has no Runes format marker."),
-            Self::MissingVersion => write!(f, "The file has no Runes format version."),
-            Self::FutureVersion(version) => write!(
-                f,
-                "This document was created with a newer version of Runes (file format {version})."
+        use crate::i18n::t;
+        let text = match self {
+            Self::Damaged(detail) => {
+                crate::tr!("The document is damaged or incomplete: {}", detail)
+            }
+            Self::WrongFormat => t("This file is not a Runes document.").to_string(),
+            Self::MissingFormat => t("The file has no Runes format marker.").to_string(),
+            Self::MissingVersion => t("The file has no Runes format version.").to_string(),
+            Self::FutureVersion(version) => crate::tr!(
+                "This document was created with a newer version of Runes (file format {}).",
+                version
             ),
             Self::UnsupportedVersion(version) => {
-                write!(f, "The file uses an unsupported Runes format version ({version}).")
+                crate::tr!("The file uses an unsupported Runes format version ({}).", version)
             }
-            Self::NoMasters => write!(f, "The document does not contain a valid master."),
-        }
+            Self::NoMasters => t("The document does not contain a valid master.").to_string(),
+        };
+        f.write_str(&text)
     }
 }
 
@@ -2814,7 +3168,7 @@ mod tests {
         assert!(right.x > 99.0);
         let area = path.signed_area().abs();
         assert!(
-            (area - std::f64::consts::PI * 10_000.0).abs() < 300.0,
+            (area - std::f64::consts::PI * 10_000.0).abs() < 10.0,
             "{area}"
         );
     }
@@ -3179,8 +3533,18 @@ mod tests {
         );
         assert!(!font.kerning_entry_for("T", "o").unwrap().is_group());
 
-        // Delete the exception: the group pair applies now.
+        // Zero is an exception of its own while a group pair applies.
         assert!(font.set_kerning_entry(KerningPair::glyph("T", "o", 0.0)));
+        assert_eq!(font.kerning_value("T", "o"), 0.0);
+        assert!(!font.kerning_entry_for("T", "o").unwrap().is_group());
+
+        // Removing the exception brings the group pair back.
+        let index = font
+            .kerning
+            .iter()
+            .position(|pair| !pair.is_group())
+            .unwrap();
+        assert!(font.remove_kerning_at(index).is_some());
         assert_eq!(font.kerning_value("T", "o"), -40.0);
         assert!(font.kerning_entry_for("T", "o").unwrap().is_group());
 
@@ -3193,13 +3557,12 @@ mod tests {
             right_is_group: true,
         });
         assert_eq!(font.kerning_value("T", "o"), -25.0);
-        assert!(font.set_kerning_entry(KerningPair {
-            left: "T".into(),
-            right: "Round".into(),
-            value: 0.0,
-            left_is_group: false,
-            right_is_group: true,
-        }));
+        let index = font
+            .kerning
+            .iter()
+            .position(|pair| pair.left == "T" && pair.right == "Round")
+            .unwrap();
+        font.remove_kerning_at(index);
 
         // A group/glyph pair is likewise more specific.
         font.set_kerning_entry(KerningPair {
@@ -3895,28 +4258,18 @@ mod tests {
 
     fn metric_font() -> Font {
         let mut font = crate::demo::build_demo_font();
-        let h = font.rune_by_name("H").unwrap().id;
-        for layer in &mut font
-            .runes
-            .iter_mut()
-            .find(|rune| rune.id == h)
-            .unwrap()
-            .layers
-        {
-            if layer.kind == LayerKind::Master {
-                layer.lsb = 40.0;
-            }
-        }
+        let h = font.rune_by_name("H").unwrap();
+        let (id, layer) = (h.id, h.master_layer(0).unwrap().id);
+        let width = h.master_layer(0).unwrap().width;
+        font.set_layer_lsb(id, layer, 40.0);
+        font.set_layer_metric(id, layer, MetricField::Width, width);
         font
     }
 
     fn metric(font: &Font, name: &str, field: MetricField) -> f64 {
         let rune = font.rune_by_name(name).unwrap();
         let layer = rune.master_layer(0).unwrap();
-        match field {
-            MetricField::Width => layer.width,
-            MetricField::Lsb => layer.lsb,
-        }
+        font.metric_value(layer, 0, field)
     }
 
     #[test]
@@ -3963,10 +4316,11 @@ mod tests {
             let h = font.runes.iter_mut().find(|rune| rune.name == "H").unwrap();
             h.width_key = "=A".into();
         }
+        let width = metric(&font, "A", MetricField::Width);
         let report = font.apply_metric_keys();
         assert_eq!(report.changed, 0);
         assert_eq!(report.unresolved, 3, "cycle on A, cycle on H, bad syntax on A");
-        assert_eq!(metric(&font, "A", MetricField::Width), 600.0);
+        assert_eq!(metric(&font, "A", MetricField::Width), width);
         assert_eq!(metric(&font, "H", MetricField::Width), 580.0);
         assert_eq!(metric(&font, "A", MetricField::Lsb), 40.0);
         assert_eq!(

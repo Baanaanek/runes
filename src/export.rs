@@ -1,6 +1,6 @@
 //! SVG export of single runes.
 
-use crate::model::{Affine, Font, RPath, Rune, Shape, P};
+use crate::model::{Font, Layer, RPath, Rune, P};
 
 fn fmt(value: f64, decimals: usize) -> String {
     if (value - value.round()).abs() < 0.005 {
@@ -10,98 +10,46 @@ fn fmt(value: f64, decimals: usize) -> String {
     }
 }
 
-fn mapped(m: Affine, p: P) -> P {
-    m.apply(p)
-}
-
-fn path_data(path: &RPath, transform: Affine, decimals: usize) -> String {
+fn path_data(path: &RPath, decimals: usize) -> String {
     let mut out = String::new();
-    if path.nodes.is_empty() {
+    let Some(first) = path.nodes.first() else {
         return out;
-    }
-    let first = mapped(transform, path.nodes[0].pos);
-    out.push_str(&format!(
-        "M {} {}",
-        fmt(first.x, decimals),
-        fmt(first.y, decimals)
-    ));
-    for (a, b) in path.segments() {
-        let [p0, p1, p2, p3] = path.segment_points(a, b);
-        let (p0, p1, p2, p3) = (
-            mapped(transform, p0),
-            mapped(transform, p1),
-            mapped(transform, p2),
-            mapped(transform, p3),
-        );
-        if path.is_line_segment(a, b) {
-            out.push_str(&format!(
-                " L {} {}",
-                fmt(p3.x, decimals),
-                fmt(p3.y, decimals)
-            ));
-        } else {
-            let _ = p0;
-            out.push_str(&format!(
-                " C {} {} {} {} {} {}",
-                fmt(p1.x, decimals),
-                fmt(p1.y, decimals),
-                fmt(p2.x, decimals),
-                fmt(p2.y, decimals),
-                fmt(p3.x, decimals),
-                fmt(p3.y, decimals)
-            ));
+    };
+    let mut push = |command: &str, points: &[P]| {
+        out.push_str(command);
+        for p in points {
+            out.push_str(&format!(" {} {}", fmt(p.x, decimals), fmt(p.y, decimals)));
+        }
+    };
+    push("M", &[first.pos]);
+    let segments = path.segments();
+    for (index, (a, b)) in segments.iter().enumerate() {
+        let [_, p1, p2, p3] = path.segment_points(*a, *b);
+        if !path.is_line_segment(*a, *b) {
+            push(" C", &[p1, p2, p3]);
+        } else if !(path.closed && index + 1 == segments.len()) {
+            // `Z` draws the closing line itself.
+            push(" L", &[p3]);
         }
     }
-    if path.closed {
-        out.push_str(" Z");
-    }
+    out.push_str(" Z");
     out
 }
 
-fn collect(
-    font: &Font,
-    layer: &crate::model::Layer,
-    master: usize,
-    transform: Affine,
-    depth: usize,
-    decimals: usize,
-    out: &mut String,
-) {
-    if depth > 6 {
-        return;
-    }
-    for shape in &layer.shapes {
-        match shape {
-            Shape::Path { path } => {
-                out.push_str(&path_data(path, transform, decimals));
-                out.push(' ');
-            }
-            Shape::Component { component } => {
-                let Some(base) = font.rune_by_name(&component.base) else {
-                    continue;
-                };
-                let Some(base_layer) = base.master_layer(master) else {
-                    continue;
-                };
-                let Some(resolved) = component.resolved_transform_in(font, layer, master) else {
-                    continue;
-                };
-                collect(
-                    font,
-                    base_layer,
-                    master,
-                    transform.mul(resolved),
-                    depth + 1,
-                    decimals,
-                    out,
-                );
-            }
-        }
-    }
+/// Path data of everything the layer fills, components included. Open paths
+/// have no inside: the canvas does not fill them and fonts cannot store them.
+fn layer_data(font: &Font, layer: &Layer, master: usize, decimals: usize) -> String {
+    font.placed_paths(layer, master)
+        .iter()
+        .filter(|placed| placed.path.is_fillable())
+        .map(|placed| path_data(&placed.path, decimals))
+        .collect::<Vec<_>>()
+        .join(" ")
 }
 
-/// Complete SVG document for a rune, with counters cut out using the
-/// even-odd fill rule. Visible layers are painted bottom to top; a layer marked
+/// Complete SVG document for a rune. Counters are cut out with the non-zero
+/// rule, exactly like on the canvas and in font rasterizers; even-odd would
+/// punch holes into overlapping strokes. Visible layers are painted bottom to top; a layer marked
 /// as a mask clips every layer below it instead of being drawn itself.
 pub fn rune_svg(font: &Font, rune: &Rune, master: usize) -> String {
     let m = font.master_at(master);
@@ -131,13 +79,7 @@ pub fn rune_svg(font: &Font, rune: &Rune, master: usize) -> String {
         String::new()
     };
 
-    let layers: Vec<&crate::model::Layer> = rune
-        .layers
-        .iter()
-        .filter(|l| {
-            l.master == master && l.visible && l.kind != crate::model::LayerKind::Background
-        })
-        .collect();
+    let layers = crate::outline::layer_stack(rune, master);
 
     let mut defs = String::new();
     let mut body = String::new();
@@ -146,40 +88,24 @@ pub fn rune_svg(font: &Font, rune: &Rune, master: usize) -> String {
         if current.mask {
             continue;
         }
-        let mut data = String::new();
-        collect(
-            font,
-            current,
-            master,
-            Affine::IDENTITY,
-            0,
-            decimals,
-            &mut data,
-        );
+        let data = layer_data(font, current, master, decimals);
+        if data.is_empty() {
+            continue;
+        }
+        let [red, green, blue] = current.fill_rgb().unwrap_or([0x20, 0x1e, 0x1b]);
         let mut content = format!(
-            "    <path d=\"{}\" fill=\"#201e1b\" fill-rule=\"evenodd\"/>\n",
-            data.trim()
+            "    <path d=\"{data}\" fill=\"#{red:02x}{green:02x}{blue:02x}\" fill-rule=\"nonzero\"/>\n"
         );
         for mask in layers[index + 1..].iter().filter(|l| l.mask) {
             let id = format!("mask-{mask_id}");
             mask_id += 1;
-            let mut mask_data = String::new();
-            collect(
-                font,
-                mask,
-                master,
-                Affine::IDENTITY,
-                0,
-                decimals,
-                &mut mask_data,
-            );
+            let mask_data = layer_data(font, mask, master, decimals);
             defs.push_str(&format!(
                 "  <clipPath id=\"{id}\" clipPathUnits=\"userSpaceOnUse\">"
             ));
-            if !mask_data.trim().is_empty() {
+            if !mask_data.is_empty() {
                 defs.push_str(&format!(
-                    "<path d=\"{}\" clip-rule=\"nonzero\"/>",
-                    mask_data.trim()
+                    "<path d=\"{mask_data}\" clip-rule=\"nonzero\"/>"
                 ));
             }
             defs.push_str("</clipPath>\n");
@@ -190,7 +116,7 @@ pub fn rune_svg(font: &Font, rune: &Rune, master: usize) -> String {
 
     format!(
         "<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n\
-<svg xmlns=\"http://www.w3.org/2000/svg\" width=\"{w}\" height=\"{h}\" viewBox=\"0 0 {w} {h}\">\n\
+<svg xmlns=\"http://www.w3.org/2000/svg\" width=\"{w}\" height=\"{h}\" viewBox=\"0 0 {w} {h}\" overflow=\"visible\">\n\
   <title>{title}</title>\n\
 {description}  <defs>\n{defs}  </defs>\n\
   <g transform=\"translate(0 {top}) scale(1 -1)\">\n\
@@ -216,6 +142,7 @@ fn html_escape(text: &str) -> String {
 mod tests {
     use super::*;
     use crate::demo::build_demo_font;
+    use crate::model::Shape;
 
     #[test]
     fn export_settings_control_metadata_and_precision() {
@@ -242,10 +169,46 @@ mod tests {
         let rune = font.rune_by_name("o").unwrap();
         let svg = rune_svg(&font, rune, 0);
         assert!(svg.starts_with("<?xml"));
-        assert!(svg.contains("fill-rule=\"evenodd\""));
+        assert!(svg.contains("fill-rule=\"nonzero\""));
         assert!(svg.contains(" C "));
         assert!(svg.matches("M ").count() >= 2);
         assert!(svg.contains("</svg>"));
+    }
+
+    #[test]
+    fn overlaps_stay_filled_and_open_paths_are_left_out() {
+        let font = build_demo_font();
+        let mut rune = font.rune_by_name("A").unwrap().clone();
+        let mut open = RPath::rectangle(700.0, 0.0, 50.0, 50.0);
+        open.closed = false;
+        rune.layers[0].shapes = vec![
+            Shape::Path {
+                path: RPath::rectangle(0.0, 0.0, 300.0, 300.0),
+            },
+            Shape::Path {
+                path: RPath::rectangle(100.0, 100.0, 300.0, 300.0),
+            },
+            Shape::Path { path: open },
+        ];
+        let svg = rune_svg(&font, &rune, 0);
+        assert_eq!(svg.matches("M ").count(), 2, "{svg}");
+        assert!(!svg.contains("evenodd"), "{svg}");
+    }
+
+    #[test]
+    fn colour_layers_keep_their_fill_and_backups_stay_out() {
+        let font = build_demo_font();
+        let mut rune = font.rune_by_name("A").unwrap().clone();
+        let mut color = rune.layers[0].clone();
+        color.kind = crate::model::LayerKind::Color;
+        color.color = Some("#FF8000".into());
+        let mut backup = rune.layers[0].clone();
+        backup.kind = crate::model::LayerKind::Backup;
+        rune.layers.push(color);
+        rune.layers.push(backup);
+        let svg = rune_svg(&font, &rune, 0);
+        assert_eq!(svg.matches("<path").count(), 2, "{svg}");
+        assert!(svg.contains("fill=\"#ff8000\""), "{svg}");
     }
 
     #[test]
@@ -334,6 +297,6 @@ mod tests {
             svg.matches("M ").count() >= 2,
             "outer contour and hole: {svg}"
         );
-        assert!(svg.contains("fill-rule=\"evenodd\""), "{svg}");
+        assert!(svg.contains("fill-rule=\"nonzero\""), "{svg}");
     }
 }
