@@ -72,7 +72,7 @@ pub fn font_panel(app: &mut RunesApp, ui: &mut Ui) {
                 (Icon::Hash, t("Unicode"), TextTarget::Unicode(id), "0041", "inspector.unicode"),
             ] {
                 labelled_icon(ui, icon, label, |ui| {
-                    let response = fields::text(app, ui, target, hint, 150.0);
+                    let response = fields::text(app, ui, target, hint, field_width(ui, 1));
                     crate::ui::hits::record(ui, hit, response.rect);
                 });
             }
@@ -83,11 +83,12 @@ pub fn font_panel(app: &mut RunesApp, ui: &mut Ui) {
 
             ui.add_space(theme::space::XS);
             labelled_icon(ui, Icon::Kerning, t("Kerning"), |ui| {
+                let width = field_width(ui, 2);
                 for (target, hint, hit) in [
                     (TextTarget::LeftGroup(id), t("left group"), "inspector.left_group"),
                     (TextTarget::RightGroup(id), t("right group"), "inspector.right_group"),
                 ] {
-                    let response = fields::text(app, ui, target, hint, 64.0);
+                    let response = fields::text(app, ui, target, hint, width);
                     crate::ui::hits::record(ui, hit, response.rect);
                 }
             });
@@ -110,14 +111,12 @@ pub fn font_panel(app: &mut RunesApp, ui: &mut Ui) {
             ui.add_space(theme::space::MD);
             let mut category = rune.category;
             labelled_icon(ui, Icon::Tag, t("Category"), |ui| {
-                egui::ComboBox::from_id_salt("inspector-category")
-                    .selected_text(category.label())
-                    .width(132.0)
-                    .show_ui(ui, |ui| {
-                        for option in crate::model::Category::ALL {
-                            ui.selectable_value(&mut category, option, option.label());
-                        }
-                    });
+                let options: Vec<_> = crate::model::Category::ALL
+                    .iter()
+                    .map(|option| (*option, option.label().to_string()))
+                    .collect();
+                let width = field_width(ui, 1) + 2.0 * theme::space::MD + theme::space::XS;
+                widgets::select(ui, "inspector-category", &mut category, &options, width);
             });
             if category != rune.category {
                 if let Some(doc) = app.doc.as_mut() {
@@ -160,7 +159,7 @@ pub fn font_panel(app: &mut RunesApp, ui: &mut Ui) {
                     ),
                 ] {
                     labelled_icon(ui, icon, label, |ui| {
-                        let response = fields::text(app, ui, target, hint, 150.0);
+                        let response = fields::text(app, ui, target, hint, field_width(ui, 1));
                         crate::ui::hits::record(ui, hit, response.rect);
                     });
                 }
@@ -545,7 +544,7 @@ pub fn edit_panel(app: &mut RunesApp, ui: &mut Ui) {
                     ui.horizontal(|ui| {
                         widgets::field_label(ui, t("Name"));
                         let target = TextTarget::AnchorName(tab.rune_id, tab.layer_id, index);
-                        let response = fields::text(app, ui, target, t("Anchor name"), 150.0);
+                        let response = fields::text(app, ui, target, t("Anchor name"), field_width(ui, 1));
                         crate::ui::hits::record(ui, "inspector.anchor_name", response.rect);
                     });
                     let mut x = anchor.pos.x;
@@ -1035,25 +1034,34 @@ fn metric_fields(app: &mut RunesApp, ui: &mut Ui, rune: &crate::model::Rune, lay
     };
     let values = MetricField::ALL.map(|field| doc.font.metric_value(layer, layer.master, field));
     let mut entered = None;
+    // Three equal columns, label above the value, so the row never runs
+    // past the inspector edge.
+    let gap = theme::space::SM;
+    let column = ((ui.available_width() - 2.0 * gap) / 3.0).floor();
     ui.horizontal(|ui| {
-        ui.spacing_mut().item_spacing.x = theme::space::XS;
+        ui.spacing_mut().item_spacing.x = gap;
         for (field, mut value) in MetricField::ALL.into_iter().zip(values) {
-            let (icon, label, width, hit) = match field {
-                MetricField::Width => (Icon::Width, t("Width"), 66.0, "metric.width"),
-                MetricField::Lsb => (Icon::Sidebearing, t("LSB"), 58.0, "metric.lsb"),
-                MetricField::Rsb => (Icon::Sidebearing, t("RSB"), 58.0, "metric.rsb"),
+            let (icon, label, hit) = match field {
+                MetricField::Width => (Icon::Width, t("Width"), "metric.width"),
+                MetricField::Lsb => (Icon::Sidebearing, t("LSB"), "metric.lsb"),
+                MetricField::Rsb => (Icon::Sidebearing, t("RSB"), "metric.rsb"),
             };
             let keyed = !field.key(rune).is_empty()
                 || (field == MetricField::Rsb && !rune.width_key.trim().is_empty());
-            if field == MetricField::Width {
-                widgets::field_label_icon(ui, icon, label);
-            } else {
-                widgets::field_label(ui, label);
-            }
             let response = ui
-                .add_enabled_ui(!keyed && !rune.locked && !layer.locked, |ui| {
-                    widgets::number_input(ui, &mut value, "", width)
-                })
+                .allocate_ui_with_layout(
+                    Vec2::new(column, theme::space::XXXL * 2.0),
+                    Layout::top_down(Align::Min),
+                    |ui| {
+                        ui.spacing_mut().item_spacing.y = theme::space::XS;
+                        widgets::field_label_icon(ui, icon, label);
+                        ui.add_enabled_ui(!keyed && !rune.locked && !layer.locked, |ui| {
+                            // The number field adds its frame around the text.
+                            widgets::number_input(ui, &mut value, "", column + theme::space::MD)
+                        })
+                        .inner
+                    },
+                )
                 .inner;
             crate::ui::hits::record(ui, hit, response.rect);
             if response.changed() {
@@ -1880,6 +1888,16 @@ fn preview_card(
                 );
             }
         });
+}
+
+/// Text width for one of `count` fields that share the rest of a row. The
+/// field frame adds its padding on both sides.
+fn field_width(ui: &Ui, count: usize) -> f32 {
+    let count = count.max(1) as f32;
+    let gaps = ui.spacing().item_spacing.x * (count - 1.0);
+    // Padding on both sides plus the hairline the frame draws around it.
+    ((ui.available_width() - gaps) / count - 2.0 * theme::space::MD - theme::space::XS)
+        .max(theme::space::XXXL)
 }
 
 fn labelled_icon(ui: &mut Ui, icon: Icon, label: &str, add: impl FnOnce(&mut Ui)) {

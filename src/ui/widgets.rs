@@ -230,7 +230,8 @@ pub fn text_input_with_id(
     width: f32,
     id: Id,
 ) -> Response {
-    let response = field_frame(space::SM)
+    let focused = ui.memory(|memory| memory.has_focus(id));
+    let response = field_frame(space::SM, focused)
         .show(ui, |ui| {
             ui.add_sized(
                 Vec2::new(width, 18.0),
@@ -244,7 +245,6 @@ pub fn text_input_with_id(
             )
         })
         .inner;
-    focus_ring(ui, &response);
     response
 }
 
@@ -257,7 +257,8 @@ pub fn text_area_with_id(
     rows: usize,
     id: Id,
 ) -> Response {
-    let response = field_frame(space::SM)
+    let focused = ui.memory(|memory| memory.has_focus(id));
+    let response = field_frame(space::SM, focused)
         .show(ui, |ui| {
             ui.add(
                 TextEdit::multiline(value)
@@ -272,24 +273,31 @@ pub fn text_area_with_id(
             )
         })
         .inner;
-    focus_ring(ui, &response);
     response
 }
 
-fn field_frame(vertical: f32) -> egui::Frame {
+/// Light input surface with a hairline; the focused field gets the accent.
+fn field_frame(vertical: f32, focused: bool) -> egui::Frame {
     egui::Frame::new()
-        .fill(surface::field())
-        .stroke(Stroke::NONE)
-        .corner_radius(Radius::MD)
+        .fill(surface::panel_raised())
+        .stroke(Stroke::new(
+            1.0_f32,
+            if focused {
+                ink::accent()
+            } else {
+                surface::border()
+            },
+        ))
+        .corner_radius(Radius::SM)
         .inner_margin(Margin::symmetric(space::MD as i8, vertical as i8))
 }
 
 /// Shows which field receives the typing.
-fn focus_ring(ui: &Ui, response: &Response) {
-    if response.has_focus() {
+fn focus_ring(ui: &Ui, rect: Rect, focused: bool) {
+    if focused {
         ui.painter().rect_stroke(
-            response.rect.expand2(Vec2::new(space::MD, space::XS)),
-            Radius::MD,
+            rect,
+            Radius::SM,
             Stroke::new(1.0_f32, ink::accent()),
             egui::StrokeKind::Inside,
         );
@@ -299,8 +307,8 @@ fn focus_ring(ui: &Ui, response: &Response) {
 /// Text input with a leading icon (search fields).
 pub fn search_input(ui: &mut Ui, value: &mut String, hint: &str, width: f32) -> Response {
     let frame = egui::Frame::new()
-        .fill(surface::field())
-        .stroke(Stroke::NONE)
+        .fill(surface::panel_raised())
+        .stroke(Stroke::new(1.0_f32, surface::border()))
         .corner_radius(Radius::FULL)
         .inner_margin(Margin {
             left: 28,
@@ -371,7 +379,7 @@ pub fn number_input(ui: &mut Ui, value: &mut f64, suffix: &str, width: f32) -> R
         text: String,
         original: f64,
     }
-    let mut inner = field_frame(space::XS).show(ui, |ui| {
+    let mut inner = field_frame(space::XS, false).show(ui, |ui| {
         ui.horizontal(|ui| {
             ui.spacing_mut().item_spacing.x = space::XS;
             let id = ui.next_auto_id().with("number");
@@ -444,7 +452,7 @@ pub fn number_input(ui: &mut Ui, value: &mut f64, suffix: &str, width: f32) -> R
         })
         .inner
     });
-    focus_ring(ui, &inner.inner);
+    focus_ring(ui, inner.response.rect, inner.inner.has_focus());
     inner.inner.rect = inner.response.rect;
     inner.inner
 }
@@ -972,4 +980,84 @@ mod tests {
         assert_eq!(format_number(-0.001), "0");
         assert_eq!(format_number(100.0), "100");
     }
+}
+
+/// Field that opens a list of choices, styled like the text fields. Use it
+/// instead of `egui::ComboBox`, whose triangle and frame do not match.
+pub fn select<T: PartialEq + Copy>(
+    ui: &mut Ui,
+    id_salt: &str,
+    current: &mut T,
+    options: &[(T, String)],
+    width: f32,
+) -> Response {
+    let label = options
+        .iter()
+        .find(|(value, _)| value == current)
+        .map(|(_, label)| label.as_str())
+        .unwrap_or_default();
+    let (rect, mut response) =
+        ui.allocate_exact_size(Vec2::new(width, crate::theme::theme_row_height() + space::XXS), Sense::click());
+    crate::ui::hits::record(ui, id_salt, rect);
+    let popup_id = Id::new(("select", id_salt));
+    let open = egui::Popup::is_id_open(ui.ctx(), popup_id);
+    let active = open || response.has_focus();
+    ui.painter().rect(
+        rect,
+        Radius::SM,
+        if response.hovered() && !active {
+            surface::panel()
+        } else {
+            surface::panel_raised()
+        },
+        Stroke::new(
+            1.0_f32,
+            if active {
+                ink::accent()
+            } else {
+                surface::border()
+            },
+        ),
+        egui::StrokeKind::Inside,
+    );
+    let chevron = space::LG;
+    let text_rect = Rect::from_min_max(
+        Pos2::new(rect.left() + space::MD + space::XXS, rect.top()),
+        Pos2::new(rect.right() - chevron - space::MD * 2.0, rect.bottom()),
+    );
+    ui.painter().with_clip_rect(text_rect).text(
+        text_rect.left_center(),
+        Align2::LEFT_CENTER,
+        label,
+        crate::theme::font(type_scale::SMALL),
+        ink::text(),
+    );
+    icons::paint(
+        ui.painter(),
+        Rect::from_center_size(
+            Pos2::new(rect.right() - space::MD - chevron * 0.5, rect.center().y),
+            Vec2::splat(chevron),
+        ),
+        Icon::ChevronDown,
+        ink::muted(),
+        1.5,
+    );
+    let mut chosen = *current;
+    egui::Popup::menu(&response)
+        .id(popup_id)
+        .width(width)
+        .show(|ui| {
+            ui.set_min_width(width - space::MD * 2.0);
+            for (value, label) in options {
+                if ui.selectable_label(*value == chosen, label).clicked() {
+                    chosen = *value;
+                    ui.close();
+                }
+            }
+        });
+    if chosen != *current {
+        *current = chosen;
+        response.mark_changed();
+    }
+    response.on_hover_cursor(egui::CursorIcon::PointingHand)
 }

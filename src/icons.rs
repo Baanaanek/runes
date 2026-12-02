@@ -1593,8 +1593,9 @@ pub fn icon_button(
     let (rect, response) = ui.allocate_exact_size(egui::vec2(size, size), egui::Sense::click());
     let focused = response.has_focus();
     let pressed = response.is_pointer_button_down_on();
+    // An active toggle is a soft green chip, like the chosen view segment.
     let bg = if active {
-        crate::theme::ink::accent()
+        crate::theme::ink::accent_soft()
     } else if pressed || focused {
         surface::selected()
     } else if response.hovered() {
@@ -1606,7 +1607,7 @@ pub fn icon_button(
         ui.painter().rect_filled(rect, crate::theme::Radius::SM, bg);
     }
     let color = if active {
-        icon.on_accent()
+        crate::theme::ink::accent_ink()
     } else if pressed || focused || response.hovered() {
         crate::theme::ink::text_strong()
     } else {
