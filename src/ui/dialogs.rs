@@ -542,7 +542,8 @@ pub fn show(app: &mut RunesApp, ctx: &egui::Context) {
                         ("Font Info", "Ctrl+I"),
                         ("Undo / Redo", "Ctrl+Z / Ctrl+Shift+Z"),
                         ("Select all", "Ctrl+A"),
-                        ("Copy / Paste", "Ctrl+C / Ctrl+V"),
+                        ("Cut / Copy / Paste", "Ctrl+X / Ctrl+C / Ctrl+V"),
+                        ("Duplicate", "Ctrl+D"),
                         ("Delete", "Del"),
                         ("Font View", "Ctrl+1"),
                         ("Next tab", "Ctrl+Tab"),
@@ -553,6 +554,11 @@ pub fn show(app: &mut RunesApp, ctx: &egui::Context) {
                         ("Nudge points", "Arrows (Shift ×10, Ctrl ×100)"),
                         ("Constrain handle", "Shift while dragging"),
                         ("Independent handle", "Alt while dragging"),
+                        ("Move without snapping", "Ctrl while dragging"),
+                        ("Line to curve and back", "Alt+click"),
+                        ("Corner or smooth node", "Double-click"),
+                        ("Pan", "Space+drag"),
+                        ("Cancel a drag, end a contour", "Esc"),
                     ];
                     egui::Grid::new("shortcut-grid")
                         .num_columns(2)

@@ -167,7 +167,6 @@ pub struct Document {
     redo: Vec<HistoryEntry>,
     /// Field whose running edit shares the newest undo step.
     coalescing: Option<String>,
-    pub clipboard: Vec<Rune>,
     /// Master currently being edited.
     pub active_master: usize,
 }
@@ -182,7 +181,6 @@ impl Document {
             undo: Vec::new(),
             redo: Vec::new(),
             coalescing: None,
-            clipboard: Vec::new(),
             active_master: 0,
         }
     }
@@ -495,21 +493,15 @@ impl Document {
         names.len()
     }
 
-    pub fn copy_runes(&mut self, ids: &[u64]) {
-        self.clipboard = ids
-            .iter()
-            .filter_map(|id| self.rune(*id).cloned())
-            .collect();
-    }
-
-    /// Pastes the copied runes as new, independent runes.
-    pub fn paste_runes(&mut self) -> Vec<u64> {
-        if self.clipboard.is_empty() {
+    /// Adds copied runes as new, independent runes.
+    pub fn paste_runes(&mut self, runes: &[Rune]) -> Vec<u64> {
+        if runes.is_empty() {
             return vec![];
         }
         self.snapshot();
         let mut new_ids = Vec::new();
-        for mut rune in self.clipboard.clone() {
+        for rune in runes {
+            let mut rune = rune.clone();
             self.make_independent(&mut rune);
             new_ids.push(rune.id);
             self.font.runes.push(rune);
@@ -518,6 +510,52 @@ impl Document {
         self.font.repair_layers();
         self.refresh_dirty();
         new_ids
+    }
+
+    /// Adds outlines and anchors to a layer, at the coordinates they were
+    /// copied from, and returns the selection of the new shapes. Components
+    /// that would contain themselves are left out.
+    pub fn paste_outline(
+        &mut self,
+        rune_id: u64,
+        layer_id: u64,
+        shapes: &[Shape],
+        anchors: &[Anchor],
+    ) -> Vec<(usize, usize)> {
+        let name = match self.rune(rune_id) {
+            Some(rune) => rune.name.clone(),
+            None => return Vec::new(),
+        };
+        let usable: Vec<Shape> = shapes
+            .iter()
+            .filter(|shape| match shape {
+                Shape::Component { component } => !self.font.depends_on(&component.base, &name),
+                Shape::Path { .. } => true,
+            })
+            .cloned()
+            .collect();
+        let first = self
+            .layer(rune_id, layer_id)
+            .map_or(0, |layer| layer.shapes.len());
+        let changed = self.edit_layer(rune_id, layer_id, |layer| {
+            layer.shapes.extend(usable);
+            for anchor in anchors {
+                // A name marks one place. Pasting it again moves the anchor.
+                let same = layer.anchors.iter_mut().find(|own| own.name == anchor.name);
+                match same {
+                    Some(own) if !anchor.name.is_empty() => own.pos = anchor.pos,
+                    _ => layer.anchors.push(anchor.clone()),
+                }
+            }
+        });
+        match self.layer(rune_id, layer_id) {
+            Some(layer) if changed => {
+                let mut selection = layer.full_selection();
+                selection.retain(|(shape, _)| *shape >= first);
+                selection
+            }
+            _ => Vec::new(),
+        }
     }
 
     /// Applies `change` to a copy of the layer and stores it as one undo step.
@@ -1648,7 +1686,12 @@ impl Document {
         layer_id: u64,
         selection: &[(usize, usize)],
     ) -> bool {
-        self.edit_layer(rune_id, layer_id, |layer| {
+        let before = SelectionSnapshot {
+            rune_id,
+            layer_id,
+            paths: selection.to_vec(),
+        };
+        self.edit_layer_with(rune_id, layer_id, Some(before), |layer| {
             let mut index = 0;
             layer.shapes.retain_mut(|shape| {
                 let shape_index = index;
@@ -1971,8 +2014,8 @@ mod tests {
     fn copy_paste_renames() {
         let mut doc = Document::new(build_demo_font());
         let id = doc.rune_by_name_id("H");
-        doc.copy_runes(&[id]);
-        let pasted = doc.paste_runes();
+        let copied = vec![doc.rune(id).unwrap().clone()];
+        let pasted = doc.paste_runes(&copied);
         assert_eq!(pasted.len(), 1);
         assert_ne!(doc.rune(pasted[0]).unwrap().name, "H");
     }
@@ -3210,8 +3253,8 @@ mod tests {
         assert_eq!(created.len(), 2);
         assert!(created.iter().all(|id| doc.rune(*id).unwrap().unicode.is_none()));
         assert_eq!(doc.undo.len(), 1);
-        doc.copy_runes(&ids);
-        let pasted = doc.paste_runes();
+        let copied: Vec<Rune> = ids.iter().map(|id| doc.rune(*id).unwrap().clone()).collect();
+        let pasted = doc.paste_runes(&copied);
         assert!(pasted.iter().all(|id| doc.rune(*id).unwrap().unicode.is_none()));
         assert!(doc.undo() && doc.undo());
         assert_eq!(doc.font.runes.len(), count);

@@ -8,6 +8,7 @@ use eframe::CreationContext;
 
 use crate::boolean::BooleanOp;
 use crate::demo;
+use crate::clipboard::Clip;
 use crate::document::{Document, FileError, SelectionSnapshot};
 use crate::fileio::sanitize_file_name;
 use crate::fontexport::{Request, Scope};
@@ -328,8 +329,12 @@ pub enum Action {
     Redo,
     Copy,
     Cut,
+    /// Asks for the system clipboard, unless Runes filled it itself.
     Paste,
+    PasteText(String),
+    /// Copies the selected outlines, or the rune without a selection.
     Duplicate,
+    DuplicateRune,
     Delete,
     SelectAll,
     Deselect,
@@ -401,6 +406,8 @@ pub struct RunesApp {
     /// Documentation captures keep one named menu open (RUNES_MENU).
     screenshot_menu: Option<String>,
     pub dialogs: crate::fileio::FileDialogs,
+    /// What was copied last in this window.
+    pub clipboard: Option<Clip>,
 }
 
 impl RunesApp {
@@ -509,6 +516,7 @@ impl RunesApp {
             icon_gallery: false,
             screenshot_menu: std::env::var("RUNES_MENU").ok(),
             dialogs: crate::fileio::FileDialogs::Native,
+            clipboard: None,
         }
     }
 
@@ -1762,11 +1770,29 @@ impl RunesApp {
             if !typing && input.consume_key(Modifiers::COMMAND, Key::A) {
                 actions.push(Action::SelectAll);
             }
-            if !typing && input.consume_key(Modifiers::COMMAND, Key::C) {
-                actions.push(Action::Copy);
-            }
-            if !typing && input.consume_key(Modifiers::COMMAND, Key::V) {
-                actions.push(Action::Paste);
+            if !typing {
+                // The window reports these chords as events of their own and
+                // only sends the keys where there is no clipboard.
+                input.events.retain(|event| {
+                    let action = match event {
+                        egui::Event::Copy => Action::Copy,
+                        egui::Event::Cut => Action::Cut,
+                        egui::Event::Paste(text) => Action::PasteText(text.clone()),
+                        _ => return true,
+                    };
+                    actions.push(action);
+                    false
+                });
+                for (key, action) in [
+                    (Key::C, Action::Copy),
+                    (Key::X, Action::Cut),
+                    (Key::V, Action::Paste),
+                    (Key::D, Action::Duplicate),
+                ] {
+                    if input.consume_key(Modifiers::COMMAND, key) {
+                        actions.push(action);
+                    }
+                }
             }
             if input.consume_key(Modifiers::COMMAND, Key::I) {
                 actions.push(Action::FontInfo);
@@ -1801,9 +1827,6 @@ impl RunesApp {
                     || input.consume_key(Modifiers::NONE, Key::Backspace))
             {
                 actions.push(Action::Delete);
-            }
-            if !typing && input.consume_key(Modifiers::COMMAND, Key::X) {
-                actions.push(Action::Cut);
             }
         });
         // Single-letter tool shortcuts only apply while drawing and never
@@ -1933,186 +1956,59 @@ impl RunesApp {
                 self.repair_editor_tabs();
             }
             Action::Copy => {
-                if self.mode == Mode::Edit {
-                    if let Some(id) = self.editor.current().map(|t| t.rune_id) {
-                        if let Some(doc) = self.doc.as_mut() {
-                            doc.copy_runes(&[id]);
-                        }
-                        self.notify(t("Rune copied"));
-                    }
-                } else {
-                    let selected = self.font_view.selected.clone();
-                    let mut copied = 0;
-                    if let Some(doc) = self.doc.as_mut() {
-                        doc.copy_runes(&selected);
-                        copied = doc.clipboard.len();
-                    }
-                    if copied > 0 {
-                        self.notify(tr!("{} {} copied", copied, t(tn(copied, "rune", "runes"))));
-                    }
-                }
+                self.copy_selection(ctx);
             }
             Action::Cut => {
-                // In Edit View Cut removes the selected anchor or nodes; the
-                // drawing clipboard is the project-level rune clipboard, so
-                // there is no partial outline to paste back.
-                if self.mode == Mode::Edit {
-                    if let Some(tab) = self.editor.current().cloned() {
-                        if let Some(index) = tab.anchor {
-                            let removed = self
-                                .doc
-                                .as_mut()
-                                .map(|doc| doc.remove_anchor(tab.rune_id, tab.layer_id, index))
-                                .unwrap_or(false);
-                            if removed {
-                                if let Some(tab) = self.editor.current_mut() {
-                                    tab.anchor = None;
-                                }
-                                self.notify(t("Anchor deleted"));
-                            }
-                            return;
-                        }
-                        if !tab.selection.is_empty() {
-                            if let Some(doc) = self.doc.as_mut() {
-                                doc.delete_nodes(tab.rune_id, tab.layer_id, &tab.selection);
-                            }
-                            if let Some(tab) = self.editor.current_mut() {
-                                tab.selection.clear();
-                            }
-                            self.notify(t("Nodes deleted"));
-                            return;
-                        }
-                    }
-                }
-                let selected = self.font_view.selected.clone();
-                let copied = self
-                    .doc
-                    .as_mut()
-                    .map(|doc| {
-                        doc.copy_runes(&selected);
-                        doc.clipboard.len()
-                    })
-                    .unwrap_or(0);
-                let removed = self
-                    .doc
-                    .as_mut()
-                    .map(|doc| doc.delete_runes(&selected))
-                    .unwrap_or(0);
-                if copied > 0 {
-                    self.font_view.selected.clear();
-                    self.notify(tr!(
-                        "{} {} cut",
-                        copied,
-                        t(tn(copied, "rune", "runes"))
-                    ));
-                }
-                let _ = removed;
-            }
-            Action::Paste => {
-                let new_ids = match self.doc.as_mut() {
-                    Some(doc) => doc.paste_runes(),
-                    None => Vec::new(),
+                // Without a selection there is nothing a cut could take away.
+                let selected = match self.mode {
+                    Mode::Edit => self.editor.current().is_some_and(|tab| {
+                        !tab.selection.is_empty() || tab.anchor.is_some()
+                    }),
+                    Mode::Font => !self.font_view.selected.is_empty(),
+                    _ => false,
                 };
-                if !new_ids.is_empty() {
-                    self.font_view.selected = new_ids.clone();
-                    self.notify(tr!(
-                        "{} {} pasted",
-                        new_ids.len(),
-                        t(tn(new_ids.len(), "rune", "runes"))
-                    ));
+                if selected {
+                    self.copy_selection(ctx);
+                    self.delete_selection();
                 }
             }
+            Action::Paste => match self.clipboard.clone() {
+                Some(clip) => self.paste(clip),
+                None => ctx.send_viewport_cmd(egui::ViewportCommand::RequestPaste),
+            },
+            Action::PasteText(text) => match Clip::from_text(&text) {
+                Some(clip) => self.paste(clip),
+                None => self.notify(t("The clipboard contains no runes or outlines.")),
+            },
             Action::Duplicate => {
-                let ids = self.selected_or_current_rune_ids();
-                let mut created = Vec::new();
-                if let Some(doc) = self.doc.as_mut() {
-                    for id in ids {
-                        if let Some(new_id) = doc.duplicate_rune(id) {
-                            created.push(new_id);
+                let tab = self.editor.current().cloned();
+                match tab.filter(|tab| self.mode == Mode::Edit && !tab.selection.is_empty()) {
+                    Some(tab) => {
+                        let clip = self
+                            .doc
+                            .as_ref()
+                            .and_then(|doc| doc.layer(tab.rune_id, tab.layer_id))
+                            .and_then(|layer| Clip::from_layer(layer, &tab.selection, None));
+                        if let Some(clip) = clip {
+                            self.paste(clip);
                         }
                     }
-                }
-                if !created.is_empty() {
-                    self.mode = Mode::Font;
-                    self.font_view.selected = created.clone();
-                    self.notify(t("Rune duplicated"));
+                    None => self.duplicate_runes(),
                 }
             }
+            Action::DuplicateRune => self.duplicate_runes(),
             Action::Delete => {
-                if self.mode == Mode::Edit {
-                    if let Some(tab) = self.editor.current().cloned() {
-                        if self.editor.tool == Tool::Guides {
-                            if let Some(index) = tab.guide {
-                                let removed = self
-                                    .doc
-                                    .as_mut()
-                                    .map(|doc| doc.remove_guide(tab.rune_id, tab.layer_id, index))
-                                    .unwrap_or(false);
-                                if removed {
-                                    if let Some(tab) = self.editor.current_mut() {
-                                        tab.guide = None;
-                                    }
-                                    self.notify(t("Guide deleted"));
-                                    return;
-                                }
-                            }
-                        }
-                        if let Some(index) = tab.anchor {
-                            let removed = self
-                                .doc
-                                .as_mut()
-                                .map(|doc| doc.remove_anchor(tab.rune_id, tab.layer_id, index))
-                                .unwrap_or(false);
-                            if removed {
-                                if let Some(tab) = self.editor.current_mut() {
-                                    tab.anchor = None;
-                                }
-                                self.notify(t("Anchor deleted"));
-                                return;
-                            }
-                        }
-                        let selection = tab.selection.clone();
-                        if !selection.is_empty() {
-                            if let Some(doc) = self.doc.as_mut() {
-                                doc.delete_nodes(tab.rune_id, tab.layer_id, &selection);
-                            }
-                            if let Some(tab) = self.editor.current_mut() {
-                                tab.selection.clear();
-                            }
-                        }
-                    }
-                } else if self.mode == Mode::Font {
-                    let selected = self.font_view.selected.clone();
-                    let removed = self
-                        .doc
-                        .as_mut()
-                        .map(|doc| doc.delete_runes(&selected))
-                        .unwrap_or(0);
-                    if removed > 0 {
-                        self.font_view.selected.clear();
-                        self.notify(tr!(
-                            "{} {} deleted",
-                            removed,
-                            t(tn(removed, "rune", "runes"))
-                        ));
-                    }
-                }
+                self.delete_selection();
             }
             Action::SelectAll => {
                 if self.mode == Mode::Edit {
                     if let Some(doc) = &self.doc {
                         let tab = self.editor.current().cloned();
                         if let Some(tab) = tab {
-                            let mut selection = Vec::new();
-                            if let Some(layer) = doc.layer(tab.rune_id, tab.layer_id) {
-                                for (si, shape) in layer.shapes.iter().enumerate() {
-                                    if let crate::model::Shape::Path { path } = shape {
-                                        for ni in 0..path.nodes.len() {
-                                            selection.push((si, ni));
-                                        }
-                                    }
-                                }
-                            }
+                            let selection = doc
+                                .layer(tab.rune_id, tab.layer_id)
+                                .map(|layer| layer.full_selection())
+                                .unwrap_or_default();
                             if let Some(tab) = self.editor.current_mut() {
                                 tab.selection = selection;
                             }
@@ -2482,6 +2378,133 @@ impl RunesApp {
                 }
             }
             Action::SaveWindowPreferences => self.prefs.save(),
+        }
+    }
+
+    fn copy_selection(&mut self, ctx: &egui::Context) {
+        let Some(doc) = self.doc.as_ref() else { return };
+        let (clip, message) = match self.mode {
+            Mode::Edit => {
+                let Some(tab) = self.editor.current() else {
+                    return;
+                };
+                let clip = doc
+                    .layer(tab.rune_id, tab.layer_id)
+                    .and_then(|layer| Clip::from_layer(layer, &tab.selection, tab.anchor));
+                (clip, t("Outlines copied").to_string())
+            }
+            Mode::Font => {
+                let selected = self.font_view.selection_set();
+                let runes: Vec<_> = doc
+                    .font
+                    .runes
+                    .iter()
+                    .filter(|rune| selected.contains(&rune.id))
+                    .cloned()
+                    .collect();
+                let count = runes.len();
+                let message = tr!("{} {} copied", count, t(tn(count, "rune", "runes")));
+                ((count > 0).then_some(Clip::Runes(runes)), message)
+            }
+            _ => return,
+        };
+        if let Some(clip) = clip {
+            ctx.copy_text(clip.to_text());
+            self.clipboard = Some(clip);
+            self.notify(message);
+        }
+    }
+
+    fn paste(&mut self, clip: Clip) {
+        let Some(doc) = self.doc.as_mut() else { return };
+        match (self.mode, clip) {
+            (Mode::Edit, clip) => {
+                let Some(tab) = self.editor.current().cloned() else {
+                    return;
+                };
+                if doc.is_locked(tab.rune_id, tab.layer_id) {
+                    self.notify(t("This layer is locked."));
+                    return;
+                }
+                let (shapes, anchors) = match clip {
+                    Clip::Outline { shapes, anchors } => (shapes, anchors),
+                    // Copied runes add what they draw in this master.
+                    Clip::Runes(runes) => {
+                        let master = doc.active_master;
+                        let layers = || runes.iter().filter_map(|rune| rune.master_layer(master));
+                        (
+                            layers().flat_map(|layer| layer.shapes.clone()).collect(),
+                            layers().flat_map(|layer| layer.anchors.clone()).collect(),
+                        )
+                    }
+                };
+                let selection = doc.paste_outline(tab.rune_id, tab.layer_id, &shapes, &anchors);
+                if let Some(tab) = self.editor.current_mut() {
+                    tab.selection = selection;
+                    tab.anchor = None;
+                }
+            }
+            (Mode::Font, Clip::Runes(runes)) => {
+                let created = doc.paste_runes(&runes);
+                let count = created.len();
+                if count > 0 {
+                    self.font_view.scroll_to = created.first().copied();
+                    self.font_view.selected = created;
+                    self.notify(tr!("{} {} pasted", count, t(tn(count, "rune", "runes"))));
+                }
+            }
+            (Mode::Font, Clip::Outline { .. }) => {
+                self.notify(t("Open a rune to paste outlines into it."));
+            }
+            _ => {}
+        }
+    }
+
+    fn duplicate_runes(&mut self) {
+        let ids = self.selected_or_current_rune_ids();
+        let Some(doc) = self.doc.as_mut() else { return };
+        let created = doc.duplicate_runes(&ids);
+        if !created.is_empty() {
+            self.mode = Mode::Font;
+            self.font_view.scroll_to = created.first().copied();
+            self.font_view.selected = created;
+            self.notify(t("Rune duplicated"));
+        }
+    }
+
+    fn delete_selection(&mut self) {
+        let Some(doc) = self.doc.as_mut() else { return };
+        match self.mode {
+            Mode::Edit => {
+                let guides = self.editor.tool == Tool::Guides;
+                let Some(tab) = self.editor.current_mut() else {
+                    return;
+                };
+                let (rune, layer) = (tab.rune_id, tab.layer_id);
+                if doc.is_locked(rune, layer) {
+                    self.notify(t("This layer is locked."));
+                } else if let Some(index) = tab.guide.take().filter(|_| guides) {
+                    if doc.remove_guide(rune, layer, index) {
+                        self.notify(t("Guide deleted"));
+                    }
+                } else if let Some(index) = tab.anchor.take() {
+                    if doc.remove_anchor(rune, layer, index) {
+                        self.notify(t("Anchor deleted"));
+                    }
+                } else if !tab.selection.is_empty() {
+                    let selection = std::mem::take(&mut tab.selection);
+                    doc.delete_nodes(rune, layer, &selection);
+                }
+            }
+            Mode::Font => {
+                let selected = std::mem::take(&mut self.font_view.selected);
+                let removed = doc.delete_runes(&selected);
+                if removed > 0 {
+                    self.notify(tr!("{} {} deleted", removed, t(tn(removed, "rune", "runes"))));
+                }
+                self.repair_editor_tabs();
+            }
+            _ => {}
         }
     }
 
@@ -2948,33 +2971,42 @@ impl RunesApp {
                     ui.close();
                 }
                 ui.separator();
-                let cut_ready = self.mode == Mode::Font && !self.font_view.selected.is_empty();
+                let outlines = self.mode == Mode::Edit && self.editor.current().is_some();
+                let cut_ready = match self.mode {
+                    Mode::Edit => self.editor.current().is_some_and(|tab| {
+                        !tab.selection.is_empty() || tab.anchor.is_some()
+                    }),
+                    Mode::Font => !self.font_view.selected.is_empty(),
+                    _ => false,
+                };
+                let copy_ready = cut_ready || outlines;
+                let paste_ready = self.doc.is_some() && (outlines || self.mode == Mode::Font);
                 if menu_icon_item(ui, Icon::Cut, t("Cut\tCtrl+X"), cut_ready).clicked() {
                     actions.push(Action::Cut);
                     ui.close();
                 }
-                if menu_icon_item(ui, Icon::Copy, t("Copy\tCtrl+C"), true).clicked() {
+                if menu_icon_item(ui, Icon::Copy, t("Copy\tCtrl+C"), copy_ready).clicked() {
                     actions.push(Action::Copy);
                     ui.close();
                 }
-                if menu_icon_item(ui, Icon::Paste, t("Paste\tCtrl+V"), true).clicked() {
+                if menu_icon_item(ui, Icon::Paste, t("Paste\tCtrl+V"), paste_ready).clicked() {
                     actions.push(Action::Paste);
                     ui.close();
                 }
-                if menu_icon_item(ui, Icon::Duplicate, t("Duplicate"), true).clicked() {
+                if menu_icon_item(ui, Icon::Duplicate, t("Duplicate\tCtrl+D"), copy_ready).clicked() {
                     actions.push(Action::Duplicate);
                     ui.close();
                 }
                 ui.separator();
-                if menu_icon_item(ui, Icon::SelectAll, t("Select All\tCtrl+A"), true).clicked() {
+                if menu_icon_item(ui, Icon::SelectAll, t("Select All\tCtrl+A"), paste_ready).clicked() {
                     actions.push(Action::SelectAll);
                     ui.close();
                 }
-                if menu_icon_item(ui, Icon::Deselect, t("Deselect All"), true).clicked() {
+                if menu_icon_item(ui, Icon::Deselect, t("Deselect All"), cut_ready).clicked() {
                     actions.push(Action::Deselect);
                     ui.close();
                 }
-                if menu_icon_item(ui, Icon::Trash, t("Delete\tDel"), true).clicked() {
+                if menu_icon_item(ui, Icon::Trash, t("Delete\tDel"), cut_ready).clicked() {
                     actions.push(Action::Delete);
                     ui.close();
                 }
@@ -3040,8 +3072,9 @@ impl RunesApp {
                     actions.push(Action::AddRune);
                     ui.close();
                 }
-                if menu_icon_item(ui, Icon::Duplicate, t("Duplicate Rune"), true).clicked() {
-                    actions.push(Action::Duplicate);
+                let rune_ready = !self.selected_or_current_rune_ids().is_empty();
+                if menu_icon_item(ui, Icon::Duplicate, t("Duplicate Rune"), rune_ready).clicked() {
+                    actions.push(Action::DuplicateRune);
                     ui.close();
                 }
                 let create_component = menu_icon_item(ui, Icon::Component, t("Create Component from Selection"), self.mode == Mode::Edit && self.selected_path_count() > 0)

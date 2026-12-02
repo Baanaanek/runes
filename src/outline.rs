@@ -136,6 +136,27 @@ impl Font {
         complete
     }
 
+    /// Whether `rune` is `other` or uses it through components.
+    pub fn depends_on(&self, rune: &str, other: &str) -> bool {
+        let mut seen = std::collections::HashSet::new();
+        let mut open = vec![rune];
+        while let Some(name) = open.pop() {
+            if name == other {
+                return true;
+            }
+            if !seen.insert(name) {
+                continue;
+            }
+            let layers = self.rune_by_name(name).into_iter().flat_map(|rune| &rune.layers);
+            for shape in layers.flat_map(|layer| &layer.shapes) {
+                if let Shape::Component { component } = shape {
+                    open.push(&component.base);
+                }
+            }
+        }
+        false
+    }
+
     /// Exact bounds of everything a layer draws, components included.
     pub fn layer_bounds(&self, layer: &Layer, master: usize) -> Option<(P, P)> {
         self.placed_paths(layer, master)
