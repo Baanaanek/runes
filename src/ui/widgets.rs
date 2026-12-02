@@ -209,25 +209,11 @@ pub fn hairline(ui: &mut Ui) {
     );
 }
 
-/// A framed single-line text input.
+/// Single-line field that writes into `value` while typing. Properties of the
+/// document use [`crate::ui::fields`] instead, which commits once.
 pub fn text_input(ui: &mut Ui, value: &mut String, hint: &str, width: f32) -> Response {
-    let frame = egui::Frame::new()
-        .fill(surface::field())
-        .stroke(Stroke::NONE)
-        .corner_radius(Radius::MD)
-        .inner_margin(Margin::symmetric(space::MD as i8, space::SM as i8));
-    let inner = frame.show(ui, |ui| {
-        ui.add_sized(
-            Vec2::new(width, 18.0),
-            TextEdit::singleline(value)
-                .frame(false)
-                .background_color(Color32::TRANSPARENT)
-                .hint_text(egui::RichText::new(hint).color(ink::faint()))
-                .font(crate::theme::font(type_scale::SMALL))
-                .margin(Vec2::ZERO),
-        )
-    });
-    inner.response
+    let id = ui.next_auto_id().with("text");
+    text_input_with_id(ui, value, hint, width, id)
 }
 
 /// Same field with an explicit id, for buffers that must survive frames.
@@ -238,12 +224,7 @@ pub fn text_input_with_id(
     width: f32,
     id: Id,
 ) -> Response {
-    let frame = egui::Frame::new()
-        .fill(surface::field())
-        .stroke(Stroke::NONE)
-        .corner_radius(Radius::MD)
-        .inner_margin(Margin::symmetric(space::MD as i8, space::SM as i8));
-    frame
+    let response = field_frame(space::SM)
         .show(ui, |ui| {
             ui.add_sized(
                 Vec2::new(width, 18.0),
@@ -256,7 +237,57 @@ pub fn text_input_with_id(
                     .margin(Vec2::ZERO),
             )
         })
-        .inner
+        .inner;
+    focus_ring(ui, &response);
+    response
+}
+
+/// Multi-line field with an explicit id.
+pub fn text_area_with_id(
+    ui: &mut Ui,
+    value: &mut String,
+    hint: &str,
+    width: f32,
+    rows: usize,
+    id: Id,
+) -> Response {
+    let response = field_frame(space::SM)
+        .show(ui, |ui| {
+            ui.add(
+                TextEdit::multiline(value)
+                    .id(id)
+                    .desired_width(width)
+                    .desired_rows(rows)
+                    .frame(false)
+                    .background_color(Color32::TRANSPARENT)
+                    .hint_text(egui::RichText::new(hint).color(ink::faint()))
+                    .font(crate::theme::font(type_scale::SMALL))
+                    .margin(Vec2::ZERO),
+            )
+        })
+        .inner;
+    focus_ring(ui, &response);
+    response
+}
+
+fn field_frame(vertical: f32) -> egui::Frame {
+    egui::Frame::new()
+        .fill(surface::field())
+        .stroke(Stroke::NONE)
+        .corner_radius(Radius::MD)
+        .inner_margin(Margin::symmetric(space::MD as i8, vertical as i8))
+}
+
+/// Shows which field receives the typing.
+fn focus_ring(ui: &Ui, response: &Response) {
+    if response.has_focus() {
+        ui.painter().rect_stroke(
+            response.rect.expand2(Vec2::new(space::MD, space::XS)),
+            Radius::MD,
+            Stroke::new(1.0_f32, ink::accent()),
+            egui::StrokeKind::Inside,
+        );
+    }
 }
 
 /// Text input with a leading icon (search fields).
@@ -318,33 +349,79 @@ pub fn search_input(ui: &mut Ui, value: &mut String, hint: &str, width: f32) -> 
             value.clear();
         }
     }
-    inner.response
+    inner.inner
 }
 
 /// Numeric input with a suffix, drawn as a compact field.
+///
+/// The typed text stays untouched while the field has the focus, so a minus
+/// sign, a trailing comma or an empty field are allowed on the way to a value.
+/// Simple arithmetic works (`600/2`), the arrow keys step by 1 and with Shift
+/// by 10, and Escape restores the value from before the edit. `changed()` is
+/// only set when `value` really changed.
 pub fn number_input(ui: &mut Ui, value: &mut f64, suffix: &str, width: f32) -> Response {
-    let frame = egui::Frame::new()
-        .fill(surface::field())
-        .stroke(Stroke::NONE)
-        .corner_radius(Radius::MD)
-        .inner_margin(Margin::symmetric(space::MD as i8, space::XS as i8));
-    let mut buffer = if (value.fract()).abs() < 0.005 {
-        format!("{}", value.round() as i64)
-    } else {
-        format!("{:.2}", value)
-    };
-    let inner = frame.show(ui, |ui| {
+    #[derive(Clone)]
+    struct Typing {
+        text: String,
+        original: f64,
+    }
+    let mut inner = field_frame(space::XS).show(ui, |ui| {
         ui.horizontal(|ui| {
             ui.spacing_mut().item_spacing.x = space::XS;
-            let response = ui.add_sized(
+            let id = ui.next_auto_id().with("number");
+            let focused = ui.memory(|memory| memory.has_focus(id));
+            let typing = focused
+                .then(|| ui.data(|data| data.get_temp::<Typing>(id)))
+                .flatten();
+            let original = typing.as_ref().map_or(*value, |typing| typing.original);
+            let mut text = typing
+                .map(|typing| typing.text)
+                .unwrap_or_else(|| format_number(*value));
+            let step = if focused {
+                ui.input_mut(|input| {
+                    let mut step = 0.0;
+                    for (key, sign) in [(egui::Key::ArrowUp, 1.0), (egui::Key::ArrowDown, -1.0)] {
+                        step += sign * input.count_and_consume_key(egui::Modifiers::NONE, key) as f64;
+                        step += 10.0
+                            * sign
+                            * input.count_and_consume_key(egui::Modifiers::SHIFT, key) as f64;
+                    }
+                    step
+                })
+            } else {
+                0.0
+            };
+            let mut response = ui.add_sized(
                 Vec2::new(width - 26.0, 17.0),
-                TextEdit::singleline(&mut buffer)
+                TextEdit::singleline(&mut text)
+                    .id(id)
                     .frame(false)
                     .background_color(Color32::TRANSPARENT)
                     .font(crate::theme::font(type_scale::SMALL))
-                    .char_limit(14)
+                    .char_limit(24)
                     .margin(Vec2::ZERO),
             );
+            let mut entered = response
+                .changed()
+                .then(|| evaluate_number(&text))
+                .flatten();
+            if step != 0.0 {
+                entered = Some(*value + step);
+                text = format_number(*value + step);
+            }
+            if response.lost_focus() && ui.input(|input| input.key_pressed(egui::Key::Escape)) {
+                entered = Some(original);
+            }
+            response.flags.remove(egui::response::Flags::CHANGED);
+            if let Some(entered) = entered.filter(|entered| *entered != *value) {
+                *value = entered;
+                response.mark_changed();
+            }
+            if response.has_focus() {
+                ui.data_mut(|data| data.insert_temp(id, Typing { text, original }));
+            } else {
+                ui.data_mut(|data| data.remove::<Typing>(id));
+            }
             if !suffix.is_empty() {
                 ui.label(
                     egui::RichText::new(suffix)
@@ -356,14 +433,87 @@ pub fn number_input(ui: &mut Ui, value: &mut f64, suffix: &str, width: f32) -> R
         })
         .inner
     });
-    if inner.inner.changed() {
-        if let Ok(parsed) = buffer.trim().replace(',', ".").parse::<f64>() {
-            if parsed.is_finite() {
-                *value = parsed;
+    focus_ring(ui, &inner.inner);
+    inner.inner.rect = inner.response.rect;
+    inner.inner
+}
+
+/// Shortest text that keeps two decimals.
+pub fn format_number(value: f64) -> String {
+    let text = format!("{value:.2}");
+    let text = text.trim_end_matches('0').trim_end_matches('.');
+    if text == "-0" {
+        "0".to_string()
+    } else {
+        text.to_string()
+    }
+}
+
+/// Evaluates `+ - * /` and parentheses. Commas count as decimal points.
+pub fn evaluate_number(text: &str) -> Option<f64> {
+    struct Parser<'a> {
+        rest: &'a str,
+        depth: usize,
+    }
+    impl Parser<'_> {
+        fn next_is(&mut self, options: &[char]) -> Option<char> {
+            self.rest = self.rest.trim_start();
+            let ch = self.rest.chars().next().filter(|ch| options.contains(ch))?;
+            self.rest = &self.rest[ch.len_utf8()..];
+            Some(ch)
+        }
+        fn sum(&mut self) -> Option<f64> {
+            let mut value = self.product()?;
+            while let Some(op) = self.next_is(&['+', '-']) {
+                let other = self.product()?;
+                value += if op == '+' { other } else { -other };
             }
+            Some(value)
+        }
+        fn product(&mut self) -> Option<f64> {
+            let mut value = self.factor()?;
+            while let Some(op) = self.next_is(&['*', '/']) {
+                let other = self.factor()?;
+                value = if op == '*' { value * other } else { value / other };
+            }
+            Some(value)
+        }
+        fn factor(&mut self) -> Option<f64> {
+            self.depth += 1;
+            if self.depth > 32 {
+                return None;
+            }
+            let value = if let Some(sign) = self.next_is(&['+', '-', '−']) {
+                let value = self.factor()?;
+                if sign == '+' {
+                    value
+                } else {
+                    -value
+                }
+            } else if self.next_is(&['(']).is_some() {
+                let value = self.sum()?;
+                self.next_is(&[')'])?;
+                value
+            } else {
+                self.rest = self.rest.trim_start();
+                let end = self
+                    .rest
+                    .find(|ch: char| !ch.is_ascii_digit() && ch != '.' && ch != ',')
+                    .unwrap_or(self.rest.len());
+                let (number, rest) = self.rest.split_at(end);
+                self.rest = rest;
+                number.replace(',', ".").parse::<f64>().ok()?
+            };
+            self.depth -= 1;
+            Some(value)
         }
     }
-    inner.inner
+    let mut parser = Parser {
+        rest: text,
+        depth: 0,
+    };
+    let value = parser.sum()?;
+    (parser.rest.trim().is_empty() && value.is_finite()).then_some(value)
 }
 
 /// A flat toggle row used in the start window and preferences.
@@ -606,4 +756,24 @@ pub fn zoom_control(ui: &mut Ui, zoom: f32) -> i32 {
         },
     );
     change
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn numbers_accept_arithmetic_and_reject_fragments() {
+        assert_eq!(evaluate_number("600/2"), Some(300.0));
+        assert_eq!(evaluate_number("-12,5"), Some(-12.5));
+        assert_eq!(evaluate_number("2*(10+5)-1"), Some(29.0));
+        assert_eq!(evaluate_number("12."), Some(12.0));
+        for fragment in ["", "-", "12+", "1/0", "a", "(1", "1 2"] {
+            assert_eq!(evaluate_number(fragment), None, "{fragment}");
+        }
+        assert_eq!(format_number(12.0), "12");
+        assert_eq!(format_number(12.5), "12.5");
+        assert_eq!(format_number(-0.001), "0");
+        assert_eq!(format_number(100.0), "100");
+    }
 }

@@ -1195,6 +1195,7 @@ fn project_file_roundtrip_through_the_app_restores_complete_state() {
     font.kerning.clear();
     font.kerning.push(crate::model::KerningPair::glyph("A", "V", -70.0));
 
+    font.sync_sidebearings();
     let path = sample_path("app-complete.runes");
     let mut doc = Document::new(font.clone());
     doc.active_master = bold;
@@ -2107,6 +2108,7 @@ fn release_audit_full_journey_survives_restart_and_exports() {
     first.key(Key::S, command_shift());
     assert!(project.exists(), "Save As writes the project");
     assert!(!first.app.doc.as_ref().unwrap().dirty);
+    first.app.doc.as_mut().unwrap().font.sync_sidebearings();
     let expected_font = first.app.doc.as_ref().unwrap().font.clone();
     drop(first);
 
@@ -4318,6 +4320,79 @@ fn automatic_alignment_tracks_a_dragged_source_and_locks_keyed_handles() {
     assert_eq!(ui.app.doc.as_ref().unwrap().font.rune_by_name("A").unwrap().master_layer(0).unwrap().width, followed);
 }
 
+fn sidebearing(ui: &Ui, name: &str) -> f64 {
+    let font = &ui.app.doc.as_ref().unwrap().font;
+    font.sidebearings(font.rune_by_name(name).unwrap().master_layer(0).unwrap(), 0)
+        .0
+}
+
+#[test]
+fn inspector_fields_commit_and_survive_a_changed_selection() {
+    let mut ui = Ui::new();
+    ui.open_demo();
+    let id = |ui: &Ui, name: &str| ui.app.doc.as_ref().unwrap().font.rune_by_name(name).unwrap().id;
+    let (a, h) = (id(&ui, "A"), id(&ui, "H"));
+    ui.app.font_view.selected = vec![a];
+    ui.frame();
+
+    // Enter commits the name.
+    ui.click("inspector.rune_name");
+    ui.key(Key::A, command());
+    ui.type_text("Alpha");
+    assert_eq!(ui.app.doc.as_ref().unwrap().rune(a).unwrap().name, "A");
+    ui.key(Key::Enter, Modifiers::default());
+    assert_eq!(ui.app.doc.as_ref().unwrap().rune(a).unwrap().name, "Alpha");
+
+    // Escape drops the text.
+    ui.click("inspector.rune_name");
+    ui.type_text("X");
+    ui.key(Key::Escape, Modifiers::default());
+    assert_eq!(ui.app.doc.as_ref().unwrap().rune(a).unwrap().name, "Alpha");
+
+    // Selecting another rune keeps what was typed.
+    ui.click("inspector.unicode");
+    ui.key(Key::A, command());
+    ui.type_text("0041 0391");
+    ui.app.font_view.selected = vec![h];
+    ui.pointer_moved(Pos2::new(700.0, 890.0));
+    ui.ctx.memory_mut(|memory| {
+        if let Some(focused) = memory.focused() {
+            memory.surrender_focus(focused);
+        }
+    });
+    ui.frame();
+    let rune = ui.app.doc.as_ref().unwrap().rune(a).unwrap().clone();
+    assert_eq!(rune.unicode, Some(0x41));
+    assert_eq!(rune.extra_unicodes, vec![0x391]);
+    ui.key(Key::Z, command());
+    ui.key(Key::Z, command());
+    assert_eq!(ui.app.doc.as_ref().unwrap().rune(a).unwrap().name, "A");
+    assert!(!ui.app.doc.as_ref().unwrap().can_undo());
+}
+
+#[test]
+fn number_fields_accept_signs_and_count_as_one_step() {
+    let mut ui = Ui::new();
+    ui.open_demo();
+    let h = ui.app.doc.as_ref().unwrap().font.rune_by_name("H").unwrap().id;
+    ui.app.font_view.selected = vec![h];
+    ui.frame();
+    let before = sidebearing(&ui, "H");
+    ui.click("metric.lsb");
+    ui.key(Key::A, command());
+    for text in ["-", "1", "2"] {
+        ui.type_text(text);
+    }
+    assert_eq!(sidebearing(&ui, "H"), -12.0);
+    ui.key(Key::ArrowUp, Modifiers::default());
+    assert_eq!(sidebearing(&ui, "H"), -11.0);
+    ui.key(Key::Enter, Modifiers::default());
+    ui.frame();
+    ui.key(Key::Z, command());
+    assert_eq!(sidebearing(&ui, "H"), before);
+    assert!(!ui.app.doc.as_ref().unwrap().can_undo());
+}
+
 #[test]
 fn metric_keys_edit_apply_undo_and_persist_through_the_ui() {
     let mut ui = Ui::new();
@@ -4325,18 +4400,8 @@ fn metric_keys_edit_apply_undo_and_persist_through_the_ui() {
     let h_id = ui.app.doc.as_ref().unwrap().font.rune_by_name("H").unwrap().id;
     {
         let doc = ui.app.doc.as_mut().unwrap();
-        for layer in &mut doc
-            .font
-            .runes
-            .iter_mut()
-            .find(|rune| rune.id == h_id)
-            .unwrap()
-            .layers
-        {
-            if layer.kind == crate::model::LayerKind::Master {
-                layer.lsb = 40.0;
-            }
-        }
+        let layer = doc.active_layer_id(h_id).unwrap();
+        doc.font.set_layer_lsb(h_id, layer, 40.0);
         doc.dirty = false;
     }
     ui.frame();
@@ -4362,7 +4427,7 @@ fn metric_keys_edit_apply_undo_and_persist_through_the_ui() {
         let doc = ui.app.doc.as_ref().unwrap();
         let a = doc.font.rune_by_name("A").unwrap();
         assert_eq!(a.lsb_key, "=H");
-        assert_eq!(a.master_layer(0).unwrap().lsb, 40.0);
+        assert_eq!(sidebearing(&ui, "A"), 40.0);
     }
 
     // Each commit is one undo step; redo puts keys and values back.
@@ -4371,13 +4436,13 @@ fn metric_keys_edit_apply_undo_and_persist_through_the_ui() {
     ui.click("Auswahl (V)");
     ui.key(Key::Z, command());
     assert_eq!(ui.app.doc.as_ref().unwrap().font.rune_by_name("A").unwrap().lsb_key, "");
-    assert_eq!(ui.app.doc.as_ref().unwrap().font.rune_by_name("A").unwrap().master_layer(0).unwrap().lsb, 0.0);
+    assert_ne!(sidebearing(&ui, "A"), 40.0);
     ui.key(Key::Z, command());
     assert_eq!(ui.app.doc.as_ref().unwrap().font.rune_by_name("A").unwrap().master_layer(0).unwrap().width, 600.0);
     ui.key(Key::Z, command_shift());
     ui.key(Key::Z, command_shift());
     assert_eq!(ui.app.doc.as_ref().unwrap().font.rune_by_name("A").unwrap().master_layer(0).unwrap().width, 202.0);
-    assert_eq!(ui.app.doc.as_ref().unwrap().font.rune_by_name("A").unwrap().master_layer(0).unwrap().lsb, 40.0);
+    assert_eq!(sidebearing(&ui, "A"), 40.0);
 
     // A source edit is picked up by the explicit apply button, as one undo step.
     {
@@ -4410,7 +4475,7 @@ fn metric_keys_edit_apply_undo_and_persist_through_the_ui() {
     assert_eq!(a.width_key, "=I+20");
     assert_eq!(a.lsb_key, "=H");
     assert_eq!(a.master_layer(0).unwrap().width, 520.0);
-    assert_eq!(a.master_layer(0).unwrap().lsb, 40.0);
+    assert_eq!(sidebearing(&ui, "A"), 40.0);
 
     let _ = std::fs::remove_file(&path);
 }

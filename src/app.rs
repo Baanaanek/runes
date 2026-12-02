@@ -108,13 +108,6 @@ impl FontViewState {
     }
 }
 
-#[derive(Clone, Debug, Default)]
-pub struct MetricKeyState {
-    pub rune: Option<u64>,
-    pub width: String,
-    pub lsb: String,
-}
-
 #[derive(Clone, Debug)]
 pub struct KerningState {
     pub left: Option<u64>,
@@ -326,9 +319,10 @@ pub struct RunesApp {
     pub doc: Option<Document>,
     pub mode: Mode,
     pub font_view: FontViewState,
-    pub metric_keys: MetricKeyState,
-    pub vertical_metric_master: Option<usize>,
-    pub vertical_metric_gesture: bool,
+    /// Text typed into a document property that is not committed yet.
+    pub text_edit: Option<ui::fields::TextEditBuffer>,
+    /// Width, left and right sidebearing for the whole selection.
+    pub batch_metrics: [f64; 3],
     pub kerning: KerningState,
     pub editor: EditorState,
     pub modal: Modal,
@@ -433,9 +427,8 @@ impl RunesApp {
             doc: None,
             mode: Mode::Start,
             font_view: FontViewState::new(),
-            metric_keys: MetricKeyState::default(),
-            vertical_metric_master: None,
-            vertical_metric_gesture: false,
+            text_edit: None,
+            batch_metrics: [500.0, 50.0, 50.0],
             kerning: KerningState::default(),
             editor: EditorState::default(),
             modal: Modal::None,
@@ -1444,7 +1437,6 @@ impl RunesApp {
             let stem = crate::fileio::unique_file_stem(&rune.name, &mut used);
             let path = dir.join(format!("{stem}.svg"));
             if let Err(error) = crate::fileio::write_atomically(&path, svg.as_bytes()) {
-            count += 1;
                 self.notify(tr!(
                     "Could not write {}: {}",
                     path.display().to_string(),
@@ -1452,6 +1444,7 @@ impl RunesApp {
                 ));
                 return;
             }
+            count += 1;
         }
         self.notify(tr!(
             "{} {} exported as SVG",
@@ -1866,6 +1859,9 @@ impl RunesApp {
     }
 
     pub fn handle(&mut self, action: Action, ctx: &egui::Context) {
+        // A command acts on what the user sees, so text that is still being
+        // typed belongs to the document first.
+        self.commit_text_edit();
         match action {
             Action::NewAscii => self.request_pending(PendingAction::NewAscii, ctx),
             Action::NewFromSets => {
@@ -1961,9 +1957,6 @@ impl RunesApp {
                 if self.mode == Mode::Kerning {
                     self.kerning.group_key = None;
                 }
-                self.metric_keys.rune = None;
-                self.vertical_metric_gesture = false;
-                self.vertical_metric_master = None;
                 if is_edit {
                     self.clamp_editor_selection();
                 }
@@ -1981,9 +1974,6 @@ impl RunesApp {
                 if self.mode == Mode::Kerning {
                     self.kerning.group_key = None;
                 }
-                self.metric_keys.rune = None;
-                self.vertical_metric_gesture = false;
-                self.vertical_metric_master = None;
                 self.clamp_editor_selection();
             }
             Action::Copy => {
@@ -2766,8 +2756,6 @@ impl RunesApp {
     /// still point at a layer that no longer exists; move them to the active
     /// master layer of the same rune and drop stale selections.
     pub fn repair_editor_after_master_change(&mut self) {
-        self.vertical_metric_master = None;
-        self.vertical_metric_gesture = false;
         let Some(doc) = self.doc.as_ref() else {
             return;
         };
@@ -3529,7 +3517,14 @@ impl RunesApp {
             self.handle_screenshot(ctx);
             return;
         }
+        self.commit_orphaned_text_edit(ctx);
+        let idle = ctx.memory(|memory| memory.focused().is_none())
+            && ctx.input(|input| !input.pointer.any_down() && input.keys_down.is_empty());
+        if let (true, Some(doc)) = (idle, self.doc.as_mut()) {
+            doc.end_coalescing();
+        }
         if ctx.input(|i| i.viewport().close_requested()) && !self.forced_quit {
+            self.commit_text_edit();
             if self.doc.as_ref().map(|d| d.dirty).unwrap_or(false) {
                 ctx.send_viewport_cmd(egui::ViewportCommand::CancelClose);
                 self.pending_action = Some(PendingAction::Quit);

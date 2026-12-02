@@ -2,6 +2,7 @@
 
 pub mod dialogs;
 pub mod editview;
+pub mod fields;
 pub mod fontview;
 pub mod handbook;
 pub mod hits;
