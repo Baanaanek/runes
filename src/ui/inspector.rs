@@ -1385,10 +1385,7 @@ fn metric_keys_section(
         [MetricField::Width, MetricField::Lsb]
             .into_iter()
             .filter_map(|field| {
-                let key = match field {
-                    MetricField::Width => current.width_key.trim(),
-                    MetricField::Lsb => current.lsb_key.trim(),
-                };
+                let key = field.key(current);
                 if key.is_empty() {
                     return None;
                 }
@@ -1494,6 +1491,7 @@ fn metric_key_row(
     let stored = match field {
         MetricField::Width => rune.width_key.clone(),
         MetricField::Lsb => rune.lsb_key.clone(),
+        MetricField::Rsb => rune.rsb_key.clone(),
     };
     let id = ui.make_persistent_id(("metric-key", rune.id, field == MetricField::Width));
     let focused = ui.ctx().memory(|memory| memory.has_focus(id));
@@ -1501,6 +1499,7 @@ fn metric_key_row(
         match field {
             MetricField::Width => app.metric_keys.width.clone(),
             MetricField::Lsb => app.metric_keys.lsb.clone(),
+            MetricField::Rsb => rune.rsb_key.clone(),
         }
     } else {
         stored
@@ -1515,12 +1514,13 @@ fn metric_key_row(
     match field {
         MetricField::Width => app.metric_keys.width = text.clone(),
         MetricField::Lsb => app.metric_keys.lsb = text.clone(),
+        MetricField::Rsb => {}
     }
     if response.lost_focus() {
         let width_key = app.metric_keys.width.trim().to_string();
         let lsb_key = app.metric_keys.lsb.trim().to_string();
         if let Some(doc) = app.doc.as_mut() {
-            doc.set_metric_keys(rune.id, &width_key, &lsb_key);
+            doc.set_metric_keys(rune.id, &width_key, &lsb_key, &rune.rsb_key);
         }
     }
 }

@@ -2,11 +2,11 @@
 //!
 //! Paths are flattened into polygons, counters are detected by nesting depth and
 //! painted in the surrounding colour so that letters such as `o` show real
-//! holes. Components are expanded recursively.
+//! holes. Components are expanded by `crate::outline`.
 
 use eframe::egui::{self, Color32, Painter, Pos2, Rect, Shape, Stroke};
 
-use crate::model::{Affine, Font, Layer, RPath, Rune, Shape as FontShape, P};
+use crate::model::{Font, Layer, RPath, Rune, P};
 
 /// Maps font units (y up) to screen pixels (y down).
 #[derive(Clone, Copy, Debug)]
@@ -48,8 +48,8 @@ pub struct Contour {
     pub depth: usize,
     /// Index into `Layer::shapes`.
     pub shape: usize,
-    /// Index into `RPath::nodes` of the node that starts this contour.
-    pub path_index: usize,
+    /// The contour came out of the component at `shape`.
+    pub from_component: bool,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -134,8 +134,20 @@ fn point_in_polygon(pt: P, poly: &[P]) -> bool {
 
 /// Flattens all shapes of a layer including components.
 pub fn layer_contours(font: &Font, layer: &Layer, master: usize) -> Vec<Contour> {
-    let mut out = Vec::new();
-    collect_contours(font, layer, master, Affine::IDENTITY, 0, &mut out);
+    let mut out: Vec<Contour> = font
+        .placed_paths(layer, master)
+        .into_iter()
+        .filter_map(|placed| {
+            let points = flatten(&placed.path, font.units_per_em);
+            (points.len() >= 2).then(|| Contour {
+                points,
+                closed: placed.path.closed,
+                depth: 0,
+                shape: placed.shape,
+                from_component: placed.from_component,
+            })
+        })
+        .collect();
     // Nesting depth against every other closed contour.
     let closed_indices: Vec<usize> = out
         .iter()
@@ -186,58 +198,6 @@ fn bbox_of(points: &[P]) -> (P, P) {
         max.y = max.y.max(p.y);
     }
     (min, max)
-}
-
-fn collect_contours(
-    font: &Font,
-    layer: &Layer,
-    master: usize,
-    transform: Affine,
-    depth: usize,
-    out: &mut Vec<Contour>,
-) {
-    if depth > 6 {
-        return;
-    }
-    for (shape_index, shape) in layer.shapes.iter().enumerate() {
-        match shape {
-            FontShape::Path { path } => {
-                let mut path = path.clone();
-                if !transform.is_identity() {
-                    path.transform(transform);
-                }
-                let points = flatten(&path, font.units_per_em);
-                if points.len() >= 2 {
-                    out.push(Contour {
-                        points,
-                        closed: path.closed,
-                        depth: 0,
-                        shape: shape_index,
-                        path_index: 0,
-                    });
-                }
-            }
-            FontShape::Component { component } => {
-                let Some(base) = font.rune_by_name(&component.base) else {
-                    continue;
-                };
-                let Some(base_layer) = base.master_layer(master) else {
-                    continue;
-                };
-                let Some(resolved) = component.resolved_transform_in(font, layer, master) else {
-                    continue;
-                };
-                collect_contours(
-                    font,
-                    base_layer,
-                    master,
-                    transform.mul(resolved),
-                    depth + 1,
-                    out,
-                );
-            }
-        }
-    }
 }
 
 /// Paints a layer's outlines using a non-zero winding scanline fill so that
@@ -504,16 +464,7 @@ pub fn draw_outlines_masked(
     }
 }
 
-/// Visible layers of one master in painting order (bottom to top), excluding
-/// non-exporting background layers.
-pub fn layer_stack<'a>(rune: &'a Rune, master: usize) -> Vec<&'a Layer> {
-    rune.layers
-        .iter()
-        .filter(|l| {
-            l.master == master && l.visible && l.kind != crate::model::LayerKind::Background
-        })
-        .collect()
-}
+pub use crate::outline::layer_stack;
 
 /// Fills a glyph with all visible layers of its master, applying masks.
 pub fn draw_rune(
@@ -538,6 +489,13 @@ pub fn draw_rune(
                 screen_polygons(view, &mask_contours)
             })
             .collect();
+        let fill = layer
+            .fill_rgb()
+            .map(|[red, green, blue]| {
+                // The caller's opacity still applies, as in ghosted previews.
+                Color32::from_rgb(red, green, blue).gamma_multiply(fill.a() as f32 / 255.0)
+            })
+            .unwrap_or(fill);
         draw_outlines_masked(painter, view, &contours, &masks, fill, None);
     }
 }
@@ -570,11 +528,6 @@ pub fn em_transform(font: &Font, master: usize, rect: Rect, padding: f32) -> Vie
     let scale = usable / height;
     let baseline_y = rect.top() + padding + top * scale;
     ViewTransform::new(Pos2::new(rect.left() + padding.max(0.0), baseline_y), scale)
-}
-
-/// Fits a specific glyph tightly (used by the start window tiles).
-pub fn glyph_bounds(rune: &Rune, master: usize) -> Option<(P, P)> {
-    rune.master_layer(master)?.bbox()
 }
 
 /// Draws a line of text with kerning, scaled to fit `rect` horizontally.
@@ -624,7 +577,7 @@ pub fn draw_text_line(
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::model::{Font, Layer, Node, Rune};
+    use crate::model::{Affine, Font, Layer, Node, Rune, Shape as FontShape};
 
     fn font_with_ring() -> (Font, Rune) {
         let mut font = Font::new("Test");

@@ -5,7 +5,7 @@ use std::path::{Path, PathBuf};
 use crate::boolean::BooleanOp;
 use crate::model::{
     Anchor, Component, DocumentFile, DocumentParseError, Font, Guide, GuideAxis, Hint, KerningPair,
-    Layer, LayerKind, RPath, Rune, Shape, P,
+    Layer, LayerKind, MetricField, RPath, Rune, Shape, P,
 };
 
 const UNDO_LIMIT: usize = 80;
@@ -158,11 +158,15 @@ pub struct Document {
     pub font: Font,
     /// Font state at the last successful save/open. Undo/redo and edits are
     /// compared against it so the dirty flag always means "differs from disk".
-    saved_font: Font,
+    /// `None` for imported or generated fonts that were never saved: they stay
+    /// dirty no matter how far the history is undone.
+    saved_font: Option<Font>,
     pub path: Option<PathBuf>,
     pub dirty: bool,
     undo: Vec<HistoryEntry>,
     redo: Vec<HistoryEntry>,
+    /// Field whose running edit shares the newest undo step.
+    coalescing: Option<String>,
     pub clipboard: Vec<Rune>,
     /// Master currently being edited.
     pub active_master: usize,
@@ -171,12 +175,13 @@ pub struct Document {
 impl Document {
     pub fn new(font: Font) -> Self {
         Self {
-            saved_font: font.clone(),
+            saved_font: Some(font.clone()),
             font,
             path: None,
             dirty: false,
             undo: Vec::new(),
             redo: Vec::new(),
+            coalescing: None,
             clipboard: Vec::new(),
             active_master: 0,
         }
@@ -188,7 +193,7 @@ impl Document {
                 .file_name()
                 .map(|n| n.to_string_lossy().to_string())
                 .unwrap_or_else(|| self.font.family_name.clone()),
-            None => format!("{} (unsaved)", self.font.family_name),
+            None => crate::tr!("{} (unsaved)", self.font.family_name),
         }
     }
 
@@ -204,6 +209,7 @@ impl Document {
     }
 
     fn push_history(&mut self, selection: Option<SelectionSnapshot>) {
+        self.coalescing = None;
         self.undo.push(HistoryEntry {
             font: self.font.clone(),
             selection,
@@ -220,6 +226,58 @@ impl Document {
         self.push_history(None);
     }
 
+    /// Takes one snapshot for a running edit of a single field. Typing three
+    /// digits or dragging a value is one step for the user, so further calls
+    /// with the same key extend the newest step. Any other snapshot, undo,
+    /// redo or [`Document::end_coalescing`] closes it.
+    pub fn snapshot_coalesced(&mut self, key: impl Into<String>) {
+        let key = key.into();
+        if self.coalescing.as_deref() != Some(key.as_str()) || self.undo.is_empty() {
+            self.push_history(None);
+            self.coalescing = Some(key);
+        }
+    }
+
+    /// The running field edit is finished; the next one is its own step. A
+    /// value that returned to its start leaves no empty step behind.
+    pub fn end_coalescing(&mut self) {
+        if self.coalescing.take().is_some() {
+            self.discard_unchanged_snapshot();
+        }
+    }
+
+    /// Drops the newest step when the gesture it was taken for changed nothing.
+    pub fn discard_unchanged_snapshot(&mut self) -> bool {
+        let unchanged = self
+            .undo
+            .last()
+            .is_some_and(|entry| entry.font == self.font);
+        if unchanged {
+            self.undo.pop();
+            self.refresh_dirty();
+        }
+        unchanged
+    }
+
+    /// Returns to the newest step without keeping the current state for redo,
+    /// for a gesture that is cancelled halfway.
+    pub fn cancel_gesture(&mut self) -> bool {
+        let Some(entry) = self.undo.pop() else {
+            return false;
+        };
+        self.coalescing = None;
+        self.font = entry.font;
+        self.after_history_jump();
+        true
+    }
+
+    fn after_history_jump(&mut self) {
+        self.active_master = self
+            .active_master
+            .min(self.font.masters.len().saturating_sub(1));
+        self.refresh_dirty();
+    }
+
     /// Takes a snapshot that also restores a selection on undo.
     pub fn snapshot_with_selection(&mut self, selection: SelectionSnapshot) {
         self.push_history(Some(selection));
@@ -232,12 +290,13 @@ impl Document {
     /// Marks an imported document as unsaved. Its source file is not a Runes
     /// project, so closing it must still offer to save.
     pub fn mark_dirty(&mut self) {
+        self.saved_font = None;
         self.dirty = true;
     }
 
     /// Recomputes the dirty flag from the last saved state.
     pub fn refresh_dirty(&mut self) {
-        self.dirty = self.font != self.saved_font;
+        self.dirty = self.saved_font.as_ref() != Some(&self.font);
     }
 
     pub fn can_undo(&self) -> bool {
@@ -258,12 +317,13 @@ impl Document {
         &mut self,
         current: Option<SelectionSnapshot>,
     ) -> Option<Option<SelectionSnapshot>> {
+        self.end_coalescing();
         let previous = self.undo.pop()?;
         self.redo.push(HistoryEntry {
             font: std::mem::replace(&mut self.font, previous.font),
             selection: current,
         });
-        self.refresh_dirty();
+        self.after_history_jump();
         Some(previous.selection)
     }
 
@@ -276,23 +336,27 @@ impl Document {
         &mut self,
         current: Option<SelectionSnapshot>,
     ) -> Option<Option<SelectionSnapshot>> {
+        self.coalescing = None;
         let next = self.redo.pop()?;
         self.undo.push(HistoryEntry {
             font: std::mem::replace(&mut self.font, next.font),
             selection: current,
         });
-        self.refresh_dirty();
+        self.after_history_jump();
         Some(next.selection)
     }
 
     pub fn save_as(&mut self, path: &Path) -> Result<(), FileError> {
-        let json = DocumentFile::wrap_document(self.font.clone(), self.active_master)
+        self.end_coalescing();
+        let mut stored = self.font.clone();
+        stored.sync_sidebearings();
+        let json = DocumentFile::wrap_document(stored, self.active_master)
             .to_json()
             .map_err(|error| FileError::write(path, error))?;
         crate::fileio::write_atomically(path, json.as_bytes())
             .map_err(|error| FileError::write(path, error))?;
         self.path = Some(path.to_path_buf());
-        self.saved_font = self.font.clone();
+        self.saved_font = Some(self.font.clone());
         self.dirty = false;
         Ok(())
     }
@@ -311,7 +375,8 @@ impl Document {
         let text = std::fs::read_to_string(path).map_err(|error| FileError::read(path, error))?;
         let file = DocumentFile::parse(&text).map_err(|error| FileError::parse(path, error))?;
         let mut font = file.font;
-        font.repair_layers();
+        font.repair();
+        font.sync_sidebearings();
         let mut doc = Self::new(font);
         doc.path = Some(path.to_path_buf());
         doc.active_master = file.active_master.min(doc.font.masters.len().saturating_sub(1));
@@ -342,35 +407,92 @@ impl Document {
                 .push(Layer::new_master(layer_id, &master.name, index, width));
         }
         self.font.runes.push(rune);
-        self.dirty = true;
+        self.refresh_dirty();
         id
     }
 
     pub fn duplicate_rune(&mut self, id: u64) -> Option<u64> {
-        let index = self.font.runes.iter().position(|r| r.id == id)?;
-        self.snapshot();
-        let mut copy = self.font.runes[index].clone();
-        copy.name = self.font.unique_name(&format!("{}.001", copy.name));
-        copy.unicode = None;
-        copy.id = self.font.take_id();
-        for layer in &mut copy.layers {
-            layer.id = self.font.take_id();
-        }
-        self.font.runes.insert(index + 1, copy.clone());
-        self.dirty = true;
-        Some(copy.id)
+        self.duplicate_runes(&[id]).first().copied()
     }
 
+    /// Duplicates several runes as one undo step. Each copy follows its
+    /// original and is unencoded, because a code point maps to one rune only.
+    pub fn duplicate_runes(&mut self, ids: &[u64]) -> Vec<u64> {
+        if !self.font.runes.iter().any(|rune| ids.contains(&rune.id)) {
+            return Vec::new();
+        }
+        self.snapshot();
+        let mut created = Vec::new();
+        let mut index = 0;
+        while index < self.font.runes.len() {
+            if ids.contains(&self.font.runes[index].id) {
+                let mut copy = self.font.runes[index].clone();
+                copy.name = format!("{}.001", copy.name);
+                copy.unicode = None;
+                copy.extra_unicodes.clear();
+                self.make_independent(&mut copy);
+                created.push(copy.id);
+                index += 1;
+                self.font.runes.insert(index, copy);
+            }
+            index += 1;
+        }
+        self.refresh_dirty();
+        created
+    }
+
+    /// Gives a copied rune its own identifiers and name. A code point that is
+    /// already taken stays with the rune that has it.
+    fn make_independent(&mut self, rune: &mut Rune) {
+        rune.id = self.font.take_id();
+        for layer in &mut rune.layers {
+            layer.id = self.font.take_id();
+        }
+        rune.name = self.font.unique_name(&rune.name);
+        if rune
+            .codepoints()
+            .any(|code| self.font.rune_by_unicode(code).is_some())
+        {
+            rune.unicode = None;
+            rune.extra_unicodes.clear();
+        }
+    }
+
+    /// Renames a rune and every reference to it as one undo step. Returns the
+    /// name that was used, which may carry a suffix to stay unique.
+    pub fn rename_rune(&mut self, rune_id: u64, name: &str) -> Option<String> {
+        let mut font = self.font.clone();
+        let name = font.rename_rune(rune_id, name)?;
+        self.snapshot();
+        self.font = font;
+        self.refresh_dirty();
+        Some(name)
+    }
+
+    /// Deletes runes together with their kerning pairs, which could never
+    /// apply again. Components keep their base name, so the gap stays visible.
     pub fn delete_runes(&mut self, ids: &[u64]) -> usize {
-        if ids.is_empty() {
+        let names: Vec<String> = self
+            .font
+            .runes
+            .iter()
+            .filter(|rune| ids.contains(&rune.id))
+            .map(|rune| rune.name.clone())
+            .collect();
+        if names.is_empty() {
             return 0;
         }
         self.snapshot();
-        let before = self.font.runes.len();
         self.font.runes.retain(|r| !ids.contains(&r.id));
-        let removed = before - self.font.runes.len();
-        self.dirty = true;
-        removed
+        let orphaned = |pair: &KerningPair| {
+            (!pair.left_is_group && names.contains(&pair.left))
+                || (!pair.right_is_group && names.contains(&pair.right))
+        };
+        if self.font.kerning.iter().any(orphaned) {
+            self.font.kerning.retain(|pair| !orphaned(pair));
+        }
+        self.refresh_dirty();
+        names.len()
     }
 
     pub fn copy_runes(&mut self, ids: &[u64]) {
@@ -380,25 +502,167 @@ impl Document {
             .collect();
     }
 
+    /// Pastes the copied runes as new, independent runes.
     pub fn paste_runes(&mut self) -> Vec<u64> {
         if self.clipboard.is_empty() {
             return vec![];
         }
         self.snapshot();
         let mut new_ids = Vec::new();
-        for rune in self.clipboard.clone() {
-            let mut copy = rune.clone();
-            copy.id = self.font.take_id();
-            for layer in &mut copy.layers {
-                layer.id = self.font.take_id();
-            }
-            let unique = self.font.unique_name(&copy.name);
-            copy.name = unique;
-            self.font.runes.push(copy.clone());
-            new_ids.push(copy.id);
+        for mut rune in self.clipboard.clone() {
+            self.make_independent(&mut rune);
+            new_ids.push(rune.id);
+            self.font.runes.push(rune);
         }
-        self.dirty = true;
+        // Copies may come from a state with other masters.
+        self.font.repair_layers();
+        self.refresh_dirty();
         new_ids
+    }
+
+    /// Applies `change` to a copy of the layer and stores it as one undo step.
+    /// Locked layers and changes without effect leave the history alone.
+    pub fn edit_layer(
+        &mut self,
+        rune_id: u64,
+        layer_id: u64,
+        change: impl FnOnce(&mut Layer),
+    ) -> bool {
+        self.edit_layer_with(rune_id, layer_id, None, change)
+    }
+
+    /// Like [`Document::edit_layer`], with the selection to restore on undo.
+    pub fn edit_layer_with(
+        &mut self,
+        rune_id: u64,
+        layer_id: u64,
+        before: Option<SelectionSnapshot>,
+        change: impl FnOnce(&mut Layer),
+    ) -> bool {
+        if self.is_locked(rune_id, layer_id) {
+            return false;
+        }
+        let Some(current) = self.layer(rune_id, layer_id) else {
+            return false;
+        };
+        let mut edited = current.clone();
+        change(&mut edited);
+        if edited == *current {
+            return false;
+        }
+        self.push_history(before);
+        if let Some(target) = self.layer_mut(rune_id, layer_id) {
+            *target = edited;
+        }
+        self.refresh_dirty();
+        true
+    }
+
+    /// Changes properties of one rune as an undo step. Changes without effect
+    /// leave the history alone.
+    pub fn edit_rune(&mut self, rune_id: u64, change: impl FnOnce(&mut Rune)) -> bool {
+        let Some(current) = self.rune(rune_id) else {
+            return false;
+        };
+        let mut edited = current.clone();
+        change(&mut edited);
+        if edited == *current {
+            return false;
+        }
+        self.snapshot();
+        if let Some(target) = self.rune_mut(rune_id) {
+            *target = edited;
+        }
+        self.refresh_dirty();
+        true
+    }
+
+    /// Changes properties of several runes as one undo step and returns how
+    /// many of them really changed.
+    pub fn edit_runes(&mut self, ids: &[u64], mut change: impl FnMut(&mut Rune)) -> usize {
+        let edited: Vec<Rune> = self
+            .font
+            .runes
+            .iter()
+            .filter(|rune| ids.contains(&rune.id))
+            .filter_map(|rune| {
+                let mut edited = rune.clone();
+                change(&mut edited);
+                (edited != *rune).then_some(edited)
+            })
+            .collect();
+        if edited.is_empty() {
+            return 0;
+        }
+        self.snapshot();
+        let count = edited.len();
+        for rune in edited {
+            if let Some(target) = self.rune_mut(rune.id) {
+                *target = rune;
+            }
+        }
+        self.refresh_dirty();
+        count
+    }
+
+    /// Sets one metric of several runes in the active master as one undo step.
+    /// Metrics that follow a key stay with their key.
+    pub fn set_metric_for(&mut self, ids: &[u64], field: MetricField, value: f64) -> usize {
+        if !value.is_finite() {
+            return 0;
+        }
+        let targets: Vec<(u64, u64)> = self
+            .font
+            .runes
+            .iter()
+            .filter(|rune| ids.contains(&rune.id) && field.key(rune).is_empty() && !rune.locked)
+            .filter_map(|rune| Some((rune.id, rune.master_layer(self.active_master)?.id)))
+            .collect();
+        let mut font = self.font.clone();
+        let mut changed = 0;
+        for (rune, layer) in targets {
+            changed += usize::from(font.set_layer_metric(rune, layer, field, value));
+        }
+        if changed == 0 {
+            return 0;
+        }
+        font.apply_metric_keys();
+        self.snapshot();
+        self.font = font;
+        self.refresh_dirty();
+        changed
+    }
+
+    /// Maps code points to a rune; the first one is the primary value. Fails
+    /// with the code point and its owner when another rune already has one.
+    pub fn set_unicodes(&mut self, rune_id: u64, codes: &[u32]) -> Result<bool, (u32, String)> {
+        for code in codes {
+            if let Some(owner) = self.font.rune_by_unicode(*code) {
+                if owner.id != rune_id {
+                    return Err((*code, owner.name.clone()));
+                }
+            }
+        }
+        Ok(self.edit_rune(rune_id, |rune| {
+            let primary = codes.first().copied();
+            let reclassify = rune.unicode != primary;
+            rune.unicode = primary;
+            rune.extra_unicodes = codes.iter().skip(1).copied().collect();
+            if reclassify {
+                crate::glyphsets::assign_unicode_info(rune);
+            }
+        }))
+    }
+
+    /// Whether a lock on the rune or on the layer forbids drawing changes.
+    pub fn is_locked(&self, rune_id: u64, layer_id: u64) -> bool {
+        self.rune(rune_id).is_some_and(|rune| {
+            rune.locked
+                || rune
+                    .layers
+                    .iter()
+                    .any(|layer| layer.id == layer_id && layer.locked)
+        })
     }
 
     pub fn layer_mut(&mut self, rune_id: u64, layer_id: u64) -> Option<&mut Layer> {
@@ -444,22 +708,30 @@ impl Document {
         true
     }
 
-    /// Moves, scales or fades the existing image. Inline adjustments stay out
-    /// of the undo history, matching the other numeric inspector fields.
+    /// Moves, scales or fades the existing image. A running drag of one value
+    /// is a single undo step.
     pub fn update_background_image(
         &mut self,
         rune_id: u64,
         layer_id: u64,
         update: impl FnOnce(&mut crate::model::BackgroundImage),
     ) -> bool {
-        let Some(layer) = self.layer_mut(rune_id, layer_id) else {
+        let Some(image) = self
+            .layer(rune_id, layer_id)
+            .and_then(|layer| layer.background.as_ref())
+        else {
             return false;
         };
-        let Some(image) = layer.background.as_mut() else {
+        let mut changed = image.clone();
+        update(&mut changed);
+        if changed == *image {
             return false;
-        };
-        update(image);
-        self.touch();
+        }
+        self.snapshot_coalesced(format!("background-{rune_id}-{layer_id}"));
+        if let Some(layer) = self.layer_mut(rune_id, layer_id) {
+            layer.background = Some(changed);
+        }
+        self.refresh_dirty();
         true
     }
 
@@ -517,62 +789,49 @@ impl Document {
         Some((reversed, new_selection))
     }
 
-    /// Makes all outer contours run clockwise and counters counter-clockwise.
-    pub fn correct_path_direction(&mut self, rune_id: u64, layer_id: u64) {
-        self.snapshot();
-        let font = self.font.clone();
-        let active_master = self.active_master;
-        if let Some(layer) = self.layer_mut(rune_id, layer_id) {
-            let layer_clone = layer.clone();
-            let contours = crate::render::layer_contours(&font, &layer_clone, active_master);
-            let mut depths = std::collections::HashMap::new();
-            for contour in &contours {
-                depths.insert((contour.shape, contour.path_index), contour.depth);
-            }
-            for (index, shape) in layer.shapes.iter_mut().enumerate() {
-                if let Shape::Path { path } = shape {
-                    let depth = depths.get(&(index, 0)).copied().unwrap_or(0);
-                    let area = path.signed_area();
-                    let want_positive = depth % 2 == 1;
-                    if (area > 0.0) != want_positive {
-                        path.reverse();
+    /// Makes all outer contours run counter-clockwise and counters clockwise,
+    /// the PostScript convention the layers are drawn in. Open paths have no
+    /// inside and keep their direction. Start nodes stay where they are.
+    pub fn correct_path_direction(&mut self, rune_id: u64, layer_id: u64) -> bool {
+        let Some(layer) = self.layer(rune_id, layer_id) else {
+            return false;
+        };
+        let reverse: Vec<usize> =
+            crate::render::layer_contours(&self.font, layer, layer.master)
+                .iter()
+                .filter(|contour| !contour.from_component && contour.closed)
+                .filter_map(|contour| match layer.shapes.get(contour.shape) {
+                    Some(Shape::Path { path })
+                        if (path.signed_area() > 0.0) != (contour.depth % 2 == 0) =>
+                    {
+                        Some(contour.shape)
                     }
+                    _ => None,
+                })
+                .collect();
+        self.edit_layer(rune_id, layer_id, |layer| {
+            for index in reverse {
+                if let Some(Shape::Path { path }) = layer.shapes.get_mut(index) {
+                    path.reverse_direction();
                 }
             }
-        }
-        self.dirty = true;
+        })
     }
 
-    /// Removes duplicate on-curve points and joins coincident nodes.
-    pub fn tidy_paths(&mut self, rune_id: u64, layer_id: u64) {
-        self.snapshot();
-        let upem = self.font.units_per_em;
-        if let Some(layer) = self.layer_mut(rune_id, layer_id) {
+    /// Joins coincident on-curve points without changing the visible curve and
+    /// removes contours that collapsed to a single point.
+    pub fn tidy_paths(&mut self, rune_id: u64, layer_id: u64) -> bool {
+        let tolerance = self.font.units_per_em * 0.002;
+        self.edit_layer(rune_id, layer_id, |layer| {
             for shape in &mut layer.shapes {
                 if let Shape::Path { path } = shape {
-                    let mut keep: Vec<usize> = Vec::new();
-                    for i in 0..path.nodes.len() {
-                        if let Some(&prev) = keep.last() {
-                            if path.nodes[prev].pos.dist(path.nodes[i].pos) < upem * 0.002 {
-                                continue;
-                            }
-                        }
-                        keep.push(i);
-                    }
-                    if path.closed && keep.len() > 2 {
-                        let first = keep[0];
-                        let last = *keep.last().unwrap();
-                        if path.nodes[first].pos.dist(path.nodes[last].pos) < upem * 0.002 {
-                            keep.pop();
-                        }
-                    }
-                    if keep.len() < path.nodes.len() {
-                        path.nodes = keep.iter().map(|&i| path.nodes[i].clone()).collect();
-                    }
+                    path.merge_coincident_nodes(tolerance);
                 }
             }
-        }
-        self.dirty = true;
+            layer.shapes.retain(
+                |shape| !matches!(shape, Shape::Path { path } if path.nodes.len() < 2),
+            );
+        })
     }
 
     /// Moves the selected paths of the active master layer into a new,
@@ -641,6 +900,9 @@ impl Document {
         base_layer.shapes = paths.into_iter().map(|path| Shape::Path { path }).collect();
         base.layers.push(base_layer);
         self.font.runes.push(base);
+        // The other masters need a layer too, or the part would break the
+        // compatibility of the whole design space.
+        self.font.repair_layers();
         if let Some(target) = self.layer_mut(rune_id, layer_id) {
             target.shapes = shapes;
         }
@@ -687,49 +949,44 @@ impl Document {
         true
     }
 
-    /// Expands every top-level component of the active master layer into the
-    /// paths of its base rune, applying the component transform (and nested
-    /// transforms). Components with a missing base or a reference cycle are
-    /// left untouched. Returns the number of decomposed components.
+    /// Expands every component of a layer into the paths of its base rune,
+    /// applying the component transform (and nested transforms). Components
+    /// with a missing base or a reference cycle are left untouched. Returns
+    /// the number of decomposed components.
     pub fn decompose_components(&mut self, rune_id: u64, layer_id: u64) -> usize {
-        let Some(layer) = self.layer(rune_id, layer_id).cloned() else {
+        self.decompose_selected(rune_id, layer_id, None)
+    }
+
+    /// Like [`Document::decompose_components`], limited to the given shapes.
+    pub fn decompose_selected(
+        &mut self,
+        rune_id: u64,
+        layer_id: u64,
+        only: Option<&[usize]>,
+    ) -> usize {
+        let Some(layer) = self.layer(rune_id, layer_id) else {
             return 0;
         };
         let mut shapes = Vec::with_capacity(layer.shapes.len());
         let mut decomposed = 0;
-        for shape in &layer.shapes {
-            if let Shape::Component { component } = shape {
-                let mut paths = Vec::new();
-                let resolved = component.resolved_transform_in(
-                    &self.font,
-                    &layer,
-                    self.active_master,
-                );
-                if let Some(resolved) = resolved {
-                    if collect_component_paths(
-                        &self.font,
-                        &component.base,
-                        self.active_master,
-                        resolved,
-                        0,
-                        &mut paths,
-                    ) {
-                        decomposed += 1;
-                        shapes.extend(paths.into_iter().map(|path| Shape::Path { path }));
-                        continue;
-                    }
+        for (index, shape) in layer.shapes.iter().enumerate() {
+            let wanted = only.is_none_or(|only| only.contains(&index));
+            let paths = if wanted {
+                self.font.component_paths(layer, index, layer.master)
+            } else {
+                None
+            };
+            match paths {
+                Some(paths) => {
+                    decomposed += 1;
+                    shapes.extend(paths.into_iter().map(|path| Shape::Path { path }));
                 }
+                None => shapes.push(shape.clone()),
             }
-            shapes.push(shape.clone());
         }
-        if decomposed == 0 {
+        if decomposed == 0 || !self.edit_layer(rune_id, layer_id, |layer| layer.shapes = shapes) {
             return 0;
         }
-        self.snapshot();
-        if let Some(target) = self.layer_mut(rune_id, layer_id) {
-            target.shapes = shapes;
-        }
-        self.refresh_dirty();
         decomposed
     }
 
@@ -828,18 +1085,20 @@ impl Document {
         changed
     }
 
-    pub fn close_open_paths(&mut self, rune_id: u64, layer_id: u64) {
-        self.snapshot();
-        if let Some(layer) = self.layer_mut(rune_id, layer_id) {
+    /// Closes every open path that encloses an area. When the end already lies
+    /// on the start, both nodes become one.
+    pub fn close_open_paths(&mut self, rune_id: u64, layer_id: u64) -> bool {
+        let tolerance = self.font.units_per_em * 0.002;
+        self.edit_layer(rune_id, layer_id, |layer| {
             for shape in &mut layer.shapes {
                 if let Shape::Path { path } = shape {
-                    if path.nodes.len() > 2 {
+                    if !path.closed && path.nodes.len() > 2 {
                         path.closed = true;
+                        path.merge_closing_node(tolerance);
                     }
                 }
             }
-        }
-        self.dirty = true;
+        })
     }
 
     /// Moves the selection by a delta in font units.
@@ -895,64 +1154,107 @@ impl Document {
         true
     }
 
-    pub fn set_width(&mut self, rune_id: u64, layer_id: u64, width: f64) {
-        let Some(lsb) = self.layer(rune_id, layer_id).map(|layer| layer.lsb) else {
-            return;
-        };
-        self.set_metrics(rune_id, layer_id, width, lsb);
+    /// Sets the advance width. The outline stays in place.
+    pub fn set_width(&mut self, rune_id: u64, layer_id: u64, width: f64) -> bool {
+        self.set_metric(rune_id, layer_id, MetricField::Width, width)
     }
 
-    /// Updates the metrics of one layer and keeps keyed followers aligned.
-    /// Numeric inspector fields are live edits, so this adds no history step;
-    /// canvas drags snapshot before calling it.
-    pub fn set_metrics(&mut self, rune_id: u64, layer_id: u64, width: f64, lsb: f64) {
-        let Some(layer) = self.layer_mut(rune_id, layer_id) else {
-            return;
+    /// Sets one metric and keeps keyed followers aligned. Changing the left
+    /// sidebearing moves the outline, changing the right one moves the advance
+    /// edge; the opposite side never changes. Running edits of the same field
+    /// share one undo step.
+    pub fn set_metric(
+        &mut self,
+        rune_id: u64,
+        layer_id: u64,
+        field: MetricField,
+        value: f64,
+    ) -> bool {
+        if !value.is_finite() || self.is_locked(rune_id, layer_id) {
+            return false;
+        }
+        let Some(layer) = self.layer(rune_id, layer_id) else {
+            return false;
         };
-        let width = width.max(0.0);
-        if (layer.width - width).abs() < 1e-9 && (layer.lsb - lsb).abs() < 1e-9 {
+        let current = self.font.metric_value(layer, layer.master, field);
+        let target = if field == MetricField::Width {
+            value.max(0.0)
+        } else {
+            value
+        };
+        if (current - target).abs() < 1e-9 {
+            return false;
+        }
+        self.snapshot_coalesced(format!("metric-{rune_id}-{layer_id}-{field:?}"));
+        self.font.set_layer_metric(rune_id, layer_id, field, target);
+        self.font.apply_metric_keys();
+        self.refresh_dirty();
+        true
+    }
+
+    /// Sets advance and left sidebearing together, so the layer ends up with
+    /// exactly these two values. The caller owns the undo step.
+    pub fn set_metrics(&mut self, rune_id: u64, layer_id: u64, width: f64, lsb: f64) {
+        if self.is_locked(rune_id, layer_id) || !width.is_finite() || !lsb.is_finite() {
             return;
         }
-        layer.width = width;
-        layer.lsb = lsb;
-        self.align_metric_keys();
-        self.dirty = true;
+        let moved = self.font.set_layer_lsb(rune_id, layer_id, lsb);
+        let sized =
+            self.font
+                .set_layer_metric(rune_id, layer_id, MetricField::Width, width.max(0.0));
+        if moved || sized {
+            self.align_metric_keys();
+            self.refresh_dirty();
+        }
     }
 
     /// Adds a straight-line rectangle as a new path.
     pub fn add_rectangle(&mut self, rune_id: u64, layer_id: u64, x: f64, y: f64, w: f64, h: f64) {
-        self.snapshot();
-        if let Some(layer) = self.layer_mut(rune_id, layer_id) {
-            layer.shapes.push(Shape::Path {
-                path: RPath::rectangle(x, y, w, h),
-            });
-        }
-        self.dirty = true;
+        self.add_path(rune_id, layer_id, RPath::rectangle(x, y, w, h));
+    }
+
+    /// Adds one path as an undo step and returns its shape index.
+    pub fn add_path(&mut self, rune_id: u64, layer_id: u64, path: RPath) -> Option<usize> {
+        let index = self.layer(rune_id, layer_id)?.shapes.len();
+        self.edit_layer(rune_id, layer_id, |layer| {
+            layer.shapes.push(Shape::Path { path });
+        })
+        .then_some(index)
     }
 
     pub fn add_ellipse(&mut self, rune_id: u64, layer_id: u64, cx: f64, cy: f64, rx: f64, ry: f64) {
-        self.snapshot();
-        if let Some(layer) = self.layer_mut(rune_id, layer_id) {
-            layer.shapes.push(Shape::Path {
-                path: RPath::ellipse(cx, cy, rx, ry),
-            });
-        }
-        self.dirty = true;
+        self.add_path(rune_id, layer_id, RPath::ellipse(cx, cy, rx, ry));
     }
 
     /// Adds an anchor to a layer and returns its index.
     pub fn add_anchor(&mut self, rune_id: u64, layer_id: u64, pos: P) -> Option<usize> {
-        self.snapshot();
-        let index = {
-            let layer = self.layer_mut(rune_id, layer_id)?;
+        let index = self.layer(rune_id, layer_id)?.anchors.len();
+        self.edit_layer(rune_id, layer_id, |layer| {
             layer.anchors.push(Anchor {
                 name: String::new(),
                 pos,
             });
-            layer.anchors.len() - 1
-        };
-        self.dirty = true;
-        Some(index)
+        })
+        .then_some(index)
+    }
+
+    /// Types a new anchor position; a running edit is one undo step.
+    pub fn set_anchor_position(
+        &mut self,
+        rune_id: u64,
+        layer_id: u64,
+        index: usize,
+        pos: P,
+    ) -> bool {
+        let known = self
+            .layer(rune_id, layer_id)
+            .and_then(|layer| layer.anchors.get(index))
+            .is_some_and(|anchor| anchor.pos != pos);
+        if !known || self.is_locked(rune_id, layer_id) {
+            return false;
+        }
+        self.snapshot_coalesced(format!("anchor-{rune_id}-{layer_id}-{index}"));
+        self.move_anchor(rune_id, layer_id, index, pos)
     }
 
     pub fn move_anchor(&mut self, rune_id: u64, layer_id: u64, index: usize, pos: P) -> bool {
@@ -967,27 +1269,22 @@ impl Document {
         true
     }
 
+    /// Renames an anchor as one undo step.
     pub fn rename_anchor(&mut self, rune_id: u64, layer_id: u64, index: usize, name: &str) -> bool {
-        let Some(layer) = self.layer_mut(rune_id, layer_id) else {
-            return false;
-        };
-        let Some(anchor) = layer.anchors.get_mut(index) else {
-            return false;
-        };
-        anchor.name = name.to_string();
-        self.dirty = true;
-        true
+        let name = name.trim().to_string();
+        self.edit_layer(rune_id, layer_id, |layer| {
+            if let Some(anchor) = layer.anchors.get_mut(index) {
+                anchor.name = name;
+            }
+        })
     }
 
     /// Adds a measurement guide to a layer and returns its index.
     pub fn add_guide(&mut self, rune_id: u64, layer_id: u64, guide: Guide) -> Option<usize> {
+        let index = self.layer(rune_id, layer_id)?.guides.len();
         self.snapshot();
-        let index = {
-            let layer = self.layer_mut(rune_id, layer_id)?;
-            layer.guides.push(guide);
-            layer.guides.len() - 1
-        };
-        self.dirty = true;
+        self.layer_mut(rune_id, layer_id)?.guides.push(guide);
+        self.refresh_dirty();
         Some(index)
     }
 
@@ -1008,7 +1305,8 @@ impl Document {
         true
     }
 
-    /// Sets the coordinate a guide measures on, as one undo step.
+    /// Sets the coordinate a guide measures on, a running edit
+    /// being one undo step.
     pub fn set_guide_position(
         &mut self,
         rune_id: u64,
@@ -1034,7 +1332,7 @@ impl Document {
         if (current - value).abs() < 1e-9 {
             return false;
         }
-        self.snapshot();
+        self.snapshot_coalesced(format!("guide-{rune_id}-{layer_id}-{index}"));
         if let Some(guide) = self
             .layer_mut(rune_id, layer_id)
             .and_then(|layer| layer.guides.get_mut(index))
@@ -1049,24 +1347,32 @@ impl Document {
         true
     }
 
-    /// Stores both metric keys of a rune and applies them immediately, all as
+    /// Stores the metric keys of a rune and applies them immediately, all as
     /// one undo step. Invalid keys are kept so the UI can explain them.
-    pub fn set_metric_keys(&mut self, rune_id: u64, width_key: &str, lsb_key: &str) -> bool {
+    pub fn set_metric_keys(
+        &mut self,
+        rune_id: u64,
+        width_key: &str,
+        lsb_key: &str,
+        rsb_key: &str,
+    ) -> bool {
         let Some(rune) = self.font.runes.iter().find(|rune| rune.id == rune_id) else {
             return false;
         };
         let width_key = width_key.trim();
         let lsb_key = lsb_key.trim();
-        if rune.width_key == width_key && rune.lsb_key == lsb_key {
+        let rsb_key = rsb_key.trim();
+        if rune.width_key == width_key && rune.lsb_key == lsb_key && rune.rsb_key == rsb_key {
             return false;
         }
         self.snapshot();
         if let Some(rune) = self.rune_mut(rune_id) {
             rune.width_key = width_key.to_string();
             rune.lsb_key = lsb_key.to_string();
+            rune.rsb_key = rsb_key.to_string();
         }
         self.font.apply_metric_keys();
-        self.dirty = true;
+        self.refresh_dirty();
         true
     }
 
@@ -1198,7 +1504,7 @@ impl Document {
         let mut paths = Vec::new();
         for index in &unique {
             match layer_state.shapes.get(*index) {
-                Some(Shape::Path { path }) if path.closed && path.nodes.len() >= 3 => {
+                Some(Shape::Path { path }) if path.is_fillable() => {
                     paths.push(path.clone());
                 }
                 _ => return None,
@@ -1245,7 +1551,7 @@ impl Document {
         selected.retain(|index| {
             matches!(
                 layer.shapes.get(*index),
-                Some(Shape::Path { path }) if path.closed && path.nodes.len() >= 3
+                Some(Shape::Path { path }) if path.is_fillable()
             )
         });
         let candidates: Vec<usize> = if selected.is_empty() {
@@ -1254,7 +1560,7 @@ impl Document {
                 .iter()
                 .enumerate()
                 .filter_map(|(index, shape)| match shape {
-                    Shape::Path { path } if path.closed && path.nodes.len() >= 3 => Some(index),
+                    Shape::Path { path } if path.is_fillable() => Some(index),
                     _ => None,
                 })
                 .collect()
@@ -1333,6 +1639,45 @@ impl Document {
         Some(result)
     }
 
+    /// Deletes nodes and whole components (selected as node 0). A closed path
+    /// that no longer encloses an area goes with its last nodes, because its
+    /// remains would be invisible but still count as a contour.
+    pub fn delete_nodes(
+        &mut self,
+        rune_id: u64,
+        layer_id: u64,
+        selection: &[(usize, usize)],
+    ) -> bool {
+        self.edit_layer(rune_id, layer_id, |layer| {
+            let mut index = 0;
+            layer.shapes.retain_mut(|shape| {
+                let shape_index = index;
+                index += 1;
+                let nodes: std::collections::HashSet<usize> = selection
+                    .iter()
+                    .filter(|(shape, _)| *shape == shape_index)
+                    .map(|(_, node)| *node)
+                    .collect();
+                if nodes.is_empty() {
+                    return true;
+                }
+                let Shape::Path { path } = shape else {
+                    return false;
+                };
+                let mut node = 0;
+                path.nodes.retain(|_| {
+                    node += 1;
+                    !nodes.contains(&(node - 1))
+                });
+                if path.closed {
+                    path.is_fillable()
+                } else {
+                    path.nodes.len() >= 2
+                }
+            });
+        })
+    }
+
     pub fn remove_anchor(&mut self, rune_id: u64, layer_id: u64, index: usize) -> bool {
         let present = self
             .layer(rune_id, layer_id)
@@ -1349,35 +1694,37 @@ impl Document {
         true
     }
 
+    /// Stores a copy of the active master layer and returns its id.
     pub fn add_backup_layer(&mut self, rune_id: u64) -> Option<u64> {
-        self.snapshot();
+        self.add_layer_copy(rune_id, LayerKind::Backup, "Backup")
+    }
+
+    fn add_layer_copy(&mut self, rune_id: u64, kind: LayerKind, label: &str) -> Option<u64> {
         let master = self.active_master;
-        if !self
-            .font
-            .masters
-            .iter()
-            .enumerate()
-            .any(|(i, _)| i == master)
-        {
-            return None;
-        }
+        let source = self.rune(rune_id)?.master_layer(master)?.clone();
+        self.snapshot();
         let id = self.font.take_id();
         let rune = self.rune_mut(rune_id)?;
-        let count = rune
+        let mut number = rune.layers.iter().filter(|l| l.kind == kind).count() + 1;
+        while rune
             .layers
             .iter()
-            .filter(|l| l.kind == LayerKind::Backup)
-            .count();
-        let mut layer = Layer::new_master(id, &format!("Backup {}", count + 1), master, 500.0);
-        layer.kind = LayerKind::Backup;
-        if let Some(master_layer) = rune.master_layer(master) {
-            layer.width = master_layer.width;
-            layer.lsb = master_layer.lsb;
-            layer.shapes = master_layer.shapes.clone();
-            layer.anchors = master_layer.anchors.clone();
+            .any(|l| l.name == format!("{label} {number}"))
+        {
+            number += 1;
+        }
+        let mut layer =
+            Layer::new_master(id, &format!("{label} {number}"), master, source.width);
+        layer.kind = kind;
+        layer.lsb = source.lsb;
+        layer.shapes = source.shapes;
+        layer.anchors = source.anchors;
+        layer.hints = source.hints;
+        if kind == LayerKind::Color {
+            layer.color = Some("#1ab84e".to_string());
         }
         rune.layers.push(layer);
-        self.dirty = true;
+        self.refresh_dirty();
         Some(id)
     }
 
@@ -1402,28 +1749,7 @@ impl Document {
     /// Adds a color layer cloned from the active master layer. Color layers are
     /// exported as COLR/CPAL layers and can carry their own outlines.
     pub fn add_color_layer(&mut self, rune_id: u64) -> Option<u64> {
-        let master = self.active_master;
-        self.snapshot();
-        let id = self.font.take_id();
-        let rune = self.rune_mut(rune_id)?;
-        let count = rune
-            .layers
-            .iter()
-            .filter(|l| l.kind == LayerKind::Color)
-            .count();
-        let mut layer = Layer::new_master(id, &format!("Color {}", count + 1), master, 500.0);
-        layer.kind = LayerKind::Color;
-        layer.color = Some("#1ab84e".to_string());
-        if let Some(master_layer) = rune.master_layer(master) {
-            layer.width = master_layer.width;
-            layer.lsb = master_layer.lsb;
-            layer.shapes = master_layer.shapes.clone();
-            layer.anchors = master_layer.anchors.clone();
-            layer.hints = master_layer.hints.clone();
-        }
-        rune.layers.push(layer);
-        self.dirty = true;
-        Some(id)
+        self.add_layer_copy(rune_id, LayerKind::Color, "Color")
     }
 
     /// Sets a color layer's solid fill. Invalid hex strings are rejected so a
@@ -1480,7 +1806,7 @@ impl Document {
         if layer.locked || index >= layer.hints.len() || layer.hints[index] == hint {
             return false;
         }
-        self.snapshot();
+        self.snapshot_coalesced(format!("hint-{rune_id}-{layer_id}-{index}"));
         if let Some(layer) = self.layer_mut(rune_id, layer_id) {
             layer.hints[index] = hint;
         }
@@ -1505,10 +1831,11 @@ impl Document {
 
     /// Replaces the whole font after a plugin ran. The caller is responsible
     /// for closing editor tabs that referenced the previous font.
-    pub fn replace_font(&mut self, font: Font) -> bool {
+    pub fn replace_font(&mut self, mut font: Font) -> bool {
         if font.masters.is_empty() {
             return false;
         }
+        font.repair();
         if self.font == font {
             return false;
         }
@@ -1525,57 +1852,6 @@ pub fn valid_hex_color(color: &str) -> bool {
     color.len() == 7
         && color.starts_with('#')
         && color[1..].chars().all(|c| c.is_ascii_hexdigit())
-}
-
-/// Appends the paths of `base`'s master layer, transformed into the parent
-/// coordinate space. Returns `false` when the base is missing or the nesting
-/// is too deep, so callers can leave the original component in place.
-fn collect_component_paths(
-    font: &Font,
-    base: &str,
-    master: usize,
-    transform: crate::model::Affine,
-    depth: usize,
-    out: &mut Vec<RPath>,
-) -> bool {
-    if depth > 8 {
-        return false;
-    }
-    let Some(rune) = font.rune_by_name(base) else {
-        return false;
-    };
-    let Some(layer) = rune.master_layer(master) else {
-        return false;
-    };
-    let mut paths = Vec::new();
-    for shape in &layer.shapes {
-        match shape {
-            Shape::Path { path } => {
-                let mut path = path.clone();
-                if !transform.is_identity() {
-                    path.transform(transform);
-                }
-                paths.push(path);
-            }
-            Shape::Component { component } => {
-                let Some(resolved) = component.resolved_transform_in(font, layer, master) else {
-                    return false;
-                };
-                if !collect_component_paths(
-                    font,
-                    &component.base,
-                    master,
-                    transform.mul(resolved),
-                    depth + 1,
-                    &mut paths,
-                ) {
-                    return false;
-                }
-            }
-        }
-    }
-    out.extend(paths);
-    true
 }
 
 #[cfg(test)]
@@ -1990,15 +2266,15 @@ mod tests {
         rune.layers.push(layer);
         font.runes.push(rune);
 
-        let mut paths = Vec::new();
-        assert!(collect_component_paths(
-            &font,
-            "nested",
-            0,
-            Affine::translate(100.0, 0.0),
-            0,
-            &mut paths,
-        ));
+        let mut outer = Layer::new_master(font.take_id(), "Regular", 0, 500.0);
+        outer.shapes = vec![Shape::Component {
+            component: Component {
+                base: "nested".to_string(),
+                transform: Affine::translate(100.0, 0.0),
+                ..Component::default()
+            },
+        }];
+        let paths = font.component_paths(&outer, 0, 0).unwrap();
         assert_eq!(paths.len(), 1);
         let (min, max) = paths[0].bbox().unwrap();
         assert_eq!(min, P::new(160.0, 260.0));
@@ -2142,6 +2418,7 @@ mod tests {
         font.kerning.push(KerningPair::glyph("A", "V", -80.0));
         font.kerning.push(KerningPair::group_pair("Left", "Right", -40.0));
 
+        font.sync_sidebearings();
         let mut doc = Document::new(font.clone());
         doc.active_master = bold;
         doc.save_as(&path).expect("complete document saves");
@@ -2809,22 +3086,205 @@ mod tests {
         assert_eq!(layer.guides[0].pos.y, 540.0);
     }
 
+    fn sidebearing(doc: &Document, name: &str) -> f64 {
+        let layer = doc.font.rune_by_name(name).unwrap().master_layer(0).unwrap();
+        doc.font.sidebearings(layer, 0).0
+    }
+
+    #[test]
+    fn changing_a_sidebearing_moves_the_outline_and_undoes_as_one_step() {
+        let mut doc = Document::new(build_demo_font());
+        let h = doc.rune_by_name_id("H");
+        let layer = doc.active_layer_id(h).unwrap();
+        let (lsb, rsb) = doc.font.sidebearings(doc.layer(h, layer).unwrap(), 0);
+        let width = doc.layer(h, layer).unwrap().width;
+        // Typing "75" reaches the document digit by digit.
+        assert!(doc.set_metric(h, layer, MetricField::Lsb, 7.0));
+        assert!(doc.set_metric(h, layer, MetricField::Lsb, 75.0));
+        doc.end_coalescing();
+        assert_eq!(doc.undo.len(), 1);
+        let after = doc.layer(h, layer).unwrap().clone();
+        assert_eq!(doc.font.sidebearings(&after, 0), (75.0, rsb));
+        assert!((after.width - (width + 75.0 - lsb)).abs() < 1e-9);
+
+        assert!(doc.set_metric(h, layer, MetricField::Rsb, rsb + 5.0));
+        doc.end_coalescing();
+        assert_eq!(doc.undo.len(), 2);
+        assert!(doc.undo() && doc.undo());
+        assert_eq!(doc.layer(h, layer).unwrap().width, width);
+        assert!(!doc.dirty);
+
+        // A value that ends where it started is not a step.
+        assert!(doc.set_metric(h, layer, MetricField::Width, width + 10.0));
+        assert!(doc.set_metric(h, layer, MetricField::Width, width));
+        doc.end_coalescing();
+        assert!(!doc.can_undo() && !doc.dirty);
+    }
+
+    #[test]
+    fn imported_documents_stay_unsaved_through_undo() {
+        let mut doc = Document::new(build_demo_font());
+        doc.mark_dirty();
+        doc.add_rune("extra", None);
+        assert!(doc.undo());
+        assert!(doc.dirty, "there is no file that holds this state");
+    }
+
+    #[test]
+    fn commands_without_effect_leave_no_undo_step() {
+        let mut doc = Document::new(build_demo_font());
+        let h = doc.rune_by_name_id("H");
+        let layer = doc.active_layer_id(h).unwrap();
+        assert!(!doc.tidy_paths(h, layer));
+        assert!(!doc.close_open_paths(h, layer));
+        doc.correct_path_direction(h, layer);
+        let steps = doc.undo.len();
+        assert!(!doc.correct_path_direction(h, layer), "already correct");
+        assert!(!doc.delete_nodes(h, layer, &[]));
+        assert_eq!(doc.delete_runes(&[987_654]), 0);
+        assert!(doc.duplicate_runes(&[987_654]).is_empty());
+        assert_eq!(doc.undo.len(), steps);
+    }
+
+    #[test]
+    fn correct_direction_winds_counters_against_their_contour() {
+        let mut doc = Document::new(build_demo_font());
+        let id = doc.add_rune("ring", None);
+        let layer = doc.active_layer_id(id).unwrap();
+        doc.add_ellipse(id, layer, 250.0, 250.0, 200.0, 200.0);
+        doc.add_ellipse(id, layer, 250.0, 250.0, 100.0, 100.0);
+        doc.correct_path_direction(id, layer);
+        let areas: Vec<f64> = doc
+            .layer(id, layer)
+            .unwrap()
+            .shapes
+            .iter()
+            .map(|shape| match shape {
+                Shape::Path { path } => path.signed_area(),
+                _ => unreachable!(),
+            })
+            .collect();
+        assert!(areas[0] > 0.0 && areas[1] < 0.0, "{areas:?}");
+    }
+
+    #[test]
+    fn tidying_keeps_the_handles_around_a_merged_point() {
+        let mut doc = Document::new(build_demo_font());
+        let id = doc.add_rune("tidy", None);
+        let layer = doc.active_layer_id(id).unwrap();
+        let mut path = RPath::ellipse(100.0, 100.0, 50.0, 50.0);
+        let mut first = path.nodes[1].clone();
+        let mut second = first.clone();
+        first.hout = P::ZERO;
+        second.hin = P::ZERO;
+        path.nodes[1] = first;
+        path.nodes.insert(2, second);
+        doc.add_path(id, layer, path).unwrap();
+        assert!(doc.tidy_paths(id, layer));
+        let Shape::Path { path } = &doc.layer(id, layer).unwrap().shapes[0] else {
+            unreachable!()
+        };
+        let round = RPath::ellipse(100.0, 100.0, 50.0, 50.0);
+        assert_eq!(path.nodes.len(), 4);
+        assert!((path.signed_area() - round.signed_area()).abs() < 1e-6);
+    }
+
+    #[test]
+    fn deleting_nodes_removes_contours_without_an_inside() {
+        let mut doc = Document::new(build_demo_font());
+        let id = doc.add_rune("square", None);
+        let layer = doc.active_layer_id(id).unwrap();
+        doc.add_rectangle(id, layer, 0.0, 0.0, 100.0, 100.0);
+        assert!(doc.delete_nodes(id, layer, &[(0, 0)]));
+        assert_eq!(doc.layer(id, layer).unwrap().shapes.len(), 1);
+        assert!(doc.delete_nodes(id, layer, &[(0, 0)]));
+        assert!(doc.layer(id, layer).unwrap().shapes.is_empty());
+    }
+
+    #[test]
+    fn duplicating_several_runes_is_one_step_and_keeps_code_points_unique() {
+        let mut doc = Document::new(build_demo_font());
+        let ids = [doc.rune_by_name_id("A"), doc.rune_by_name_id("H")];
+        let count = doc.font.runes.len();
+        let created = doc.duplicate_runes(&ids);
+        assert_eq!(created.len(), 2);
+        assert!(created.iter().all(|id| doc.rune(*id).unwrap().unicode.is_none()));
+        assert_eq!(doc.undo.len(), 1);
+        doc.copy_runes(&ids);
+        let pasted = doc.paste_runes();
+        assert!(pasted.iter().all(|id| doc.rune(*id).unwrap().unicode.is_none()));
+        assert!(doc.undo() && doc.undo());
+        assert_eq!(doc.font.runes.len(), count);
+    }
+
+    #[test]
+    fn renaming_updates_every_reference() {
+        let mut doc = Document::new(build_demo_font());
+        let period = doc.rune_by_name_id("period");
+        let a = doc.rune_by_name_id("A");
+        doc.set_kerning_entry(KerningPair::glyph("period", "A", -20.0));
+        doc.set_metric_keys(a, "=period+20", "", "");
+        doc.font.features.push(crate::model::FontFeature {
+            tag: "test".into(),
+            code: "sub period by periodcentered; # period\nsub [period @period] by A;".into(),
+        });
+        assert_eq!(doc.rename_rune(period, "dot").as_deref(), Some("dot"));
+        assert_eq!(doc.font.kerning_value("dot", "A"), -20.0);
+        assert_eq!(doc.rune(a).unwrap().width_key, "=dot+20");
+        assert_eq!(
+            doc.font.features.last().unwrap().code,
+            "sub dot by periodcentered; # period\nsub [dot @period] by A;"
+        );
+        let colon = doc.font.rune_by_name("colon").unwrap();
+        assert!(!doc
+            .font
+            .placed_paths(colon.master_layer(0).unwrap(), 0)
+            .is_empty());
+        assert!(doc.undo());
+        assert_eq!(doc.rune(a).unwrap().width_key, "=period+20");
+    }
+
+    #[test]
+    fn locked_runes_refuse_drawing_changes() {
+        let mut doc = Document::new(build_demo_font());
+        let h = doc.rune_by_name_id("H");
+        let layer = doc.active_layer_id(h).unwrap();
+        doc.edit_rune(h, |rune| rune.locked = true);
+        let before = doc.font.clone();
+        doc.add_rectangle(h, layer, 0.0, 0.0, 10.0, 10.0);
+        assert!(!doc.set_width(h, layer, 10.0));
+        doc.set_metrics(h, layer, 10.0, 10.0);
+        assert!(!doc.delete_nodes(h, layer, &[(0, 0)]));
+        assert_eq!(doc.font, before);
+    }
+
+    #[test]
+    fn damaged_documents_are_repaired_on_open() {
+        let mut font = build_demo_font();
+        let duplicate = font.runes[0].clone();
+        font.runes.push(duplicate);
+        font.next_id = 1;
+        font.repair();
+        let mut ids: Vec<u64> = font.runes.iter().map(|rune| rune.id).collect();
+        ids.sort_unstable();
+        ids.dedup();
+        assert_eq!(ids.len(), font.runes.len());
+        assert_ne!(font.runes[0].name, font.runes.last().unwrap().name);
+        assert!(font.runes.iter().all(|rune| rune.id < font.next_id));
+    }
+
     #[test]
     fn metric_keys_apply_immediately_as_one_undo_step() {
         let mut doc = Document::new(build_demo_font());
         let a_id = doc.rune_by_name_id("A");
         let h_id = doc.rune_by_name_id("H");
-        if let Some(h) = doc.rune_mut(h_id) {
-            for layer in &mut h.layers {
-                if layer.kind == LayerKind::Master {
-                    layer.lsb = 40.0;
-                }
-            }
-        }
-        assert!(doc.set_metric_keys(a_id, "=I", "=H"));
+        let h_layer = doc.active_layer_id(h_id).unwrap();
+        doc.font.set_layer_lsb(h_id, h_layer, 40.0);
+        let original = sidebearing(&doc, "A");
+        assert!(doc.set_metric_keys(a_id, "=I", "=H", ""));
+        assert_eq!(sidebearing(&doc, "A"), 40.0);
         let a = doc.rune(a_id).unwrap();
         assert_eq!(a.master_layer(0).unwrap().width, 182.0);
-        assert_eq!(a.master_layer(0).unwrap().lsb, 40.0);
         assert_eq!(a.width_key, "=I");
         assert_eq!(a.lsb_key, "=H");
         assert!(doc.dirty);
@@ -2832,15 +3292,18 @@ mod tests {
         assert!(doc.undo());
         let a = doc.rune(a_id).unwrap();
         assert_eq!(a.master_layer(0).unwrap().width, 600.0);
-        assert_eq!(a.master_layer(0).unwrap().lsb, 0.0);
+        assert_eq!(sidebearing(&doc, "A"), original);
         assert!(a.width_key.is_empty() && a.lsb_key.is_empty());
 
         assert!(doc.redo());
         let a = doc.rune(a_id).unwrap();
         assert_eq!(a.master_layer(0).unwrap().width, 182.0);
-        assert_eq!(a.master_layer(0).unwrap().lsb, 40.0);
+        assert_eq!(sidebearing(&doc, "A"), 40.0);
 
-        assert!(!doc.set_metric_keys(a_id, "=I", "=H"), "unchanged keys are a no-op");
+        assert!(
+            !doc.set_metric_keys(a_id, "=I", "=H", ""),
+            "unchanged keys are a no-op"
+        );
     }
 
     #[test]
@@ -2866,13 +3329,17 @@ mod tests {
         let a_id = doc.rune_by_name_id("A");
         let h_id = doc.rune_by_name_id("H");
         let h_layer = doc.active_layer_id(h_id).unwrap();
-        assert!(doc.set_metric_keys(a_id, "=H", "=H"));
+        assert!(doc.set_metric_keys(a_id, "=H", "=H", ""));
         assert_eq!(doc.rune(a_id).unwrap().master_layer(0).unwrap().width, 580.0);
 
         doc.set_metrics(h_id, h_layer, 700.0, 60.0);
         let a = doc.rune(a_id).unwrap().master_layer(0).unwrap();
         assert_eq!(a.width, 700.0, "width follows the edited source");
-        assert_eq!(a.lsb, 60.0, "lsb follows the edited source");
+        assert_eq!(
+            sidebearing(&doc, "A"),
+            60.0,
+            "lsb follows the edited source"
+        );
 
         doc.set_width(h_id, h_layer, 640.0);
         assert_eq!(doc.rune(a_id).unwrap().master_layer(0).unwrap().width, 640.0);
@@ -2883,7 +3350,7 @@ mod tests {
         let mut doc = Document::new(build_demo_font());
         let a_id = doc.rune_by_name_id("A");
         let h_id = doc.rune_by_name_id("H");
-        assert!(doc.set_metric_keys(a_id, "=H", ""));
+        assert!(doc.set_metric_keys(a_id, "=H", "", ""));
         let a = doc.rune(a_id).unwrap();
         assert_eq!(a.master_layer(0).unwrap().width, 580.0);
 
@@ -2904,46 +3371,5 @@ mod tests {
         );
         assert!(doc.undo());
         assert_eq!(doc.rune(a_id).unwrap().master_layer(0).unwrap().width, 600.0);
-    }
-}
-
-impl Document {
-    /// Deletes selected nodes. Paths left with fewer than two nodes are removed.
-    pub fn delete_nodes(&mut self, rune_id: u64, layer_id: u64, selection: &[(usize, usize)]) {
-        if selection.is_empty() {
-            return;
-        }
-        self.snapshot();
-        let mut remove_shapes = Vec::new();
-        if let Some(layer) = self.layer_mut(rune_id, layer_id) {
-            for (shape_index, shape) in layer.shapes.iter_mut().enumerate() {
-                if let Shape::Path { path } = shape {
-                    let mut nodes: Vec<usize> = selection
-                        .iter()
-                        .filter(|(s, _)| *s == shape_index)
-                        .map(|(_, n)| *n)
-                        .collect();
-                    nodes.sort_unstable();
-                    nodes.dedup();
-                    if nodes.is_empty() {
-                        continue;
-                    }
-                    let mut index = 0usize;
-                    path.nodes.retain(|_| {
-                        let keep = !nodes.contains(&index);
-                        index += 1;
-                        keep
-                    });
-                    if path.nodes.len() < 2 {
-                        remove_shapes.push(shape_index);
-                    }
-                }
-            }
-            remove_shapes.sort_unstable();
-            for index in remove_shapes.into_iter().rev() {
-                layer.shapes.remove(index);
-            }
-        }
-        self.dirty = true;
     }
 }

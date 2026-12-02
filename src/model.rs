@@ -1323,13 +1323,18 @@ pub struct Rune {
 pub enum MetricField {
     Width,
     Lsb,
+    Rsb,
 }
 
 impl MetricField {
-    fn value(self, layer: &Layer) -> f64 {
+    pub const ALL: [MetricField; 3] = [MetricField::Width, MetricField::Lsb, MetricField::Rsb];
+
+    /// The key a rune stores for this metric.
+    pub fn key(self, rune: &Rune) -> &str {
         match self {
-            MetricField::Width => layer.width,
-            MetricField::Lsb => layer.lsb,
+            MetricField::Width => rune.width_key.trim(),
+            MetricField::Lsb => rune.lsb_key.trim(),
+            MetricField::Rsb => rune.rsb_key.trim(),
         }
     }
 }
@@ -2529,12 +2534,9 @@ impl Font {
         let layer = rune
             .master_layer(master)
             .ok_or(MetricKeyError::UnknownTarget)?;
-        let key = match field {
-            MetricField::Width => rune.width_key.trim(),
-            MetricField::Lsb => rune.lsb_key.trim(),
-        };
+        let key = field.key(rune);
         if key.is_empty() {
-            return Ok(field.value(layer));
+            return Ok(self.metric_value(layer, master, field));
         }
         let key = MetricKey::parse(key)?;
         let target = self
@@ -2557,58 +2559,112 @@ impl Font {
         self.resolve_metric_key(rune_id, master, field, &mut Vec::new())
     }
 
-    /// Applies all width and LSB keys of every master layer. Values are resolved
-    /// from the state before any write, so chains do not depend on rune order.
-    /// Invalid, unknown or cyclic keys are left untouched and reported.
+    /// The current value of a metric. Sidebearings come from the outline.
+    pub fn metric_value(&self, layer: &Layer, master: usize, field: MetricField) -> f64 {
+        match field {
+            MetricField::Width => layer.width,
+            MetricField::Lsb => self.sidebearings(layer, master).0,
+            MetricField::Rsb => self.sidebearings(layer, master).1,
+        }
+    }
+
+    /// Applies all metric keys of every master layer. Invalid, unknown or cyclic
+    /// keys are left untouched and reported.
+    ///
+    /// A sidebearing key moves the outline and thereby changes the advance, so
+    /// the keys are applied in passes until nothing changes. A width key wins
+    /// over a right sidebearing key on the same rune.
     pub fn apply_metric_keys(&mut self) -> MetricKeyReport {
-        let mut updates = Vec::new();
+        const MAX_PASSES: usize = 4;
+        let mut changed = std::collections::HashSet::new();
         let mut unresolved = 0;
-        for rune in &self.runes {
-            let masters: Vec<usize> = rune
-                .layers
-                .iter()
-                .filter(|layer| layer.kind == LayerKind::Master)
-                .map(|layer| layer.master)
-                .collect();
-            for master in masters {
-                for field in [MetricField::Width, MetricField::Lsb] {
-                    match self.metric_key_state(rune.id, master, field) {
-                        Ok(value) => {
-                            let value = if field == MetricField::Width {
-                                value.max(0.0)
-                            } else {
-                                value
-                            };
-                            let current = rune
-                                .master_layer(master)
-                                .map(|layer| field.value(layer))
-                                .unwrap_or(value);
-                            if (current - value).abs() > 1e-9 {
-                                updates.push((rune.id, master, field, value));
-                            }
+        for _ in 0..MAX_PASSES {
+            let mut updates = Vec::new();
+            unresolved = 0;
+            for rune in &self.runes {
+                if MetricField::ALL.iter().all(|field| field.key(rune).is_empty()) {
+                    continue;
+                }
+                for layer in &rune.layers {
+                    if layer.kind != LayerKind::Master {
+                        continue;
+                    }
+                    for field in [MetricField::Lsb, MetricField::Rsb, MetricField::Width] {
+                        if field.key(rune).is_empty()
+                            || (field == MetricField::Rsb && !rune.width_key.trim().is_empty())
+                        {
+                            continue;
                         }
-                        Err(_) => unresolved += 1,
+                        match self.metric_key_state(rune.id, layer.master, field) {
+                            Ok(value) => {
+                                let value = if field == MetricField::Width {
+                                    value.max(0.0)
+                                } else {
+                                    value
+                                };
+                                let current = self.metric_value(layer, layer.master, field);
+                                if (current - value).abs() > 1e-6 {
+                                    updates.push((rune.id, layer.id, layer.master, field, value));
+                                }
+                            }
+                            Err(_) => unresolved += 1,
+                        }
                     }
                 }
             }
-        }
-        for (rune_id, master, field, value) in &updates {
-            if let Some(layer) = self
-                .runes
-                .iter_mut()
-                .find(|rune| rune.id == *rune_id)
-                .and_then(|rune| rune.master_layer_mut(*master))
-            {
-                match field {
-                    MetricField::Width => layer.width = *value,
-                    MetricField::Lsb => layer.lsb = *value,
-                }
+            if updates.is_empty() {
+                break;
+            }
+            for (rune_id, layer_id, master, field, value) in updates {
+                changed.insert((rune_id, master, field as u8));
+                self.set_layer_metric(rune_id, layer_id, field, value);
             }
         }
         MetricKeyReport {
-            changed: updates.len(),
+            changed: changed.len(),
             unresolved,
         }
+    }
+
+    /// Sets one metric of one layer and keeps the opposite side where it is.
+    pub fn set_layer_metric(
+        &mut self,
+        rune_id: u64,
+        layer_id: u64,
+        field: MetricField,
+        value: f64,
+    ) -> bool {
+        if field == MetricField::Lsb {
+            return self.set_layer_lsb(rune_id, layer_id, value);
+        }
+        let Some(layer) = self
+            .runes
+            .iter()
+            .find(|rune| rune.id == rune_id)
+            .and_then(|rune| rune.layers.iter().find(|layer| layer.id == layer_id))
+        else {
+            return false;
+        };
+        let width = match field {
+            MetricField::Rsb => {
+                layer.width + value - self.metric_value(layer, layer.master, MetricField::Rsb)
+            }
+            _ => value,
+        }
+        .max(0.0);
+        if (layer.width - width).abs() < 1e-9 {
+            return false;
+        }
+        let Some(layer) = self
+            .runes
+            .iter_mut()
+            .find(|rune| rune.id == rune_id)
+            .and_then(|rune| rune.layers.iter_mut().find(|layer| layer.id == layer_id))
+        else {
+            return false;
+        };
+        layer.width = width;
+        true
     }
 
     /// All layers of a rune that belong to the given master (master layer first,
@@ -2644,6 +2700,135 @@ impl Font {
             self.runes[i].layers.retain(|l| l.master < master_count);
         }
     }
+
+    /// Brings a font from outside (file, plug-in, import) into a state every
+    /// editor function can rely on: unique identifiers and names, a fresh id
+    /// counter, one master layer per master and matching axis coordinates.
+    pub fn repair(&mut self) {
+        let highest = self
+            .masters
+            .iter()
+            .map(|master| master.id)
+            .chain(self.instances.iter().map(|instance| instance.id))
+            .chain(self.runes.iter().map(|rune| rune.id))
+            .chain(
+                self.runes
+                    .iter()
+                    .flat_map(|rune| rune.layers.iter().map(|layer| layer.id)),
+            )
+            .max()
+            .unwrap_or(0);
+        self.next_id = self.next_id.max(highest.saturating_add(1)).max(1);
+
+        let mut ids = std::collections::HashSet::new();
+        let mut names = std::collections::HashSet::new();
+        let mut damaged = Vec::new();
+        for (index, rune) in self.runes.iter().enumerate() {
+            let mut layer_ids = std::collections::HashSet::new();
+            let id_ok = ids.insert(rune.id);
+            let name_ok = !rune.name.trim().is_empty() && names.insert(rune.name.clone());
+            let layers_ok = rune.layers.iter().all(|layer| layer_ids.insert(layer.id));
+            if !(id_ok && name_ok && layers_ok) {
+                damaged.push((index, id_ok, name_ok, layers_ok));
+            }
+        }
+        for (index, id_ok, name_ok, layers_ok) in damaged {
+            if !id_ok {
+                self.runes[index].id = self.take_id();
+            }
+            if !name_ok {
+                let name = self.runes[index].name.trim().to_string();
+                let base = if name.is_empty() {
+                    "rune".to_string()
+                } else {
+                    name
+                };
+                self.runes[index].name = self.unique_name(&base);
+            }
+            if !layers_ok {
+                for layer in 0..self.runes[index].layers.len() {
+                    let id = self.take_id();
+                    self.runes[index].layers[layer].id = id;
+                }
+            }
+        }
+
+        let defaults: Vec<f64> = self.axes.custom.iter().map(|axis| axis.default).collect();
+        for master in &mut self.masters {
+            master.custom_axis_values.truncate(defaults.len());
+            let known = master.custom_axis_values.len();
+            master.custom_axis_values.extend(&defaults[known..]);
+        }
+        self.repair_layers();
+    }
+
+    /// Renames a rune together with everything that refers to it by name:
+    /// components, kerning pairs, metric keys and feature code. Returns the
+    /// name that was actually used, or `None` when nothing changed.
+    pub fn rename_rune(&mut self, rune_id: u64, name: &str) -> Option<String> {
+        let name: String = name.split_whitespace().collect();
+        let index = self.runes.iter().position(|rune| rune.id == rune_id)?;
+        let old = self.runes[index].name.clone();
+        if name.is_empty() || name == old {
+            return None;
+        }
+        let name = self.unique_name(&name);
+        self.runes[index].name = name.clone();
+
+        let uses = |shape: &Shape| matches!(shape, Shape::Component { component } if component.base == old);
+        for index in 0..self.runes.len() {
+            if self.runes[index]
+                .layers
+                .iter()
+                .any(|layer| layer.shapes.iter().any(uses))
+            {
+                for layer in &mut self.runes[index].layers {
+                    for shape in &mut layer.shapes {
+                        if let Shape::Component { component } = shape {
+                            if component.base == old {
+                                component.base = name.clone();
+                            }
+                        }
+                    }
+                }
+            }
+            for field in MetricField::ALL {
+                let Ok(key) = MetricKey::parse(field.key(&self.runes[index])) else {
+                    continue;
+                };
+                if key.target != old {
+                    continue;
+                }
+                let text = if key.offset == 0.0 {
+                    format!("={name}")
+                } else {
+                    format!("={name}{:+}", key.offset)
+                };
+                let rune = &mut self.runes[index];
+                match field {
+                    MetricField::Width => rune.width_key = text,
+                    MetricField::Lsb => rune.lsb_key = text,
+                    MetricField::Rsb => rune.rsb_key = text,
+                }
+            }
+        }
+        if self.kerning.iter().any(|pair| {
+            (!pair.left_is_group && pair.left == old) || (!pair.right_is_group && pair.right == old)
+        }) {
+            for pair in &mut self.kerning {
+                if !pair.left_is_group && pair.left == old {
+                    pair.left = name.clone();
+                }
+                if !pair.right_is_group && pair.right == old {
+                    pair.right = name.clone();
+                }
+            }
+        }
+        for feature in &mut self.features {
+            feature.code = rename_in_feature_code(&feature.code, &old, &name);
+        }
+        Some(name)
+    }
 }
 
 // ---------------------------------------------------------------------------
@@ -2652,6 +2837,40 @@ impl Font {
 
 fn mix(a: f64, b: f64, t: f64) -> f64 {
     a + (b - a) * t
+}
+
+/// Replaces a glyph name in feature code. Class names, comments and keywords
+/// that merely look like the glyph name stay untouched.
+fn rename_in_feature_code(code: &str, old: &str, new: &str) -> String {
+    const KEYWORDS: &[&str] = &[
+        "sub", "substitute", "by", "from", "pos", "position", "feature", "lookup", "script",
+        "language", "ignore", "mark", "table", "include", "rsub", "enum", "anchor", "name",
+    ];
+    let is_name = |c: char| c.is_ascii_alphanumeric() || matches!(c, '.' | '_' | '-');
+    let mut out = String::with_capacity(code.len());
+    for line in code.split_inclusive('\n') {
+        let (text, comment) = line.split_at(line.find('#').unwrap_or(line.len()));
+        let mut rest = text;
+        let mut previous = ' ';
+        while let Some(first) = rest.chars().next() {
+            if !is_name(first) {
+                out.push(first);
+                previous = first;
+                rest = &rest[first.len_utf8()..];
+                continue;
+            }
+            let end = rest.find(|c| !is_name(c)).unwrap_or(rest.len());
+            let token = &rest[..end];
+            let replace = token == old
+                && previous != '@'
+                && (previous == '\\' || !KEYWORDS.contains(&token));
+            out.push_str(if replace { new } else { token });
+            previous = 'x';
+            rest = &rest[end..];
+        }
+        out.push_str(comment);
+    }
+    out
 }
 
 fn normalize_axis_tag(tag: &str) -> String {
@@ -4023,28 +4242,18 @@ mod tests {
 
     fn metric_font() -> Font {
         let mut font = crate::demo::build_demo_font();
-        let h = font.rune_by_name("H").unwrap().id;
-        for layer in &mut font
-            .runes
-            .iter_mut()
-            .find(|rune| rune.id == h)
-            .unwrap()
-            .layers
-        {
-            if layer.kind == LayerKind::Master {
-                layer.lsb = 40.0;
-            }
-        }
+        let h = font.rune_by_name("H").unwrap();
+        let (id, layer) = (h.id, h.master_layer(0).unwrap().id);
+        let width = h.master_layer(0).unwrap().width;
+        font.set_layer_lsb(id, layer, 40.0);
+        font.set_layer_metric(id, layer, MetricField::Width, width);
         font
     }
 
     fn metric(font: &Font, name: &str, field: MetricField) -> f64 {
         let rune = font.rune_by_name(name).unwrap();
         let layer = rune.master_layer(0).unwrap();
-        match field {
-            MetricField::Width => layer.width,
-            MetricField::Lsb => layer.lsb,
-        }
+        font.metric_value(layer, 0, field)
     }
 
     #[test]
@@ -4091,10 +4300,11 @@ mod tests {
             let h = font.runes.iter_mut().find(|rune| rune.name == "H").unwrap();
             h.width_key = "=A".into();
         }
+        let width = metric(&font, "A", MetricField::Width);
         let report = font.apply_metric_keys();
         assert_eq!(report.changed, 0);
         assert_eq!(report.unresolved, 3, "cycle on A, cycle on H, bad syntax on A");
-        assert_eq!(metric(&font, "A", MetricField::Width), 600.0);
+        assert_eq!(metric(&font, "A", MetricField::Width), width);
         assert_eq!(metric(&font, "H", MetricField::Width), 580.0);
         assert_eq!(metric(&font, "A", MetricField::Lsb), 40.0);
         assert_eq!(
