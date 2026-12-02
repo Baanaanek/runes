@@ -6,7 +6,7 @@
 //! way round. The grid draws undrawn runes as ghost letters from the bundled
 //! sans-serif UI face.
 
-use std::collections::HashMap;
+use std::collections::{BTreeMap, HashMap, HashSet};
 
 use eframe::egui::{
     self, Align, Align2, Color32, CornerRadius, Layout, Margin, Pos2, Rect, ScrollArea, Sense,
@@ -18,7 +18,7 @@ use eframe::egui::scroll_area::ScrollBarVisibility;
 use crate::app::{Action, FontViewState, RunesApp};
 use crate::i18n::{script_label, sub_category_label, t, tn};
 use crate::icons::{self, Icon};
-use crate::model::{Category, Font, Rune};
+use crate::model::{Category, Font, LayerKind, Rune};
 use crate::render;
 use crate::theme::{self, ink, surface, Radius};
 use crate::tr;
@@ -233,7 +233,9 @@ fn sidebar(app: &mut RunesApp, ui: &mut Ui) {
             let total = font.runes.len();
             let all_active = app.font_view.category.is_none()
                 && app.font_view.sub_category.is_none()
-                && app.font_view.script.is_none();
+                && app.font_view.script.is_none()
+                && app.font_view.status.is_none()
+                && app.font_view.tag.is_none();
             section_header(ui, t("Categories"));
             if side_row(
                 ui,
@@ -247,9 +249,9 @@ fn sidebar(app: &mut RunesApp, ui: &mut Ui) {
             )
             .0
             {
-                app.font_view.category = None;
-                app.font_view.sub_category = None;
-                app.font_view.script = None;
+                let search = std::mem::take(&mut app.font_view.search);
+                app.font_view.show_all();
+                app.font_view.search = search;
             }
 
             for category in Category::ALL {
@@ -454,6 +456,47 @@ fn sidebar(app: &mut RunesApp, ui: &mut Ui) {
                             }
                         }
                     }
+                }
+            }
+
+            let incompatible = incompatible_runes(&font);
+            ui.add_space(theme::space::LG);
+            section_header(ui, t("Status"));
+            for status in Status::ALL {
+                let count = font.runes.iter().filter(|rune| status.matches(rune, &incompatible)).count();
+                let active = app.font_view.status == Some(status);
+                if count == 0 && !active {
+                    continue;
+                }
+                let style = RowStyle {
+                    icon: Some(status.icon()),
+                    count: Some(count),
+                    active,
+                    ..RowStyle::default()
+                };
+                if side_row(ui, &format!("sidebar.status.{status:?}"), status.label(), style).0 {
+                    app.font_view.status = (!active).then_some(status);
+                }
+            }
+            let tags = tags(&font);
+            // A filter whose last rune lost the tag would hide everything.
+            if app.font_view.tag.as_ref().is_some_and(|tag| !tags.contains_key(tag.as_str())) {
+                app.font_view.tag = None;
+            }
+            if !tags.is_empty() {
+                ui.add_space(theme::space::LG);
+                section_header(ui, t("Tags"));
+            }
+            for (tag, count) in tags {
+                let active = app.font_view.tag.as_deref() == Some(tag);
+                let style = RowStyle {
+                    icon: Some(Icon::Tag),
+                    count: Some(count),
+                    active,
+                    ..RowStyle::default()
+                };
+                if side_row(ui, &format!("sidebar.tag.{tag}"), tag, style).0 {
+                    app.font_view.tag = (!active).then(|| tag.to_string());
                 }
             }
 
@@ -780,7 +823,87 @@ pub fn ghost_char(name: &str, unicode: Option<u32>) -> Option<char> {
 }
 
 /// Filtered and ordered rune ids for the current view.
+/// How far a rune is, for the filter in the sidebar.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Status {
+    Drawn,
+    NotDrawn,
+    Incompatible,
+    NotExported,
+    Uppercase,
+    Lowercase,
+}
+
+impl Status {
+    pub const ALL: [Status; 6] = [
+        Status::Drawn,
+        Status::NotDrawn,
+        Status::Incompatible,
+        Status::NotExported,
+        Status::Uppercase,
+        Status::Lowercase,
+    ];
+
+    fn label(self) -> &'static str {
+        match self {
+            Status::Drawn => t("Drawn"),
+            Status::NotDrawn => t("Not drawn"),
+            Status::Incompatible => t("Masters do not fit"),
+            Status::NotExported => t("Not exported"),
+            Status::Uppercase => t("Uppercase"),
+            Status::Lowercase => t("Lowercase"),
+        }
+    }
+
+    fn icon(self) -> Icon {
+        match self {
+            Status::Drawn => Icon::Check,
+            Status::NotDrawn => Icon::Dot,
+            Status::Incompatible => Icon::Warning,
+            Status::NotExported => Icon::EyeOff,
+            Status::Uppercase | Status::Lowercase => Icon::Text,
+        }
+    }
+
+    fn matches(self, rune: &Rune, incompatible: &HashSet<u64>) -> bool {
+        let drawn = || {
+            let mut layers = rune.layers.iter();
+            layers.any(|layer| layer.kind == LayerKind::Master && !layer.shapes.is_empty())
+        };
+        let mut character = rune.codepoints().filter_map(char::from_u32);
+        match self {
+            Status::Drawn => drawn(),
+            // A space is finished without a drawing.
+            Status::NotDrawn => !drawn() && rune.category != Category::Separator,
+            Status::Incompatible => incompatible.contains(&rune.id),
+            Status::NotExported => !rune.export,
+            Status::Uppercase => character.any(char::is_uppercase),
+            Status::Lowercase => character.any(char::is_lowercase),
+        }
+    }
+}
+
+fn incompatible_runes(font: &Font) -> HashSet<u64> {
+    if font.masters.len() < 2 {
+        return HashSet::new();
+    }
+    font.compatibility_issues().into_iter().map(|(rune, _)| rune).collect()
+}
+
+/// Tags in use, with the number of runes that carry them.
+fn tags(font: &Font) -> BTreeMap<&str, usize> {
+    let mut tags = BTreeMap::new();
+    for tag in font.runes.iter().flat_map(|rune| &rune.tags) {
+        *tags.entry(tag.as_str()).or_insert(0) += 1;
+    }
+    tags
+}
+
 pub fn visible_runes(font: &Font, view: &FontViewState) -> Vec<u64> {
+    let incompatible = match view.status {
+        Some(Status::Incompatible) => incompatible_runes(font),
+        _ => HashSet::new(),
+    };
     let query = view.search.trim().to_lowercase();
     // A single character finds the rune that shows it.
     let character = {
@@ -804,6 +927,12 @@ pub fn visible_runes(font: &Font, view: &FontViewState) -> Vec<u64> {
                 if &rune.script != script {
                     return false;
                 }
+            }
+            if view.status.is_some_and(|status| !status.matches(rune, &incompatible)) {
+                return false;
+            }
+            if view.tag.as_ref().is_some_and(|tag| !rune.tags.contains(tag)) {
+                return false;
             }
             if query.is_empty() {
                 return true;

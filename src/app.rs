@@ -88,6 +88,8 @@ pub struct FontViewState {
     pub category: Option<crate::model::Category>,
     pub sub_category: Option<String>,
     pub script: Option<String>,
+    pub status: Option<ui::fontview::Status>,
+    pub tag: Option<String>,
     pub selected: Vec<u64>,
     pub grid_mode: usize,
     pub zoom: f32,
@@ -104,6 +106,16 @@ impl FontViewState {
             show_empty_cells: true,
             ..Default::default()
         }
+    }
+
+    /// Removes every filter, so that nothing is hidden.
+    pub fn show_all(&mut self) {
+        self.search.clear();
+        self.category = None;
+        self.sub_category = None;
+        self.script = None;
+        self.status = None;
+        self.tag = None;
     }
 
     pub fn selection_set(&self) -> HashSet<u64> {
