@@ -363,8 +363,13 @@ fn sidebar(app: &mut RunesApp, ui: &mut Ui) {
                         .0
                         {
                             app.font_view.category = Some(category);
-                            app.font_view.sub_category = None;
-                            app.font_view.script = Some(script);
+                            // The language intersects with an active
+                            // subcategory instead of discarding it.
+                            app.font_view.script = if active {
+                                None
+                            } else {
+                                Some(script)
+                            };
                         }
                     }
                 }
@@ -396,7 +401,11 @@ fn sidebar(app: &mut RunesApp, ui: &mut Ui) {
                     toggle_expanded(app, &key);
                 }
                 if clicked {
-                    app.font_view.script = Some(script.clone());
+                    app.font_view.script = if active {
+                        None
+                    } else {
+                        Some(script.clone())
+                    };
                 }
                 if open {
                     let mut categories: Vec<(Category, usize)> = Category::ALL
@@ -430,9 +439,17 @@ fn sidebar(app: &mut RunesApp, ui: &mut Ui) {
                         )
                         .0
                         {
-                            app.font_view.script = Some(script.clone());
+                            let category_changed =
+                                app.font_view.category != Some(category);
+                            app.font_view.script = if active {
+                                None
+                            } else {
+                                Some(script.clone())
+                            };
                             app.font_view.category = Some(category);
-                            app.font_view.sub_category = None;
+                            if category_changed {
+                                app.font_view.sub_category = None;
+                            }
                         }
                     }
                 }

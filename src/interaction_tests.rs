@@ -670,8 +670,24 @@ fn sidebar_filters_by_subcategory_and_combines_with_language() {
         "Spacing marks belong to another subcategory"
     );
 
-    // Collapse the category to reach Languages, then combine the subcategory
-    // with a writing system the way Glyphs intersects categories and languages.
+    // A language click inside the category intersects with the active
+    // subcategory; a second click clears only the language.
+    ui.click("sidebar.category.mark.Latin");
+    assert_eq!(ui.app.font_view.script.as_deref(), Some("Latin"));
+    assert_eq!(ui.app.font_view.sub_category.as_deref(), Some("Modifier"));
+    assert!(hits::get("rune.Vmod").is_some());
+    assert!(
+        hits::get("rune.primemod").is_none(),
+        "scriptless modifier is outside the Latin filter"
+    );
+    ui.click("sidebar.category.mark.Latin");
+    assert!(ui.app.font_view.script.is_none());
+    assert_eq!(ui.app.font_view.sub_category.as_deref(), Some("Modifier"));
+    ui.click("sidebar.category.mark.Latin");
+    assert_eq!(ui.app.font_view.script.as_deref(), Some("Latin"));
+
+    // Collapse the category to reach the global Languages tree. Its rows also
+    // toggle, and selecting one again combines it with the subcategory.
     ui.click("sidebar.category.mark.expand");
     assert!(!ui
         .app
@@ -679,20 +695,18 @@ fn sidebar_filters_by_subcategory_and_combines_with_language() {
         .expanded
         .contains(&"category.mark".to_string()));
     ui.click("sidebar.script.Latin");
+    assert!(ui.app.font_view.script.is_none());
+    assert_eq!(ui.app.font_view.sub_category.as_deref(), Some("Modifier"));
+    ui.click("sidebar.script.Latin");
     assert_eq!(ui.app.font_view.script.as_deref(), Some("Latin"));
     assert_eq!(
         ui.app.font_view.category,
         Some(crate::model::Category::Mark)
     );
     assert_eq!(ui.app.font_view.sub_category.as_deref(), Some("Modifier"));
-    assert!(hits::get("rune.Vmod").is_some());
-    assert!(
-        hits::get("rune.primemod").is_none(),
-        "scriptless modifier is outside the Latin filter"
-    );
 
     // Clicking the active subcategory again clears only that level, keeping
-    // the language that was selected in the other direction.
+    // the language.
     ui.click("sidebar.category.mark.expand");
     ui.click("sidebar.category.mark.sub.Modifier");
     assert_eq!(
