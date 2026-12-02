@@ -1086,27 +1086,13 @@ impl Document {
     /// Adds, updates or removes a kerning entry as one undo step. A glyph pair
     /// that overrides a group pair is the exception; flags mark group names.
     pub fn set_kerning_entry(&mut self, entry: KerningPair) -> bool {
-        let existing = self
-            .font
-            .kerning
-            .iter()
-            .find(|pair| {
-                pair.left == entry.left
-                    && pair.right == entry.right
-                    && pair.left_is_group == entry.left_is_group
-                    && pair.right_is_group == entry.right_is_group
-            })
-            .map(|pair| pair.value);
-        let unchanged = match existing {
-            Some(value) => (value - entry.value).abs() < 1e-9,
-            None => entry.value == 0.0,
-        };
-        if unchanged {
+        let mut font = self.font.clone();
+        if !font.set_kerning_entry(entry) {
             return false;
         }
         self.snapshot();
-        self.font.set_kerning_entry(entry);
-        self.dirty = true;
+        self.font = font;
+        self.refresh_dirty();
         true
     }
 
@@ -2743,6 +2729,18 @@ mod tests {
             "the demo exception still wins over the group"
         );
         assert!(doc.set_kerning_entry(KerningPair::glyph("T", "o", 0.0)));
+        assert_eq!(
+            doc.font.kerning_value("T", "o"),
+            0.0,
+            "zero is a real exception while a group pair applies"
+        );
+        let exception = doc
+            .font
+            .kerning
+            .iter()
+            .position(|pair| pair.left == "T" && pair.right == "o")
+            .unwrap();
+        assert!(doc.remove_kerning_entry(exception));
         assert_eq!(doc.font.kerning_value("T", "o"), -40.0);
 
         let group_index = doc

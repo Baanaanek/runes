@@ -1748,6 +1748,14 @@ impl KerningPair {
     pub fn is_group(&self) -> bool {
         self.left_is_group || self.right_is_group
     }
+
+    /// Whether both entries address the same pair, whatever their values.
+    pub fn same_key(&self, other: &KerningPair) -> bool {
+        self.left == other.left
+            && self.right == other.right
+            && self.left_is_group == other.left_is_group
+            && self.right_is_group == other.right_is_group
+    }
 }
 
 #[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
@@ -2423,34 +2431,55 @@ impl Font {
             .unwrap_or(0.0)
     }
 
-    /// Updates, inserts or removes (value 0) one entry. Returns `true` when the
-    /// font actually changed. Callers that need history snapshot first.
+    /// Updates, inserts or removes one entry. Returns `true` when the font
+    /// actually changed. Callers that need history snapshot first.
+    ///
+    /// Zero normally removes the entry. It is kept as an explicit exception
+    /// when a broader group pair would otherwise apply, because "no kerning
+    /// here" is a different statement than "use the group value".
     pub fn set_kerning_entry(&mut self, entry: KerningPair) -> bool {
-        let index = self.kerning.iter().position(|pair| {
-            pair.left == entry.left
-                && pair.right == entry.right
-                && pair.left_is_group == entry.left_is_group
-                && pair.right_is_group == entry.right_is_group
-        });
+        let index = self.kerning.iter().position(|pair| pair.same_key(&entry));
+        let redundant = entry.value == 0.0 && !self.overrides_group_kerning(&entry);
         match index {
-            Some(index) if entry.value == 0.0 => {
+            Some(index) if redundant => {
                 self.kerning.remove(index);
                 true
             }
+            Some(index) if self.kerning[index].value == entry.value => false,
             Some(index) => {
-                if self.kerning[index].value == entry.value {
-                    false
-                } else {
-                    self.kerning[index].value = entry.value;
-                    true
-                }
+                self.kerning[index].value = entry.value;
+                true
             }
-            None if entry.value != 0.0 => {
+            None if redundant => false,
+            None => {
                 self.kerning.push(entry);
                 true
             }
-            None => false,
         }
+    }
+
+    /// Whether a less specific entry with a value applies to the same pair.
+    fn overrides_group_kerning(&self, entry: &KerningPair) -> bool {
+        let groups = |name: &str, is_group: bool, left: bool| {
+            let mut names = vec![(name.to_string(), is_group)];
+            if !is_group {
+                let group = self.kerning_group_name(name, left);
+                if !group.is_empty() {
+                    names.push((group, true));
+                }
+            }
+            names
+        };
+        let lefts = groups(&entry.left, entry.left_is_group, true);
+        let rights = groups(&entry.right, entry.right_is_group, false);
+        lefts.iter().any(|(left, left_group)| {
+            rights.iter().any(|(right, right_group)| {
+                (*left_group, *right_group) != (entry.left_is_group, entry.right_is_group)
+                    && self
+                        .kerning_entry(left, right, *left_group, *right_group)
+                        .is_some_and(|pair| pair.value != 0.0)
+            })
+        })
     }
 
     pub fn remove_kerning_at(&mut self, index: usize) -> Option<KerningPair> {
@@ -3252,8 +3281,18 @@ mod tests {
         );
         assert!(!font.kerning_entry_for("T", "o").unwrap().is_group());
 
-        // Delete the exception: the group pair applies now.
+        // Zero is an exception of its own while a group pair applies.
         assert!(font.set_kerning_entry(KerningPair::glyph("T", "o", 0.0)));
+        assert_eq!(font.kerning_value("T", "o"), 0.0);
+        assert!(!font.kerning_entry_for("T", "o").unwrap().is_group());
+
+        // Removing the exception brings the group pair back.
+        let index = font
+            .kerning
+            .iter()
+            .position(|pair| !pair.is_group())
+            .unwrap();
+        assert!(font.remove_kerning_at(index).is_some());
         assert_eq!(font.kerning_value("T", "o"), -40.0);
         assert!(font.kerning_entry_for("T", "o").unwrap().is_group());
 
@@ -3266,13 +3305,12 @@ mod tests {
             right_is_group: true,
         });
         assert_eq!(font.kerning_value("T", "o"), -25.0);
-        assert!(font.set_kerning_entry(KerningPair {
-            left: "T".into(),
-            right: "Round".into(),
-            value: 0.0,
-            left_is_group: false,
-            right_is_group: true,
-        }));
+        let index = font
+            .kerning
+            .iter()
+            .position(|pair| pair.left == "T" && pair.right == "Round")
+            .unwrap();
+        font.remove_kerning_at(index);
 
         // A group/glyph pair is likewise more specific.
         font.set_kerning_entry(KerningPair {
