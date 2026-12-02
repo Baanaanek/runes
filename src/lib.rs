@@ -17,6 +17,7 @@ pub mod opentype;
 pub mod plugins;
 pub mod render;
 pub mod store;
+pub mod shared;
 pub mod theme;
 pub mod ufo;
 pub mod ui;

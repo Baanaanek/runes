@@ -6,6 +6,8 @@
 
 use serde::{Deserialize, Serialize};
 
+use crate::shared::Shared;
+
 pub const FORMAT_VERSION: u32 = 4;
 pub const FILE_EXTENSION: &str = "runes";
 
@@ -1246,7 +1248,7 @@ pub struct Rune {
     #[serde(default, skip_serializing_if = "String::is_empty")]
     pub lsb_key: String,
     pub locked: bool,
-    pub layers: Vec<Layer>,
+    pub layers: Shared<Layer>,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -1335,7 +1337,7 @@ impl Rune {
             width_key: String::new(),
             lsb_key: String::new(),
             locked: false,
-            layers: Vec::new(),
+            layers: Shared::new(),
         }
     }
 
@@ -1709,8 +1711,8 @@ pub struct Font {
     pub masters: Vec<Master>,
     #[serde(default)]
     pub instances: Vec<Instance>,
-    pub runes: Vec<Rune>,
-    pub kerning: Vec<KerningPair>,
+    pub runes: Shared<Rune>,
+    pub kerning: Shared<KerningPair>,
     pub next_id: u64,
 }
 
@@ -1762,8 +1764,8 @@ impl Font {
             features: Vec::new(),
             masters: Vec::new(),
             instances: Vec::new(),
-            runes: Vec::new(),
-            kerning: Vec::new(),
+            runes: Shared::new(),
+            kerning: Shared::new(),
             next_id: 1,
         };
         let master = Master::regular(font.take_id());
