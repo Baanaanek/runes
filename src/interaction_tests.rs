@@ -1556,6 +1556,86 @@ fn layers_between_the_masters_are_added_and_moved() {
 }
 
 #[test]
+fn the_text_preview_follows_the_drawing_and_the_design_space() {
+    let mut ui = Ui::new();
+    ui.open_demo();
+    {
+        let font = &mut ui.app.doc.as_mut().unwrap().font;
+        font.axes.weight = true;
+        font.masters[0].weight = 400.0;
+        let bold = font.duplicate_master(0).unwrap();
+        font.masters[bold].weight = 800.0;
+        font.masters[bold].name = "Heavy".to_string();
+    }
+    ui.key(Key::T, command_shift());
+    ui.frame();
+    assert!(ui.app.proof.open && ui.app.mode == Mode::Font);
+    ui.click("proof.text");
+    ui.key(Key::A, command());
+    ui.type_text("HoH/A q");
+    assert_eq!(ui.app.proof.text, "HoH/A q");
+    assert_eq!(ui.app.proof.location, [400.0]);
+    ui.click("proof.place.Heavy");
+    assert_eq!(ui.app.proof.location, [800.0]);
+    let axis = ui.hit("proof.axis.wght");
+    ui.click_at(Pos2::new(axis.left() + 3.0, axis.center().y), Modifiers::default());
+    assert!(ui.app.proof.location[0] < 500.0, "{:?}", ui.app.proof.location);
+
+    // A master that does not fit is named, and the preview goes on.
+    let font = &mut ui.app.doc.as_mut().unwrap().font;
+    let rune = font.runes.iter_mut().find(|rune| rune.name == "o").unwrap();
+    rune.master_layer_mut(1).unwrap().shapes.pop();
+    ui.frame();
+    ui.frame();
+    assert!(hits::get("proof.paper").is_some());
+
+    // The window belongs to the document and makes room for dialogs.
+    ui.app.actions.push(Action::FontInfo);
+    ui.frame();
+    ui.frame();
+    assert!(hits::get("proof.paper").is_none());
+    ui.key(Key::Escape, Modifiers::default());
+    ui.frame();
+    assert!(hits::get("proof.paper").is_some());
+}
+
+#[test]
+fn findings_lead_to_the_contour_and_can_be_fixed() {
+    let mut ui = Ui::new();
+    ui.open_demo();
+    {
+        let font = &mut ui.app.doc.as_mut().unwrap().font;
+        let rune = font.runes.iter_mut().find(|rune| rune.name == "H").unwrap();
+        let open = crate::model::RPath::new(
+            vec![
+                crate::model::Node::corner(0.0, 0.0),
+                crate::model::Node::corner(90.0, 0.0),
+                crate::model::Node::corner(90.0, 90.0),
+            ],
+            false,
+        );
+        if let crate::model::Shape::Path { path } = &mut rune.layers[0].shapes[0] {
+            path.reverse_direction();
+        }
+        rune.layers[0].shapes.push(crate::model::Shape::Path { path: open });
+    }
+    ui.app.actions.push(Action::CheckFont);
+    ui.frame();
+    ui.frame();
+    ui.click("check.OpenContour");
+    ui.click("check.OpenContour.0");
+    assert_eq!((ui.app.mode, ui.app.active_rune_name()), (Mode::Edit, "H".to_string()));
+    let last = ui.layer().shapes.len() - 1;
+    assert_eq!(selection(&ui), [(last, 0), (last, 1), (last, 2)]);
+
+    ui.click("check.fix.Direction");
+    assert!(hits::get("check.Direction").is_none(), "the list is up to date");
+    ui.key(Key::Z, command());
+    ui.frame();
+    assert!(hits::get("check.Direction").is_some());
+}
+
+#[test]
 fn control_tab_walks_through_the_tabs_both_ways() {
     let mut ui = Ui::new();
     ui.open_demo();

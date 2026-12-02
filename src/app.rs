@@ -337,6 +337,8 @@ pub enum Action {
     /// Copies the selected outlines, or the rune without a selection.
     Duplicate,
     DuplicateRune,
+    ShowProof,
+    CheckFont,
     Delete,
     SelectAll,
     Deselect,
@@ -409,6 +411,8 @@ pub struct RunesApp {
     screenshot_menu: Option<String>,
     pub dialogs: crate::fileio::FileDialogs,
     pub filter_values: ui::shaping::FilterValues,
+    pub proof: ui::windows::ProofState,
+    pub check: ui::windows::CheckState,
     /// Search text while a component is being added.
     pub component_query: Option<String>,
     /// What was copied last in this window.
@@ -532,6 +536,8 @@ impl RunesApp {
             screenshot_menu: std::env::var("RUNES_MENU").ok(),
             dialogs: crate::fileio::FileDialogs::Native,
             filter_values: Default::default(),
+            proof: Default::default(),
+            check: Default::default(),
             component_query: None,
             clipboard: None,
             recovery: None,
@@ -578,6 +584,42 @@ impl RunesApp {
             if let Some(doc) = self.doc.as_mut() {
                 doc.active_master = 0;
             }
+        }
+        if view == "proof" {
+            if let Some(doc) = self.doc.as_mut() {
+                let font = &mut doc.font;
+                font.axes.weight = true;
+                font.masters[0].weight = 400.0;
+                if let Some(bold) = font.duplicate_master(0) {
+                    font.masters[bold].name = "Bold".to_string();
+                    font.masters[bold].weight = 700.0;
+                    for layer in font.runes.iter_mut().filter_map(|rune| rune.master_layer_mut(bold)) {
+                        for shape in &mut layer.shapes {
+                            if let crate::model::Shape::Path { path } = shape {
+                                *path = crate::filters::offset_path(path, 24.0);
+                            }
+                        }
+                    }
+                }
+            }
+            self.proof.open = true;
+            self.proof.text = "Alle noe Hotel Anton: HnoH TAL".to_string();
+            self.proof.location = vec![610.0];
+            return;
+        }
+        if view == "check" {
+            if let Some(doc) = self.doc.as_mut() {
+                crate::glyphsets::apply_sets(&mut doc.font, &["basic-latin".to_string()]);
+                let rune = doc.font.runes.iter_mut().find(|rune| rune.name == "o");
+                if let Some(crate::model::Shape::Path { path }) =
+                    rune.and_then(|rune| rune.layers[0].shapes.first_mut())
+                {
+                    path.reverse_direction();
+                }
+            }
+            self.check.open = true;
+            self.check.expanded.insert(crate::check::Check::Direction);
+            return;
         }
         if view == "font-multi" {
             if let Some(doc) = &self.doc {
@@ -1413,7 +1455,7 @@ impl RunesApp {
     }
 
     /// Makes a document the open one and forgets the state of the last one.
-    fn adopt(&mut self, mut doc: Document) {
+    pub fn adopt(&mut self, mut doc: Document) {
         if self.workspace_lite() {
             doc.active_master = 0;
         }
@@ -1836,7 +1878,9 @@ impl RunesApp {
             } else if input.consume_key(Modifiers::CTRL, Key::Tab) {
                 actions.push(Action::NextTab);
             }
-            if input.consume_key(Modifiers::COMMAND, Key::T) {
+            if input.consume_key(Modifiers::COMMAND | Modifiers::SHIFT, Key::T) {
+                actions.push(Action::ShowProof);
+            } else if input.consume_key(Modifiers::COMMAND, Key::T) {
                 actions.push(Action::NextTab);
             }
             if input.consume_key(Modifiers::COMMAND | Modifiers::SHIFT, Key::W) {
@@ -2036,6 +2080,8 @@ impl RunesApp {
                 }
             }
             Action::DuplicateRune => self.duplicate_runes(),
+            Action::ShowProof => self.proof.open = self.doc.is_some() && !self.proof.open,
+            Action::CheckFont => self.check.open = self.doc.is_some() && !self.check.open,
             Action::Delete => {
                 self.delete_selection();
             }
@@ -3303,6 +3349,15 @@ impl RunesApp {
                     self.mode = Mode::Start;
                     ui.close();
                 }
+                let ready = self.doc.is_some() && self.mode != Mode::Start;
+                if menu_icon_item(ui, Icon::Text, t("Text Preview\tCtrl+Shift+T"), ready).clicked() {
+                    actions.push(Action::ShowProof);
+                    ui.close();
+                }
+                if menu_icon_item(ui, Icon::Check, t("Check Font"), ready).clicked() {
+                    actions.push(Action::CheckFont);
+                    ui.close();
+                }
                 if menu_icon_item(ui, Icon::PanelLeft, t("Toggle Sidebar"), true).clicked() {
                     self.show_sidebar = !self.show_sidebar;
                     ui.close();
@@ -3647,6 +3702,7 @@ impl RunesApp {
                 Mode::Kerning => ui::kerning::show(self, ui),
             });
 
+        ui::windows::show(self, ctx);
         ui::dialogs::show(self, ctx);
         self.show_status_toast(ctx);
 

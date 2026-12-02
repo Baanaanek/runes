@@ -139,10 +139,7 @@ pub fn show(app: &mut RunesApp, ctx: &egui::Context) {
                 let ids: Vec<String> = state.selected.iter().cloned().collect();
                 glyphsets::apply_sets(&mut font, &ids);
                 font.repair_layers();
-                app.doc = Some(Document::new(font));
-                app.mode = crate::app::Mode::Font;
-                app.font_view = crate::app::FontViewState::new();
-                app.editor = crate::app::EditorState::default();
+                app.adopt(Document::new(font));
                 app.notify(t("New document created"));
                 return;
             }
@@ -541,6 +538,7 @@ pub fn show(app: &mut RunesApp, ctx: &egui::Context) {
                         ("Duplicate", "Ctrl+D"),
                         ("Delete", "Del"),
                         ("Font View", "Ctrl+1"),
+                        ("Text Preview", "Ctrl+Shift+T"),
                         ("Next tab", "Ctrl+Tab"),
                         ("Close tab", "Ctrl+W"),
                         ("Zoom in / out", "Ctrl++ / Ctrl+-"),
@@ -2793,7 +2791,7 @@ fn notes_tab(ui: &mut Ui, font: &mut Font) {
     crate::ui::hits::record(ui, "fontinfo.notes", response.rect);
 }
 
-fn window_frame() -> egui::Frame {
+pub(crate) fn window_frame() -> egui::Frame {
     egui::Frame::new()
         .fill(surface::panel_raised())
         .stroke(Stroke::NONE)
