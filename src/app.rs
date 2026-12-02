@@ -516,6 +516,9 @@ impl RunesApp {
             // Documentation captures use the German UI regardless of local
             // preferences, so labels in docs stay consistent.
             crate::i18n::set_lang(crate::i18n::Lang::De);
+            // The capture overrides appearance and workspace; none of that
+            // may end up in the user's preferences.
+            app.prefs.persist = false;
             app.forced_quit = true;
             app.prefs.appearance = match std::env::var("RUNES_APPEARANCE").as_deref() {
                 Ok("dark") => theme::Appearance::Dark,

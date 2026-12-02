@@ -5950,4 +5950,34 @@ fn the_active_tool_chip_stays_inside_the_capsule() {
             );
         }
     }
+
+}
+#[test]
+fn appearance_and_workspace_chosen_in_the_preferences_survive_a_restart() {
+    let dir = std::env::temp_dir().join(format!(
+        "runes-prefs-ui-{}-{}",
+        std::process::id(),
+        crate::store::now_secs()
+    ));
+    let _ = std::fs::remove_dir_all(&dir);
+    let mut ui = Ui::new();
+    // The user's own preferences, but in a scratch folder.
+    ui.app.prefs = Preferences::load_from(&dir);
+    ui.app.actions.push(Action::Preferences);
+    ui.frame();
+    ui.frame();
+    ui.click("prefs.appearance.Dark");
+    ui.click("prefs.workspace.lite");
+
+    let restarted = Preferences::load_from(&dir);
+    assert_eq!(restarted.appearance, crate::theme::Appearance::Dark);
+    assert_eq!(restarted.workspace, crate::store::WorkspaceMode::Lite);
+
+    // The next start paints dark from its first frame.
+    let ctx = egui::Context::default();
+    let app = RunesApp::headless(&ctx, restarted);
+    let mut ui = Ui { ctx, app, time: 1.0, shapes: Vec::new() };
+    ui.frame();
+    assert!(crate::theme::is_dark() && ui.ctx.style().visuals.dark_mode);
+    let _ = std::fs::remove_dir_all(&dir);
 }

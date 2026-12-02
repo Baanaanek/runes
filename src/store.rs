@@ -51,9 +51,13 @@ pub struct Preferences {
     /// Full editor or the reduced Runes Lite workspace.
     #[serde(default)]
     pub workspace: WorkspaceMode,
-    /// Whether preferences may touch the disk. Tests disable this.
+    /// Whether preferences may touch the disk. Only `load` turns this on, so
+    /// preferences built in tests never overwrite the user's file.
     #[serde(skip)]
     pub persist: bool,
+    /// The folder the preferences were loaded from and are saved to.
+    #[serde(skip)]
+    dir: Option<PathBuf>,
 }
 
 fn default_true() -> bool {
@@ -73,7 +77,8 @@ impl Default for Preferences {
             language: crate::i18n::Lang::De,
             appearance: crate::theme::Appearance::Light,
             workspace: WorkspaceMode::Runes,
-            persist: true,
+            persist: false,
+            dir: None,
         }
     }
 }
@@ -96,18 +101,25 @@ pub fn app_data_dir() -> PathBuf {
     PathBuf::from(".runes")
 }
 
-fn preferences_path() -> PathBuf {
-    app_data_dir().join("preferences.json")
-}
+const PREFERENCES_FILE: &str = "preferences.json";
 
 impl Preferences {
+    /// The user's preferences. Changes to them are saved back.
     pub fn load() -> Self {
-        let path = preferences_path();
-        let Ok(text) = std::fs::read_to_string(&path) else {
-            return Self::default();
-        };
-        let mut prefs: Self = serde_json::from_str(&text).unwrap_or_default();
+        Self::load_from(&app_data_dir())
+    }
+
+    /// Preferences stored in `dir`; later saves write there again. A missing
+    /// or damaged file gives the defaults.
+    pub fn load_from(dir: &Path) -> Self {
+        let mut prefs: Self = std::fs::read_to_string(dir.join(PREFERENCES_FILE))
+            .ok()
+            .and_then(|text| serde_json::from_str(&text).ok())
+            .unwrap_or_default();
         prefs.recent.retain(|entry| !is_legacy_sample(entry));
+        // `persist` is not part of the file, so deserializing left it off.
+        prefs.persist = true;
+        prefs.dir = Some(dir.to_path_buf());
         prefs
     }
 
@@ -115,10 +127,9 @@ impl Preferences {
         if !self.persist {
             return;
         }
-        let dir = app_data_dir();
-        let _ = std::fs::create_dir_all(&dir);
+        let dir = self.dir.clone().unwrap_or_else(app_data_dir);
         if let Ok(text) = serde_json::to_string_pretty(self) {
-            let _ = std::fs::write(dir.join("preferences.json"), text);
+            let _ = crate::fileio::write_atomically(&dir.join(PREFERENCES_FILE), text.as_bytes());
         }
     }
 
@@ -278,9 +289,60 @@ mod tests {
     #[test]
     fn preferences_roundtrip() {
         let mut prefs = Preferences::default();
+        assert!(!prefs.persist, "preferences built in code never write to the profile");
         prefs.touch(Path::new("C:/tmp/Test.runes"), "Test");
         assert_eq!(prefs.recent.len(), 1);
         prefs.forget(Path::new("C:/tmp/Test.runes"));
         assert!(prefs.recent.is_empty());
+    }
+
+    /// A fresh folder for one test, never the user's profile.
+    fn scratch_dir(name: &str) -> PathBuf {
+        let dir = std::env::temp_dir()
+            .join(format!("runes-prefs-{}-{}-{name}", std::process::id(), now_secs()));
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(&dir).unwrap();
+        dir
+    }
+
+    #[test]
+    fn settings_survive_a_restart_and_keep_being_saved() {
+        let dir = scratch_dir("restart");
+        // First launch: no file yet.
+        let mut prefs = Preferences::load_from(&dir);
+        assert_eq!(prefs.appearance, crate::theme::Appearance::Light);
+        prefs.appearance = crate::theme::Appearance::Dark;
+        prefs.language = crate::i18n::Lang::En;
+        prefs.workspace = WorkspaceMode::Lite;
+        prefs.show_start_window = false;
+        prefs.node_size = 1.4;
+        prefs.save();
+
+        // Second launch reads the file back.
+        let mut prefs = Preferences::load_from(&dir);
+        assert_eq!(prefs.appearance, crate::theme::Appearance::Dark);
+        assert_eq!(prefs.language, crate::i18n::Lang::En);
+        assert_eq!(prefs.workspace, WorkspaceMode::Lite);
+        assert!(!prefs.show_start_window);
+        assert_eq!(prefs.node_size, 1.4);
+
+        // Changes made after a launch that found a file are saved too.
+        prefs.appearance = crate::theme::Appearance::System;
+        prefs.save();
+        let prefs = Preferences::load_from(&dir);
+        assert_eq!(prefs.appearance, crate::theme::Appearance::System);
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn damaged_preferences_fall_back_to_defaults_and_are_repaired() {
+        let dir = scratch_dir("damaged");
+        std::fs::write(dir.join(PREFERENCES_FILE), "{ not json").unwrap();
+        let mut prefs = Preferences::load_from(&dir);
+        assert_eq!(prefs.appearance, crate::theme::Appearance::Light);
+        prefs.appearance = crate::theme::Appearance::Dark;
+        prefs.save();
+        assert_eq!(Preferences::load_from(&dir).appearance, crate::theme::Appearance::Dark);
+        let _ = std::fs::remove_dir_all(&dir);
     }
 }
