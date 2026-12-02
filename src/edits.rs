@@ -2,6 +2,7 @@
 
 use std::collections::BTreeSet;
 
+use crate::check::turned_contours;
 use crate::document::{Document, SelectionSnapshot};
 use crate::drawing::{around, bounds, round_node, Selection};
 use crate::filters::{expand_stroke, offset_path, round_corners, simplify, Cap};
@@ -236,17 +237,7 @@ impl Document {
         // Outwards depends on the direction a contour should have, not on the
         // one it was drawn in.
         let turned: BTreeSet<usize> = match self.layer(rune_id, layer_id) {
-            Some(layer) => crate::render::layer_contours(&self.font, layer, layer.master)
-                .iter()
-                .filter(|contour| !contour.from_component && contour.closed)
-                .filter(|contour| match layer.shapes.get(contour.shape) {
-                    Some(Shape::Path { path }) => {
-                        (path.signed_area() > 0.0) != (contour.depth % 2 == 0)
-                    }
-                    _ => false,
-                })
-                .map(|contour| contour.shape)
-                .collect(),
+            Some(layer) => turned_contours(&self.font, layer).into_iter().collect(),
             None => return None,
         };
         let mut result = Vec::new();

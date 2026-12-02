@@ -3,6 +3,7 @@
 pub mod app;
 pub mod background;
 pub mod boolean;
+pub mod check;
 pub mod clipboard;
 pub mod demo;
 pub mod designspace;

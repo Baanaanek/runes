@@ -840,19 +840,7 @@ impl Document {
         let Some(layer) = self.layer(rune_id, layer_id) else {
             return false;
         };
-        let reverse: Vec<usize> =
-            crate::render::layer_contours(&self.font, layer, layer.master)
-                .iter()
-                .filter(|contour| !contour.from_component && contour.closed)
-                .filter_map(|contour| match layer.shapes.get(contour.shape) {
-                    Some(Shape::Path { path })
-                        if (path.signed_area() > 0.0) != (contour.depth % 2 == 0) =>
-                    {
-                        Some(contour.shape)
-                    }
-                    _ => None,
-                })
-                .collect();
+        let reverse = crate::check::turned_contours(&self.font, layer);
         self.edit_layer(rune_id, layer_id, |layer| {
             for index in reverse {
                 if let Some(Shape::Path { path }) = layer.shapes.get_mut(index) {
