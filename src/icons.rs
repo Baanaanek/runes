@@ -165,6 +165,10 @@ icon_table! {
     LineCapRound => "stroke-line-cap-round", '\u{e849}';
     StemHorizontal => "rectangle-horizontal", '\u{e376}';
     StemVertical => "rectangle-vertical", '\u{e377}';
+    RoundToGrid => "grid-2x2-check", '\u{e5e4}';
+    GuideHorizontal => "separator-horizontal", '\u{e1c8}';
+    GuideVertical => "separator-vertical", '\u{e1c9}';
+    Tidy => "brush-cleaning", '\u{e666}';
     Emoji => "smile", '\u{e164}';
     Script => "languages", '\u{e0fe}';
 }

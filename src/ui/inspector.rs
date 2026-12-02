@@ -854,7 +854,18 @@ pub fn edit_panel(app: &mut RunesApp, ui: &mut Ui) {
         }
 
         ui.add_space(theme::space::LG);
-        widgets::section_label_icon(ui, Icon::Node, t("Contours"));
+        ui.horizontal(|ui| {
+            widgets::section_label_icon(ui, Icon::Node, t("Contours"));
+            ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
+                let ready = layer.as_ref().is_some_and(|layer| !layer.shapes.is_empty());
+                if command_button(ui, Icon::CorrectDirection, t("Correct direction"), "inspector.correct_direction", ready, 24.0) {
+                    app.actions.push(Action::CorrectDirection);
+                }
+                if command_button(ui, Icon::Tidy, t("Tidy up"), "inspector.tidy", ready, 24.0) {
+                    app.actions.push(Action::TidyPaths);
+                }
+            });
+        });
         if let Some(layer) = &layer {
             let selected_shapes: Vec<usize> = {
                 let mut shapes: Vec<usize> =
@@ -903,7 +914,25 @@ pub fn edit_panel(app: &mut RunesApp, ui: &mut Ui) {
         if !lite {
             if let Some(active) = &layer {
                 ui.add_space(theme::space::LG);
-                widgets::section_label_icon(ui, Icon::Hinting, t("Hinting"));
+                let (x, y) = active
+                    .bbox()
+                    .map(|(min, max)| ((min.x + max.x) * 0.5, (min.y + max.y) * 0.5))
+                    .unwrap_or((0.0, 0.0));
+                let mut add = None;
+                ui.horizontal(|ui| {
+                    widgets::section_label_icon(ui, Icon::Hinting, t("Hinting"));
+                    ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
+                        if command_button(ui, Icon::StemVertical, t("Add V stem"), "inspector.hint.add_v", true, 24.0) {
+                            add = Some(Hint::new(HintAxis::Vertical, x, 50.0));
+                        }
+                        if command_button(ui, Icon::StemHorizontal, t("Add H stem"), "inspector.hint.add_h", true, 24.0) {
+                            add = Some(Hint::new(HintAxis::Horizontal, y, 50.0));
+                        }
+                    });
+                });
+                if let (Some(hint), Some(doc)) = (add, app.doc.as_mut()) {
+                    doc.add_hint(tab.rune_id, active.id, hint);
+                }
                 let mut remove = None;
                 if active.hints.is_empty() {
                     ui.label(
@@ -960,35 +989,6 @@ pub fn edit_panel(app: &mut RunesApp, ui: &mut Ui) {
                         doc.remove_hint(tab.rune_id, active.id, index);
                     }
                 }
-                let (x, y) = active
-                    .bbox()
-                    .map(|(min, max)| ((min.x + max.x) * 0.5, (min.y + max.y) * 0.5))
-                    .unwrap_or((0.0, 0.0));
-                ui.horizontal(|ui| {
-                    let horizontal =
-                        widgets::button(ui, t("Add H stem"), widgets::ButtonKind::Secondary);
-                    crate::ui::hits::record(ui, "inspector.hint.add_h", horizontal.rect);
-                    if horizontal.clicked() {
-                        if let Some(doc) = app.doc.as_mut() {
-                            doc.add_hint(
-                                tab.rune_id,
-                                active.id,
-                                Hint::new(HintAxis::Horizontal, y, 50.0),
-                            );
-                        }
-                    }
-                    let vertical = widgets::button(ui, t("Add V stem"), widgets::ButtonKind::Secondary);
-                    crate::ui::hits::record(ui, "inspector.hint.add_v", vertical.rect);
-                    if vertical.clicked() {
-                        if let Some(doc) = app.doc.as_mut() {
-                            doc.add_hint(
-                                tab.rune_id,
-                                active.id,
-                                Hint::new(HintAxis::Vertical, x, 50.0),
-                            );
-                        }
-                    }
-                });
             }
         }
 
@@ -1014,15 +1014,6 @@ pub fn edit_panel(app: &mut RunesApp, ui: &mut Ui) {
             master,
         );
 
-        ui.add_space(theme::space::MD);
-        ui.horizontal(|ui| {
-            if widgets::button(ui, t("Tidy up"), widgets::ButtonKind::Ghost).clicked() {
-                app.actions.push(Action::TidyPaths);
-            }
-            if widgets::button(ui, t("Correct direction"), widgets::ButtonKind::Ghost).clicked() {
-                app.actions.push(Action::CorrectDirection);
-            }
-        });
         ui.add_space(theme::space::XL);
     });
 }
@@ -1506,6 +1497,7 @@ fn guides_section(
     }
     let selected = app.editor.current().and_then(|tab| tab.guide);
     let mut remove = false;
+    let mut add = None;
     ui.horizontal(|ui| {
         widgets::section_label_icon(ui, Icon::Guides, t("Guides"));
         ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
@@ -1514,8 +1506,17 @@ fn guides_section(
             {
                 remove = true;
             }
+            if command_button(ui, Icon::GuideVertical, t("Add vertical guide"), "inspector.guide.add_v", true, 24.0) {
+                add = Some(Guide::vertical(layer.width * 0.5));
+            }
+            if command_button(ui, Icon::GuideHorizontal, t("Add horizontal guide"), "inspector.guide.add_h", true, 24.0) {
+                add = Some(Guide::horizontal(font.master_at(master).ascender));
+            }
         });
     });
+    if let Some(guide) = add {
+        add_guide_at(app, rune_id, layer_id, guide);
+    }
     if remove {
         if let Some(index) = selected {
             if let Some(doc) = app.doc.as_mut() {
@@ -1527,32 +1528,6 @@ fn guides_section(
         }
         return;
     }
-
-    ui.horizontal(|ui| {
-        let hint = t("Click: horizontal guide · Shift-click: vertical guide");
-        if widgets::button(ui, t("Horizontal"), widgets::ButtonKind::Secondary)
-            .on_hover_text(hint)
-            .clicked()
-        {
-            add_guide_at(
-                app,
-                rune_id,
-                layer_id,
-                Guide::horizontal(font.master_at(master).ascender),
-            );
-        }
-        if widgets::button(ui, t("Vertical"), widgets::ButtonKind::Secondary)
-            .on_hover_text(hint)
-            .clicked()
-        {
-            add_guide_at(
-                app,
-                rune_id,
-                layer_id,
-                Guide::vertical(layer.width * 0.5),
-            );
-        }
-    });
 
     let guides = layer.guides.clone();
     if guides.is_empty() {
@@ -1936,7 +1911,7 @@ pub fn tool_button(ui: &mut Ui, icon: Icon, label: &str, hit: &str, enabled: boo
     command_button(ui, icon, label, &format!("selection.{hit}"), enabled, 28.0)
 }
 
-fn command_button(
+pub(crate) fn command_button(
     ui: &mut Ui,
     icon: Icon,
     tooltip: &str,
