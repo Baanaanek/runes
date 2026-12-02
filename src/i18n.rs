@@ -1252,6 +1252,18 @@ const DE: &[(&str, &str)] = &[
     ("Kerning and anchors are written directly, without code.", "Kerning und Anker werden direkt geschrieben, ohne Code."),
     ("Parameters override calculated values in exported fonts: vendorID, fsType, panose, weightClass, widthClass, typoAscender, typoDescender, typoLineGap, hheaAscender, hheaDescender, hheaLineGap, winAscent, winDescent, underlinePosition, underlineThickness, strikeoutPosition, strikeoutSize, postscriptFontName, trademark, manufacturer, vendorURL, licenseURL, description, sampleText.", "Parameter ersetzen berechnete Werte in exportierten Schriften: vendorID, fsType, panose, weightClass, widthClass, typoAscender, typoDescender, typoLineGap, hheaAscender, hheaDescender, hheaLineGap, winAscent, winDescent, underlinePosition, underlineThickness, strikeoutPosition, strikeoutSize, postscriptFontName, trademark, manufacturer, vendorURL, licenseURL, description, sampleText."),
     ("No hints. Add a stem to keep its edges sharp at small sizes.", "Keine Hints. Füge einen Stamm hinzu, damit seine Kanten in kleinen Größen scharf bleiben."),
+    ("The file is not valid XML.", "Die Datei ist kein gültiges XML."),
+    ("The property list is empty.", "Die Property-List ist leer."),
+    ("A property list contains a value without a key.", "Eine Property-List enthält einen Wert ohne Schlüssel."),
+    ("The property list contains the unknown element {}.", "Die Property-List enthält das unbekannte Element {}."),
+    ("The file does not contain a glyph.", "Die Datei enthält keine Glyphe."),
+    ("{} already exists. Choose another folder.", "{} gibt es bereits. Wähle einen anderen Ordner."),
+    ("The folder is not a UFO package and does not contain exactly one.", "Der Ordner ist kein UFO-Paket und enthält auch nicht genau eines."),
+    ("UFO version {} is not supported.", "UFO-Version {} wird nicht unterstützt."),
+    ("The UFO contains no glyphs.", "Das UFO enthält keine Glyphen."),
+    ("The UFO has no glyph layer.", "Das UFO hat keine Glyphenebene."),
+    ("The designspace does not contain any masters.", "Der Designspace enthält keine Master."),
+    ("{} has a different number of units per em than the other masters.", "{} hat eine andere Zahl von Einheiten pro Geviert als die übrigen Master."),
 ];
 
 #[cfg(test)]

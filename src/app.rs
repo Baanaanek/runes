@@ -530,7 +530,7 @@ impl RunesApp {
                 .join("Runes-Test.ufo");
             let _ = std::fs::remove_dir_all(&dir);
             if let Some(doc) = &self.doc {
-                if crate::ufo::export_ufo(&doc.font, doc.active_master, &dir).is_ok() {
+                if crate::ufo::export(&doc.font, &dir).is_ok() {
                     self.notify(tr!("Exported {} as UFO", "Runes-Test.ufo"));
                 }
             }
@@ -1560,7 +1560,7 @@ impl RunesApp {
         let Some(dir) = self.dialogs.pick_folder() else {
             return;
         };
-        match crate::ufo::import_ufo(&dir) {
+        match crate::ufo::import(&dir) {
             Ok(font) => {
                 let name = font.family_name.clone();
                 let mut doc = Document::new(font);
@@ -1587,12 +1587,12 @@ impl RunesApp {
         let Some(dir) = self.dialogs.pick_folder() else {
             return;
         };
-        match crate::ufo::export_ufo(&doc.font, doc.active_master, &dir) {
-            Ok(()) => {
-                let name = dir
+        match crate::ufo::export(&doc.font, &dir) {
+            Ok(target) => {
+                let name = target
                     .file_name()
                     .map(|name| name.to_string_lossy().to_string())
-                    .unwrap_or_else(|| dir.display().to_string());
+                    .unwrap_or_else(|| target.display().to_string());
                 self.notify(tr!("Exported {} as UFO", name));
             }
             Err(error) => self.notify(error),
