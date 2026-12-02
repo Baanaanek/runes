@@ -83,7 +83,7 @@ const RUNES_HANDBOOK: &[HandbookStep] = &[
     step(
         "First steps",
         "Create a document with the right characters",
-        "Choose New Document on the start window, or File → New Document while working. Pick a font name and tick the rune sets you need. Basic Latin is selected by default; Latin-1 and Latin Extended-A add Western and Central European accents, and Greek and Cyrillic add their alphabets. Use the search field to filter the sets, then press Create. Runes you do not draw yet appear in the grid as light ghost letters, so you can see the planned character set without drawing it first.",
+        "Choose New Document on the start window, or File → New Document while working. The sets are grouped by writing system: pick Latin, Greek, Cyrillic or Common on the left, then tick the sets you need on the right. Basic Latin is selected by default; Latin-1, Latin Extended-A, Latin Extended-B and Latin Extended Additional add accents, Vietnamese and special letters; IPA Extensions and Combining Diacritical Marks cover phonetic and accent work; Greek, Greek Extended, Cyrillic and Cyrillic Supplement add their alphabets. Use the search field to search across all scripts, then press Create. Runes you do not draw yet appear in the grid as light ghost letters, so you can see the planned character set without drawing it first.",
     ),
     step(
         "First steps",
@@ -108,7 +108,7 @@ const RUNES_HANDBOOK: &[HandbookStep] = &[
     step(
         "First steps",
         "How to change the writing system",
-        "The writing system is a filter, not a global mode. In the Font View sidebar, scroll to Languages and click a language to show only its runes; click it again or choose All Runes to clear it. You can also expand Categories with the chevron, where each category lists the writing systems that actually contain runes, and pick the pair you want. The current filter is repeated as the grid title, for example Letter, Latin. The Edit View always edits the selected rune's own writing system; there is no separate script switch inside the canvas. More writing-system sets are planned (see the roadmap in the documentation), because the built-in sets currently cover Latin, Latin-1, Latin Extended-A, Greek and Cyrillic.",
+        "The writing system is a filter, not a global mode. In the Font View sidebar, scroll to Languages and click a language to show only its runes; click it again or choose All Runes to clear it. You can also expand Categories with the chevron, where each category lists the writing systems that actually contain runes, and pick the pair you want. The current filter is repeated as the grid title, for example Letter, Latin. The Edit View always edits the selected rune's own writing system; there is no separate script switch inside the canvas. The built-in sets cover Basic Latin, Latin-1, Latin Extended-A/B and Additional, IPA, combining marks, Greek, Greek Extended, Cyrillic and Cyrillic Supplement. Punctuation, symbols and most combining marks are shared, so they intentionally carry no script and appear under All runes or their category; further Latin sets such as Extended-C/D/E remain on the roadmap.",
     ),
     step(
         "First steps",
@@ -342,7 +342,7 @@ const RUNES_HANDBOOK: &[HandbookStep] = &[
     step(
         "Reference",
         "Known limits and where the project is heading",
-        "Runes is Windows-first; the drawing, layout and export code is platform-neutral and Debian packaging exists, but Linux is not a supported desktop target yet. There is no dark mode, no automatic script detection and no built-in glyph coverage beyond the supplied rune sets. Smart components, bracket layers, alignment zones, OpenType feature generation, more writing systems and a searchable handbook are planned in the documentation's roadmap rather than pretending to exist today.",
+        "Runes is Windows-first; the drawing, layout and export code is platform-neutral and Debian packaging exists, but Linux is not a supported desktop target yet. There is no dark mode and no built-in glyph coverage beyond the supplied rune sets. Smart components, bracket layers, alignment zones, OpenType feature generation, additional script sets and a searchable handbook are planned in the documentation's roadmap rather than pretending to exist today.",
     ),
 ];
 

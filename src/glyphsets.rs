@@ -5,20 +5,33 @@
 
 use crate::model::{Category, Font, Layer, Rune};
 
+mod tables;
+
 #[derive(Clone)]
 pub struct Entry {
     cp: u32,
     name: String,
     category: Category,
+    /// Writing system of this glyph. Empty for shared glyphs (digits,
+    /// punctuation, symbols and most combining marks), as in Glyphs.
+    script: &'static str,
 }
 
 #[derive(Clone)]
 pub struct RuneSet {
     pub id: &'static str,
     pub name: &'static str,
+    /// Group used by the start window; entries may assign a different script.
     pub script: &'static str,
     pub description: &'static str,
     pub entries: Vec<Entry>,
+}
+
+/// Category and writing system derived from a Unicode code point.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct GlyphInfo {
+    pub category: Category,
+    pub script: &'static str,
 }
 
 impl RuneSet {
@@ -35,6 +48,18 @@ impl RuneSet {
             .filter_map(|entry| char::from_u32(entry.cp))
             .filter(|ch| !ch.is_control() && !ch.is_whitespace())
             .collect();
+        // Marks are shown on a dotted circle so the tile is not blank.
+        if self
+            .entries
+            .iter()
+            .all(|entry| entry.category == Category::Mark)
+        {
+            let mut out = vec!['\u{25CC}'];
+            if let Some(ch) = chars.first() {
+                out.push(*ch);
+            }
+            return out;
+        }
         // Prefer a representative triad: uppercase, lowercase, digit or symbol.
         let push = |out: &mut Vec<char>, ch: char| {
             if !out.contains(&ch) && out.len() < 3 {
@@ -65,6 +90,16 @@ fn e(cp: u32, name: &str, category: Category) -> Entry {
         cp,
         name: name.to_string(),
         category,
+        script: "",
+    }
+}
+
+fn es(cp: u32, name: &str, category: Category, script: &'static str) -> Entry {
+    Entry {
+        cp,
+        name: name.to_string(),
+        category,
+        script,
     }
 }
 
@@ -119,14 +154,14 @@ fn latin_basic() -> Vec<Entry> {
             "A", "B", "C", "D", "E", "F", "G", "H", "I", "J", "K", "L", "M", "N", "O", "P", "Q",
             "R", "S", "T", "U", "V", "W", "X", "Y", "Z",
         ][(cp - 0x41) as usize];
-        v.push(e(cp, name, Category::Letter));
+        v.push(es(cp, name, Category::Letter, "Latin"));
     }
     for cp in 0x61..=0x7Au32 {
         let name: &str = [
             "a", "b", "c", "d", "e", "f", "g", "h", "i", "j", "k", "l", "m", "n", "o", "p", "q",
             "r", "s", "t", "u", "v", "w", "x", "y", "z",
         ][(cp - 0x61) as usize];
-        v.push(e(cp, name, Category::Letter));
+        v.push(es(cp, name, Category::Letter, "Latin"));
     }
     v.sort_by_key(|x| x.cp);
     v
@@ -241,7 +276,11 @@ fn latin1() -> Vec<Entry> {
             0xA1 | 0xA7 | 0xAB | 0xBB | 0xBF | 0xB4 | 0xA8 | 0xB8 => Category::Punctuation,
             _ => Category::Letter,
         };
-        v.push(e(cp, name, category));
+        v.push(if category == Category::Letter {
+            es(cp, name, category, "Latin")
+        } else {
+            e(cp, name, category)
+        });
     }
     v
 }
@@ -281,8 +320,8 @@ fn greek() -> Vec<Entry> {
     ];
     let mut v = Vec::new();
     for (i, name) in upper.iter().enumerate() {
-        v.push(e(0x391 + i as u32, name, Category::Letter));
-        v.push(e(0x3B1 + i as u32, lower[i], Category::Letter));
+        v.push(es(0x391 + i as u32, name, Category::Letter, "Greek"));
+        v.push(es(0x3B1 + i as u32, lower[i], Category::Letter, "Greek"));
     }
     v.sort_by_key(|x| x.cp);
     v
@@ -296,11 +335,11 @@ fn cyrillic() -> Vec<Entry> {
     ];
     let mut v = Vec::new();
     for (i, name) in NAMES.iter().enumerate() {
-        v.push(e(0x410 + i as u32, name, Category::Letter));
+        v.push(es(0x410 + i as u32, name, Category::Letter, "Cyrillic"));
     }
     for (i, name) in NAMES.iter().enumerate() {
         let lower = name.to_lowercase();
-        v.push(e(0x430 + i as u32, &lower, Category::Letter));
+        v.push(es(0x430 + i as u32, &lower, Category::Letter, "Cyrillic"));
     }
     v.sort_by_key(|x| x.cp);
     v
@@ -366,9 +405,9 @@ fn extras() -> Vec<Entry> {
         .collect()
 }
 
-fn generated(start: u32, end: u32, category: Category) -> Vec<Entry> {
+fn generated(start: u32, end: u32, category: Category, script: &'static str) -> Vec<Entry> {
     (start..=end)
-        .map(|cp| e(cp, &format!("uni{:04X}", cp), category))
+        .map(|cp| es(cp, &format!("uni{:04X}", cp), category, script))
         .collect()
 }
 
@@ -410,7 +449,35 @@ pub fn all_sets() -> Vec<RuneSet> {
             name: "Latin Extended-A",
             script: "Latin",
             description: "Central European accents",
-            entries: generated(0x100, 0x17F, Category::Letter),
+            entries: generated(0x100, 0x17F, Category::Letter, "Latin"),
+        },
+        RuneSet {
+            id: "latin-ext-b",
+            name: "Latin Extended-B",
+            script: "Latin",
+            description: "African, phonetic and historic letters",
+            entries: tables::latin_ext_b(),
+        },
+        RuneSet {
+            id: "ipa",
+            name: "IPA Extensions",
+            script: "Latin",
+            description: "International Phonetic Alphabet",
+            entries: tables::ipa(),
+        },
+        RuneSet {
+            id: "combining",
+            name: "Combining Diacritical Marks",
+            script: "Common",
+            description: "Accents that attach to a base letter",
+            entries: tables::combining(),
+        },
+        RuneSet {
+            id: "latin-ext-add",
+            name: "Latin Extended Additional",
+            script: "Latin",
+            description: "Vietnamese and extended Latin",
+            entries: tables::latin_ext_add(),
         },
         RuneSet {
             id: "greek",
@@ -420,11 +487,25 @@ pub fn all_sets() -> Vec<RuneSet> {
             entries: greek(),
         },
         RuneSet {
+            id: "greek-ext",
+            name: "Greek Extended",
+            script: "Greek",
+            description: "Polytonic Greek",
+            entries: tables::greek_ext(),
+        },
+        RuneSet {
             id: "cyrillic",
             name: "Cyrillic",
             script: "Cyrillic",
             description: "Russian and Slavic letters",
             entries: cyrillic(),
+        },
+        RuneSet {
+            id: "cyrillic-supp",
+            name: "Cyrillic Supplement",
+            script: "Cyrillic",
+            description: "Additional Cyrillic letters",
+            entries: tables::cyrillic_supp(),
         },
         RuneSet {
             id: "punctuation",
@@ -451,21 +532,21 @@ pub fn all_sets() -> Vec<RuneSet> {
             name: "Arrows",
             script: "Common",
             description: "Directional arrows",
-            entries: generated(0x2190, 0x21FF, Category::Symbol),
+            entries: generated(0x2190, 0x21FF, Category::Symbol, ""),
         },
         RuneSet {
             id: "math",
             name: "Mathematical Operators",
             script: "Common",
             description: "Math symbols",
-            entries: generated(0x2200, 0x22FF, Category::Symbol),
+            entries: generated(0x2200, 0x22FF, Category::Symbol, ""),
         },
         RuneSet {
             id: "geometric",
             name: "Geometric Shapes",
             script: "Common",
             description: "Squares, circles and polygons",
-            entries: generated(0x25A0, 0x25FF, Category::Symbol),
+            entries: generated(0x25A0, 0x25FF, Category::Symbol, ""),
         },
         RuneSet {
             id: "emoji",
@@ -481,10 +562,43 @@ pub fn set_by_id(id: &str) -> Option<RuneSet> {
     all_sets().into_iter().find(|s| s.id == id)
 }
 
-pub fn category_for(cp: u32) -> Category {
+/// Looks up the category and script of a code point in the built-in glyph
+/// database. Combining blocks that are not part of a bundled set are still
+/// recognised as marks, but stay script-neutral like in Glyphs.
+pub fn glyph_info(cp: u32) -> Option<GlyphInfo> {
+    static DATABASE: std::sync::OnceLock<std::collections::HashMap<u32, GlyphInfo>> =
+        std::sync::OnceLock::new();
+    let database = DATABASE.get_or_init(|| {
+        let mut map = std::collections::HashMap::new();
+        for set in all_sets() {
+            for entry in set.entries {
+                map.entry(entry.cp).or_insert(GlyphInfo {
+                    category: entry.category,
+                    script: entry.script,
+                });
+            }
+        }
+        map
+    });
+    if let Some(info) = database.get(&cp) {
+        return Some(*info);
+    }
     match cp {
-        0x20 | 0xA0 | 0x2000..=0x200F | 0x2028..=0x202F | 0x205F | 0x3000 => Category::Separator,
-        _ => Category::Other,
+        0x1AB0..=0x1AFF | 0x1DC0..=0x1DFF | 0x20D0..=0x20FF | 0xFE20..=0xFE2F => Some(GlyphInfo {
+            category: Category::Mark,
+            script: "",
+        }),
+        _ => None,
+    }
+}
+
+/// Fills category and script from the glyph database when the rune carries a
+/// known Unicode value. Shared glyphs intentionally end up without a script.
+pub fn assign_unicode_info(rune: &mut Rune) {
+    let Some(cp) = rune.unicode else { return };
+    if let Some(info) = glyph_info(cp) {
+        rune.category = info.category;
+        rune.script = info.script.to_string();
     }
 }
 
@@ -503,7 +617,7 @@ pub fn apply_sets(font: &mut Font, set_ids: &[String]) {
             }
             let mut rune = Rune::new(font.take_id(), entry.name.clone(), Some(entry.cp));
             rune.category = entry.category;
-            rune.script = set.script.to_string();
+            rune.script = entry.script.to_string();
             let width = if entry.cp == 0x20 { 250.0 } else { 500.0 };
             for (index, master) in font.masters.clone().iter().enumerate() {
                 let id = font.take_id();
@@ -559,5 +673,174 @@ mod tests {
         // Applying again does not duplicate.
         apply_sets(&mut font, &["basic-latin".to_string()]);
         assert_eq!(font.runes.len(), 95);
+    }
+
+    fn set(id: &str) -> RuneSet {
+        all_sets()
+            .into_iter()
+            .find(|set| set.id == id)
+            .unwrap_or_else(|| panic!("missing set {id}"))
+    }
+
+    fn entry(id: &str, cp: u32) -> Entry {
+        set(id)
+            .entries
+            .into_iter()
+            .find(|entry| entry.cp == cp)
+            .unwrap_or_else(|| panic!("missing U+{cp:04X} in {id}"))
+    }
+
+    #[test]
+    fn new_script_sets_match_the_glyphs_database() {
+        let counts = [
+            ("latin-ext-b", 208),
+            ("ipa", 96),
+            ("combining", 112),
+            ("latin-ext-add", 256),
+            ("greek-ext", 233),
+            ("cyrillic-supp", 48),
+        ];
+        for (id, count) in counts {
+            assert_eq!(set(id).count(), count, "set {id}");
+        }
+
+        let bstroke = entry("latin-ext-b", 0x0180);
+        assert_eq!(bstroke.name, "bstroke");
+        assert_eq!(bstroke.category, Category::Letter);
+        assert_eq!(bstroke.script, "Latin");
+
+        let alpha = entry("ipa", 0x0251);
+        assert_eq!(alpha.name, "alpha-latin", "IPA alpha stays distinct");
+        assert_eq!(alpha.script, "Latin");
+
+        let vietnamese = entry("latin-ext-add", 0x1EAD);
+        assert_eq!(vietnamese.name, "acircumflexdotbelow");
+        assert_eq!(vietnamese.category, Category::Letter);
+        assert_eq!(entry("latin-ext-add", 0x1E9E).name, "Germandbls");
+
+        let supplement = entry("cyrillic-supp", 0x0501);
+        assert_eq!(supplement.name, "komide-cy");
+        assert_eq!(supplement.script, "Cyrillic");
+
+        let greek_ext = set("greek-ext");
+        assert_eq!(
+            greek_ext
+                .entries
+                .iter()
+                .filter(|entry| entry.category == Category::Letter)
+                .count(),
+            218
+        );
+        assert_eq!(
+            greek_ext
+                .entries
+                .iter()
+                .filter(|entry| entry.category == Category::Mark)
+                .count(),
+            15
+        );
+        assert_eq!(
+            entry("greek-ext", 0x1FF7).name,
+            "omegaperispomeniypogegrammeni"
+        );
+        assert_eq!(entry("greek-ext", 0x1FBD).category, Category::Mark);
+    }
+
+    #[test]
+    fn combining_marks_are_marks_and_keep_their_scripts() {
+        let combining = set("combining");
+        assert!(combining
+            .entries
+            .iter()
+            .all(|entry| entry.category == Category::Mark));
+        assert_eq!(
+            combining
+                .entries
+                .iter()
+                .filter(|entry| entry.script.is_empty())
+                .count(),
+            95
+        );
+        assert_eq!(
+            combining
+                .entries
+                .iter()
+                .filter(|entry| entry.script == "Latin")
+                .count(),
+            13
+        );
+        assert_eq!(
+            combining
+                .entries
+                .iter()
+                .filter(|entry| entry.script == "Greek")
+                .count(),
+            4
+        );
+        assert_eq!(entry("combining", 0x0301).name, "acutecomb");
+        assert_eq!(entry("combining", 0x0301).script, "");
+        assert_eq!(entry("combining", 0x0342).script, "Greek");
+        assert_eq!(entry("combining", 0x0363).script, "Latin");
+
+        let sample: String = combining.sample_chars().into_iter().collect();
+        assert!(
+            sample.starts_with('\u{25CC}'),
+            "marks sit on a dotted circle"
+        );
+    }
+
+    #[test]
+    fn unicode_info_assigns_category_and_script_like_glyphs() {
+        let check = |cp, category, script| {
+            let info = glyph_info(cp).unwrap_or_else(|| panic!("missing U+{cp:04X}"));
+            assert_eq!(info.category, category, "category of U+{cp:04X}");
+            assert_eq!(info.script, script, "script of U+{cp:04X}");
+        };
+        check(0x41, Category::Letter, "Latin");
+        check(0x30, Category::Number, "");
+        check(0x2E, Category::Punctuation, "");
+        check(0x20AC, Category::Symbol, "");
+        check(0x1EAD, Category::Letter, "Latin");
+        check(0x1FF7, Category::Letter, "Greek");
+        check(0x0501, Category::Letter, "Cyrillic");
+        check(0x0301, Category::Mark, "");
+        check(0x0342, Category::Mark, "Greek");
+        check(0x1DC0, Category::Mark, "");
+        assert!(glyph_info(0xE000).is_none());
+    }
+
+    #[test]
+    fn applying_new_sets_keeps_categories_and_scripts() {
+        let mut font = Font::new("Test");
+        apply_sets(
+            &mut font,
+            &[
+                "combining".to_string(),
+                "latin-ext-add".to_string(),
+                "basic-latin".to_string(),
+            ],
+        );
+        assert_eq!(font.runes.len(), 112 + 256 + 95);
+        let acute = font
+            .runes
+            .iter()
+            .find(|rune| rune.unicode == Some(0x0301))
+            .unwrap();
+        assert_eq!(acute.category, Category::Mark);
+        assert!(acute.script.is_empty());
+        let vietnamese = font
+            .runes
+            .iter()
+            .find(|rune| rune.unicode == Some(0x1EAD))
+            .unwrap();
+        assert_eq!(vietnamese.category, Category::Letter);
+        assert_eq!(vietnamese.script, "Latin");
+        let digit = font
+            .runes
+            .iter()
+            .find(|rune| rune.unicode == Some(0x30))
+            .unwrap();
+        assert!(digit.script.is_empty(), "digits are shared between scripts");
+        assert_eq!(font.count_category(Category::Mark), 112);
     }
 }

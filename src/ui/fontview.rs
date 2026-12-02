@@ -834,7 +834,11 @@ fn grid(app: &mut RunesApp, ui: &mut Ui) {
                 let columns = ((ui.available_width() + gap) / (cell + gap))
                     .floor()
                     .max(1.0) as usize;
-                egui::Grid::new(("rune_grid", &group_label))
+                // Every group needs its own id: repeated script labels (for
+                // example several runs of shared glyphs) would otherwise share
+                // layout state and overlap their cells.
+                let grid_id = ids.first().copied().unwrap_or(0);
+                egui::Grid::new(("rune_grid", grid_id))
                     .num_columns(columns)
                     .spacing(Vec2::new(gap, gap))
                     .show(ui, |ui| {

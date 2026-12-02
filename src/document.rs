@@ -341,6 +341,7 @@ impl Document {
         let id = self.font.take_id();
         let mut rune = Rune::new(id, name, unicode);
         rune.script = "Custom".to_string();
+        crate::glyphsets::assign_unicode_info(&mut rune);
         for (index, master) in self.font.masters.clone().iter().enumerate() {
             let layer_id = self.font.take_id();
             rune.layers
@@ -1629,6 +1630,25 @@ mod tests {
         assert_eq!(doc.font.runes.len(), count);
         assert!(doc.redo());
         assert_eq!(doc.font.runes.len(), count + 1);
+    }
+
+    #[test]
+    fn adding_a_rune_assigns_unicode_metadata() {
+        let mut doc = Document::new(build_demo_font());
+        let vietnamese = doc.add_rune("vietnamese", Some(0x1EAD));
+        let rune = doc.rune(vietnamese).unwrap();
+        assert_eq!(rune.category, crate::model::Category::Letter);
+        assert_eq!(rune.script, "Latin");
+
+        let mark = doc.add_rune("acutecomb", Some(0x0301));
+        let rune = doc.rune(mark).unwrap();
+        assert_eq!(rune.category, crate::model::Category::Mark);
+        assert!(rune.script.is_empty(), "shared marks have no script");
+
+        let custom = doc.add_rune("custom", None);
+        let rune = doc.rune(custom).unwrap();
+        assert_eq!(rune.category, crate::model::Category::Other);
+        assert_eq!(rune.script, "Custom");
     }
 
     #[test]

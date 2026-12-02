@@ -198,6 +198,7 @@ pub fn import_font(path: &Path) -> Result<Font, String> {
             .unwrap_or(font.units_per_em * 0.5);
         let bbox = face.glyph_bounding_box(glyph);
         let mut rune = Rune::new(font.take_id(), name, unicodes.get(&gid).copied());
+        crate::glyphsets::assign_unicode_info(&mut rune);
         let mut layer = Layer::new_master(
             font.take_id(),
             &style,
@@ -243,6 +244,8 @@ mod tests {
         assert!(imported.runes.len() >= 8);
         let a = imported.rune_by_name("A").expect("A was imported");
         assert_eq!(a.unicode, Some(0x41));
+        assert_eq!(a.category, crate::model::Category::Letter);
+        assert_eq!(a.script, "Latin");
         let layer = a.master_layer(0).unwrap();
         assert!(!layer.shapes.is_empty());
         assert!(layer.width > 0.0);

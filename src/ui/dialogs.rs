@@ -3,8 +3,7 @@
 use std::collections::HashSet;
 
 use eframe::egui::{
-    self, Align, Align2, Id, Layout, Margin, Pos2, Rect, ScrollArea, Sense, Stroke,
-    Ui, Vec2,
+    self, Align, Align2, Id, Layout, Margin, Pos2, Rect, ScrollArea, Sense, Stroke, Ui, Vec2,
 };
 
 use crate::app::{Modal, PendingAction, RunesApp};
@@ -21,6 +20,8 @@ pub struct NewDocumentState {
     pub name: String,
     pub selected: HashSet<String>,
     pub search: String,
+    /// Script selected in the left pane of the set picker.
+    pub script: String,
 }
 
 impl NewDocumentState {
@@ -31,6 +32,7 @@ impl NewDocumentState {
             name: t("Untitled").to_string(),
             selected,
             search: String::new(),
+            script: "Latin".to_string(),
         }
     }
 }
@@ -995,8 +997,7 @@ pub fn show(app: &mut RunesApp, ctx: &egui::Context) {
                 .frame(window_frame())
                 .show(ctx, |ui| {
                     ui.horizontal(|ui| {
-                        let (rect, _) =
-                            ui.allocate_exact_size(Vec2::splat(36.0), Sense::hover());
+                        let (rect, _) = ui.allocate_exact_size(Vec2::splat(36.0), Sense::hover());
                         ui.painter()
                             .circle_filled(rect.center(), 18.0, surface::field());
                         icons::paint(
@@ -1048,7 +1049,8 @@ pub fn show(app: &mut RunesApp, ctx: &egui::Context) {
                     ui.add_space(theme::space::XL);
                     ui.horizontal(|ui| {
                         ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
-                            if widgets::button(ui, t("OK"), widgets::ButtonKind::Primary).clicked() {
+                            if widgets::button(ui, t("OK"), widgets::ButtonKind::Primary).clicked()
+                            {
                                 close = true;
                             }
                         });
@@ -1133,11 +1135,7 @@ fn handbook_window(ctx: &egui::Context, guide: &mut HandbookGuide, modal: &mut M
                     }
                 }
                 ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
-                    widgets::badge(
-                        ui,
-                        &tr!("{} steps", guide.steps().len()),
-                        ink::muted(),
-                    );
+                    widgets::badge(ui, &tr!("{} steps", guide.steps().len()), ink::muted());
                 });
             });
             ui.add_space(theme::space::LG);
@@ -1147,18 +1145,11 @@ fn handbook_window(ctx: &egui::Context, guide: &mut HandbookGuide, modal: &mut M
                 .inner_margin(Margin::same(theme::space::LG as i8))
                 .show(ui, |ui| {
                     ui.horizontal(|ui| {
-                        let (rect, _) = ui.allocate_exact_size(
-                            Vec2::splat(theme::space::XXXL),
-                            Sense::hover(),
-                        );
-                        ui.painter().rect_filled(rect, Radius::SM, ink::accent_soft());
-                        icons::paint(
-                            ui.painter(),
-                            rect,
-                            Icon::Book,
-                            ink::accent_deep(),
-                            1.7,
-                        );
+                        let (rect, _) =
+                            ui.allocate_exact_size(Vec2::splat(theme::space::XXXL), Sense::hover());
+                        ui.painter()
+                            .rect_filled(rect, Radius::SM, ink::accent_soft());
+                        icons::paint(ui.painter(), rect, Icon::Book, ink::accent_deep(), 1.7);
                         ui.add_space(theme::space::SM);
                         ui.vertical(|ui| {
                             ui.spacing_mut().item_spacing.y = theme::space::XXS;
@@ -1225,13 +1216,7 @@ fn handbook_chapter(ui: &mut Ui, section: &'static str, first: bool) {
     ui.add_space(theme::space::XS);
 }
 
-fn handbook_step(
-    ui: &mut Ui,
-    guide_key: &str,
-    index: usize,
-    step: &HandbookStep,
-    total: usize,
-) {
+fn handbook_step(ui: &mut Ui, guide_key: &str, index: usize, step: &HandbookStep, total: usize) {
     ui.with_layout(Layout::left_to_right(Align::Min), |ui| {
         let (rect, _) = ui.allocate_exact_size(Vec2::splat(theme::space::XXL), Sense::hover());
         ui.painter()
@@ -1250,11 +1235,7 @@ fn handbook_step(
                     .font(theme::font_bold(theme::type_scale::BODY))
                     .color(ink::text_strong()),
             );
-            crate::ui::hits::record(
-                ui,
-                format!("handbook.step.{guide_key}.{index}"),
-                title.rect,
-            );
+            crate::ui::hits::record(ui, format!("handbook.step.{guide_key}.{index}"), title.rect);
             ui.add_space(theme::space::XXS);
             ui.add(
                 egui::Label::new(
@@ -1328,108 +1309,235 @@ fn new_document_window(
 
             let sets = glyphsets::all_sets();
             let query = state.search.trim().to_lowercase();
-            let available = ui.available_width();
-            ScrollArea::vertical()
-                .max_height(330.0)
-                .auto_shrink([false, false])
-                .show(ui, |ui| {
-                    let tile_width = 158.0;
-                    let columns = ((available + 10.0) / (tile_width + 10.0)).floor().max(1.0) as usize;
-                    egui::Grid::new("rune-set-grid")
-                        .num_columns(columns)
-                        .spacing(Vec2::new(10.0, 10.0))
-                        .show(ui, |ui| {
-                            let mut index = 0;
-                            for set in &sets {
-                                if !query.is_empty() && !set.name.to_lowercase().contains(&query) {
-                                    continue;
-                                }
-                                if index % columns == 0 && index > 0 {
-                                    ui.end_row();
-                                }
-                                index += 1;
-                                let selected = state.selected.contains(set.id);
-                                let (rect, response) = ui.allocate_exact_size(
-                                    Vec2::new(tile_width, 96.0),
-                                    Sense::click(),
-                                );
-                                crate::ui::hits::record(
-                                    ui,
-                                    format!("newdoc.set.{}", set.id),
-                                    rect,
-                                );
-                                let fill = if selected {
-                                    ink::multi_select()
-                                } else if response.hovered() {
-                                    surface::hover()
-                                } else {
-                                    surface::panel_raised()
-                                };
-                                if selected {
-                                    ui.painter().rect_filled(rect, Radius::MD, fill);
-                                } else {
-                                    ui.painter().rect(
+            let scripts = ["Latin", "Greek", "Cyrillic", "Common"];
+            let matches = |set: &glyphsets::RuneSet| {
+                query.is_empty()
+                    || set.name.to_lowercase().contains(&query)
+                    || set.description.to_lowercase().contains(&query)
+                    || crate::i18n::script_label(set.script)
+                        .to_lowercase()
+                        .contains(&query)
+            };
+
+            // Scripts on the left, their sets on the right, like the Glyphs
+            // start window. Searching looks across all scripts and labels the
+            // groups so nothing stays hidden behind a script selection.
+            ui.horizontal_top(|ui| {
+                ui.allocate_ui_with_layout(
+                    Vec2::new(168.0, 330.0),
+                    Layout::top_down(Align::Min),
+                    |ui| {
+                        egui::Frame::new()
+                            .fill(surface::panel_raised())
+                            .stroke(Stroke::new(1.0_f32, surface::border_soft()))
+                            .corner_radius(Radius::MD)
+                            .inner_margin(Margin::same(theme::space::XS as i8))
+                            .show(ui, |ui| {
+                                ui.set_width(ui.available_width());
+                                for script in scripts {
+                                    let set_count =
+                                        sets.iter().filter(|set| set.script == script).count();
+                                    if set_count == 0 {
+                                        continue;
+                                    }
+                                    let active = state.script == script && query.is_empty();
+                                    let (rect, response) = ui.allocate_exact_size(
+                                        Vec2::new(ui.available_width(), 36.0),
+                                        Sense::click(),
+                                    );
+                                    crate::ui::hits::record(
+                                        ui,
+                                        format!("newdoc.script.{script}"),
                                         rect,
-                                        Radius::MD,
-                                        fill,
-                                        Stroke::new(
-                                            if response.has_focus() { 1.5_f32 } else { 1.0_f32 },
-                                            if response.has_focus() {
-                                                ink::accent_ink()
-                                            } else {
-                                                surface::border_soft()
-                                            },
-                                        ),
-                                        egui::StrokeKind::Inside,
                                     );
-                                }
-                                let sample: String = set.sample_chars().into_iter().collect();
-                                ui.painter().text(
-                                    Pos2::new(rect.center().x, rect.top() + 34.0),
-                                    Align2::CENTER_CENTER,
-                                    if sample.is_empty() { "Aa" } else { &sample },
-                                    theme::font(theme::type_scale::HERO),
-                                    ink::text(),
-                                );
-                                ui.painter().text(
-                                    Pos2::new(rect.center().x, rect.bottom() - 24.0),
-                                    Align2::CENTER_CENTER,
-                                    set.name,
-                                    theme::font(theme::type_scale::CAPTION),
-                                    ink::text(),
-                                );
-                                ui.painter().text(
-                                    Pos2::new(rect.center().x, rect.bottom() - 11.0),
-                                    Align2::CENTER_CENTER,
-                                    tr!("{} characters", set.count()),
-                                    theme::font(theme::type_scale::TINY),
-                                    if selected { ink::muted() } else { ink::faint() },
-                                );
-                                if selected {
-                                    let check = Rect::from_center_size(
-                                        Pos2::new(rect.right() - 14.0, rect.top() + 14.0),
-                                        Vec2::splat(16.0),
+                                    if active {
+                                        ui.painter().rect_filled(
+                                            rect,
+                                            Radius::SM,
+                                            ink::multi_select(),
+                                        );
+                                    } else if response.hovered() {
+                                        ui.painter()
+                                            .rect_filled(rect, Radius::SM, surface::hover());
+                                    }
+                                    let glyph = match script {
+                                        "Latin" => 'A',
+                                        "Greek" => 'Ω',
+                                        "Cyrillic" => 'Я',
+                                        _ => '¶',
+                                    };
+                                    let colour =
+                                        if active { ink::on_accent() } else { ink::text() };
+                                    ui.painter().text(
+                                        Pos2::new(rect.left() + 20.0, rect.center().y),
+                                        Align2::CENTER_CENTER,
+                                        glyph,
+                                        theme::font(theme::type_scale::BODY),
+                                        colour,
                                     );
-                                    ui.painter()
-                                        .circle_filled(check.center(), 8.0, ink::multi_select_dot());
-                                    icons::paint(
-                                        ui.painter(),
-                                        check.shrink(3.0),
-                                        Icon::Check,
-                                        ink::on_accent(),
-                                        2.0,
+                                    ui.painter().text(
+                                        Pos2::new(rect.left() + 38.0, rect.center().y),
+                                        Align2::LEFT_CENTER,
+                                        crate::i18n::script_label(script),
+                                        theme::font_bold(theme::type_scale::LABEL),
+                                        colour,
                                     );
-                                }
-                                if response.clicked() {
-                                    if selected {
-                                        state.selected.remove(set.id);
-                                    } else {
-                                        state.selected.insert(set.id.to_string());
+                                    ui.painter().text(
+                                        Pos2::new(rect.right() - 8.0, rect.center().y),
+                                        Align2::RIGHT_CENTER,
+                                        set_count.to_string(),
+                                        theme::font(theme::type_scale::TINY),
+                                        if active { ink::on_accent() } else { ink::faint() },
+                                    );
+                                    if response.clicked() {
+                                        state.script = script.to_string();
                                     }
                                 }
+                            });
+                    },
+                );
+                ui.add_space(theme::space::MD);
+                ScrollArea::vertical()
+                    .id_salt("newdoc-sets")
+                    .max_height(330.0)
+                    .auto_shrink([false, false])
+                    .show(ui, |ui| {
+                        let tile_width = 158.0;
+                        let columns = ((ui.available_width() + 10.0) / (tile_width + 10.0))
+                            .floor()
+                            .max(1.0) as usize;
+                        let groups: Vec<String> = if query.is_empty() {
+                            vec![state.script.clone()]
+                        } else {
+                            scripts.iter().map(|script| script.to_string()).collect()
+                        };
+                        for script in groups {
+                            let group: Vec<&glyphsets::RuneSet> = sets
+                                .iter()
+                                .filter(|set| set.script == script && matches(set))
+                                .collect();
+                            if group.is_empty() {
+                                continue;
                             }
-                        });
-                });
+                            if !query.is_empty() {
+                                ui.label(
+                                    egui::RichText::new(
+                                        crate::i18n::script_label(&script).to_uppercase(),
+                                    )
+                                    .font(theme::font_bold(theme::type_scale::TINY))
+                                    .color(ink::faint()),
+                                );
+                                ui.add_space(theme::space::XS);
+                            }
+                            egui::Grid::new(format!("rune-set-grid-{script}"))
+                                .num_columns(columns)
+                                .spacing(Vec2::new(10.0, 10.0))
+                                .show(ui, |ui| {
+                                    for (index, set) in group.iter().enumerate() {
+                                        if index % columns == 0 && index > 0 {
+                                            ui.end_row();
+                                        }
+                                        let selected = state.selected.contains(set.id);
+                                        let (rect, response) = ui.allocate_exact_size(
+                                            Vec2::new(tile_width, 96.0),
+                                            Sense::click(),
+                                        );
+                                        crate::ui::hits::record(
+                                            ui,
+                                            format!("newdoc.set.{}", set.id),
+                                            rect,
+                                        );
+                                        let fill = if selected {
+                                            ink::multi_select()
+                                        } else if response.hovered() {
+                                            surface::hover()
+                                        } else {
+                                            surface::panel_raised()
+                                        };
+                                        if selected {
+                                            ui.painter().rect_filled(rect, Radius::MD, fill);
+                                        } else {
+                                            ui.painter().rect(
+                                                rect,
+                                                Radius::MD,
+                                                fill,
+                                                Stroke::new(
+                                                    if response.has_focus() {
+                                                        1.5_f32
+                                                    } else {
+                                                        1.0_f32
+                                                    },
+                                                    if response.has_focus() {
+                                                        ink::accent_ink()
+                                                    } else {
+                                                        surface::border_soft()
+                                                    },
+                                                ),
+                                                egui::StrokeKind::Inside,
+                                            );
+                                        }
+                                        let sample: String =
+                                            set.sample_chars().into_iter().collect();
+                                        ui.painter().text(
+                                            Pos2::new(rect.center().x, rect.top() + 34.0),
+                                            Align2::CENTER_CENTER,
+                                            if sample.is_empty() { "Aa" } else { &sample },
+                                            theme::font(theme::type_scale::HERO),
+                                            ink::text(),
+                                        );
+                                        let name_size = if set.name.chars().count() > 22 {
+                                            theme::type_scale::TINY
+                                        } else {
+                                            theme::type_scale::CAPTION
+                                        };
+                                        ui.painter().text(
+                                            Pos2::new(rect.center().x, rect.bottom() - 24.0),
+                                            Align2::CENTER_CENTER,
+                                            set.name,
+                                            theme::font(name_size),
+                                            ink::text(),
+                                        );
+                                        ui.painter().text(
+                                            Pos2::new(rect.center().x, rect.bottom() - 11.0),
+                                            Align2::CENTER_CENTER,
+                                            tr!("{} characters", set.count()),
+                                            theme::font(theme::type_scale::TINY),
+                                            if selected { ink::muted() } else { ink::faint() },
+                                        );
+                                        if selected {
+                                            let check = Rect::from_center_size(
+                                                Pos2::new(
+                                                    rect.right() - 14.0,
+                                                    rect.top() + 14.0,
+                                                ),
+                                                Vec2::splat(16.0),
+                                            );
+                                            ui.painter().circle_filled(
+                                                check.center(),
+                                                8.0,
+                                                ink::multi_select_dot(),
+                                            );
+                                            icons::paint(
+                                                ui.painter(),
+                                                check.shrink(3.0),
+                                                Icon::Check,
+                                                ink::on_accent(),
+                                                2.0,
+                                            );
+                                        }
+                                        if response.clicked() {
+                                            if selected {
+                                                state.selected.remove(set.id);
+                                            } else {
+                                                state.selected.insert(set.id.to_string());
+                                            }
+                                        }
+                                    }
+                                });
+                            ui.add_space(theme::space::MD);
+                        }
+                    });
+            });
 
             ui.add_space(theme::space::LG);
             widgets::hairline(ui);
@@ -1529,7 +1637,11 @@ fn font_info_body(ui: &mut Ui, state: &mut FontInfoState, lite: bool) -> FontInf
     ui.horizontal(|ui| {
         ui.label(
             egui::RichText::new(if lite {
-                tr!("{} runes · {} · .runes format", state.draft.runes.len(), t("Runes Lite"))
+                tr!(
+                    "{} runes · {} · .runes format",
+                    state.draft.runes.len(),
+                    t("Runes Lite")
+                )
             } else {
                 tr!(
                     "{} runes · {} masters · .runes format",
@@ -1780,12 +1892,8 @@ fn masters_tab(ui: &mut Ui, font: &mut Font, selected_master: &mut usize) {
             .show(ui, |ui| {
                 for (axis_index, axis) in custom_axes.iter().enumerate() {
                     widgets::field_label(ui, &axis.name);
-                    let value = widgets::number_input(
-                        ui,
-                        &mut custom_values[axis_index],
-                        &axis.tag,
-                        150.0,
-                    );
+                    let value =
+                        widgets::number_input(ui, &mut custom_values[axis_index], &axis.tag, 150.0);
                     crate::ui::hits::record(
                         ui,
                         format!("fontinfo.master.axis.{axis_index}"),
@@ -1879,10 +1987,7 @@ fn interpolation_tab(ui: &mut Ui, state: &mut FontInfoState) {
     };
     interpolation.b = font.masters[b_index].id;
 
-    for (label, selected) in [
-        (t("From master"), a_index),
-        (t("To master"), b_index),
-    ] {
+    for (label, selected) in [(t("From master"), a_index), (t("To master"), b_index)] {
         ui.horizontal_wrapped(|ui| {
             ui.add_sized(
                 Vec2::new(82.0, 20.0),
@@ -1942,7 +2047,7 @@ fn interpolation_tab(ui: &mut Ui, state: &mut FontInfoState) {
     });
 
     ui.add_space(theme::space::MD);
-            widgets::section_label_icon(ui, Icon::Eye, t("Preview"));
+    widgets::section_label_icon(ui, Icon::Eye, t("Preview"));
     let compatible = |rune: &crate::model::Rune| {
         rune.master_layer(a_index)
             .is_some_and(|layer| !layer.shapes.is_empty())
@@ -1965,9 +2070,13 @@ fn interpolation_tab(ui: &mut Ui, state: &mut FontInfoState) {
     let mut preview_error = None;
     if let Some(rune) = preview_rune {
         ui.label(
-            egui::RichText::new(format!("{} · {}%", rune.name, interpolation.t.round() as i32))
-                .font(theme::font(theme::type_scale::CAPTION))
-                .color(ink::faint()),
+            egui::RichText::new(format!(
+                "{} · {}%",
+                rune.name,
+                interpolation.t.round() as i32
+            ))
+            .font(theme::font(theme::type_scale::CAPTION))
+            .color(ink::faint()),
         );
         match font.interpolate_layer_for_rune(a_index, b_index, rune, interpolation.t / 100.0) {
             Ok(layer) => interpolation_preview_card(ui, font, &layer, a_index),
@@ -2014,7 +2123,12 @@ fn interpolation_tab(ui: &mut Ui, state: &mut FontInfoState) {
     }
 }
 
-fn interpolation_preview_card(ui: &mut Ui, font: &Font, layer: &crate::model::Layer, master: usize) {
+fn interpolation_preview_card(
+    ui: &mut Ui,
+    font: &Font,
+    layer: &crate::model::Layer,
+    master: usize,
+) {
     let (rect, _) = ui.allocate_exact_size(Vec2::new(ui.available_width(), 132.0), Sense::hover());
     ui.painter()
         .rect_filled(rect, Radius::LG, surface::panel_raised());
@@ -2361,9 +2475,11 @@ fn exports_tab(ui: &mut Ui, font: &mut Font) {
     widgets::heading(ui, t("SVG export"));
     ui.add_space(theme::space::XS);
     ui.label(
-        egui::RichText::new(t("These names and the coordinate precision are used by SVG export."))
-            .font(theme::font(theme::type_scale::CAPTION))
-            .color(ink::muted()),
+        egui::RichText::new(t(
+            "These names and the coordinate precision are used by SVG export.",
+        ))
+        .font(theme::font(theme::type_scale::CAPTION))
+        .color(ink::muted()),
     );
     ui.add_space(theme::space::LG);
 
@@ -2375,8 +2491,7 @@ fn exports_tab(ui: &mut Ui, font: &mut Font) {
             crate::ui::hits::record(ui, "fontinfo.export.family", response.rect);
             ui.add_space(theme::space::SM);
             widgets::field_label(ui, t("Style name"));
-            let response =
-                widgets::text_input(ui, &mut settings.style_name, t("Regular"), 240.0);
+            let response = widgets::text_input(ui, &mut settings.style_name, t("Regular"), 240.0);
             crate::ui::hits::record(ui, "fontinfo.export.style", response.rect);
         });
         ui.add_space(theme::space::XXL);
@@ -2399,7 +2514,7 @@ fn exports_tab(ui: &mut Ui, font: &mut Font) {
     });
 
     ui.add_space(theme::space::XL);
-            widgets::section_label_icon(ui, Icon::Eye, t("Preview"));
+    widgets::section_label_icon(ui, Icon::Eye, t("Preview"));
     let family = settings.family(font).to_string();
     let style = settings.style().to_string();
     let precision = settings.precision();
@@ -2444,9 +2559,11 @@ fn features_tab(ui: &mut Ui, font: &mut Font) {
         .show(ui, |ui| {
             if font.features.is_empty() {
                 ui.label(
-                    egui::RichText::new(t("No features yet. Add one to start writing feature code."))
-                        .font(theme::font(theme::type_scale::CAPTION))
-                        .color(ink::faint()),
+                    egui::RichText::new(t(
+                        "No features yet. Add one to start writing feature code.",
+                    ))
+                    .font(theme::font(theme::type_scale::CAPTION))
+                    .color(ink::faint()),
                 );
                 ui.add_space(theme::space::SM);
             }
@@ -2595,7 +2712,8 @@ fn parameters_tab(ui: &mut Ui, font: &mut Font) {
                         format!("fontinfo.parameter.{index}.value"),
                         value.rect,
                     );
-                    if widgets::icon_button(ui, Icon::Close, 24.0, t("Remove parameter")).clicked() {
+                    if widgets::icon_button(ui, Icon::Close, 24.0, t("Remove parameter")).clicked()
+                    {
                         remove = Some(index);
                     }
                 });

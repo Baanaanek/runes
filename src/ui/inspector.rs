@@ -176,10 +176,14 @@ pub fn font_panel(app: &mut RunesApp, ui: &mut Ui) {
                         if !trimmed.is_empty() {
                             rune.name = trimmed;
                         }
+                        let unicode_changed = rune.unicode != parsed_unicode;
                         rune.unicode = parsed_unicode;
                         rune.left_group = left_group.clone();
                         rune.right_group = right_group.clone();
                         rune.category = category;
+                        if unicode_changed {
+                            crate::glyphsets::assign_unicode_info(rune);
+                        }
                         for layer in &mut rune.layers {
                             if layer.kind == LayerKind::Master {
                                 layer.width = new_width;

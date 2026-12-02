@@ -1,6 +1,6 @@
 # Phase 14 — Handbuch, Zeichenabdeckung und Produktionslücken
 
-Stand: 1. Dezember 2026 · Version 0.8.0
+Stand: 2. Dezember 2026 · Version 0.8.0
 
 Diese Phase sammelt die Befunde aus dem Vergleich mit dem
 [Glyphs-Handbuch](https://handbook.glyphsapp.com/en/Glyphs%20Handbook.pdf). Sie
@@ -53,34 +53,45 @@ kein Asset und kein Icon übernommen.
   Anker; dieselben Tasten entfernen ohne Ankerauswahl die ausgewählten
   Konturknoten.
 
+### Zeichenabdeckung
+
+Die eingebauten Rune-Sets folgen dem Aufbau des Glyphs-Startfensters: Das
+Neue-Dokument-Fenster zeigt links die Skripte und rechts deren Sets. Jedes Set
+bringt echte Unicode-Namen, Kategorie und Schriftsystem mit; die Daten wurden
+gegen die Glyphs-Glyphdatenbank abgeglichen.
+
+- **Latin Extended-B** (208 Zeichen), **IPA Extensions** (96) und **Latin
+  Extended Additional** (256, inklusive Vietnamesisch) erweitern die
+  lateinische Abdeckung.
+- **Combining Diacritical Marks** (112) liegen in der Kategorie Mark. Wie in
+  Glyphs sind die meisten Akzente skriptlos; nur die ausdrücklich lateinischen
+  bzw. griechischen Kombinationen tragen ein Skript.
+- **Greek Extended** (233, davon 218 Buchstaben und 15 Mark-Zeichen) und
+  **Cyrillic Supplement** (48) schließen die beiden Alphabetsysteme ab.
+- **Automatische Zuordnung:** `glyph_info` liest Kategorie und Skript aus dem
+  Unicode-Wert. Sie greift beim Anwenden von Sets, beim Anlegen einer Rune,
+  beim Ändern des Unicode-Werts im Inspector und beim Import einer OpenType-
+  Schrift. Ziffern, Satzzeichen, Symbole und geteilte Marken bleiben ohne
+  Skript, entsprechend der Glyphs-Konvention.
+- Regressionstests prüfen Set-Größen, Namen, Mark-Kategorie, Skriptverteilung
+  und die Zuordnung über alle vier Wege.
+
 ## Offene Zeichenabdeckung
 
-Die eingebauten Rune-Sets decken derzeit Basic Latin, Latin-1, Latin
-Extended-A, Griechisch, Kyrillisch und einige gemeinsame Zeichen ab. Für viele
-lateinisch geschriebene Sprachen fehlen damit Buchstaben, Akzente und
-kombinierende Zeichen. Diese Sets müssen ergänzt werden, jeweils mit
-Unicode-Namen, Kategorie und Schriftsystem:
+Für vollständige lateinische Sprachabdeckung fehlen noch folgende Sets. Sie
+sollen ebenfalls mit Unicode-Namen, Kategorie und Schriftsystem ergänzt
+werden:
 
 | Set | Bereich | Beispiele / Zweck |
 | --- | --- | --- |
-| Latin Extended-B | U+0180–U+024F | Ɓ Ƈ Ɗ Ǝ Ƒ Ɠ Ɨ Ƙ Ɵ Ƥ Ʀ Ƨ Ƭ Ʈ Ʊ Ʋ Ƴ Ƶ, Afrika- und Sonderbuchstaben |
-| Latin Extended Additional | U+1E00–U+1EFF | Vietnamesisch (Ạ ả ấ ầ ẩ ẫ ậ ắ ằ …), zusätzliche Punkt- und Zirkumflexformen |
 | Latin Extended-C | U+2C60–U+2C7F | Ⱡ ⱡ Ɫ Ᵽ Ɽ ⱥ ⱦ, Lautschrift-Ergänzungen |
-| Latin Extended-D | U+A720–U+A7FF | ẞ? (U+1E9E liegt in Extended Additional), Ꜣ ꜣ, mittelalterliche und afrikanische Zeichen |
+| Latin Extended-D | U+A720–U+A7FF | Ꜣ ꜣ, mittelalterliche und afrikanische Zeichen |
 | Latin Extended-E | U+AB30–U+AB6F | ꭐ ꭑ, deutsche Dialekt- und Lautschriftzeichen |
-| IPA Extensions | U+0250–U+02AF | ɑ ɓ ɔ ə ɛ ɜ ɡ ɪ ʃ ʊ ʌ ʒ |
 | Spacing Modifier Letters | U+02B0–U+02FF | ʰ ʲ ʳ ʷ, Lautschrift und Hochstellung |
-| Combining Diacritical Marks | U+0300–U+036F | Kombinierende Akzente, Hatschek, Zirkumflex, Tilde, Punkt, Zungen- und Nasalzeichen |
-| Greek Extended | U+1F00–U+1FFF | Polytonisches Griechisch (ἀ ἁ ἂ ἃ …) |
-| Cyrillic Supplement | U+0500–U+052F | Ergänzende kyrillische Buchstaben |
 | Vietnamese | Zusammenstellung | Alle sechs Töne auf Vokalträgern, nicht nur Einzelakzente |
 
 Zusätzlich nötig:
 
-- **Kategorie „Mark“** muss kombinierende Zeichen aus den Latin-Sets aufnehmen
-  und im Raster als Marke filtern, statt sie als Letter zu führen.
-- **Automatische Zuordnung** von Kategorie und Schriftsystem anhand des
-  Unicode-Bereichs beim Import und beim Anlegen neuer Runen.
 - **Unterkategorien** nach Glyphs-Vorbild: Ligatur, Small Cap, Oldstyle
   Figure, Tabular Figure, Fraction, Superior/Inferior, Alternate, Ornament,
   Swash und ähnliche. Das Modell kennt derzeit nur die sieben Hauptkategorien.
@@ -175,10 +186,10 @@ professionelle Produktion früh nötig“, B „wichtig, aber nachrangig“, C
 
 ## Vorgeschlagene Reihenfolge
 
-1. **14.1 Zeichenabdeckung:** die oben genannten Latin-/IPA-/Greek-/Cyrillic-
-   Sets, Kategorie „Mark“, automatische Skript-/Kategorie-Zuordnung und
-   Unterkategorien. Das ist die Voraussetzung dafür, dass Runes tatsächlich
-   mehrere lateinisch geschriebene Sprachen vollständig abbilden kann.
+1. **14.1 Zeichenabdeckung:** Latin Extended-B, IPA, Latin Extended
+   Additional, kombinierende Zeichen, Greek Extended und Cyrillic Supplement
+   sind umgesetzt. Offen sind Latin Extended-C/D/E, Spacing Modifier Letters,
+   ein zusammengestelltes Vietnamesisch-Set und Unterkategorien.
 2. **14.2 Kompatibilität und Komponenten:** Kompatibilitätsansicht, Anker-
    Ausrichtung, Smart/Cap/Corner Components.
 3. **14.3 OpenType-Produktion:** GPOS-Kerning, automatische Feature-Erzeugung,

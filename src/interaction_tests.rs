@@ -397,6 +397,7 @@ fn start_window_creates_document_from_rune_sets() {
         .expect("Basic Latin set");
     ui.click(&format!("newdoc.set.{}", basic.id));
     let expected = greek.count();
+    ui.click("newdoc.script.Greek");
     ui.click(&format!("newdoc.set.{}", greek.id));
     ui.click("Dokument erstellen");
 
@@ -409,6 +410,40 @@ fn start_window_creates_document_from_rune_sets() {
         doc.font.runes.iter().all(|rune| rune.unicode.is_some()),
         "every rune comes from the Greek set"
     );
+}
+
+#[test]
+fn new_document_can_start_with_combining_marks() {
+    let mut ui = Ui::new();
+    ui.click("Erste Schritte");
+
+    let basic = crate::glyphsets::all_sets()
+        .into_iter()
+        .find(|set| set.name == "Basic Latin")
+        .expect("Basic Latin set");
+    ui.click(&format!("newdoc.set.{}", basic.id));
+    ui.click("newdoc.script.Common");
+    ui.click("newdoc.set.combining");
+    ui.click("Dokument erstellen");
+
+    let doc = ui.app.doc.as_ref().expect("document");
+    assert_eq!(doc.font.runes.len(), 112);
+    let acute = doc
+        .font
+        .runes
+        .iter()
+        .find(|rune| rune.unicode == Some(0x0301))
+        .expect("acutecomb");
+    assert_eq!(acute.category, crate::model::Category::Mark);
+    assert!(acute.script.is_empty());
+    let greek = doc
+        .font
+        .runes
+        .iter()
+        .find(|rune| rune.unicode == Some(0x0342))
+        .expect("perispomeni");
+    assert_eq!(greek.category, crate::model::Category::Mark);
+    assert_eq!(greek.script, "Greek");
 }
 
 #[test]
