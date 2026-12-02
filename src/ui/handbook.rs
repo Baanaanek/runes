@@ -315,7 +315,7 @@ const RUNES_HANDBOOK: &[HandbookStep] = &[
     step(
         "Production",
         "UFO, OpenType and feature exchange",
-        "File → Export UFO… writes the active master as a UFO 3 package with GLIF contours, components, groups, kerning and glyph order; the target folder must be empty or new. File → Import opens .otf, .ttf, .ttc or a UFO package as a new unsaved document, importing outlines, components, Unicode values, advance widths and name/metric data. Imports never overwrite the open project without the usual unsaved-changes question.",
+        "File → Export UFO… writes the active master as a UFO 3 package with GLIF contours, components, groups, kerning and glyph order; the target folder must be empty or new. File → Import opens .otf, .ttf, .ttc or a UFO package as a new unsaved document, importing outlines, components, Unicode values, advance widths, kerning with its groups and name/metric data. Imports never overwrite the open project without the usual unsaved-changes question.",
     ),
     step(
         "Production",

@@ -1,14 +1,17 @@
 //! Import an existing OpenType font (CFF or TrueType outlines) as a new Runes
-//! document. The parser handles charstring and glyf outlines, cmap mappings and
-//! horizontal metrics; the result is a normal single-master font.
+//! document. The parser handles charstring and glyf outlines, cmap mappings,
+//! horizontal metrics and kerning; the result is a normal single-master font.
 
-use std::collections::{BTreeMap, HashSet};
+use std::collections::{BTreeMap, BTreeSet, HashMap, HashSet};
 use std::path::Path;
 
-use ttf_parser::{name_id, Face, GlyphId, OutlineBuilder};
+use ttf_parser::gpos::{PairAdjustment, PositioningSubtable};
+use ttf_parser::{name_id, Face, GlyphId, OutlineBuilder, Tag};
 
 use crate::i18n::t;
-use crate::model::{handles_are_collinear, Font, Layer, Node, RPath, Rune, Shape, P};
+use crate::model::{
+    handles_are_collinear, Font, KerningPair, Layer, Node, RPath, Rune, Shape, P,
+};
 use crate::tr;
 
 #[derive(Default)]
@@ -161,6 +164,7 @@ pub fn import_bytes(data: &[u8], fallback_name: &str) -> Result<Font, String> {
     }
 
     let mut used_names = HashSet::new();
+    let mut names = vec![None; usize::from(face.number_of_glyphs())];
     for gid in 0..face.number_of_glyphs() {
         let glyph = GlyphId(gid);
         let shapes = outlines(&face, glyph);
@@ -182,6 +186,7 @@ pub fn import_bytes(data: &[u8], fallback_name: &str) -> Result<Font, String> {
             name = format!("{base}.{number:03}");
             number += 1;
         }
+        names[usize::from(gid)] = Some(name.clone());
         let mut codes = codes.into_iter();
         let mut rune = Rune::new(font.take_id(), name, codes.next());
         rune.extra_unicodes = codes.collect();
@@ -199,8 +204,216 @@ pub fn import_bytes(data: &[u8], fallback_name: &str) -> Result<Font, String> {
         return Err(t("The font contains only .notdef.").to_string());
     }
     font.master_order = font.masters.iter().map(|master| master.id).collect();
+    import_kerning(&face, &names, &mut font);
     font.sync_sidebearings();
     Ok(font)
+}
+
+/// Reads horizontal kerning: the pair lookups of the `kern` feature, or the
+/// old `kern` table when the font has no such lookups.
+fn import_kerning(face: &Face, names: &[Option<String>], font: &mut Font) {
+    let count = face.number_of_glyphs();
+    let mut reader = KerningReader::new(names);
+    if let Some(gpos) = face.tables().gpos {
+        let mut lookups: Vec<u16> = gpos
+            .features
+            .into_iter()
+            .filter(|feature| feature.tag == Tag::from_bytes(b"kern"))
+            .flat_map(|feature| feature.lookup_indices)
+            .collect();
+        lookups.sort_unstable();
+        lookups.dedup();
+        for lookup in lookups.into_iter().filter_map(|index| gpos.lookups.get(index)) {
+            // A first glyph that a class subtable covers is done for this
+            // lookup; later subtables never see it.
+            let mut claimed = HashSet::new();
+            for index in 0..lookup.subtables.len() {
+                match lookup.subtables.get::<PositioningSubtable>(index) {
+                    Some(PositioningSubtable::Pair(PairAdjustment::Format1 { coverage, sets })) => {
+                        for first in (0..count).filter(|first| !claimed.contains(first)) {
+                            let Some(set) = coverage.get(GlyphId(first)).and_then(|i| sets.get(i))
+                            else {
+                                continue;
+                            };
+                            for second in 0..count {
+                                if let Some((record, _)) = set.get(GlyphId(second)) {
+                                    reader.glyph_pair(first, second, record.x_advance);
+                                }
+                            }
+                        }
+                    }
+                    Some(PositioningSubtable::Pair(PairAdjustment::Format2 {
+                        coverage,
+                        classes,
+                        matrix,
+                    })) => {
+                        let mut firsts: BTreeMap<u16, Vec<u16>> = BTreeMap::new();
+                        let mut seconds: BTreeMap<u16, Vec<u16>> = BTreeMap::new();
+                        for gid in 0..count {
+                            let glyph = GlyphId(gid);
+                            if coverage.contains(glyph) && claimed.insert(gid) {
+                                firsts.entry(classes.0.get(glyph)).or_default().push(gid);
+                            }
+                            // Class 0 on the right is every glyph not listed.
+                            match classes.1.get(glyph) {
+                                0 => {}
+                                class => seconds.entry(class).or_default().push(gid),
+                            }
+                        }
+                        for (first, lefts) in &firsts {
+                            let row: Vec<(&[u16], i16)> = seconds
+                                .iter()
+                                .filter_map(|(second, rights)| {
+                                    let (record, _) = matrix.get((*first, *second))?;
+                                    (record.x_advance != 0)
+                                        .then_some((rights.as_slice(), record.x_advance))
+                                })
+                                .collect();
+                            if row.is_empty() {
+                                continue;
+                            }
+                            let lefts = reader.sides(0, lefts);
+                            for (rights, value) in row {
+                                let rights = reader.sides(1, rights);
+                                for left in &lefts {
+                                    for right in &rights {
+                                        reader.add(left.clone(), right.clone(), value);
+                                    }
+                                }
+                            }
+                        }
+                    }
+                    _ => {}
+                }
+            }
+        }
+    }
+    if reader.pairs.is_empty() {
+        for subtable in face.tables().kern.into_iter().flat_map(|kern| kern.subtables) {
+            if !subtable.horizontal || subtable.variable || subtable.has_cross_stream {
+                continue;
+            }
+            if let ttf_parser::kern::Format::Format0(table) = subtable.format {
+                for pair in table.pairs {
+                    reader.glyph_pair(pair.left().0, pair.right().0, pair.value);
+                }
+            }
+        }
+    }
+    reader.finish(font);
+}
+
+/// One side of a kerning pair: a rune name, or a group name with `true`.
+type Side = (String, bool);
+
+/// Collects kerning in the order the font applies it and turns OpenType
+/// classes into kerning groups. The first value for a pair wins.
+struct KerningReader<'a> {
+    names: &'a [Option<String>],
+    /// The group of each glyph and the glyphs of each group, for the first
+    /// (left) and the second (right) side.
+    groups: [HashMap<u16, String>; 2],
+    members: [BTreeMap<String, BTreeSet<u16>>; 2],
+    pairs: BTreeMap<(Side, Side), i16>,
+}
+
+impl<'a> KerningReader<'a> {
+    fn new(names: &'a [Option<String>]) -> Self {
+        Self {
+            names,
+            groups: Default::default(),
+            members: Default::default(),
+            pairs: BTreeMap::new(),
+        }
+    }
+
+    fn name(&self, gid: u16) -> Option<&'a String> {
+        self.names.get(usize::from(gid)).and_then(Option::as_ref)
+    }
+
+    fn add(&mut self, left: Side, right: Side, value: i16) {
+        if value != 0 {
+            self.pairs.entry((left, right)).or_insert(value);
+        }
+    }
+
+    fn glyph_pair(&mut self, first: u16, second: u16, value: i16) {
+        if let (Some(left), Some(right)) = (self.name(first), self.name(second)) {
+            self.add((left.clone(), false), (right.clone(), false), value);
+        }
+    }
+
+    /// Stands for the glyphs of one class as exactly as the groups allow:
+    /// groups that lie wholly inside the class are reused, glyphs without a
+    /// group form a new one named after the first of them, and a glyph whose
+    /// group reaches beyond the class kerns on its own.
+    fn sides(&mut self, side: usize, glyphs: &[u16]) -> Vec<Side> {
+        let class: BTreeSet<u16> = glyphs.iter().copied().filter(|g| self.name(*g).is_some()).collect();
+        let mut sides = Vec::new();
+        let mut fresh = Vec::new();
+        for glyph in &class {
+            match self.groups[side].get(glyph) {
+                None => fresh.push(*glyph),
+                Some(group) if self.members[side][group].is_subset(&class) => {
+                    let group = (group.clone(), true);
+                    if !sides.contains(&group) {
+                        sides.push(group);
+                    }
+                }
+                Some(_) => sides.extend(self.name(*glyph).map(|name| (name.clone(), false))),
+            }
+        }
+        if let Some(base) = fresh.first().and_then(|first| self.name(*first)) {
+            let mut group = base.clone();
+            let mut number = 1;
+            while self.members[side].contains_key(&group) {
+                group = format!("{base}.{number}");
+                number += 1;
+            }
+            for glyph in &fresh {
+                self.groups[side].insert(*glyph, group.clone());
+            }
+            self.members[side].insert(group.clone(), fresh.into_iter().collect());
+            sides.push((group, true));
+        }
+        sides
+    }
+
+    fn finish(self, font: &mut Font) {
+        let index: HashMap<&str, usize> = font
+            .runes
+            .iter()
+            .enumerate()
+            .map(|(index, rune)| (rune.name.as_str(), index))
+            .collect();
+        let mut assigned = Vec::new();
+        for (side, groups) in self.groups.iter().enumerate() {
+            for (gid, group) in groups {
+                if let Some(&rune) = self.name(*gid).and_then(|name| index.get(name.as_str())) {
+                    assigned.push((rune, side, group.clone()));
+                }
+            }
+        }
+        for (rune, side, group) in assigned {
+            let rune = &mut font.runes[rune];
+            if side == 0 {
+                rune.left_group = group;
+            } else {
+                rune.right_group = group;
+            }
+        }
+        font.kerning = self
+            .pairs
+            .into_iter()
+            .map(|(((left, left_is_group), (right, right_is_group)), value)| KerningPair {
+                left,
+                right,
+                value: f64::from(value),
+                left_is_group,
+                right_is_group,
+            })
+            .collect();
+    }
 }
 
 fn import_metadata(face: &Face, font: &mut Font) {
@@ -337,6 +550,81 @@ mod tests {
                 );
             }
         }
+    }
+
+    #[test]
+    fn kerning_survives_export_and_import() {
+        let mut font = build_demo_font();
+        let rune = |font: &Font, name: &str| -> usize {
+            font.runes.iter().position(|rune| rune.name == name).unwrap()
+        };
+        for name in ["H", "I", "L"] {
+            let index = rune(&font, name);
+            font.runes[index].left_group = "straight".to_string();
+            font.runes[index].right_group = "stem".to_string();
+        }
+        let n = rune(&font, "n");
+        font.runes[n].right_group = "stem".to_string();
+        let pair = |left: &str, right: &str, value: f64, groups: (bool, bool)| KerningPair {
+            left: left.to_string(),
+            right: right.to_string(),
+            value,
+            left_is_group: groups.0,
+            right_is_group: groups.1,
+        };
+        font.kerning.extend([
+            pair("straight", "stem", -10.0, (true, true)),
+            pair("T", "stem", -30.0, (false, true)),
+            pair("straight", "o", -15.0, (true, false)),
+            pair("L", "T", -80.0, (false, false)),
+            pair("L", "H", 5.0, (false, false)),
+        ]);
+        for bytes in [
+            crate::opentype::build_otf(&font, 0).unwrap(),
+            crate::opentype::build_ttf(&font, 0).unwrap(),
+        ] {
+            let imported = import_bytes(&bytes, "Kerning").unwrap();
+            for left in font.runes.iter().filter(|rune| rune.export) {
+                for right in font.runes.iter().filter(|rune| rune.export) {
+                    assert_eq!(
+                        imported.kerning_value(&left.name, &right.name),
+                        font.kerning_value(&left.name, &right.name),
+                        "{} {}",
+                        left.name,
+                        right.name
+                    );
+                }
+            }
+            // Class kerning comes back as groups, not as every single pair.
+            let group = |name: &str| imported.rune_by_name(name).unwrap().left_group.clone();
+            assert!(!group("H").is_empty());
+            assert_eq!((group("H"), group("I")), (group("L"), group("L")));
+            assert!(imported.kerning.iter().any(|pair| pair.left_is_group && pair.right_is_group));
+            assert!(imported.kerning.len() < 20, "{}", imported.kerning.len());
+        }
+    }
+
+    #[test]
+    fn a_rune_in_two_classes_keeps_its_first_group() {
+        let names: Vec<Option<String>> =
+            ["A", "B", "C", "D"].iter().map(|name| Some(name.to_string())).collect();
+        let mut reader = KerningReader::new(&names);
+        assert_eq!(reader.sides(0, &[0, 1]), vec![("A".to_string(), true)]);
+        // The same class again reuses the group; a larger one adds a group
+        // for the rest.
+        assert_eq!(reader.sides(0, &[1, 0]), vec![("A".to_string(), true)]);
+        assert_eq!(
+            reader.sides(0, &[0, 1, 2]),
+            vec![("A".to_string(), true), ("C".to_string(), true)]
+        );
+        // B's group also holds A, which this class lacks: B kerns alone.
+        assert_eq!(
+            reader.sides(0, &[1, 3]),
+            vec![("B".to_string(), false), ("D".to_string(), true)]
+        );
+        // A new group never takes a name the side already uses.
+        reader.groups[0].clear();
+        assert_eq!(reader.sides(0, &[0]), vec![("A.1".to_string(), true)]);
     }
 
     #[test]
