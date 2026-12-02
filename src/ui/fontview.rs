@@ -878,7 +878,8 @@ impl Status {
             Status::NotDrawn => Icon::Dot,
             Status::Incompatible => Icon::Warning,
             Status::NotExported => Icon::EyeOff,
-            Status::Uppercase | Status::Lowercase => Icon::Text,
+            Status::Uppercase => Icon::CategoryUppercase,
+            Status::Lowercase => Icon::CategoryLowercase,
         }
     }
 
@@ -1654,5 +1655,12 @@ mod tests {
         }
         assert_eq!(icons.len(), Category::ALL.len());
         assert_ne!(category_icon(Category::Letter), Icon::Text);
+    }
+
+    #[test]
+    fn uppercase_and_lowercase_filters_have_their_own_icons() {
+        assert_eq!(Status::Uppercase.icon(), Icon::CategoryUppercase);
+        assert_eq!(Status::Lowercase.icon(), Icon::CategoryLowercase);
+        assert_ne!(Status::Uppercase.icon().glyph(), Status::Lowercase.icon().glyph());
     }
 }
