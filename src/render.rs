@@ -178,7 +178,10 @@ pub fn layer_contours(font: &Font, layer: &Layer, master: usize) -> Vec<Contour>
                 && bmin.y <= amin.y - 0.01
                 && bmax.x >= amax.x + 0.01
                 && bmax.y >= amax.y + 0.01;
-            if encloses && point_in_polygon(probe, polygon) {
+            // A contour whose edges cross the other one overlaps it, like a
+            // crossbar laid over the stems; only a contour wholly inside is
+            // a counter.
+            if encloses && point_in_polygon(probe, polygon) && !outlines_cross(points, polygon) {
                 depth += 1;
             }
         }
@@ -186,6 +189,28 @@ pub fn layer_contours(font: &Font, layer: &Layer, master: usize) -> Vec<Contour>
     }
 
     out
+}
+
+/// Whether an edge of one closed polygon properly crosses an edge of the
+/// other. Edges that only touch do not count.
+fn outlines_cross(a: &[P], b: &[P]) -> bool {
+    let turn = |o: P, p: P, q: P| (p.x - o.x) * (q.y - o.y) - (p.y - o.y) * (q.x - o.x);
+    fn edges(points: &[P]) -> impl Iterator<Item = (P, P)> + '_ {
+        let count = points.len();
+        (0..count).map(move |i| (points[i], points[(i + 1) % count]))
+    }
+    let b_edges: Vec<(P, P)> = edges(b).collect();
+    edges(a).any(|(p1, p2)| {
+        b_edges.iter().any(|&(q1, q2)| {
+            let separate = p1.x.max(p2.x) < q1.x.min(q2.x)
+                || q1.x.max(q2.x) < p1.x.min(p2.x)
+                || p1.y.max(p2.y) < q1.y.min(q2.y)
+                || q1.y.max(q2.y) < p1.y.min(p2.y);
+            !separate
+                && turn(p1, p2, q1) * turn(p1, p2, q2) < -1e-9
+                && turn(q1, q2, p1) * turn(q1, q2, p2) < -1e-9
+        })
+    })
 }
 
 fn bbox_of(points: &[P]) -> (P, P) {
@@ -633,6 +658,32 @@ mod tests {
         let stored = rune.clone();
         font.runes.push(rune);
         (font, stored)
+    }
+
+    #[test]
+    fn a_crossbar_over_a_notch_is_no_counter() {
+        // A "U" open at the top with a bar laid across both stems: the bar's
+        // first corner lies inside a stem, but the bar overlaps the outline.
+        let u = [(0.0, 0.0), (600.0, 0.0), (600.0, 700.0), (400.0, 700.0), (400.0, 200.0), (200.0, 200.0), (200.0, 700.0), (0.0, 700.0)];
+        let bar = [(100.0, 400.0), (500.0, 400.0), (500.0, 500.0), (100.0, 500.0)];
+        let path = |points: &[(f64, f64)]| FontShape::Path {
+            path: RPath::new(points.iter().map(|&(x, y)| Node::corner(x, y)).collect(), true),
+        };
+        let mut font = Font::new("Test");
+        let mut rune = Rune::new(font.take_id(), "A", Some(65));
+        let mut layer = Layer::new_master(font.take_id(), "Regular", 0, 600.0);
+        layer.shapes = vec![path(&u), path(&bar)];
+        rune.layers.push(layer);
+        font.runes.push(rune);
+        let contours = layer_contours(&font, &font.runes[0].layers[0], 0);
+        assert!(contours.iter().all(|c| c.kind() == ContourKind::Fill));
+        assert!(crate::check::turned_contours(&font, &font.runes[0].layers[0]).is_empty());
+
+        // The same bar inside the bowl, clear of the outline, is a counter.
+        font.runes[0].layers[0].shapes[1] = path(&[(250.0, 300.0), (350.0, 300.0), (350.0, 400.0), (250.0, 400.0)]);
+        font.runes[0].layers[0].shapes[0] = path(&[(0.0, 0.0), (600.0, 0.0), (600.0, 700.0), (0.0, 700.0)]);
+        let contours = layer_contours(&font, &font.runes[0].layers[0], 0);
+        assert_eq!(contours[1].kind(), ContourKind::Counter);
     }
 
     #[test]
