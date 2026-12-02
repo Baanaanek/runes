@@ -16,6 +16,7 @@ pub mod fileio;
 pub mod filters;
 pub mod fontexport;
 pub mod fontimport;
+pub mod glyphs;
 pub mod glyphsets;
 pub mod i18n;
 pub mod icons;
