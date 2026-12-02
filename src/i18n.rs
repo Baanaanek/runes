@@ -1301,6 +1301,7 @@ const DE: &[(&str, &str)] = &[
     ("There is nothing to transform.", "Es gibt nichts zu transformieren."),
     ("Snap to nodes, guides and metrics (Ctrl switches it off)", "An Knoten, Hilfslinien und Metriken einrasten (Strg schaltet es ab)"),
     ("Fonts and Runes files", "Schriften und Runes-Dateien"),
+    ("{} restored", "{} wiederhergestellt"),
     ("The clipboard contains no runes or outlines.", "Die Zwischenablage enthält keine Runen oder Umrisse."),
     ("Outlines copied", "Umrisse kopiert"),
     ("Open a rune to paste outlines into it.", "Öffne eine Rune, um Umrisse in sie einzufügen."),
@@ -1319,6 +1320,10 @@ const DE: &[(&str, &str)] = &[
     ("Space+drag", "Leertaste+Ziehen"),
     ("Cancel a drag, end a contour", "Zug abbrechen, Kontur beenden"),
     ("Esc", "Esc"),
+    ("Unsaved Work Found", "Nicht gespeicherte Arbeit gefunden"),
+    ("Runes ended unexpectedly. These documents had changes that were not saved.", "Runes wurde unerwartet beendet. Diese Dokumente hatten Änderungen, die nicht gespeichert waren."),
+    ("Restore", "Wiederherstellen"),
+    ("Documents you neither restore nor discard are offered again next time.", "Dokumente, die du weder wiederherstellst noch verwirfst, werden beim nächsten Mal wieder angeboten."),
 ];
 
 #[cfg(test)]

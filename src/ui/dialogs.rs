@@ -675,6 +675,69 @@ pub fn show(app: &mut RunesApp, ctx: &egui::Context) {
                 app.pending_action = None;
             }
         }
+        Modal::Recovery(mut entries) => {
+            let mut open = true;
+            let mut restore = None;
+            let mut discard = None;
+            egui::Window::new(t("Unsaved Work Found"))
+                .open(&mut open)
+                .collapsible(false)
+                .resizable(false)
+                .default_width(440.0)
+                .anchor(Align2::CENTER_CENTER, Vec2::ZERO)
+                .frame(window_frame())
+                .show(ctx, |ui| {
+                    caption(
+                        ui,
+                        t("Runes ended unexpectedly. These documents had changes that were not saved."),
+                        ink::text(),
+                    );
+                    ui.add_space(theme::space::MD);
+                    for (index, entry) in entries.iter().enumerate() {
+                        ui.horizontal(|ui| {
+                            ui.vertical(|ui| {
+                                ui.label(
+                                    egui::RichText::new(&entry.name)
+                                        .font(theme::font_bold(theme::type_scale::BODY))
+                                        .color(ink::text_strong()),
+                                );
+                                caption(ui, &crate::store::relative_time(entry.time), ink::faint());
+                            });
+                            ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
+                                let remove =
+                                    widgets::button(ui, t("Discard"), widgets::ButtonKind::Ghost);
+                                crate::ui::hits::record(ui, format!("recovery.discard.{index}"), remove.rect);
+                                if remove.clicked() {
+                                    discard = Some(index);
+                                }
+                                let take =
+                                    widgets::button(ui, t("Restore"), widgets::ButtonKind::Primary);
+                                crate::ui::hits::record(ui, format!("recovery.restore.{index}"), take.rect);
+                                if take.clicked() {
+                                    restore = Some(index);
+                                }
+                            });
+                        });
+                        ui.add_space(theme::space::SM);
+                    }
+                    caption(
+                        ui,
+                        t("Documents you neither restore nor discard are offered again next time."),
+                        ink::faint(),
+                    );
+                });
+            if let Some(index) = restore {
+                let entry = entries.remove(index);
+                app.restore_abandoned(&entry);
+            } else {
+                if let Some(index) = discard {
+                    entries.remove(index).discard();
+                }
+                if open && !entries.is_empty() {
+                    app.modal = Modal::Recovery(entries);
+                }
+            }
+        }
         Modal::FileError(error) => {
             let mut open = true;
             let mut close = false;

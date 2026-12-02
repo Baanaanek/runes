@@ -294,6 +294,8 @@ pub enum Modal {
     About,
     UnsavedChanges,
     FileError(FileError),
+    /// Work that a window left behind when it ended unexpectedly.
+    Recovery(Vec<crate::recovery::Abandoned>),
 }
 
 /// A document-changing command that waits until unsaved edits are handled.
@@ -408,6 +410,8 @@ pub struct RunesApp {
     pub dialogs: crate::fileio::FileDialogs,
     /// What was copied last in this window.
     pub clipboard: Option<Clip>,
+    /// Copies of unsaved work; tests and captures run without them.
+    recovery: Option<crate::recovery::Recovery>,
 }
 
 impl RunesApp {
@@ -470,10 +474,16 @@ impl RunesApp {
             app.prepare_screenshot_scene();
             return app;
         }
+        let recovery = crate::recovery::Recovery::new(crate::store::app_data_dir().join("recovery"));
+        let abandoned = recovery.abandoned();
+        app.recovery = Some(recovery);
         if let Some(path) = file {
             app.open_path(path);
         } else if !app.prefs.show_start_window {
             app.new_ascii_document();
+        }
+        if !abandoned.is_empty() && matches!(app.modal, Modal::None) {
+            app.modal = Modal::Recovery(abandoned);
         }
         app
     }
@@ -517,6 +527,7 @@ impl RunesApp {
             screenshot_menu: std::env::var("RUNES_MENU").ok(),
             dialogs: crate::fileio::FileDialogs::Native,
             clipboard: None,
+            recovery: None,
         }
     }
 
@@ -1406,6 +1417,22 @@ impl RunesApp {
         self.kerning = KerningState::default();
         self.pending_action = None;
         self.modal = Modal::None;
+    }
+
+    /// Continues work that a window left behind.
+    pub fn restore_abandoned(&mut self, entry: &crate::recovery::Abandoned) {
+        match entry.restore() {
+            Ok(doc) => {
+                let name = doc.font.family_name.clone();
+                if let Some(recovery) = self.recovery.as_mut() {
+                    recovery.write(&doc);
+                }
+                entry.discard();
+                self.adopt(doc);
+                self.notify(tr!("{} restored", name));
+            }
+            Err(error) => self.show_file_error(error),
+        }
     }
 
     /// Opens a file without silently discarding edits in the current project.
@@ -3340,6 +3367,26 @@ impl RunesApp {
         self.actions.extend(actions);
     }
 
+    fn keep_recovery_copy(&mut self, ctx: &egui::Context) {
+        let Some(recovery) = self.recovery.as_mut() else {
+            return;
+        };
+        if self.forced_quit {
+            recovery.clear();
+            return;
+        }
+        match &self.doc {
+            // A drag in progress would be stored half done.
+            Some(_) if self.editor.drag.is_some() => {}
+            Some(doc) => {
+                if let Some(wait) = recovery.update(doc) {
+                    ctx.request_repaint_after(wait);
+                }
+            }
+            None => recovery.clear(),
+        }
+    }
+
     /// Opens a file that is dropped on the window. An image becomes the
     /// tracing reference of the layer that is being drawn.
     fn handle_dropped_files(&mut self, ctx: &egui::Context) {
@@ -3545,6 +3592,7 @@ impl RunesApp {
                 self.forced_quit = true;
             }
         }
+        self.keep_recovery_copy(ctx);
         self.handle_dropped_files(ctx);
         self.handle_builtin_shortcuts(ctx);
 
