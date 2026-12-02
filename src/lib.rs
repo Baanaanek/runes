@@ -22,6 +22,7 @@ pub mod model;
 pub mod opentype;
 pub mod outline;
 pub mod plugins;
+pub mod proof;
 pub mod recovery;
 pub mod render;
 pub mod shared;
