@@ -1543,7 +1543,11 @@ mod tests {
         assert!(app.contains("Icon::StartNode"));
         assert!(app.contains("t(\"Make Node First\")"));
         let fontview = include_str!("ui/fontview.rs");
-        assert!(fontview.contains("icon_button(ui, Icon::Duplicate, 30.0, t(\"Duplicate selected runes\"))"));
+        let duplicate = fontview
+            .find("Icon::Duplicate,")
+            .expect("the header duplicates with the Duplicate icon");
+        assert!(fontview[..duplicate].ends_with("widgets::group_icon_button(\n                    ui,\n                    "));
+        assert!(fontview[duplicate..].starts_with("Icon::Duplicate,\n                    t(\"Duplicate selected runes\"),"));
     }
 
     #[test]

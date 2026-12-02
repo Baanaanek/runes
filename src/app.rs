@@ -316,6 +316,7 @@ pub enum PendingAction {
     Open(PathBuf),
     NewAscii,
     NewFromSets,
+    NewSample,
     CloseDocument,
     ImportOpenType,
     ImportUfo,
@@ -325,6 +326,7 @@ pub enum PendingAction {
 #[derive(Clone, Debug)]
 pub enum Action {
     NewAscii,
+    NewSample,
     NewFromSets,
     OpenDialog,
     OpenPath(PathBuf),
@@ -590,6 +592,22 @@ impl RunesApp {
                     "unexpected end of JSON input".to_string(),
                 ),
             ));
+            return;
+        }
+        if view == "sample" || view == "sample-edit" {
+            self.doc = Some(Document::new(crate::testfont::build_test_font()));
+            self.mode = Mode::Font;
+            if view == "sample-edit" {
+                if let Some(id) = self
+                    .doc
+                    .as_ref()
+                    .and_then(|d| d.font.rune_by_name("a").map(|r| r.id))
+                {
+                    self.font_view.selected = vec![id];
+                    self.editor.open_rune(self.doc.as_ref().unwrap(), id);
+                    self.mode = Mode::Edit;
+                }
+            }
             return;
         }
         let font = demo::build_demo_font();
@@ -1527,6 +1545,9 @@ impl RunesApp {
         match action {
             PendingAction::Open(path) => self.open_path(path),
             PendingAction::NewAscii => self.new_ascii_document(),
+            PendingAction::NewSample => {
+                self.adopt(Document::new(crate::testfont::build_test_font()))
+            }
             PendingAction::NewFromSets => {
                 self.modal = Modal::NewDocument(ui::dialogs::NewDocumentState::new())
             }
@@ -1978,6 +1999,7 @@ impl RunesApp {
         self.editor.pencil = None;
         match action {
             Action::NewAscii => self.request_pending(PendingAction::NewAscii, ctx),
+            Action::NewSample => self.request_pending(PendingAction::NewSample, ctx),
             Action::NewFromSets => {
                 self.request_pending(PendingAction::NewFromSets, ctx)
             }
@@ -2969,6 +2991,10 @@ impl RunesApp {
                 }
                 if menu_icon_item(ui, Icon::RuneSet, t("New from Rune Sets…"), true).clicked() {
                     actions.push(Action::NewFromSets);
+                    ui.close();
+                }
+                if menu_icon_item(ui, Icon::FontFile, t("Open Sample Font"), true).clicked() {
+                    actions.push(Action::NewSample);
                     ui.close();
                 }
                 ui.separator();

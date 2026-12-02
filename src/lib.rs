@@ -28,6 +28,7 @@ pub mod recovery;
 pub mod render;
 pub mod shared;
 pub mod store;
+pub mod testfont;
 pub mod theme;
 pub mod ufo;
 pub mod ui;
