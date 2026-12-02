@@ -74,8 +74,8 @@ fn menus_use_vector_icons_and_theme_width() {
     );
     assert_eq!(
         menu.matches("menu_begin(ui);").count(),
-        10,
-        "all menus and the Import submenu get the shared width and spacing"
+        11,
+        "all menus, the Import submenu and the canvas context menu get the shared width and spacing"
     );
     assert!(menu.contains("menu_icon_item(ui, Icon::"));
     assert!(
