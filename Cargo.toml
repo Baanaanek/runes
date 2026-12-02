@@ -30,6 +30,7 @@ image = { version = "0.25", default-features = false, features = [
 i_overlay = "1.9"
 ttf-parser = "0.25"
 runes-webfont = { path = "crates/webfont" }
+unicode-normalization = "0.1.26"
 
 [target.'cfg(windows)'.build-dependencies]
 winres = "0.1"

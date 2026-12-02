@@ -536,6 +536,7 @@ pub fn show(app: &mut RunesApp, ctx: &egui::Context) {
                         ("Select all", "Ctrl+A"),
                         ("Cut / Copy / Paste", "Ctrl+X / Ctrl+C / Ctrl+V"),
                         ("Duplicate", "Ctrl+D"),
+                        ("Build from Components", "Ctrl+Shift+D"),
                         ("Delete", "Del"),
                         ("Font View", "Ctrl+1"),
                         ("Text Preview", "Ctrl+Shift+T"),

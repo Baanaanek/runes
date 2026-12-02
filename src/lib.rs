@@ -5,6 +5,7 @@ pub mod background;
 pub mod boolean;
 pub mod check;
 pub mod clipboard;
+pub mod composites;
 pub mod demo;
 pub mod designspace;
 pub mod document;

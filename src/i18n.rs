@@ -1408,6 +1408,13 @@ const DE: &[(&str, &str)] = &[
     ("notes", "Hinweise"),
     ("finding", "Fund"),
     ("findings", "Funde"),
+    ("Build from Components\tCtrl+Shift+D", "Aus Komponenten bauen\tStrg+Umschalt+D"),
+    ("Build from Components", "Aus Komponenten bauen"),
+    ("Ctrl+Shift+D", "Strg+Umschalt+D"),
+    ("Puts accented letters together from a letter and its marks. Anchors decide where the marks go.", "Setzt Buchstaben mit Akzenten aus Buchstabe und Marken zusammen. Anker bestimmen, wo die Marken sitzen."),
+    ("{} {} built", "{} {} gebaut"),
+    ("There is nothing to build here.", "Hier gibt es nichts zu bauen."),
+    ("Missing: {}", "Es fehlt: {}"),
 ];
 
 #[cfg(test)]

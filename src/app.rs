@@ -337,6 +337,8 @@ pub enum Action {
     /// Copies the selected outlines, or the rune without a selection.
     Duplicate,
     DuplicateRune,
+    /// Builds accented letters from their parts.
+    BuildComposites,
     ShowProof,
     CheckFont,
     Delete,
@@ -1859,6 +1861,9 @@ impl RunesApp {
                     actions.push(action);
                     false
                 });
+                if input.consume_key(Modifiers::COMMAND | Modifiers::SHIFT, Key::D) {
+                    actions.push(Action::BuildComposites);
+                }
                 for (key, action) in [
                     (Key::C, Action::Copy),
                     (Key::X, Action::Cut),
@@ -2080,6 +2085,7 @@ impl RunesApp {
                 }
             }
             Action::DuplicateRune => self.duplicate_runes(),
+            Action::BuildComposites => self.build_composites(),
             Action::ShowProof => self.proof.open = self.doc.is_some() && !self.proof.open,
             Action::CheckFont => self.check.open = self.doc.is_some() && !self.check.open,
             Action::Delete => {
@@ -2555,6 +2561,23 @@ impl RunesApp {
             self.font_view.selected = created;
             self.notify(t("Rune duplicated"));
         }
+    }
+
+    fn build_composites(&mut self) {
+        let ids = self.selected_or_current_rune_ids();
+        // One rune on its own is rebuilt; of many, only empty ones are filled.
+        let replace = ids.len() == 1;
+        let Some(doc) = self.doc.as_mut() else { return };
+        let report = doc.build_composites(&ids, replace);
+        let message = if report.built > 0 {
+            tr!("{} {} built", report.built, t(tn(report.built, "rune", "runes")))
+        } else if report.missing.is_empty() {
+            t("There is nothing to build here.").to_string()
+        } else {
+            tr!("Missing: {}", report.missing.join(", "))
+        };
+        self.notify(message);
+        self.repair_editor_tabs();
     }
 
     fn delete_selection(&mut self) {
@@ -3160,6 +3183,19 @@ impl RunesApp {
                 let rune_ready = !self.selected_or_current_rune_ids().is_empty();
                 if menu_icon_item(ui, Icon::Duplicate, t("Duplicate Rune"), rune_ready).clicked() {
                     actions.push(Action::DuplicateRune);
+                    ui.close();
+                }
+                let compose = menu_icon_item(
+                    ui,
+                    Icon::CategoryMark,
+                    t("Build from Components\tCtrl+Shift+D"),
+                    rune_ready,
+                )
+                .on_hover_text(t(
+                    "Puts accented letters together from a letter and its marks. Anchors decide where the marks go.",
+                ));
+                if compose.clicked() {
+                    actions.push(Action::BuildComposites);
                     ui.close();
                 }
                 let create_component = menu_icon_item(ui, Icon::Component, t("Create Component from Selection"), self.mode == Mode::Edit && self.selected_path_count() > 0)

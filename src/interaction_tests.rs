@@ -1636,6 +1636,25 @@ fn findings_lead_to_the_contour_and_can_be_fixed() {
 }
 
 #[test]
+fn accented_letters_are_built_with_a_shortcut() {
+    let mut ui = Ui::new();
+    ui.open_demo();
+    let ids: Vec<u64> = {
+        let doc = ui.app.doc.as_mut().unwrap();
+        let mark = doc.add_rune("dieresiscomb", Some(0x308));
+        let layer = doc.rune(mark).unwrap().layers[0].id;
+        doc.add_rectangle(mark, layer, 0.0, 560.0, 80.0, 80.0);
+        vec![doc.add_rune("odieresis", Some(0xF6)), doc.add_rune("Adieresis", Some(0xC4))]
+    };
+    ui.app.font_view.selected = ids.clone();
+    ui.frame();
+    ui.key(Key::D, command_shift());
+    let built = |id: &u64| font(&ui).runes.iter().find(|rune| rune.id == *id).unwrap().layers[0].shapes.len();
+    assert_eq!(ids.iter().map(built).collect::<Vec<_>>(), [2, 2]);
+    assert_eq!(font(&ui).runes.len(), 15, "nothing was duplicated");
+}
+
+#[test]
 fn control_tab_walks_through_the_tabs_both_ways() {
     let mut ui = Ui::new();
     ui.open_demo();
