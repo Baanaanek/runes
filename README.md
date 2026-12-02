@@ -1025,7 +1025,9 @@ Schritten.
     Produktionsfunktionen aus dem Glyphs-Handbuch (Smart/Cap/Corner
     Components, Bracket-/Brace-Ebenen, Ausrichtungszonen, Filter,
     Feature-Generierung, Kompatibilitätsansicht, WOFF/WOFF2 und mehr).
-    Das `.runes`-Format bleibt bei Version 4.
+    Das `.runes`-Format bleibt bei Version 4. Version 0.9.0 ist als
+    Windows-Release mit Installer veröffentlicht; die Prüfungen stehen in
+    [docs/RELEASE-AUDIT-0.9.0.md](docs/RELEASE-AUDIT-0.9.0.md).
 
 **Phasen 1–13 sind abgeschlossen; Phase 14 ist der aktuelle offene Punkt.**
 

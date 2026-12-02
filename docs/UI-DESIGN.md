@@ -263,9 +263,10 @@ Visualisierung und wird nicht in die Anwendung übernommen.
   die deutsche Übersetzung; ein veralteter Schlüssel ließ ihn zuvor englisch
   erscheinen.
 
-**Abgeschlossen:** Phase 13. **Kein weiterer offener Roadmap-Punkt:** Alle
-Phasen 1–13 sind abgeschlossen. Version 0.8.0 ist als Windows-Release mit
-Installer veröffentlicht.
+**Abgeschlossen:** Phase 13. **Aktuell:** Phase 14. Alle Phasen 1–13 sind
+abgeschlossen; die verbleibenden Produktionslücken stehen in
+`docs/PHASE-14-PLAN.md`. Version 0.9.0 ist als Windows-Release mit Installer
+veröffentlicht.
 
 ## Leitentscheidungen
 

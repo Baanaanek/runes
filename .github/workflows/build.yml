@@ -12,10 +12,21 @@ jobs:
       - uses: dtolnay/rust-toolchain@stable
       - run: cargo test
       - run: cargo build --release
+      - name: Build Windows installer
+        shell: pwsh
+        run: |
+          $iscc = "${env:ProgramFiles(x86)}\Inno Setup 6\ISCC.exe"
+          if (!(Test-Path $iscc)) {
+            choco install innosetup --no-progress -y
+            $iscc = "${env:ProgramFiles(x86)}\Inno Setup 6\ISCC.exe"
+          }
+          & $iscc installer/runes.iss
       - uses: actions/upload-artifact@v4
         with:
           name: runes-windows
-          path: target/release/runes.exe
+          path: |
+            target/release/runes.exe
+            dist/Runes-Setup-*.exe
 
   debian:
     runs-on: ubuntu-24.04
