@@ -9,7 +9,7 @@ mod tables;
 
 #[derive(Clone)]
 pub struct Entry {
-    cp: u32,
+    pub cp: u32,
     name: String,
     category: Category,
     /// Glyphs subcategory (Modifier, Spacing, Superscript, ...); empty when

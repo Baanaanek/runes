@@ -162,6 +162,7 @@ pub fn show(app: &mut RunesApp, ctx: &egui::Context) {
                 .default_height(620.0)
                 .anchor(Align2::CENTER_CENTER, Vec2::ZERO)
                 .frame(window_frame())
+                .order(egui::Order::Foreground)
                 .show(ctx, |ui| {
                     let modal = font_info_body(ui, &mut state, app.workspace_lite(), units);
                     apply = modal.apply;
@@ -220,6 +221,7 @@ pub fn show(app: &mut RunesApp, ctx: &egui::Context) {
                 .default_width(500.0)
                 .anchor(Align2::CENTER_CENTER, Vec2::ZERO)
                 .frame(window_frame())
+                .order(egui::Order::Foreground)
                 .show(ctx, |ui| match app.doc.as_ref() {
                     Some(doc) => {
                         choice = export_dialog(ui, doc, &mut state.request, app.workspace_lite());
@@ -246,6 +248,7 @@ pub fn show(app: &mut RunesApp, ctx: &egui::Context) {
                 .default_width(420.0)
                 .anchor(Align2::CENTER_CENTER, Vec2::ZERO)
                 .frame(window_frame())
+                .order(egui::Order::Foreground)
                 .show(ctx, |ui| {
                     widgets::heading(ui, t("Workspace"));
                     ui.label(
@@ -388,6 +391,7 @@ pub fn show(app: &mut RunesApp, ctx: &egui::Context) {
                 .default_width(560.0)
                 .anchor(Align2::CENTER_CENTER, Vec2::ZERO)
                 .frame(window_frame())
+                .order(egui::Order::Foreground)
                 .show(ctx, |ui| {
                     ui.label(
                         egui::RichText::new(t(
@@ -533,6 +537,7 @@ pub fn show(app: &mut RunesApp, ctx: &egui::Context) {
                 .default_width(520.0)
                 .anchor(Align2::CENTER_CENTER, Vec2::ZERO)
                 .frame(window_frame())
+                .order(egui::Order::Foreground)
                 .show(ctx, |ui| {
                     let rows = [
                         ("New document", "Ctrl+N"),
@@ -599,6 +604,7 @@ pub fn show(app: &mut RunesApp, ctx: &egui::Context) {
                 .default_width(380.0)
                 .anchor(Align2::CENTER_CENTER, Vec2::ZERO)
                 .frame(window_frame())
+                .order(egui::Order::Foreground)
                 .show(ctx, |ui| {
                     ui.label(
                         egui::RichText::new(if opening {
@@ -688,6 +694,7 @@ pub fn show(app: &mut RunesApp, ctx: &egui::Context) {
                 .default_width(440.0)
                 .anchor(Align2::CENTER_CENTER, Vec2::ZERO)
                 .frame(window_frame())
+                .order(egui::Order::Foreground)
                 .show(ctx, |ui| {
                     caption(
                         ui,
@@ -750,6 +757,7 @@ pub fn show(app: &mut RunesApp, ctx: &egui::Context) {
                 .default_width(440.0)
                 .anchor(Align2::CENTER_CENTER, Vec2::ZERO)
                 .frame(window_frame())
+                .order(egui::Order::Foreground)
                 .show(ctx, |ui| {
                     ui.horizontal(|ui| {
                         let (rect, _) = ui.allocate_exact_size(Vec2::splat(36.0), Sense::hover());
@@ -827,6 +835,7 @@ pub fn show(app: &mut RunesApp, ctx: &egui::Context) {
                 .default_width(360.0)
                 .anchor(Align2::CENTER_CENTER, Vec2::ZERO)
                 .frame(window_frame())
+                .order(egui::Order::Foreground)
                 .show(ctx, |ui| {
                     ui.vertical_centered(|ui| {
                         let (rect, _) = ui.allocate_exact_size(Vec2::splat(68.0), Sense::hover());
@@ -876,6 +885,7 @@ fn handbook_window(ctx: &egui::Context, guide: &mut HandbookGuide, modal: &mut M
         .min_width(560.0)
         .anchor(Align2::CENTER_CENTER, Vec2::ZERO)
         .frame(window_frame())
+        .order(egui::Order::Foreground)
         .show(ctx, |ui| {
             ui.horizontal(|ui| {
                 for candidate in [HandbookGuide::Runes, HandbookGuide::Lite] {
@@ -1037,6 +1047,7 @@ fn new_document_window(
         .default_width(820.0)
         .anchor(Align2::CENTER_CENTER, Vec2::ZERO)
         .frame(window_frame())
+        .order(egui::Order::Foreground)
         .show(ctx, |ui| {
             ui.horizontal(|ui| {
                 ui.label(
@@ -1045,12 +1056,7 @@ fn new_document_window(
                         .color(ink::text_strong()),
                 );
                 ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
-                    let search = ui.add_sized(
-                        Vec2::new(150.0, 24.0),
-                        egui::TextEdit::singleline(&mut state.search)
-                            .hint_text(t("Search sets"))
-                            .font(theme::font(theme::type_scale::LABEL)),
-                    );
+                    let search = widgets::search_input(ui, &mut state.search, t("Search sets"), 170.0);
                     crate::ui::hits::record(ui, "newdoc.search", search.rect);
                 });
             });
@@ -1122,8 +1128,7 @@ fn new_document_window(
                                         "Cyrillic" => 'Я',
                                         _ => '¶',
                                     };
-                                    let colour =
-                                        if active { ink::on_accent() } else { ink::text() };
+                                    let colour = if active { ink::text_strong() } else { ink::text() };
                                     ui.painter().text(
                                         Pos2::new(rect.left() + 20.0, rect.center().y),
                                         Align2::CENTER_CENTER,
@@ -1143,7 +1148,7 @@ fn new_document_window(
                                         Align2::RIGHT_CENTER,
                                         set_count.to_string(),
                                         theme::font(theme::type_scale::TINY),
-                                        if active { ink::on_accent() } else { ink::faint() },
+                                        if active { ink::muted() } else { ink::faint() },
                                     );
                                     if response.clicked() {
                                         state.script = script.to_string();
@@ -1232,13 +1237,21 @@ fn new_document_window(
                                                 egui::StrokeKind::Inside,
                                             );
                                         }
-                                        let sample: String =
-                                            set.sample_chars().into_iter().collect();
+                                        let font = theme::font(theme::type_scale::HERO);
+                                        // Characters the interface font
+                                        // lacks would show as boxes.
+                                        let mut sample: String = ui.fonts(|fonts| {
+                                            let shown = set.sample_chars().into_iter();
+                                            shown.filter(|ch| fonts.has_glyph(&font, *ch)).collect()
+                                        });
+                                        if let (true, Some(first)) = (sample.is_empty(), set.entries.first()) {
+                                            sample = format!("{:04X}", first.cp);
+                                        }
                                         ui.painter().text(
                                             Pos2::new(rect.center().x, rect.top() + 34.0),
                                             Align2::CENTER_CENTER,
-                                            if sample.is_empty() { "Aa" } else { &sample },
-                                            theme::font(theme::type_scale::HERO),
+                                            sample,
+                                            font,
                                             ink::text(),
                                         );
                                         let name_size = if set.name.chars().count() > 22 {
