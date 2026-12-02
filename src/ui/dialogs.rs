@@ -199,7 +199,7 @@ pub fn show(app: &mut RunesApp, ctx: &egui::Context) {
                         app.notify(t("Font info updated"));
                     }
                 }
-                app.repair_editor_after_master_change();
+                app.repair_editor_tabs();
                 return;
             }
             app.modal = Modal::FontInfo(state);

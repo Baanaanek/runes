@@ -195,11 +195,21 @@ impl EditorState {
     }
 
     pub fn open_rune(&mut self, doc: &Document, rune_id: u64) {
+        let Some(layer_id) = doc.active_layer_id(rune_id) else {
+            return;
+        };
         if let Some(index) = self.tabs.iter().position(|t| t.rune_id == rune_id) {
             self.active = index;
+            let tab = &mut self.tabs[index];
+            let master = doc.layer(rune_id, tab.layer_id).map(|layer| layer.master);
+            if master != Some(doc.active_master) {
+                tab.layer_id = layer_id;
+                tab.selection.clear();
+                tab.anchor = None;
+                tab.guide = None;
+            }
             return;
         }
-        let layer_id = doc.active_layer_id(rune_id).unwrap_or(0);
         self.tabs.push(Tab {
             rune_id,
             layer_id,
@@ -220,8 +230,8 @@ impl EditorState {
     pub fn close_tab(&mut self, index: usize) {
         if index < self.tabs.len() {
             self.tabs.remove(index);
-            if self.active >= self.tabs.len() {
-                self.active = self.tabs.len().saturating_sub(1);
+            if self.active > index || self.active >= self.tabs.len() {
+                self.active = self.active.saturating_sub(1);
             }
         }
     }
@@ -1845,9 +1855,6 @@ impl RunesApp {
                 }
             }
             Action::Undo => {
-                let is_edit = self.mode == Mode::Edit;
-                let ctx = ctx.clone();
-                let _ = ctx;
                 let current = self.current_selection_snapshot();
                 let restored = self
                     .doc
@@ -1860,9 +1867,7 @@ impl RunesApp {
                 if self.mode == Mode::Kerning {
                     self.kerning.group_key = None;
                 }
-                if is_edit {
-                    self.clamp_editor_selection();
-                }
+                self.repair_editor_tabs();
             }
             Action::Redo => {
                 let current = self.current_selection_snapshot();
@@ -1877,7 +1882,7 @@ impl RunesApp {
                 if self.mode == Mode::Kerning {
                     self.kerning.group_key = None;
                 }
-                self.clamp_editor_selection();
+                self.repair_editor_tabs();
             }
             Action::Copy => {
                 if self.mode == Mode::Edit {
@@ -2655,53 +2660,33 @@ impl RunesApp {
         }
     }
 
-    /// Font Info can add, remove or reorder masters. Open editor tabs may
-    /// still point at a layer that no longer exists; move them to the active
-    /// master layer of the same rune and drop stale selections.
-    pub fn repair_editor_after_master_change(&mut self) {
+    /// Font Info, undo and redo can remove runes, layers and nodes that open
+    /// tabs point at. Tabs of missing runes close, the others fall back to the
+    /// layer of the active master and drop stale selections.
+    pub fn repair_editor_tabs(&mut self) {
         let Some(doc) = self.doc.as_ref() else {
             return;
         };
-        let active_master = doc.active_master;
-        for tab in &mut self.editor.tabs {
-            if doc.layer(tab.rune_id, tab.layer_id).is_some() {
+        for index in (0..self.editor.tabs.len()).rev() {
+            let tab = &mut self.editor.tabs[index];
+            let Some(fallback) = doc.active_layer_id(tab.rune_id) else {
+                self.editor.close_tab(index);
                 continue;
-            }
-            let fallback = doc
-                .font
-                .runes
-                .iter()
-                .find(|rune| rune.id == tab.rune_id)
-                .and_then(|rune| rune.master_layer(active_master).or_else(|| rune.layers.first()))
-                .map(|layer| layer.id);
-            if let Some(layer_id) = fallback {
-                tab.layer_id = layer_id;
+            };
+            if doc.layer(tab.rune_id, tab.layer_id).is_none() {
+                tab.layer_id = fallback;
                 tab.selection.clear();
                 tab.anchor = None;
                 tab.guide = None;
             }
-        }
-        self.clamp_editor_selection();
-    }
-
-    fn clamp_editor_selection(&mut self) {
-        let Some(tab) = self.editor.current().cloned() else {
-            return;
-        };
-        let Some(doc) = &self.doc else { return };
-        let Some(layer) = doc.layer(tab.rune_id, tab.layer_id) else {
-            return;
-        };
-        let mut valid = Vec::new();
-        for (si, ni) in tab.selection {
-            if let Some(crate::model::Shape::Path { path }) = layer.shapes.get(si) {
-                if ni < path.nodes.len() {
-                    valid.push((si, ni));
-                }
+            if let Some(layer) = doc.layer(tab.rune_id, tab.layer_id) {
+                tab.selection = layer.valid_selection(&tab.selection);
+                tab.anchor = tab.anchor.filter(|index| *index < layer.anchors.len());
+                tab.guide = tab.guide.filter(|index| *index < layer.guides.len());
             }
         }
-        if let Some(tab) = self.editor.current_mut() {
-            tab.selection = valid;
+        if self.editor.tabs.is_empty() && self.mode == Mode::Edit {
+            self.mode = Mode::Font;
         }
     }
 
