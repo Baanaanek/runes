@@ -93,12 +93,14 @@ pub fn build_demo_font() -> Font {
                 component: Component {
                     base: "period".to_string(),
                     transform: Affine::IDENTITY,
+                    ..Component::default()
                 },
             },
             Shape::Component {
                 component: Component {
                     base: "period".to_string(),
                     transform: Affine::translate(0.0, 260.0),
+                    ..Component::default()
                 },
             },
         ],

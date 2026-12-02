@@ -617,7 +617,11 @@ fn parse_glif(text: &str, fallback_name: &str) -> Result<(String, Option<u32>, f
                     ty: number("yOffset"),
                 };
                 shapes.push(Shape::Component {
-                    component: Component { base, transform },
+                    component: Component {
+                        base,
+                        transform,
+                        ..Component::default()
+                    },
                 });
             }
             cursor = at + tag.len();

@@ -630,11 +630,196 @@ fn extremum_params([p0, p1, p2, p3]: [P; 4]) -> Vec<f64> {
 // Shapes
 // ---------------------------------------------------------------------------
 
+/// How a component relates to the outlines around it. Plain components are
+/// simply transformed; smart components follow a target anchor; cap and corner
+/// components keep their shape rigid so a cap does not become thicker and a
+/// corner does not shear when the component is transformed.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub enum ComponentSemantic {
+    #[default]
+    Plain,
+    Smart,
+    Cap,
+    Corner,
+}
+
+impl ComponentSemantic {
+    pub const ALL: [ComponentSemantic; 4] = [
+        ComponentSemantic::Plain,
+        ComponentSemantic::Smart,
+        ComponentSemantic::Cap,
+        ComponentSemantic::Corner,
+    ];
+
+    pub fn key(self) -> &'static str {
+        match self {
+            ComponentSemantic::Plain => "plain",
+            ComponentSemantic::Smart => "smart",
+            ComponentSemantic::Cap => "cap",
+            ComponentSemantic::Corner => "corner",
+        }
+    }
+
+    pub fn label(self) -> &'static str {
+        match self {
+            ComponentSemantic::Plain => crate::i18n::t("Plain"),
+            ComponentSemantic::Smart => crate::i18n::t("Smart"),
+            ComponentSemantic::Cap => crate::i18n::t("Cap"),
+            ComponentSemantic::Corner => crate::i18n::t("Corner"),
+        }
+    }
+
+    /// Cap, corner and smart components preserve their proportions under a
+    /// non-uniform transform. Plain components keep the exact affine matrix.
+    pub fn keeps_shape(self) -> bool {
+        !matches!(self, ComponentSemantic::Plain)
+    }
+}
+
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
 pub struct Component {
     pub base: String,
     #[serde(default)]
     pub transform: Affine,
+    /// Older files only contain base and transform and load as plain.
+    #[serde(default)]
+    pub semantic: ComponentSemantic,
+    /// Optional anchor in the base rune. It marks the attachment point and
+    /// acts as the pivot when the component is rotated or scaled.
+    #[serde(default, skip_serializing_if = "String::is_empty")]
+    pub anchor: String,
+    /// Optional anchor in the parent layer. Smart components fall back to the
+    /// anchor with the same name; cap and corner components only use an
+    /// explicitly named target.
+    #[serde(default, skip_serializing_if = "String::is_empty")]
+    pub parent_anchor: String,
+}
+
+impl Default for Component {
+    fn default() -> Self {
+        Self {
+            base: String::new(),
+            transform: Affine::IDENTITY,
+            semantic: ComponentSemantic::Plain,
+            anchor: String::new(),
+            parent_anchor: String::new(),
+        }
+    }
+}
+
+impl Component {
+    /// The anchor that keeps a cap, corner or smart component attached. If the
+    /// named anchor is missing, the visual centre of the base layer is used so
+    /// the component still transforms around a stable point.
+    pub fn attachment(&self, base: &Layer) -> P {
+        if !self.anchor.is_empty() {
+            if let Some(anchor) = base.anchors.iter().find(|a| a.name == self.anchor) {
+                return anchor.pos;
+            }
+        }
+        base.bbox()
+            .map(|(min, max)| P::new((min.x + max.x) * 0.5, (min.y + max.y) * 0.5))
+            .unwrap_or(P::ZERO)
+    }
+
+    /// Target anchor for a smart component, or an explicit target for a cap or
+    /// corner. A smart component falls back to the base anchor name so equal
+    /// anchor names on base and parent align automatically.
+    pub fn target_anchor(&self, parent: &Layer) -> Option<P> {
+        let name = if !self.parent_anchor.is_empty() {
+            self.parent_anchor.as_str()
+        } else if self.semantic == ComponentSemantic::Smart {
+            self.anchor.as_str()
+        } else {
+            return None;
+        };
+        if name.is_empty() {
+            return None;
+        }
+        parent
+            .anchors
+            .iter()
+            .find(|anchor| anchor.name == name)
+            .map(|anchor| anchor.pos)
+    }
+
+    /// Transform used for drawing, decomposition and export. Plain components
+    /// keep `transform` exactly. The other semantics remove shear and
+    /// non-uniform scaling around the attachment anchor; smart components then
+    /// move that anchor onto the parent target. Cap and corner components keep
+    /// the position the original transform would give the anchor, so a visible
+    /// cap does not jump while its outline stays undistorted.
+    pub fn resolved_transform(&self, base: &Layer, parent: &Layer) -> Affine {
+        if !self.semantic.keeps_shape() {
+            return self.transform;
+        }
+        let pivot = self.attachment(base);
+        let target = self
+            .target_anchor(parent)
+            .unwrap_or_else(|| self.transform.apply(pivot));
+        rigid_transform(self.transform, pivot, target)
+    }
+
+    /// Resolves a component against its base rune and the layer that contains
+    /// it. Returns `None` when the base rune or master layer is missing.
+    pub fn resolved_transform_in(&self, font: &Font, parent: &Layer, master: usize) -> Option<Affine> {
+        let base = font.rune_by_name(&self.base)?;
+        let base_layer = base.master_layer(master)?;
+        Some(self.resolved_transform(base_layer, parent))
+    }
+
+    /// Where the attachment marker is drawn after resolution. Used by the
+    /// canvas overlay and the component tests.
+    pub fn placed_anchor(&self, font: &Font, parent: &Layer, master: usize) -> Option<P> {
+        let base = font.rune_by_name(&self.base)?;
+        let base_layer = base.master_layer(master)?;
+        Some(self.resolved_transform(base_layer, parent).apply(self.attachment(base_layer)))
+    }
+}
+
+/// Removes shear and non-uniform scale while retaining rotation, reflection
+/// and translation. Degenerate transforms fall back to a translation-only
+/// matrix instead of collapsing the component to a point.
+fn rigid_transform(transform: Affine, pivot: P, target: P) -> Affine {
+    let sx = (transform.a * transform.a + transform.b * transform.b).sqrt();
+    let sy = (transform.c * transform.c + transform.d * transform.d).sqrt();
+    let determinant = transform.a * transform.d - transform.b * transform.c;
+    let scale = if sx > 1e-9 && sy > 1e-9 {
+        (sx * sy).sqrt()
+    } else {
+        sx.max(sy)
+    };
+    if scale <= 1e-9 {
+        return Affine {
+            a: 1.0,
+            b: 0.0,
+            c: 0.0,
+            d: 1.0,
+            tx: target.x - pivot.x,
+            ty: target.y - pivot.y,
+        };
+    }
+    let angle = if sx > 1e-9 {
+        transform.b.atan2(transform.a)
+    } else {
+        (-transform.c).atan2(transform.d)
+    };
+    let (sin, cos) = angle.sin_cos();
+    let mirror = if determinant < 0.0 { -1.0 } else { 1.0 };
+    let a = cos * scale;
+    let b = sin * scale;
+    let c = -sin * scale * mirror;
+    let d = cos * scale * mirror;
+    Affine {
+        a,
+        b,
+        c,
+        d,
+        tx: target.x - (a * pivot.x + c * pivot.y),
+        ty: target.y - (b * pivot.x + d * pivot.y),
+    }
 }
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
@@ -2415,10 +2600,17 @@ fn interpolate_layers(a: &Layer, b: &Layer, t: f64) -> Result<Layer, &'static st
                 Shape::Component {
                     component: b_component,
                 },
-            ) if a_component.base == b_component.base => {
+            ) if a_component.base == b_component.base
+                && a_component.semantic == b_component.semantic
+                && a_component.anchor == b_component.anchor
+                && a_component.parent_anchor == b_component.parent_anchor =>
+            {
                 shapes.push(Shape::Component {
                     component: Component {
                         base: a_component.base.clone(),
+                        semantic: a_component.semantic,
+                        anchor: a_component.anchor.clone(),
+                        parent_anchor: a_component.parent_anchor.clone(),
                         transform: Affine {
                             a: mix(a_component.transform.a, b_component.transform.a, t),
                             b: mix(a_component.transform.b, b_component.transform.b, t),
@@ -3830,5 +4022,128 @@ mod tests {
         rune.set_category(Category::Letter);
         assert_eq!(rune.category, Category::Letter);
         assert!(rune.sub_category.is_empty());
+    }
+
+    fn component_layer(anchors: Vec<Anchor>) -> Layer {
+        let mut layer = Layer::new_master(1, "Regular", 0, 500.0);
+        layer.shapes = vec![Shape::Path {
+            path: RPath::rectangle(0.0, 0.0, 100.0, 100.0),
+        }];
+        layer.anchors = anchors;
+        layer
+    }
+
+    fn assert_close(actual: f64, expected: f64) {
+        assert!(
+            (actual - expected).abs() < 1e-6,
+            "expected {expected}, got {actual}"
+        );
+    }
+
+    #[test]
+    fn plain_components_keep_the_exact_transform() {
+        let base = component_layer(Vec::new());
+        let parent = component_layer(Vec::new());
+        let component = Component {
+            base: "part".to_string(),
+            transform: Affine { a: 2.0, b: 0.0, c: 1.0, d: 1.0, tx: 7.0, ty: 9.0 },
+            ..Component::default()
+        };
+        assert_eq!(component.resolved_transform(&base, &parent), component.transform);
+    }
+
+    #[test]
+    fn cap_and_corner_components_keep_shape_and_anchor_position() {
+        let anchor = P::new(10.0, 20.0);
+        let base = component_layer(vec![Anchor {
+            name: "corner".to_string(),
+            pos: anchor,
+        }]);
+        let parent = component_layer(Vec::new());
+        let transform = Affine { a: 2.0, b: 0.0, c: 1.0, d: 1.0, tx: 5.0, ty: 7.0 };
+        for semantic in [ComponentSemantic::Cap, ComponentSemantic::Corner] {
+            let component = Component {
+                base: "part".to_string(),
+                transform,
+                semantic,
+                anchor: "corner".to_string(),
+                ..Component::default()
+            };
+            let resolved = component.resolved_transform(&base, &parent);
+            let original_anchor = transform.apply(anchor);
+            let resolved_anchor = resolved.apply(anchor);
+            assert_close(resolved_anchor.x, original_anchor.x);
+            assert_close(resolved_anchor.y, original_anchor.y);
+            let x_scale = resolved.a.hypot(resolved.b);
+            let y_scale = resolved.c.hypot(resolved.d);
+            assert_close(x_scale, y_scale);
+            assert_close(resolved.a * resolved.c + resolved.b * resolved.d, 0.0);
+        }
+    }
+
+    #[test]
+    fn smart_components_align_equal_anchor_names() {
+        let base = component_layer(vec![Anchor {
+            name: "top".to_string(),
+            pos: P::new(10.0, 20.0),
+        }]);
+        let parent = component_layer(vec![Anchor {
+            name: "top".to_string(),
+            pos: P::new(300.0, 700.0),
+        }]);
+        let component = Component {
+            base: "part".to_string(),
+            semantic: ComponentSemantic::Smart,
+            anchor: "top".to_string(),
+            ..Component::default()
+        };
+        let resolved = component.resolved_transform(&base, &parent);
+        let placed = resolved.apply(P::new(10.0, 20.0));
+        assert_close(placed.x, 300.0);
+        assert_close(placed.y, 700.0);
+    }
+
+    #[test]
+    fn component_semantics_survive_json_and_old_files_become_plain() {
+        let component = Component {
+            base: "corner".to_string(),
+            transform: Affine::translate(12.0, 34.0),
+            semantic: ComponentSemantic::Corner,
+            anchor: "corner".to_string(),
+            parent_anchor: "bottom".to_string(),
+        };
+        let json = serde_json::to_value(&component).unwrap();
+        let loaded: Component = serde_json::from_value(json.clone()).unwrap();
+        assert_eq!(loaded, component);
+
+        let mut old = json;
+        let object = old.as_object_mut().unwrap();
+        object.remove("semantic");
+        object.remove("anchor");
+        object.remove("parentAnchor");
+        let loaded: Component = serde_json::from_value(old).unwrap();
+        assert_eq!(loaded.semantic, ComponentSemantic::Plain);
+        assert!(loaded.anchor.is_empty());
+        assert!(loaded.parent_anchor.is_empty());
+    }
+
+    #[test]
+    fn missing_anchor_and_degenerate_scale_stay_finite() {
+        let base = component_layer(Vec::new());
+        let parent = component_layer(Vec::new());
+        let component = Component {
+            base: "part".to_string(),
+            semantic: ComponentSemantic::Cap,
+            anchor: "missing".to_string(),
+            transform: Affine { a: 0.0, b: 0.0, c: 0.0, d: 0.0, tx: 3.0, ty: 4.0 },
+            ..Component::default()
+        };
+        let resolved = component.resolved_transform(&base, &parent);
+        for value in [resolved.a, resolved.b, resolved.c, resolved.d, resolved.tx, resolved.ty] {
+            assert!(value.is_finite());
+        }
+        let placed = resolved.apply(P::new(50.0, 50.0));
+        assert_close(placed.x, 3.0);
+        assert_close(placed.y, 4.0);
     }
 }

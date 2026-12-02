@@ -624,6 +624,7 @@ impl Document {
                         component: Component {
                             base: base_name.clone(),
                             transform: crate::model::Affine::IDENTITY,
+                            ..Component::default()
                         },
                     });
                     inserted = true;
@@ -653,6 +654,45 @@ impl Document {
         Some((base_name, moved))
     }
 
+    /// Stores smart/cap/corner semantics on one component of a layer. The
+    /// anchor names refer to anchors on the base and parent layers. Returns
+    /// whether anything changed; an unchanged call creates no undo step.
+    pub fn set_component_semantics(
+        &mut self,
+        rune_id: u64,
+        layer_id: u64,
+        shape_index: usize,
+        semantic: crate::model::ComponentSemantic,
+        anchor: &str,
+        parent_anchor: &str,
+    ) -> bool {
+        let Some(layer) = self.layer(rune_id, layer_id) else {
+            return false;
+        };
+        let Some(Shape::Component { component }) = layer.shapes.get(shape_index) else {
+            return false;
+        };
+        let anchor = anchor.trim();
+        let parent_anchor = parent_anchor.trim();
+        if component.semantic == semantic
+            && component.anchor == anchor
+            && component.parent_anchor == parent_anchor
+        {
+            return false;
+        }
+        self.snapshot();
+        if let Some(Shape::Component { component }) = self
+            .layer_mut(rune_id, layer_id)
+            .and_then(|layer| layer.shapes.get_mut(shape_index))
+        {
+            component.semantic = semantic;
+            component.anchor = anchor.to_string();
+            component.parent_anchor = parent_anchor.to_string();
+        }
+        self.refresh_dirty();
+        true
+    }
+
     /// Expands every top-level component of the active master layer into the
     /// paths of its base rune, applying the component transform (and nested
     /// transforms). Components with a missing base or a reference cycle are
@@ -666,17 +706,24 @@ impl Document {
         for shape in &layer.shapes {
             if let Shape::Component { component } = shape {
                 let mut paths = Vec::new();
-                if collect_component_paths(
+                let resolved = component.resolved_transform_in(
                     &self.font,
-                    &component.base,
+                    &layer,
                     self.active_master,
-                    component.transform,
-                    0,
-                    &mut paths,
-                ) {
-                    decomposed += 1;
-                    shapes.extend(paths.into_iter().map(|path| Shape::Path { path }));
-                    continue;
+                );
+                if let Some(resolved) = resolved {
+                    if collect_component_paths(
+                        &self.font,
+                        &component.base,
+                        self.active_master,
+                        resolved,
+                        0,
+                        &mut paths,
+                    ) {
+                        decomposed += 1;
+                        shapes.extend(paths.into_iter().map(|path| Shape::Path { path }));
+                        continue;
+                    }
                 }
             }
             shapes.push(shape.clone());
@@ -1531,11 +1578,14 @@ fn collect_component_paths(
                 paths.push(path);
             }
             Shape::Component { component } => {
+                let Some(resolved) = component.resolved_transform_in(font, layer, master) else {
+                    return false;
+                };
                 if !collect_component_paths(
                     font,
                     &component.base,
                     master,
-                    transform.mul(component.transform),
+                    transform.mul(resolved),
                     depth + 1,
                     &mut paths,
                 ) {
@@ -1766,6 +1816,152 @@ mod tests {
     }
 
     #[test]
+    fn component_semantics_are_undoable_and_roundtrip_through_a_file() {
+        let mut doc = Document::new(build_demo_font());
+        let id = doc.rune_by_name_id("colon");
+        let layer_id = doc.active_layer_id(id).unwrap();
+        assert!(doc.set_component_semantics(
+            id,
+            layer_id,
+            0,
+            crate::model::ComponentSemantic::Corner,
+            "corner",
+            "top",
+        ));
+        let component = |doc: &Document| {
+            let Shape::Component { component } = &doc.layer(id, layer_id).unwrap().shapes[0]
+            else {
+                panic!("colon starts with a component");
+            };
+            component.clone()
+        };
+        assert_eq!(
+            component(&doc).semantic,
+            crate::model::ComponentSemantic::Corner
+        );
+        assert_eq!(component(&doc).anchor, "corner");
+        assert_eq!(component(&doc).parent_anchor, "top");
+        assert!(!doc.set_component_semantics(
+            id,
+            layer_id,
+            0,
+            crate::model::ComponentSemantic::Corner,
+            "corner",
+            "top",
+        ));
+
+        assert!(doc.undo());
+        assert_eq!(
+            component(&doc).semantic,
+            crate::model::ComponentSemantic::Plain
+        );
+        assert!(doc.redo());
+
+        let dir = std::env::temp_dir().join("runes-component-semantics");
+        std::fs::create_dir_all(&dir).unwrap();
+        let path = dir.join("Semantics.runes");
+        doc.save_as(&path).unwrap();
+        let reopened = Document::open(&path).unwrap();
+        let rune = reopened.font.rune_by_name("colon").unwrap();
+        let layer = rune.master_layer(reopened.active_master).unwrap();
+        let Shape::Component { component } = &layer.shapes[0] else {
+            panic!("component missing after reload");
+        };
+        assert_eq!(
+            component.semantic,
+            crate::model::ComponentSemantic::Corner
+        );
+        assert_eq!(component.anchor, "corner");
+        assert_eq!(component.parent_anchor, "top");
+
+        // A project written before the semantic fields existed must load as
+        // plain components instead of failing.
+        fn strip_semantics(value: &mut serde_json::Value) {
+            match value {
+                serde_json::Value::Object(map) => {
+                    map.remove("semantic");
+                    map.remove("anchor");
+                    map.remove("parentAnchor");
+                    for value in map.values_mut() {
+                        strip_semantics(value);
+                    }
+                }
+                serde_json::Value::Array(values) => {
+                    for value in values {
+                        strip_semantics(value);
+                    }
+                }
+                _ => {}
+            }
+        }
+        let text = std::fs::read_to_string(&path).unwrap();
+        let mut value: serde_json::Value = serde_json::from_str(&text).unwrap();
+        strip_semantics(&mut value);
+        let legacy_path = dir.join("Legacy.runes");
+        std::fs::write(&legacy_path, serde_json::to_string_pretty(&value).unwrap()).unwrap();
+        let legacy = Document::open(&legacy_path).unwrap();
+        let rune = legacy.font.rune_by_name("colon").unwrap();
+        let layer = rune.master_layer(legacy.active_master).unwrap();
+        let Shape::Component { component } = &layer.shapes[0] else {
+            panic!("legacy component missing");
+        };
+        assert_eq!(
+            component.semantic,
+            crate::model::ComponentSemantic::Plain
+        );
+        assert!(component.anchor.is_empty());
+        assert!(component.parent_anchor.is_empty());
+
+        let _ = std::fs::remove_file(path);
+        let _ = std::fs::remove_file(legacy_path);
+    }
+
+    #[test]
+    fn decompose_resolves_cap_components_without_distortion() {
+        let mut font = Font::new("Cap Test");
+        let mut base = Rune::new(font.take_id(), "cap", None);
+        let mut base_layer = Layer::new_master(font.take_id(), "Regular", 0, 500.0);
+        base_layer.shapes = vec![Shape::Path {
+            path: RPath::rectangle(0.0, 0.0, 100.0, 100.0),
+        }];
+        base_layer.anchors.push(Anchor {
+            name: "cap".to_string(),
+            pos: P::new(50.0, 50.0),
+        });
+        base.layers.push(base_layer);
+        font.runes.push(base);
+
+        let mut rune = Rune::new(font.take_id(), "capped", None);
+        let mut layer = Layer::new_master(font.take_id(), "Regular", 0, 500.0);
+        layer.shapes = vec![Shape::Component {
+            component: Component {
+                base: "cap".to_string(),
+                transform: Affine::scale(2.0, 1.0),
+                semantic: crate::model::ComponentSemantic::Cap,
+                anchor: "cap".to_string(),
+                ..Component::default()
+            },
+        }];
+        rune.layers.push(layer);
+        let rune_id = rune.id;
+        let layer_id = rune.layers[0].id;
+        font.runes.push(rune);
+
+        let mut doc = Document::new(font);
+        assert_eq!(doc.decompose_components(rune_id, layer_id), 1);
+        let Shape::Path { path } = &doc.layer(rune_id, layer_id).unwrap().shapes[0] else {
+            panic!("cap component should decompose into a path");
+        };
+        let (min, max) = path.bbox().unwrap();
+        let width = max.x - min.x;
+        let height = max.y - min.y;
+        assert!(
+            (width - height).abs() < 0.01,
+            "cap decomposed with distortion: {width} x {height}"
+        );
+    }
+
+    #[test]
     fn decompose_expands_components_in_place() {
         let mut doc = Document::new(build_demo_font());
         let id = doc.rune_by_name_id("colon");
@@ -1808,6 +2004,7 @@ mod tests {
             component: Component {
                 base: "period".to_string(),
                 transform: Affine::translate(0.0, 260.0),
+                ..Component::default()
             },
         }];
         rune.layers.push(layer);
@@ -1840,6 +2037,7 @@ mod tests {
                     component: Component {
                         base: "does-not-exist".to_string(),
                         transform: Affine::IDENTITY,
+                        ..Component::default()
                     },
                 },
                 Shape::Path {
