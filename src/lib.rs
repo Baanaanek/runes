@@ -5,6 +5,7 @@ pub mod background;
 pub mod boolean;
 pub mod cff;
 pub mod demo;
+pub mod designspace;
 pub mod document;
 pub mod export;
 pub mod fileio;
