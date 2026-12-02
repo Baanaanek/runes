@@ -1000,7 +1000,8 @@ Schritten.
     die Arbeitsumgebung in den Einstellungen und die Fehlerbehebung. Der
     Lite-Schalter wurde aus der Kopfleiste entfernt und lebt nur noch in den
     Einstellungen; der Kopfbereich zeigt stattdessen den Dokumenttitel.
-    Werkzeuge bieten per Rechtsklick verwandte Alternativen. Behoben wurden
+    Werkzeuge bieten per Rechtsklick verwandte Alternativen (Status:
+    umgesetzt und getestet; der Kategorie-Baum hat kein Kontextmenü). Behoben wurden
     das unklare Symbol-Icon (jetzt Asterisk), der fehlende Akzent über der
     Marken-Ringmarke, der zu kurze Neuner-Schweif, der zu dunkle
     Auswahl-Highlighter (#0ba04a statt #0d7530), der zu enge Abstand der

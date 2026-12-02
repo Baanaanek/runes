@@ -31,9 +31,14 @@ kein Asset und kein Icon übernommen.
 
 - Der **Runes-/Runes-Lite-Schalter** wurde aus der Kopfleiste entfernt; die
   Wahl liegt ausschließlich unter Einstellungen → Arbeitsumgebung.
-- **Alternative Werkzeuge:** Rechtsklick auf ein Werkzeug der Kapsel öffnet
-  verwandte Werkzeuge (Stift ↔ Bleistift, Rechteck ↔ Ellipse, Drehen ↔
-  Skalieren, Anker ↔ Hilfslinien, Zoom ↔ Hand, Auswahl ↔ Messen).
+- **Alternative Werkzeuge — Status: umgesetzt und getestet.** Rechtsklick
+  auf einen Werkzeugknopf der Edit-View-Kapsel öffnet verwandte Werkzeuge
+  (Stift ↔ Bleistift, Rechteck ↔ Ellipse, Drehen ↔ Skalieren, Anker ↔
+  Hilfslinien, Zoom ↔ Hand, Auswahl ↔ Messen). Die Auswahl wird gegen das
+  angeklickte Werkzeug geprüft. Der Kategorie-Baum der Font-Ansicht hat kein
+  Kontextmenü, weil dort keine Alternativwerkzeuge existieren. Abgesichert
+  durch den Logiktest über alle zwölf Werkzeuge und den egui-Rechtsklicktest
+  für Stift und Ellipse.
 - **Symbol-Icon:** Das unklare Paragraphenzeichen wurde durch einen klar
   lesbaren sechsstrahligen Asterisk ersetzt.
 - **Marken-Icon:** Über dem Punktekreis sitzt jetzt der fehlende Akzent.
