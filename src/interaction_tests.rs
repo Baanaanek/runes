@@ -1556,6 +1556,23 @@ fn layers_between_the_masters_are_added_and_moved() {
 }
 
 #[test]
+fn control_tab_walks_through_the_tabs_both_ways() {
+    let mut ui = Ui::new();
+    ui.open_demo();
+    for rune in ["A", "H", "o"] {
+        ui.open_edit(rune);
+    }
+    let backwards = Modifiers {
+        shift: true,
+        ..Modifiers::CTRL
+    };
+    for (modifiers, name) in [(Modifiers::CTRL, "A"), (backwards, "o"), (backwards, "H")] {
+        ui.key(Key::Tab, modifiers);
+        assert_eq!(ui.app.active_rune_name(), name);
+    }
+}
+
+#[test]
 fn undo_closes_tabs_of_runes_that_no_longer_exist() {
     let mut ui = Ui::new();
     ui.open_demo();

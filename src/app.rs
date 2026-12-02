@@ -1831,6 +1831,11 @@ impl RunesApp {
             if input.consume_key(Modifiers::COMMAND, Key::I) {
                 actions.push(Action::FontInfo);
             }
+            if input.consume_key(Modifiers::CTRL | Modifiers::SHIFT, Key::Tab) {
+                actions.push(Action::PrevTab);
+            } else if input.consume_key(Modifiers::CTRL, Key::Tab) {
+                actions.push(Action::NextTab);
+            }
             if input.consume_key(Modifiers::COMMAND, Key::T) {
                 actions.push(Action::NextTab);
             }
