@@ -1140,6 +1140,23 @@ const DE: &[(&str, &str)] = &[
         "Add a feature block to generate GSUB.",
         "Füge einen Feature-Block hinzu, um GSUB zu erzeugen.",
     ),
+    ("{} already exists, renamed to {}", "{} gibt es schon, umbenannt in {}"),
+    ("{} is not a Unicode value", "{} ist kein Unicode-Wert"),
+    ("U+{} already belongs to {}", "U+{} gehört bereits zu {}"),
+    ("Export", "Exportieren"),
+    ("Locked", "Gesperrt"),
+    ("Tags", "Tags"),
+    ("separated by commas", "durch Komma getrennt"),
+    ("Export name", "Exportname"),
+    ("automatic", "automatisch"),
+    ("Paths", "Pfade"),
+    ("Add a note", "Notiz hinzufügen"),
+    ("Hinting", "Hinting"),
+    ("RSB", "RSB"),
+    ("Batch metrics", "Metriken der Auswahl"),
+    ("Apply", "Anwenden"),
+    ("RSB key", "RSB"),
+    ("{} {} changed", "{} {} geändert"),
 ];
 
 #[cfg(test)]
