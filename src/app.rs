@@ -681,6 +681,37 @@ impl RunesApp {
             self.check.expanded.insert(crate::check::Check::Direction);
             return;
         }
+        if view == "history" {
+            if let Some(doc) = self.doc.as_mut() {
+                use crate::document::StepName;
+                let o = doc.font.rune_by_name("o").map(|rune| (rune.id, rune.layers[0].id));
+                if let Some((rune, layer)) = o {
+                    let shapes = |change: fn(&mut crate::model::RPath)| {
+                        move |layer: &mut crate::model::Layer| {
+                            for shape in &mut layer.shapes {
+                                if let crate::model::Shape::Path { path } = shape {
+                                    change(path);
+                                }
+                            }
+                        }
+                    };
+                    doc.edit_layer_as(StepName::new("Move"), rune, layer, shapes(|path| {
+                        for node in &mut path.nodes {
+                            node.pos = node.pos.add(crate::model::P::new(20.0, 0.0));
+                        }
+                    }));
+                    doc.edit_layer_as(StepName::filter("Offset"), rune, layer, shapes(|path| {
+                        *path = crate::filters::offset_path(path, 12.0);
+                    }));
+                    doc.edit_layer_as(StepName::new("Reverse Direction"), rune, layer, shapes(|path| {
+                        path.reverse_direction();
+                    }));
+                    doc.undo();
+                }
+            }
+            self.history.open = true;
+            return;
+        }
         if view == "font-multi" {
             if let Some(doc) = &self.doc {
                 self.font_view.selected = ["A", "E"]
