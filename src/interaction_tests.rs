@@ -11,6 +11,7 @@ use eframe::egui::{self, Event, Key, Modifiers, PointerButton, Pos2, RawInput, R
 use crate::clipboard::Clip;
 use crate::app::{Action, Modal, Mode, RunesApp, Tool};
 use crate::document::Document;
+use crate::icons::Icon;
 use crate::model::DocumentFile;
 use crate::model::P;
 use crate::store::Preferences;
@@ -23,6 +24,52 @@ struct Ui {
     ctx: egui::Context,
     app: RunesApp,
     time: f64,
+    /// Everything the last frame painted, in paint order.
+    shapes: Vec<egui::epaint::ClippedShape>,
+}
+
+/// A text the last frame painted, and where.
+#[derive(Clone, Debug)]
+struct PaintedText {
+    text: String,
+    rect: Rect,
+    font: egui::FontId,
+    /// The part that is not clipped away; empty when scrolled out of view.
+    visible: Rect,
+    /// Position in paint order, to find what lies underneath.
+    order: usize,
+}
+
+/// Flattens nested shape lists, keeping each shape's clip rectangle.
+fn flatten<'a>(clip: Rect, shape: &'a egui::Shape, out: &mut Vec<(Rect, &'a egui::Shape)>) {
+    match shape {
+        egui::Shape::Vec(shapes) => {
+            for shape in shapes {
+                flatten(clip, shape, out);
+            }
+        }
+        shape => out.push((clip, shape)),
+    }
+}
+
+fn icon_of(text: &str) -> Option<char> {
+    let mut chars = text.chars();
+    let glyph = chars.next()?;
+    if chars.next().is_some() {
+        return None;
+    }
+    Icon::ALL.iter().any(|icon| icon.glyph() == glyph).then_some(glyph)
+}
+
+/// `color` drawn over `below`, both premultiplied like egui paints them.
+fn over(color: egui::Color32, below: egui::Color32) -> egui::Color32 {
+    let keep = 1.0 - color.a() as f32 / 255.0;
+    let mix = |top: u8, bottom: u8| (top as f32 + bottom as f32 * keep).round().min(255.0) as u8;
+    egui::Color32::from_rgb(
+        mix(color.r(), below.r()),
+        mix(color.g(), below.g()),
+        mix(color.b(), below.b()),
+    )
 }
 
 impl Ui {
@@ -33,9 +80,129 @@ impl Ui {
             ctx,
             app,
             time: 1.0,
+            shapes: Vec::new(),
         };
         ui.frame();
         ui
+    }
+
+    // -- what the last frame painted ---------------------------------------
+
+    fn painted(&self) -> Vec<(Rect, &egui::Shape)> {
+        let mut out = Vec::new();
+        for clipped in &self.shapes {
+            flatten(clipped.clip_rect, &clipped.shape, &mut out);
+        }
+        out
+    }
+
+    /// Every painted text, also those a scroll area clips away.
+    fn texts(&self) -> Vec<PaintedText> {
+        self.painted()
+            .into_iter()
+            .enumerate()
+            .filter_map(|(order, (clip, shape))| {
+                let egui::Shape::Text(text) = shape else {
+                    return None;
+                };
+                let rect = text.visual_bounding_rect();
+                let section = text.galley.job.sections.first();
+                Some(PaintedText {
+                    font: section.map(|s| s.format.font_id.clone()).unwrap_or_default(),
+                    text: text.galley.text().to_string(),
+                    rect,
+                    visible: rect.intersect(clip),
+                    order,
+                })
+            })
+            .collect()
+    }
+
+    /// The topmost painted text that reads `text`: with a menu open, the row
+    /// of the menu rather than a panel label of the same name underneath.
+    fn top_text(&self, text: &str) -> Option<PaintedText> {
+        self.texts().into_iter().filter(|painted| painted.text == text).last()
+    }
+
+    /// Whether an opaque fill painted later hides the text, as an open menu
+    /// hides the panel underneath.
+    fn is_covered(&self, text: &PaintedText) -> bool {
+        let at = text.rect.center();
+        self.painted()
+            .into_iter()
+            .skip(text.order + 1)
+            .any(|(clip, shape)| {
+                matches!(shape, egui::Shape::Rect(rect)
+                    if rect.fill.a() == 255
+                        && rect.blur_width == 0.0
+                        && rect.rect.contains(at)
+                        && clip.contains(at))
+            })
+    }
+
+    /// Icons painted inside `area`.
+    fn icons_in(&self, area: Rect) -> Vec<char> {
+        self.texts()
+            .into_iter()
+            .filter(|text| text.visible.is_positive() && area.contains(text.visible.center()))
+            .filter_map(|text| icon_of(&text.text))
+            .collect()
+    }
+
+    /// Icons painted in front of `label`, on the same line and on the same
+    /// surface: anything below the last opaque fill under the label (a menu
+    /// over a panel, say) is covered and does not count.
+    fn icons_before(&self, label: &str) -> Vec<char> {
+        let Some(text) = self.top_text(label) else {
+            panic!("{label:?} is not painted");
+        };
+        let at = text.rect.center();
+        let surface = self
+            .painted()
+            .into_iter()
+            .take(text.order)
+            .enumerate()
+            .filter(|(_, (_, shape))| {
+                matches!(shape, egui::Shape::Rect(rect)
+                    if rect.fill.a() == 255 && rect.blur_width == 0.0 && rect.rect.contains(at))
+            })
+            .map(|(order, _)| order)
+            .last()
+            .unwrap_or(0);
+        let lane = Rect::from_x_y_ranges(text.rect.left() - 40.0..=text.rect.left(), text.rect.y_range());
+        self.texts()
+            .into_iter()
+            .filter(|icon| icon.order > surface && lane.contains(icon.rect.center()))
+            .filter_map(|icon| icon_of(&icon.text))
+            .collect()
+    }
+
+    /// The open popups (menus, context menus), by their area on screen.
+    fn popups(&self) -> Vec<Rect> {
+        self.ctx.memory(|memory| {
+            memory
+                .layer_ids()
+                .filter(|layer| layer.order == egui::Order::Foreground)
+                .filter(|layer| memory.areas().is_visible(layer))
+                .filter_map(|layer| memory.area_rect(layer.id))
+                .collect()
+        })
+    }
+
+    /// The colour a text is read against: every fill painted under its centre
+    /// before it, over the panel colour.
+    fn background_of(&self, text: &PaintedText) -> egui::Color32 {
+        let at = text.rect.center();
+        let mut color = self.ctx.style().visuals.panel_fill;
+        for (clip, shape) in self.painted().into_iter().take(text.order) {
+            let egui::Shape::Rect(rect) = shape else {
+                continue;
+            };
+            if rect.blur_width == 0.0 && rect.rect.contains(at) && clip.contains(at) {
+                color = over(rect.fill, color);
+            }
+        }
+        color
     }
 
     fn frame_with(&mut self, events: Vec<Event>, modifiers: Modifiers, close: bool) {
@@ -53,7 +220,7 @@ impl Ui {
         }
         let ctx = self.ctx.clone();
         let app = &mut self.app;
-        let _ = ctx.run(input, |ctx| app.ui(ctx));
+        self.shapes = ctx.run(input, |ctx| app.ui(ctx)).shapes;
     }
 
     fn frame(&mut self) {
@@ -716,6 +883,9 @@ fn right_click_on_a_tool_opens_and_applies_its_alternatives() {
         "the pen's secondary click offers the pencil: {:?}",
         hits::keys()
     );
+    // The row shows the tool's own icon, like the toolbar does.
+    ui.settle();
+    assert_eq!(ui.icons_before(Tool::Pencil.label()), [Tool::Pencil.icon().glyph()]);
     ui.click(&pencil);
     assert_eq!(
         ui.app.editor.tool,
@@ -733,6 +903,8 @@ fn right_click_on_a_tool_opens_and_applies_its_alternatives() {
         hits::get(&rectangle).is_some(),
         "the ellipse's secondary click offers the rectangle"
     );
+    ui.settle();
+    assert_eq!(ui.icons_before(Tool::Rectangle.label()), [Tool::Rectangle.icon().glyph()]);
     ui.click(&rectangle);
     assert_eq!(ui.app.editor.tool, Tool::Rectangle);
 }
@@ -5585,5 +5757,330 @@ fn history_window_keeps_the_current_step_in_view() {
         ui.frame();
     }
     assert!(visible(&ui, 59));
+}
+
+// -- what the interface paints ----------------------------------------------
+//
+// These tests read the shapes of a real frame instead of the source code, so
+// they hold for any implementation that shows the same thing.
+
+/// The visible part of a menu text, without the shortcut column.
+fn row_label(text: &'static str) -> &'static str {
+    let text = crate::i18n::t(text);
+    text.split('\t').next().unwrap_or(text)
+}
+
+impl Ui {
+    /// Fills painted exactly over `rect`, in paint order.
+    fn fills_over(&self, rect: Rect) -> Vec<egui::Color32> {
+        self.rects_over(rect).into_iter().map(|rect| rect.fill).collect()
+    }
+
+    fn text(&self, text: &str) -> PaintedText {
+        self.top_text(text)
+            .unwrap_or_else(|| panic!("{text:?} is not painted"))
+    }
+
+    /// Lets fades and popups settle, as a person would see them a moment later.
+    fn settle(&mut self) {
+        for _ in 0..20 {
+            self.frame();
+        }
+    }
+
+    /// Opens a menu and waits until it has faded in completely.
+    fn open_menu(&mut self, menu: &str) {
+        self.click(menu);
+        self.settle();
+    }
+
+    fn close_menu(&mut self) {
+        self.key(Key::Escape, Modifiers::default());
+        self.settle();
+    }
+}
+
+#[test]
+fn menu_rows_show_their_semantic_icons() {
+    let mut ui = Ui::new();
+    ui.open_demo();
+    ui.open_edit("A");
+    for (menu, label, icon) in [
+        ("menu.runes", "Quit Runes", Icon::Power),
+        ("menu.file", "New from Rune Sets…", Icon::RuneSet),
+        ("menu.file", "Import", Icon::Import),
+        ("menu.file", "Save\tCtrl+S", Icon::Save),
+        ("menu.file", "Font Info…\tCtrl+I", Icon::FontFile),
+        ("menu.edit", "Duplicate\tCtrl+D", Icon::Duplicate),
+        ("menu.edit", "Select All\tCtrl+A", Icon::SelectAll),
+        ("menu.view", "Zoom In\tCtrl++", Icon::ZoomIn),
+        ("menu.view", "Zoom Out\tCtrl+-", Icon::ZoomOut),
+        ("menu.view", "Zoom to Fit\tCtrl+0", Icon::Fit),
+        ("menu.rune", "Duplicate Rune", Icon::Duplicate),
+        ("menu.rune", "Create Component from Selection", Icon::Component),
+        ("menu.layer", "Add Backup Layer", Icon::Duplicate),
+        ("menu.layer", "Add Color Layer", Icon::Palette),
+        ("menu.path", "Make Node First", Icon::StartNode),
+        ("menu.path", "Decompose Components", Icon::Decompose),
+        ("menu.path", "Close Open Paths", Icon::ClosePath),
+        ("menu.window", "Start Window", Icon::Home),
+        ("menu.help", "Handbook", Icon::Book),
+        ("menu.help", "Keyboard Shortcuts", Icon::Keyboard),
+    ] {
+        ui.open_menu(menu);
+        let label = row_label(label);
+        assert_eq!(ui.icons_before(label), [icon.glyph()], "{menu}: {label}");
+        ui.close_menu();
+    }
+
+    // The Import submenu opens on hover and keeps the icons of its rows.
+    ui.open_menu("menu.file");
+    let import = ui.text(row_label("Import")).rect.center();
+    ui.pointer_moved(import);
+    ui.settle();
+    assert_eq!(ui.icons_before(row_label("OpenType Font…")), [Icon::FontFile.glyph()]);
+    ui.close_menu();
+}
+
+#[test]
+fn every_menu_row_has_an_icon_and_the_shared_menu_width() {
+    let mut ui = Ui::new();
+    ui.open_demo();
+    ui.open_edit("A");
+    let menus: Vec<String> = hits::keys()
+        .into_iter()
+        .filter(|key| key.starts_with("menu."))
+        .collect();
+    assert_eq!(menus.len(), 9, "the menu bar: {menus:?}");
+    let margin = crate::theme::shadow::menu_margin().sum().x;
+    for menu in &menus {
+        ui.open_menu(menu);
+        let popups = ui.popups();
+        let [popup] = popups[..] else {
+            panic!("{menu} opens one popup: {popups:?}");
+        };
+        assert!(
+            (popup.width() - crate::theme::menu_width() - margin).abs() <= 2.0, // plus the frame stroke
+            "{menu} is {} wide",
+            popup.width()
+        );
+        // Every label in the row font is a row with an icon; headings use
+        // another font, and shortcuts sit in the right column.
+        let labels: Vec<PaintedText> = ui
+            .texts()
+            .into_iter()
+            .filter(|text| {
+                popup.contains(text.rect.center())
+                    && !ui.is_covered(text)
+                    && text.rect.left() < popup.center().x
+                    && icon_of(&text.text).is_none()
+                    && text.font == crate::theme::font_medium(crate::theme::type_scale::BODY)
+            })
+            .collect();
+        assert!(labels.len() >= 3, "{menu} lists its rows: {labels:?}");
+        for label in labels {
+            assert_eq!(
+                ui.icons_before(&label.text).len(),
+                1,
+                "{menu}: {:?} shows one icon",
+                label.text
+            );
+        }
+        ui.close_menu();
+    }
+}
+
+#[test]
+fn hovered_and_pressed_controls_use_the_theme_fills() {
+    use crate::theme::surface;
+    let mut ui = Ui::new();
+    ui.open_demo();
+    ui.open_edit("A");
+
+    // A menu row, then an icon button of the toolbar.
+    ui.open_menu("menu.view");
+    let label = row_label("Show Grid");
+    let resting = ui.background_of(&ui.text(label));
+    assert!(resting != surface::field() && resting != surface::selected(), "resting menu row");
+    let row = ui.text(label).rect.center();
+    ui.pointer_moved(row);
+    assert_eq!(ui.background_of(&ui.text(label)), surface::field(), "hovered menu row");
+    ui.pointer_button(row, true, Modifiers::default());
+    assert_eq!(ui.background_of(&ui.text(label)), surface::selected(), "pressed menu row");
+    // Released beside the row, so nothing is toggled.
+    let beside = Pos2::new(SCREEN.x - 20.0, SCREEN.y - 20.0);
+    ui.pointer_moved(beside);
+    ui.pointer_button(beside, false, Modifiers::default());
+    ui.close_menu();
+    assert!(!ui.app.editor.show_grid, "releasing beside the row does not toggle it");
+
+    let undo = ui.settled_hit(crate::i18n::t("Undo (Ctrl+Z)"));
+    assert!(ui.fills_over(undo).contains(&surface::field()), "hovered icon button");
+    ui.pointer_button(undo.center(), true, Modifiers::default());
+    assert!(ui.fills_over(undo).contains(&surface::selected()), "pressed icon button");
+    let beside = undo.center() + Vec2::new(0.0, 200.0);
+    ui.pointer_moved(beside);
+    ui.pointer_button(beside, false, Modifiers::default());
+}
+
+#[test]
+fn the_font_view_header_duplicates_and_switches_masters() {
+    let mut ui = Ui::new();
+    ui.open_demo();
+    let duplicate = crate::i18n::t("Duplicate selected runes");
+    assert_eq!(ui.icons_in(ui.hit(duplicate)), [Icon::Duplicate.glyph()]);
+    let a = font(&ui).rune_by_name("A").unwrap().id;
+    let before = font(&ui).runes.len();
+    ui.app.font_view.selected = vec![a];
+    ui.frame();
+    ui.click(duplicate);
+    assert_eq!(font(&ui).runes.len(), before + 1, "the header button duplicates");
+
+    // With a second master the header offers a switch between them.
+    let doc = ui.app.doc.as_mut().unwrap();
+    let bold = doc.font.duplicate_master(0).expect("second master");
+    doc.font.masters[bold].name = "Bold".to_string();
+    ui.frame();
+    assert_eq!(ui.app.doc.as_ref().unwrap().active_master, 0);
+    let switch = crate::i18n::t("Master");
+    assert!(ui.icons_in(ui.hit(switch)).contains(&Icon::Master.glyph()));
+    ui.click(switch);
+    let second = ui.text("Bold").rect.center();
+    ui.time += 0.5;
+    ui.click_at(second, Modifiers::default());
+    ui.frame();
+    assert_eq!(ui.app.doc.as_ref().unwrap().active_master, bold);
+}
+
+#[test]
+fn inspector_sections_show_their_icons() {
+    let t = crate::i18n::t;
+    let mut ui = Ui::new();
+    ui.open_demo();
+
+    // One rune selected in the font view.
+    let a = font(&ui).rune_by_name("A").unwrap().id;
+    ui.app.font_view.selected = vec![a];
+    ui.frame();
+    for (label, icon) in [
+        (t("Paths & layers"), Icon::Layers),
+        (t("Note"), Icon::Document),
+        (t("Category"), Icon::Tag),
+        (t("Components"), Icon::Component),
+        (t("Colour"), Icon::Palette),
+    ] {
+        assert!(ui.icons_before(label).contains(&icon.glyph()), "font view: {label} → {icon:?}");
+    }
+
+    // Several runes selected.
+    let b = font(&ui).runes.iter().find(|r| r.id != a).unwrap().id;
+    ui.app.font_view.selected = vec![a, b];
+    ui.frame();
+    for (label, icon) in [(t("Batch metrics"), Icon::Width), (t("Glyphs"), Icon::Grid)] {
+        assert!(ui.icons_before(label).contains(&icon.glyph()), "selection: {label} → {icon:?}");
+    }
+
+    // The editor with a selection and a colour layer.
+    ui.open_edit("A");
+    ui.app.actions.push(Action::AddColorLayer);
+    ui.frame();
+    ui.app.actions.push(Action::SelectAll);
+    ui.frame();
+    ui.frame();
+    for (label, icon) in [
+        (t("Metrics"), Icon::Ruler),
+        (t("Selection"), Icon::Cursor),
+        (t("Path Operations"), Icon::Node),
+        (t("Anchors"), Icon::Anchor),
+        (t("Layers"), Icon::Layers),
+        (t("Contours"), Icon::Node),
+        (t("Hinting"), Icon::Hinting),
+        (t("Background image"), Icon::Image),
+        (t("Metric keys"), Icon::MetricKey),
+        (t("Vertical metrics"), Icon::VerticalMetrics),
+        (t("Guides"), Icon::Guides),
+        (t("Fill"), Icon::Palette),
+    ] {
+        assert!(ui.icons_before(label).contains(&icon.glyph()), "editor: {label} → {icon:?}");
+    }
+}
+
+impl Ui {
+    /// Rectangles painted exactly over `rect`, in paint order.
+    fn rects_over(&self, rect: Rect) -> Vec<egui::epaint::RectShape> {
+        self.painted()
+            .into_iter()
+            .filter_map(|(_, shape)| match shape {
+                egui::Shape::Rect(shape)
+                    if shape.blur_width == 0.0
+                        && (shape.rect.min - rect.min).length() < 1.0
+                        && (shape.rect.max - rect.max).length() < 1.0 =>
+                {
+                    Some(shape.clone())
+                }
+                _ => None,
+            })
+            .collect()
+    }
+
+    /// The toolbar buttons of the editor's tool capsule, by their hit name.
+    fn tool_buttons(&self) -> Vec<(Tool, String)> {
+        let tools = [
+            Tool::Select,
+            Tool::Pen,
+            Tool::Pencil,
+            Tool::Rectangle,
+            Tool::Ellipse,
+            Tool::Rotate,
+            Tool::Scale,
+            Tool::Anchor,
+            Tool::Guides,
+            Tool::Measure,
+            Tool::Zoom,
+            Tool::Hand,
+        ];
+        let keys = hits::keys();
+        tools
+            .into_iter()
+            .map(|tool| {
+                let prefix = format!("{} (", tool.label());
+                let key = keys
+                    .iter()
+                    .find(|key| key.starts_with(&prefix))
+                    .unwrap_or_else(|| panic!("no toolbar button for {tool:?}"))
+                    .clone();
+                (tool, key)
+            })
+            .collect()
+    }
+}
+
+#[test]
+fn the_active_tool_sits_on_a_round_chip() {
+    let mut ui = Ui::new();
+    ui.open_demo();
+    ui.open_edit("A");
+    for (tool, key) in ui.tool_buttons() {
+        ui.click(&key);
+        // Away from the button, so only the active state paints a chip.
+        ui.pointer_moved(Pos2::new(SCREEN.x * 0.5, SCREEN.y * 0.6));
+        ui.settle();
+        assert_eq!(ui.app.editor.tool, tool);
+        let button = ui.hit(&key);
+        let chips: Vec<_> = ui
+            .rects_over(button)
+            .into_iter()
+            .filter(|rect| rect.fill == crate::theme::ink::accent_soft())
+            .collect();
+        let [chip] = &chips[..] else {
+            panic!("{tool:?}: one active chip, found {chips:?}");
+        };
+        let radius = chip.corner_radius;
+        let smallest = radius.nw.min(radius.ne).min(radius.sw).min(radius.se) as f32;
+        assert!(
+            smallest >= button.height() * 0.5 - 0.5,
+            "{tool:?}: the chip is round, corner radius {radius:?} for {button:?}"
+        );
+    }
 }
 

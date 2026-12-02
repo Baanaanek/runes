@@ -1387,19 +1387,6 @@ mod tests {
     }
 
     #[test]
-    fn toolbar_capsule_uses_round_chips_and_menu_rows_with_icons() {
-        let source = include_str!("editview.rs");
-        let toolbar = source
-            .split("fn toolbar(")
-            .nth(1)
-            .and_then(|rest| rest.split("\nfn tab_strip(").next())
-            .expect("toolbar source");
-        assert!(toolbar.contains("icons::round_icon_button("));
-        assert!(toolbar.contains("crate::app::menu_icon_item("));
-        assert!(toolbar.contains("alternative.icon()"));
-    }
-
-    #[test]
     fn context_menu_alternatives_switch_the_active_tool() {
         let tools = [
             Tool::Select,

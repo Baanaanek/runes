@@ -345,43 +345,6 @@ mod tests {
     }
 
     #[test]
-    fn menu_and_toolbar_sources_use_the_semantic_icons() {
-        let app = include_str!("app.rs");
-        for (icon, label) in [
-            ("Power", "Quit Runes"),
-            ("RuneSet", "New from Rune Sets…"),
-            ("FontFile", "OpenType Font…"),
-            ("FontFile", "Font Info…\\tCtrl+I"),
-            ("Save", "Save\\tCtrl+S"),
-            ("Duplicate", "Duplicate\\tCtrl+D"),
-            ("Duplicate", "Duplicate Rune"),
-            ("Duplicate", "Add Backup Layer"),
-            ("SelectAll", "Select All\\tCtrl+A"),
-            ("ZoomIn", "Zoom In\\tCtrl++"),
-            ("ZoomOut", "Zoom Out\\tCtrl+-"),
-            ("Fit", "Zoom to Fit\\tCtrl+0"),
-            ("Home", "Start Window"),
-            ("Book", "Handbook"),
-            ("Keyboard", "Keyboard Shortcuts"),
-            ("Component", "Create Component from Selection"),
-            ("Decompose", "Decompose Components"),
-            ("ClosePath", "Close Open Paths"),
-            ("Palette", "Add Color Layer"),
-        ] {
-            let needle = format!("menu_icon_item(ui, Icon::{icon}, t(\"{label}\"");
-            assert!(app.contains(&needle), "menu mapping missing: {needle}");
-        }
-        assert!(app.contains("Icon::StartNode"));
-        assert!(app.contains("t(\"Make Node First\")"));
-        let fontview = include_str!("ui/fontview.rs");
-        let duplicate = fontview
-            .find("Icon::Duplicate,")
-            .expect("the header duplicates with the Duplicate icon");
-        assert!(fontview[..duplicate].ends_with("widgets::group_icon_button(\n                    ui,\n                    "));
-        assert!(fontview[duplicate..].starts_with("Icon::Duplicate,\n                    t(\"Duplicate selected runes\"),"));
-    }
-
-    #[test]
     fn every_category_has_its_own_icon() {
         let categories = [
             Icon::CategoryLetter,
