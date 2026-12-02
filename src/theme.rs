@@ -681,6 +681,29 @@ fn install_fonts(ctx: &egui::Context) {
     ctx.set_fonts(fonts);
 }
 
+/// Scroll bars keep their own lane next to the content, so they never paint
+/// over labels or values, and draw only a slim, quiet handle without a track.
+/// The handle is the text colour at low opacity, which reads as a soft grey
+/// on both the light and the dark palette.
+pub fn scroll_style() -> egui::style::ScrollStyle {
+    egui::style::ScrollStyle {
+        floating: true,
+        bar_width: 6.0,
+        floating_width: 6.0,
+        floating_allocated_width: 10.0,
+        handle_min_length: 24.0,
+        bar_inner_margin: 4.0,
+        bar_outer_margin: 0.0,
+        foreground_color: true,
+        dormant_background_opacity: 0.0,
+        active_background_opacity: 0.0,
+        interact_background_opacity: 0.0,
+        dormant_handle_opacity: 0.18,
+        active_handle_opacity: 0.28,
+        interact_handle_opacity: 0.42,
+    }
+}
+
 /// Rebuilds the egui style without reloading fonts.
 pub fn apply_style(ctx: &egui::Context) {
     let mut style = (*ctx.style()).clone();
@@ -749,6 +772,7 @@ pub fn apply_style(ctx: &egui::Context) {
     style.spacing.indent = space::XL;
     style.spacing.interact_size = egui::vec2(30.0, theme_row_height());
     style.spacing.slider_width = 120.0;
+    style.spacing.scroll = scroll_style();
     style.spacing.text_edit_width = 160.0;
 
     // egui keeps one style per theme and would switch between them by itself
@@ -817,6 +841,21 @@ pub fn app_icon_rgba() -> Vec<u8> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn scroll_bars_keep_their_own_lane_and_stay_quiet() {
+        let scroll = scroll_style();
+        // The reserved lane fits the widest handle, so it never covers content.
+        assert!(scroll.floating_allocated_width >= scroll.bar_width);
+        assert!(scroll.floating_allocated_width >= scroll.floating_width);
+        // No track, and a translucent handle instead of solid text colour.
+        assert_eq!(scroll.dormant_background_opacity, 0.0);
+        assert_eq!(scroll.interact_background_opacity, 0.0);
+        assert!(scroll.interact_handle_opacity < 0.5);
+        let ctx = egui::Context::default();
+        install(&ctx);
+        assert_eq!(ctx.style().spacing.scroll, scroll);
+    }
 
     fn luminance(color: Color32) -> f32 {
         let channel = |value: u8| {

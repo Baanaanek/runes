@@ -26,7 +26,7 @@ use crate::ui::widgets;
 
 /// Space kept clear on the right of a scrolling inspector/sidebar so the bar
 /// never paints over counts or labels.
-pub const SCROLLBAR_RESERVE: f32 = 14.0;
+pub const SCROLLBAR_RESERVE: f32 = 6.0;
 
 /// Width available to content inside a scrolling column.
 pub fn content_width(available: f32) -> f32 {
