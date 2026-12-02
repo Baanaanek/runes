@@ -334,39 +334,55 @@ fn read_guide(element: &Element) -> Option<Guide> {
 }
 
 fn read_contour(element: &Element, layer: &mut Layer) {
-    #[derive(Clone, Copy, PartialEq)]
-    enum Kind {
-        Move,
-        Line,
-        Curve,
-        Quadratic,
-        Control,
-    }
-    let mut points: Vec<(P, Kind, bool)> = element
+    let mut closed = true;
+    let points: Vec<(P, PointKind, bool)> = element
         .all("point")
         .filter_map(|point| {
             let kind = match point.attribute("type") {
-                Some("move") => Kind::Move,
-                Some("line") => Kind::Line,
-                Some("curve") => Kind::Curve,
-                Some("qcurve") => Kind::Quadratic,
-                _ => Kind::Control,
+                Some("move") => {
+                    closed = false;
+                    PointKind::Line
+                }
+                Some("line") => PointKind::Line,
+                Some("curve") => PointKind::Curve,
+                Some("qcurve") => PointKind::Quadratic,
+                _ => PointKind::Control,
             };
             let position = P::new(point.number("x")?, point.number("y")?);
             Some((position, kind, point.attribute("smooth") == Some("yes")))
         })
         .collect();
     // A lone point with a name is how UFO 2 stores anchors.
-    if let ([(position, Kind::Move, _)], Some(name)) =
-        (points.as_slice(), element.all("point").next().and_then(|point| point.attribute("name")))
+    let name = element.all("point").next().and_then(|point| point.attribute("name"));
+    if let ([(position, PointKind::Line, _)], false, Some(name)) =
+        (points.as_slice(), closed, name)
     {
         add_anchor(layer, Some(name), *position);
         return;
     }
-    if points.is_empty() {
-        return;
+    if let Some(path) = read_points(points, closed) {
+        layer.shapes.push(Shape::Path { path });
     }
-    let closed = points[0].1 != Kind::Move;
+}
+
+/// The role of a point in a contour as UFO and Glyphs store it: on-curve
+/// points name the segment that ends in them, control points precede it.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub enum PointKind {
+    Line,
+    Curve,
+    Quadratic,
+    Control,
+}
+
+/// Turns stored points into a path. Quadratic segments become cubic ones with
+/// the same shape. In a closed contour the points form a ring: control points
+/// at the start belong to the segment that closes it.
+pub fn read_points(mut points: Vec<(P, PointKind, bool)>, closed: bool) -> Option<RPath> {
+    type Kind = PointKind;
+    if points.is_empty() {
+        return None;
+    }
     match points.iter().position(|(_, kind, _)| *kind != Kind::Control) {
         Some(first) => points.rotate_left(first),
         // Only control points: a TrueType contour whose points lie in between.
@@ -422,11 +438,7 @@ fn read_contour(element: &Element, layer: &mut Layer) {
             nodes.push(end);
         }
     }
-    if nodes.len() > 1 {
-        layer.shapes.push(Shape::Path {
-            path: RPath::new(nodes, closed),
-        });
-    }
+    (nodes.len() > 1).then(|| RPath::new(nodes, closed))
 }
 
 fn read_lib(lib: &Plist, rune: &mut Rune, layer: &mut Layer) {

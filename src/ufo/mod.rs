@@ -20,6 +20,9 @@ mod xml;
 
 use plist::Plist;
 
+/// Glyphs sources store their points the same way.
+pub(crate) use glif::{read_points, PointKind};
+
 const LEFT_GROUP: &str = "public.kern1.";
 const RIGHT_GROUP: &str = "public.kern2.";
 /// Features with this comment follow from the document and are not imported.
