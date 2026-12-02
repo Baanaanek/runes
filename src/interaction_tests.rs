@@ -99,10 +99,41 @@ impl Ui {
         self.frame();
     }
 
+    /// Scrolls the surrounding panel with the mouse wheel until the widget is
+    /// visible, as a user would.
+    fn scroll_into_view(&mut self, name: &str) {
+        for _ in 0..4 {
+            let rect = self.hit(name);
+            let clip = hits::clip(name).unwrap().intersect(Rect::from_min_size(
+                Pos2::ZERO,
+                SCREEN,
+            ));
+            if clip.shrink(2.0).contains(rect.center()) || !clip.is_positive() {
+                return;
+            }
+            self.app.screenshot_scroll_inspector = None;
+            self.pointer_moved(clip.center());
+            let delta = clip.center().y - rect.center().y;
+            self.frame_with(
+                vec![Event::MouseWheel {
+                    unit: egui::MouseWheelUnit::Point,
+                    delta: Vec2::new(0.0, delta),
+                    modifiers: Modifiers::default(),
+                }],
+                Modifiers::default(),
+                false,
+            );
+            for _ in 0..40 {
+                self.frame();
+            }
+        }
+    }
+
     /// Dialog windows can settle their height on the first hover frame.
     /// Re-read the hit rectangle after moving the pointer so tests click the
     /// control that is actually under the cursor.
     fn settled_hit(&mut self, name: &str) -> Rect {
+        self.scroll_into_view(name);
         for _ in 0..3 {
             let before = self.hit(name);
             let center = before.center();
