@@ -6,6 +6,7 @@ pub mod boolean;
 pub mod demo;
 pub mod designspace;
 pub mod document;
+pub mod drawing;
 pub mod export;
 pub mod fileio;
 pub mod fontexport;
