@@ -4,7 +4,7 @@ Runes ist ein Font-Editor für Windows, geschrieben in Rust: Runen (Glyphen)
 zeichnen, sperren und kernen, Master und variable Schriften aufbauen und als
 TrueType, OpenType CFF, WOFF2, WOFF, UFO oder SVG exportieren.
 
-![Font-Ansicht von Runes mit Seitenleiste, Runenraster und Inspector](docs/font-view-v2.png)
+![Font-Ansicht von Runes mit der Beispielschrift Runes Grotesk](docs/screenshot-font-view.png)
 
 Version 0.9.0 · MIT-Lizenz · Oberfläche auf Deutsch und Englisch
 
@@ -55,7 +55,8 @@ Version 0.9.0 · MIT-Lizenz · Oberfläche auf Deutsch und Englisch
 - Feature-Code für `GSUB` und `GPOS`; Kerning, Marken-Anker, Ligaturen und
   Features aus Namen wie `a.ss01` erzeugt der Export selbst.
 - Manuelles TrueType-Hinting und Farbschriften mit `COLR`/`CPAL`.
-- Import von OpenType (samt Kerning), UFO und Designspace; Python-Plug-ins.
+- Import von OpenType (samt Kerning), UFO, Designspace und Glyphs-Quelldateien
+  (`.glyphs`, `.glyphspackage`, Glyphs 2 und 3); Python-Plug-ins.
 
 **Oberfläche**
 - Helle und dunkle Darstellung oder „Wie das System“; Deutsch und Englisch.
@@ -63,7 +64,11 @@ Version 0.9.0 · MIT-Lizenz · Oberfläche auf Deutsch und Englisch
   für den täglichen Zeichen- und Metrik-Ablauf.
 - Eingebautes Handbuch (Hilfe → Handbuch) mit getrennten Anleitungen für
   Runes und Runes Lite.
+- „Fenster → Verlauf“ listet jeden Schritt mit Namen; ein Klick springt zu
+  jedem früheren Stand.
 - Wiederherstellung ungespeicherter Arbeit nach einem Absturz.
+
+![Edit-Ansicht in dunkler Darstellung mit Knoten, Metriken und Inspector](docs/screenshot-edit-view-dark.png)
 
 Alle Funktionen im Detail: [docs/FEATURES.md](docs/FEATURES.md).
 
@@ -121,8 +126,8 @@ Das Skript packt Binärdatei, `installer/runes.desktop`, README und Lizenz als
 5. Mit Strg+S als `.runes`-Projekt speichern, mit „Datei → Als OpenType
    exportieren…“ eine Schrift schreiben.
 
-`runes <Datei>` öffnet ein Projekt, eine Schrift oder ein UFO direkt beim
-Start; Dateien lassen sich auch auf das Fenster ziehen. Ein Beispielprojekt
+`runes <Datei>` öffnet ein Projekt, eine Schrift, ein UFO oder eine
+Glyphs-Datei direkt beim Start; Dateien lassen sich auch auf das Fenster ziehen. Ein Beispielprojekt
 liegt unter [docs/examples/specimen.runes](docs/examples/specimen.runes).
 
 ## Tastenkürzel
@@ -152,10 +157,11 @@ Die vollständige Liste steht unter Hilfe → Tastenkürzel.
 | WOFF2 / WOFF | – | ja |
 | UFO 3 | ja | ein Paket pro Master |
 | `.designspace` | ja | mit dem UFO-Export mehrerer Master |
+| Glyphs `.glyphs` / `.glyphspackage` (2 und 3) | als neues Dokument | – |
 | SVG | – | einzelne Rune |
 
-Runes Lite exportiert OpenType CFF und blendet UFO aus. Das Projektformat
-beschreibt [docs/RUNES-FORMAT.md](docs/RUNES-FORMAT.md).
+Runes Lite exportiert OpenType CFF und blendet UFO und den Glyphs-Import aus.
+Das Projektformat beschreibt [docs/RUNES-FORMAT.md](docs/RUNES-FORMAT.md).
 
 ## Projektstruktur
 
@@ -169,6 +175,7 @@ src/check.rs        Schriftprüfung und Reparaturen
 src/opentype/       OpenType-Export: Tabellen, CFF, Variationen, Features
 src/fontimport.rs   OpenType-Import
 src/ufo/            UFO- und Designspace-Austausch
+src/glyphs/         Import von Glyphs-Quelldateien
 src/ui/             Startfenster, Font-Ansicht, Edit-Ansicht, Inspector,
                     Dialoge, Handbuch
 src/i18n.rs         Übersetzungen (Deutsch ist Standard)

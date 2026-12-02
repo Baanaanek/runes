@@ -132,6 +132,11 @@ const RUNES_HANDBOOK: &[HandbookStep] = &[
     ),
     step(
         "First steps",
+        "Jump through the history",
+        "Window → History lists every change since the document was opened, oldest first, with a name for each step such as Move, Draw Path or Filter: Offset. The current state is highlighted, and steps you have undone stay greyed out below it. Click any row to go straight back or forward to that state; it works exactly like pressing Undo or Redo that many times, and returning to the saved state clears the unsaved dot. A new edit after a jump discards the greyed steps.",
+    ),
+    step(
+        "First steps",
         "Arranging the workspace",
         "Use the panel buttons in the Font View header, or Window → Toggle Sidebar and Window → Toggle Inspector, to hide what you do not need. Ctrl+Tab switches to the next open rune tab and Ctrl+Shift+Tab to the previous one; Ctrl+W or a middle click closes a tab. With many tabs open, the tab strip scrolls sideways, also with the plain mouse wheel, and the active tab always moves into view. Ctrl+1 returns to the Font View. Panels and window geometry are remembered between sessions. The zoom controls in the footer and Ctrl++ / Ctrl+- / Ctrl+0 work in both views; a plain mouse wheel pans and Ctrl+wheel zooms around the pointer in the Edit View.",
     ),
@@ -384,6 +389,11 @@ const RUNES_HANDBOOK: &[HandbookStep] = &[
     ),
     step(
         "Production",
+        "Open Glyphs sources",
+        "Runes opens sources from Glyphs 2 and Glyphs 3: choose File → Import → Glyphs File…, use Open, or drop a .glyphs file or .glyphspackage folder on the window. The source becomes a new, unsaved document with its masters, axes, intermediate and alternate layers, components, anchors, kerning groups, features and instances; saving creates a .runes file and never touches the original. Runes keeps one set of kerning for all masters, so only the first master's kerning is imported, and features that Glyphs generates automatically are left out because Runes generates its own.",
+    ),
+    step(
+        "Production",
         "Save the project, not just the font",
         "Exporting produces a font for other software; it does not update the .runes project. Keep saving the project with Ctrl+S so masters, layers, features, hints, colour layers, notes and the undo-relevant source geometry stay available. A font cannot be re-opened into the same layered structure with complete fidelity, so the project file is the master copy.",
     ),
@@ -465,7 +475,7 @@ const LITE_HANDBOOK: &[HandbookStep] = &[
     step(
         "Production",
         "What Lite hides and what it keeps",
-        "Hidden: multiple masters, variable fonts, layers, plug-ins and Python, feature code, custom parameters, manual hinting, colour fonts, smart components, outline filters, the layer panel, master management, group kerning, UFO import/export and feature import. Kept: the full drawing and path tool set, anchors, masks, guides, background images, metrics, pair kerning, notes, the Text Preview, Check Font, SVG and a static font export. Hidden data is never deleted.",
+        "Hidden: multiple masters, variable fonts, layers, plug-ins and Python, feature code, custom parameters, manual hinting, colour fonts, smart components, outline filters, the layer panel, master management, group kerning, UFO import/export, Glyphs import and feature import. Kept: the full drawing and path tool set, anchors, masks, guides, background images, metrics, pair kerning, notes, the Text Preview, Check Font, SVG and a static font export. Hidden data is never deleted.",
     ),
     step(
         "Reference",

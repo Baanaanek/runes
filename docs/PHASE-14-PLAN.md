@@ -11,7 +11,7 @@ kein Asset und kein Icon übernommen.
 
 ### Handbuch
 
-- Zwei getrennte, kapitelweise gegliederte Anleitungen: **Runes** mit 64
+- Zwei getrennte, kapitelweise gegliederte Anleitungen: **Runes** mit 66
   Schritten in acht Kapiteln und **Runes Lite** mit 13 Schritten in sechs
   Kapiteln (zusammen 77 Schritte). Die dreizehn neueren Runes-Schritte
   erklären die unten als umgesetzt markierten Funktionen.
@@ -202,7 +202,9 @@ weiter oben unter „In dieser Phase bereits umgesetzt“.
 11. **Erweiterte Kerning-Modi**: links/rechts, Ausnahmen pro Master,
     Import/Export von Kerning aus UFO und `.glyphs`. **Teilweise:** Der
     OpenType-Import liest jetzt das Kerning aus `GPOS` oder der
-    `kern`-Tabelle; Klassenpaare werden Kerning-Gruppen.
+    `kern`-Tabelle; Klassenpaare werden Kerning-Gruppen. Der
+    `.glyphs`-Import übernimmt Gruppen und Ausnahmen, wegen des einen
+    Kerning-Satzes pro Schrift aber nur vom ersten Master.
 12. **Instanz-Export**: benannte Instanzen direkt als statische Schriften
     exportieren, inklusive `STAT`- und `avar`-Tabelle. **Teilweise:** Der
     Exportdialog schreibt einzelne Instanzen und ganze Familien; `STAT`
@@ -219,8 +221,13 @@ weiter oben unter „In dieser Phase bereits umgesetzt“.
 16. **`COLR`-v1-Unterstützung** mit Farbschichten und Malgruppen.
 17. **`GSUB`-Positionierung** (`GPOS`) für Kerning im Export, statt Kerning
     nur im Projekt und in UFO zu speichern. **Umgesetzt.**
-18. **Weitere Importformate**: `.glyphs`, DesignSpace, SVG-Fonts; aktuell
-    werden OpenType, TTC, UFO und DesignSpace gelesen.
+18. **Weitere Importformate**: `.glyphs`, DesignSpace, SVG-Fonts.
+    **Teilweise:** Neben OpenType, TTC, UFO und DesignSpace liest Runes
+    jetzt Quelldateien aus Glyphs 2 und 3 (`.glyphs`, `.glyphspackage`)
+    mit Mastern, Achsen, Zwischen- und Alternativebenen, Komponenten,
+    Ankern, Kerning, Features und Instanzen (`src/glyphs/`). Ein Test
+    vergleicht dieselbe Schrift aus beiden Glyphs-Formaten. SVG-Fonts
+    fehlen noch.
 
 ### B — Dokument und Oberfläche
 
@@ -229,7 +236,9 @@ weiter oben unter „In dieser Phase bereits umgesetzt“.
 20. **Export-Flags pro Rune** (nicht exportieren, nur als Komponente
     verwenden) und eine Produktionsnamen-Spalte.
 21. **Historie als Liste** mit benannten Schritten und Sprung zu einem Stand,
-    statt nur Undo/Redo.
+    statt nur Undo/Redo. **Umgesetzt** als Fenster „Verlauf“: jeder Schritt
+    trägt einen Namen, ein Klick springt über denselben Weg wie Strg+Z zu
+    seinem Stand.
 22. **Textvorschau/Proofing**: Beispieltexte, Wortabstände und
     Wasserfall-Ansicht direkt im Font View. **Umgesetzt** als eigenes Fenster
     „Textvorschau“ (Strg+Umschalt+T) mit Beispieltexten, Umbruch, Kerning,
@@ -272,8 +281,8 @@ weiter oben unter „In dieser Phase bereits umgesetzt“.
    `STAT` und WOFF/WOFF2 sind umgesetzt; offen bleiben Ausrichtungszonen und
    `avar`.
 4. **14.4 Oberfläche und Komfort:** Textvorschau, Schriftprüfung, dunkler
-   Modus und Wiederherstellung sind umgesetzt; offen bleiben Historienliste,
-   Glyphen-Notizen und ein durchsuchbares Handbuch.
+   Modus, Wiederherstellung und die Historienliste sind umgesetzt; offen
+   bleiben Glyphen-Notizen und ein durchsuchbares Handbuch.
 
 Jeder Schritt bleibt einzeln testbar und erhält Regressionstests über die
 echte egui-Eingabe, wie in den Phasen 1–13. Das `.runes`-Format bleibt bei

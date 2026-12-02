@@ -21,8 +21,8 @@ Anwendung (Hilfe → Handbuch).
 - Sichern, Sichern unter, Öffnen, Zuletzt geöffnet, ungespeicherte Änderungen
   werden beim Beenden abgefragt.
 - „Öffnen…“, die Befehlszeile (`runes <Datei>`) und das Ablegen auf dem
-  Fenster nehmen `.runes`, `.otf`, `.ttf`, `.ttc`, `.designspace` und
-  UFO-Ordner an. Alles außer `.runes` öffnet als ungespeicherter Import,
+  Fenster nehmen `.runes`, `.otf`, `.ttf`, `.ttc`, `.designspace`,
+  UFO-Ordner sowie `.glyphs`-Dateien und `.glyphspackage`-Ordner an. Alles außer `.runes` öffnet als ungespeicherter Import,
   Speichern überschreibt die Quelle also nie. Ein abgelegtes Bild wird in der
   Edit View zum Hintergrundbild der aktiven Ebene.
 - Wiederherstellung nach einem Absturz: Bei ungespeicherten Änderungen legt
@@ -107,7 +107,9 @@ Anwendung (Hilfe → Handbuch).
   `[wght>=600]` an; Name und Ort sind im Inspector editierbar. Textvorschau
   und variabler Export nutzen beide, Alternativebenen über das Feature `rvrn`.
 - Tabs für mehrere Runen (Strg+Tab / Strg+Umschalt+Tab, Mittelklick schließt;
-  bei vielen Tabs scrollt die Leiste seitlich), Undo/Redo (pro Dokument),
+  bei vielen Tabs scrollt die Leiste seitlich), Undo/Redo (pro Dokument) und
+  „Fenster → Verlauf“, das jeden Schritt mit Namen auflistet und per Klick zu
+  jedem früheren oder rückgängig gemachten Stand springt,
   Tidy up, Pfadrichtung, Pfade schließen/umdrehen. „Pfadrichtung korrigieren“
   dreht Außenkonturen gegen und Zähler im Uhrzeigersinn; Rechteck und Ellipse
   zeichnen bereits so.
@@ -447,6 +449,16 @@ Anwendung (Hilfe → Handbuch).
   den Paar-Lookups des `kern`-Features in `GPOS`, ersatzweise aus der alten
   `kern`-Tabelle; Klassenpaare werden zu Kerning-Gruppen. UFO-Import liest
   GLIF-Konturen, Komponenten, Gruppen und Kerning aus dem Standard-Layer.
+- Glyphs-Import: Quelldateien aus Glyphs 2 und 3 (`.glyphs`,
+  `.glyphspackage`) öffnen als neues, ungespeichertes Dokument mit Schriftinfo,
+  Achsen samt „Axis Location“, Mastern und ihren Metriken, Zwischen- und
+  Alternativebenen (Brace/Bracket), Pfaden einschließlich quadratischer
+  Segmente, Komponenten, Ankern, Kerning-Gruppen und Ausnahmen, Feature-Code
+  mit Klassen und Präfixen sowie Instanzen. Runes kennt ein Kerning für alle
+  Master und übernimmt deshalb das des ersten Masters; Features, die Glyphs
+  automatisch erzeugt, entfallen, weil Runes sie selbst erzeugt. Ein Test
+  liest dieselbe Schrift im Format beider Glyphs-Versionen und verlangt ein
+  identisches Ergebnis.
 - Variable TrueType-Schrift (`.ttf`) aus dem Designraum: `fvar` mit allen
   aktiven Achsen (Tag, Min/Default/Max, Namen) und allen benannten Instanzen
   (Koordinaten und Namen), dazu `gvar` mit Deltas für alle `glyf`-Punkte
@@ -466,7 +478,7 @@ Anwendung (Hilfe → Handbuch).
 - Menüleiste, kontextsensitive Aktionen, Tastenkürzel (Windows: Ctrl statt Cmd),
   Tooltips, eigene Vektor-Icons und ein ruhiges, reduziertes Erscheinungsbild
   in heller oder dunkler Palette.
-- „Datei → Importieren“ öffnet OpenType-Schriften oder UFO-Pakete als neues,
+- „Datei → Importieren“ öffnet OpenType-Schriften, UFO-Pakete oder Glyphs-Dateien als neues,
   ungespeichertes Dokument. „Datei → Als OpenType exportieren…“ bietet im
   Dialog TrueType oder CFF; „Datei → Als UFO exportieren…“ schreibt ein
   UFO-Paket pro Master in den gewählten Ordner.
