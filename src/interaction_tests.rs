@@ -1657,6 +1657,41 @@ fn accented_letters_are_built_with_a_shortcut() {
 }
 
 #[test]
+fn a_new_em_square_scales_the_drawings_when_wanted() {
+    for scale in [true, false] {
+        let mut ui = Ui::new();
+        ui.open_demo();
+        let before = font(&ui).clone();
+        ui.app.actions.push(Action::FontInfo);
+        ui.frame();
+        ui.frame();
+        assert!(hits::get("fontinfo.scale").is_none());
+        type_number(&mut ui, "fontinfo.units", &["2", "0", "0", "0"]);
+        if !scale {
+            ui.click("fontinfo.scale");
+        }
+        ui.click("Fertig");
+        let factor = if scale { 2.0 } else { 1.0 };
+        assert_eq!(font(&ui).units_per_em, 2000.0);
+        let width = |font: &crate::model::Font| font.rune_by_name("H").unwrap().layers[0].width;
+        assert_eq!(width(font(&ui)), width(&before) * factor);
+        ui.key(Key::Z, command());
+        assert_eq!(*font(&ui), before);
+    }
+}
+
+#[test]
+fn the_start_window_asks_before_it_replaces_unsaved_work() {
+    let mut ui = Ui::new();
+    ui.open_demo();
+    ui.app.doc.as_mut().unwrap().mark_dirty();
+    ui.app.mode = Mode::Start;
+    ui.frame();
+    ui.click("Neu aus Runensätzen…");
+    assert!(matches!(ui.app.modal, Modal::UnsavedChanges));
+}
+
+#[test]
 fn control_tab_walks_through_the_tabs_both_ways() {
     let mut ui = Ui::new();
     ui.open_demo();

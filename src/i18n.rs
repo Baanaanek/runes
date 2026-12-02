@@ -1415,6 +1415,7 @@ const DE: &[(&str, &str)] = &[
     ("{} {} built", "{} {} gebaut"),
     ("There is nothing to build here.", "Hier gibt es nichts zu bauen."),
     ("Missing: {}", "Es fehlt: {}"),
+    ("Scale the drawings along", "Zeichnungen mitskalieren"),
 ];
 
 #[cfg(test)]

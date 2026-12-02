@@ -44,6 +44,8 @@ pub struct FontInfoState {
     pub master: usize,
     /// Edits happen on a private copy and become one undo step on Done.
     pub draft: Font,
+    /// Whether a new number of units per em scales the drawings along.
+    pub scale_drawings: bool,
     pub interpolation: InterpolationState,
 }
 
@@ -101,6 +103,7 @@ impl FontInfoState {
             tab: 0,
             master: 0.min(font.masters.len().saturating_sub(1)),
             draft: font.clone(),
+            scale_drawings: true,
             interpolation: InterpolationState::new(font),
         }
     }
@@ -149,6 +152,7 @@ pub fn show(app: &mut RunesApp, ctx: &egui::Context) {
             let mut open = true;
             let mut apply = false;
             let mut close = false;
+            let units = app.doc.as_ref().map_or(1000.0, |doc| doc.font.units_per_em);
             egui::Window::new(t("Font Info"))
                 .id(Id::new("font-info"))
                 .open(&mut open)
@@ -159,7 +163,7 @@ pub fn show(app: &mut RunesApp, ctx: &egui::Context) {
                 .anchor(Align2::CENTER_CENTER, Vec2::ZERO)
                 .frame(window_frame())
                 .show(ctx, |ui| {
-                    let modal = font_info_body(ui, &mut state, app.workspace_lite());
+                    let modal = font_info_body(ui, &mut state, app.workspace_lite(), units);
                     apply = modal.apply;
                     close = modal.close;
                 });
@@ -185,6 +189,10 @@ pub fn show(app: &mut RunesApp, ctx: &egui::Context) {
                     draft.normalize_variable_space();
                 }
                 if let Some(doc) = app.doc.as_mut() {
+                    if state.scale_drawings {
+                        let units = std::mem::replace(&mut draft.units_per_em, doc.font.units_per_em);
+                        draft.scale_to_units(units);
+                    }
                     if doc.font != draft {
                         doc.snapshot();
                         doc.font = draft;
@@ -1338,7 +1346,7 @@ struct FontInfoResult {
     close: bool,
 }
 
-fn font_info_body(ui: &mut Ui, state: &mut FontInfoState, lite: bool) -> FontInfoResult {
+fn font_info_body(ui: &mut Ui, state: &mut FontInfoState, lite: bool, units: f64) -> FontInfoResult {
     let mut apply = false;
     let mut close = false;
     let tabs = [
@@ -1369,7 +1377,7 @@ fn font_info_body(ui: &mut Ui, state: &mut FontInfoState, lite: bool) -> FontInf
     ui.add_space(theme::space::LG);
 
     match state.tab {
-        0 => general_tab(ui, &mut state.draft),
+        0 => general_tab(ui, state, units),
         1 => masters_tab(ui, &mut state.draft, &mut state.master),
         2 => interpolation_tab(ui, state),
         3 => variable_tab(ui, &mut state.draft),
@@ -1412,7 +1420,8 @@ fn font_info_body(ui: &mut Ui, state: &mut FontInfoState, lite: bool) -> FontInf
     FontInfoResult { apply, close }
 }
 
-fn general_tab(ui: &mut Ui, font: &mut Font) {
+fn general_tab(ui: &mut Ui, state: &mut FontInfoState, units: f64) {
+    let font = &mut state.draft;
     let mut family = font.family_name.clone();
     let mut upem = font.units_per_em;
     let mut major = font.version_major as f64;
@@ -1436,8 +1445,14 @@ fn general_tab(ui: &mut Ui, font: &mut Font) {
         ui.vertical(|ui| {
             ui.horizontal(|ui| {
                 widgets::field_label(ui, t("Units per em"));
-                widgets::number_input(ui, &mut upem, "", 74.0);
+                let response = widgets::number_input(ui, &mut upem, "", 74.0);
+                crate::ui::hits::record(ui, "fontinfo.units", response.rect);
             });
+            if font.units_per_em != units {
+                let response =
+                    widgets::checkbox(ui, &mut state.scale_drawings, t("Scale the drawings along"));
+                crate::ui::hits::record(ui, "fontinfo.scale", response.rect);
+            }
             ui.add_space(theme::space::XS);
             ui.horizontal(|ui| {
                 widgets::field_label(ui, t("Version"));
