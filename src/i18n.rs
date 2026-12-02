@@ -1,7 +1,9 @@
 //! Small localization layer. English phrases are the stable resource keys;
 //! German is the default and the table below provides the display text.
 
+use std::collections::HashMap;
 use std::sync::atomic::{AtomicU8, Ordering};
+use std::sync::OnceLock;
 
 use serde::{Deserialize, Serialize};
 
@@ -22,10 +24,25 @@ impl Lang {
     }
 }
 
+#[cfg(not(test))]
 static LANG: AtomicU8 = AtomicU8::new(0);
 
+// Tests run side by side, so each one has its own language.
+#[cfg(test)]
+thread_local!(static LANG: AtomicU8 = const { AtomicU8::new(0) });
+
+#[cfg(not(test))]
+fn with_lang<R>(read: impl FnOnce(&AtomicU8) -> R) -> R {
+    read(&LANG)
+}
+
+#[cfg(test)]
+fn with_lang<R>(read: impl FnOnce(&AtomicU8) -> R) -> R {
+    LANG.with(read)
+}
+
 pub fn lang() -> Lang {
-    if LANG.load(Ordering::Relaxed) == 0 {
+    if with_lang(|lang| lang.load(Ordering::Relaxed)) == 0 {
         Lang::De
     } else {
         Lang::En
@@ -33,13 +50,11 @@ pub fn lang() -> Lang {
 }
 
 pub fn set_lang(lang: Lang) {
-    LANG.store(
-        match lang {
-            Lang::De => 0,
-            Lang::En => 1,
-        },
-        Ordering::Relaxed,
-    );
+    let value = match lang {
+        Lang::De => 0,
+        Lang::En => 1,
+    };
+    with_lang(|lang| lang.store(value, Ordering::Relaxed));
 }
 
 mod handbook_de;
@@ -49,13 +64,13 @@ pub fn t(key: &'static str) -> &'static str {
     if lang() == Lang::En {
         return key;
     }
-    if let Some((_, german)) = DE.iter().find(|(english, _)| *english == key) {
-        return german;
-    }
-    match handbook_de::DE.iter().find(|(english, _)| *english == key) {
-        Some((_, german)) => german,
-        None => key,
-    }
+    // Every label of every frame comes through here.
+    static TABLE: OnceLock<HashMap<&'static str, &'static str>> = OnceLock::new();
+    let table = TABLE.get_or_init(|| {
+        // The first entry of a key counts.
+        handbook_de::DE.iter().rev().chain(DE.iter().rev()).copied().collect()
+    });
+    table.get(key).copied().unwrap_or(key)
 }
 
 /// Singular/plural helper for short nouns.
