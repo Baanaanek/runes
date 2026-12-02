@@ -289,15 +289,8 @@ impl Document {
         let json = DocumentFile::wrap_document(self.font.clone(), self.active_master)
             .to_json()
             .map_err(|error| FileError::write(path, error))?;
-        if let Some(parent) = path.parent() {
-            std::fs::create_dir_all(parent).map_err(|error| FileError::write(path, error))?;
-        }
-        let tmp = path.with_extension("runes.tmp");
-        std::fs::write(&tmp, json.as_bytes()).map_err(|error| FileError::write(path, error))?;
-        if let Err(error) = std::fs::rename(&tmp, path) {
-            let _ = std::fs::remove_file(&tmp);
-            return Err(FileError::write(path, error));
-        }
+        crate::fileio::write_atomically(path, json.as_bytes())
+            .map_err(|error| FileError::write(path, error))?;
         self.path = Some(path.to_path_buf());
         self.saved_font = self.font.clone();
         self.dirty = false;

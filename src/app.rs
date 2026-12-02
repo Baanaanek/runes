@@ -16,6 +16,7 @@ use crate::model::Font;
 use crate::store::{Preferences, WorkspaceMode};
 use crate::theme::{self, ink, surface, Radius};
 use crate::tr;
+use crate::fileio::sanitize_file_name;
 use crate::ui;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -1437,13 +1438,19 @@ impl RunesApp {
             return;
         };
         let mut count = 0;
-        for id in ids {
-            if let Some(rune) = doc.font.runes.iter().find(|r| r.id == id) {
-                let svg = crate::export::rune_svg(&doc.font, rune, doc.active_master);
-                let path = dir.join(format!("{}.svg", sanitize_file_name(&rune.name)));
-                if std::fs::write(&path, svg).is_ok() {
-                    count += 1;
-                }
+        let mut used = std::collections::HashSet::new();
+        for rune in ids.iter().filter_map(|id| doc.rune(*id)) {
+            let svg = crate::export::rune_svg(&doc.font, rune, doc.active_master);
+            let stem = crate::fileio::unique_file_stem(&rune.name, &mut used);
+            let path = dir.join(format!("{stem}.svg"));
+            if let Err(error) = crate::fileio::write_atomically(&path, svg.as_bytes()) {
+            count += 1;
+                self.notify(tr!(
+                    "Could not write {}: {}",
+                    path.display().to_string(),
+                    error.to_string()
+                ));
+                return;
             }
         }
         self.notify(tr!(
@@ -1492,7 +1499,7 @@ impl RunesApp {
                 return false;
             }
         };
-        if let Err(error) = std::fs::write(&path, bytes) {
+        if let Err(error) = crate::fileio::write_atomically(&path, &bytes) {
             self.notify(tr!(
                 "Could not write {}: {}",
                 path.display().to_string(),
@@ -1549,7 +1556,7 @@ impl RunesApp {
                 return false;
             }
         };
-        if let Err(error) = std::fs::write(&path, bytes) {
+        if let Err(error) = crate::fileio::write_atomically(&path, &bytes) {
             self.notify(tr!(
                 "Could not write {}: {}",
                 path.display().to_string(),
@@ -1673,7 +1680,7 @@ impl RunesApp {
                 return false;
             }
         };
-        if let Err(error) = std::fs::write(&path, bytes) {
+        if let Err(error) = crate::fileio::write_atomically(&path, &bytes) {
             self.notify(tr!(
                 "Could not write {}: {}",
                 path.display().to_string(),
@@ -3591,22 +3598,6 @@ impl RunesApp {
 impl eframe::App for RunesApp {
     fn update(&mut self, ctx: &egui::Context, _frame: &mut eframe::Frame) {
         self.ui(ctx);
-    }
-}
-
-fn sanitize_file_name(name: &str) -> String {
-    let mut out = String::new();
-    for ch in name.chars() {
-        if "\\/:*?\"<>|".contains(ch) {
-            out.push('-');
-        } else {
-            out.push(ch);
-        }
-    }
-    if out.trim().is_empty() {
-        "Untitled".to_string()
-    } else {
-        out.trim().to_string()
     }
 }
 
