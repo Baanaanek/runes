@@ -23,14 +23,10 @@ fn polygon(points: &[(f64, f64)]) -> Shape {
 }
 
 fn ring(cx: f64, cy: f64, rx: f64, ry: f64, inner_rx: f64, inner_ry: f64) -> Vec<Shape> {
-    let mut inner = RPath::ellipse(cx, cy, inner_rx, inner_ry);
-    inner.reverse();
-    vec![
-        Shape::Path {
-            path: RPath::ellipse(cx, cy, rx, ry),
-        },
-        Shape::Path { path: inner },
-    ]
+    let mut outer = RPath::ellipse(cx, cy, rx, ry);
+    outer.reverse_direction();
+    let inner = RPath::ellipse(cx, cy, inner_rx, inner_ry);
+    vec![Shape::Path { path: outer }, Shape::Path { path: inner }]
 }
 
 fn glyph(font: &mut Font, name: &str, cp: Option<u32>, width: f64, shapes: Vec<Shape>) -> usize {
@@ -160,16 +156,16 @@ pub fn build_demo_font() -> Font {
         vec![
             polygon(&[
                 (300.0, 700.0),
-                (480.0, 0.0),
-                (384.0, 0.0),
-                (336.0, 132.0),
-                (244.0, 132.0),
-                (196.0, 0.0),
                 (100.0, 0.0),
+                (196.0, 0.0),
+                (244.0, 132.0),
+                (336.0, 132.0),
+                (384.0, 0.0),
+                (480.0, 0.0),
             ]),
             {
                 // Counter above the crossbar, wound against the outline.
-                let mut counter = RPath::new(
+                let counter = RPath::new(
                     vec![
                         Node::corner(300.0, 620.0),
                         Node::corner(368.0, 212.0),
@@ -177,7 +173,6 @@ pub fn build_demo_font() -> Font {
                     ],
                     true,
                 );
-                counter.reverse();
                 Shape::Path { path: counter }
             },
         ],
@@ -208,15 +203,17 @@ pub fn build_demo_font() -> Font {
             path: RPath::new(
                 vec![
                     Node::corner(50.0, 0.0),
-                    Node::curve(P::new(50.0, 470.0), P::new(0.0, -28.0), P::new(0.0, 40.0)),
-                    Node::curve(P::new(290.0, 520.0), P::new(-96.0, 0.0), P::new(96.0, 0.0)),
-                    Node::curve(P::new(530.0, 470.0), P::new(0.0, -40.0), P::ZERO),
-                    Node::corner(530.0, 0.0),
-                    Node::corner(448.0, 0.0),
-                    Node::curve(P::new(448.0, 438.0), P::ZERO, P::new(0.0, 44.0)),
-                    Node::curve(P::new(290.0, 438.0), P::new(84.0, 0.0), P::new(-84.0, 0.0)),
-                    Node::curve(P::new(132.0, 438.0), P::new(0.0, 44.0), P::ZERO),
                     Node::corner(132.0, 0.0),
+                    Node::curve(P::new(132.0, 290.0), P::ZERO, P::new(0.0, 86.0)),
+                    Node::curve(P::new(290.0, 446.0), P::new(-87.0, 0.0), P::new(87.0, 0.0)),
+                    Node::curve(P::new(448.0, 290.0), P::new(0.0, 86.0), P::ZERO),
+                    Node::corner(448.0, 0.0),
+                    Node::corner(530.0, 0.0),
+                    Node::curve(P::new(530.0, 290.0), P::ZERO, P::new(0.0, 132.0)),
+                    Node::curve(P::new(290.0, 520.0), P::new(132.0, 0.0), P::new(-62.0, 0.0)),
+                    Node::curve(P::new(132.0, 462.0), P::new(28.0, 32.0), P::ZERO),
+                    Node::corner(132.0, 520.0),
+                    Node::corner(50.0, 520.0),
                 ],
                 true,
             ),

@@ -1438,9 +1438,11 @@ fn the_inspector_moves_resizes_turns_and_aligns() {
     ui.key(Key::Z, command());
     assert_eq!(*ui.layer(), original);
 
-    for name in ["rotate_left", "rotate_right", "flip_horizontal", "flip_horizontal"] {
+    ui.open_edit("A");
+    let letter = ui.layer().clone();
+    for name in ["rotate_left", "rotate_right", "flip_vertical"] {
         ui.click(&format!("selection.{name}"));
-        assert_ne!(*ui.layer(), original, "{name}");
+        assert_ne!(*ui.layer(), letter, "{name}");
         if name != "rotate_left" {
             ui.key(Key::Z, command());
         }
@@ -1448,8 +1450,9 @@ fn the_inspector_moves_resizes_turns_and_aligns() {
             ui.key(Key::Z, command());
         }
     }
-    assert_eq!(*ui.layer(), original);
+    assert_eq!(*ui.layer(), letter);
 
+    ui.open_edit("o");
     ui.click("contour.1");
     let (inner, _) = ui.layer().shapes[1].bbox().unwrap();
     type_number(&mut ui, "selection.x", &["0"]);
@@ -2102,6 +2105,11 @@ fn add_extremes_from_path_menu_is_undoable_and_survives_reload() {
         }
     }
 
+    // Turned, the curves have their extremes between the nodes.
+    let (rune, id) = (ui.app.editor.current().unwrap().rune_id, ui.layer().id);
+    let layer = ui.app.doc.as_mut().unwrap().layer_mut(rune, id).unwrap();
+    let all = layer.full_selection();
+    layer.transform_selection(&all, crate::drawing::rotation(0.4));
     let before = nodes(&ui);
     ui.click("menu.path");
     ui.click("path.add_extremes");
@@ -2883,18 +2891,6 @@ fn remove_overlap_cleans_selected_contours_and_undo_restores_selection() {
         .unwrap()
         .add_rectangle(rune_id, layer_id, 250.0, 100.0, 300.0, 300.0);
     let added = base_count;
-    if let Some(crate::model::Shape::Path { path }) = ui
-        .app
-        .doc
-        .as_mut()
-        .unwrap()
-        .layer_mut(rune_id, layer_id)
-        .unwrap()
-        .shapes
-        .get_mut(added)
-    {
-        path.reverse();
-    }
     let selection_before = vec![(0, 0), (added, 0)];
     if let Some(tab) = ui.app.editor.current_mut() {
         tab.selection = selection_before.clone();

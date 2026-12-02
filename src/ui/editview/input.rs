@@ -1400,6 +1400,8 @@ fn primitive(tool: Tool, min: P, max: P) -> RPath {
     for node in &mut path.nodes {
         round_node(node, UNIT);
     }
+    // Outer contours run counter-clockwise, like the rectangle does.
+    path.reverse_direction();
     path
 }
 
@@ -1455,7 +1457,8 @@ mod tests {
         assert_eq!((min, max), (P::new(50.0, 80.0), P::new(150.0, 120.0)));
         let ellipse = primitive(Tool::Ellipse, P::ZERO, P::new(100.0, 50.0));
         assert_eq!(ellipse.bbox(), Some((P::ZERO, P::new(100.0, 50.0))));
-        assert_eq!(ellipse.nodes[0].hout, P::new(28.0, 0.0), "handles are on the grid");
+        assert_eq!(ellipse.nodes[0].hin, P::new(28.0, 0.0), "handles are on the grid");
+        assert!(ellipse.signed_area() > 0.0);
     }
 
     #[test]
