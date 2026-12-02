@@ -312,70 +312,89 @@ fn tab_strip(app: &mut RunesApp, ui: &mut Ui) {
     let mut close: Option<usize> = None;
     let mut select: Option<usize> = None;
 
+    // Tabs that do not fit scroll sideways, with the wheel too; the active
+    // one scrolls into view whenever it changes.
+    let shown = ui.id().with("tab-strip-shown");
+    let reveal = ui.data(|data| data.get_temp::<(usize, usize)>(shown)) != Some((active, tabs.len()));
+    ui.data_mut(|data| data.insert_temp(shown, (active, tabs.len())));
     ui.horizontal_centered(|ui| {
         ui.spacing_mut().item_spacing.x = theme::space::XXS;
-        for (index, (name, unicode)) in tabs.iter().enumerate() {
-            let is_active = index == active;
-            let font = theme::font(theme::type_scale::LABEL);
-            let label = format!("{}  {}", name, unicode);
-            let galley = ui
-                .painter()
-                .layout_no_wrap(label.clone(), font.clone(), ink::text());
-            let width = galley.size().x + 46.0;
-            let (rect, response) = ui.allocate_exact_size(Vec2::new(width, 30.0), Sense::click());
-            let focused = response.has_focus();
-            if is_active {
-                ui.painter()
-                    .rect_filled(rect, Radius::MD, ink::accent_highlight());
-            } else if focused {
-                ui.painter()
-                    .rect_filled(rect, Radius::MD, surface::selected());
-            } else if response.hovered() {
-                ui.painter().rect_filled(rect, Radius::MD, surface::hover());
-            }
-            ui.painter().text(
-                Pos2::new(rect.left() + 11.0, rect.center().y),
-                Align2::LEFT_CENTER,
-                &label,
-                font.clone(),
-                if is_active {
-                    ink::on_accent()
-                } else if focused {
-                    ink::text_strong()
-                } else {
-                    ink::muted()
-                },
-            );
-            let close_rect = Rect::from_center_size(
-                Pos2::new(rect.right() - 13.0, rect.center().y),
-                Vec2::splat(16.0),
-            );
-            let close_response = ui.interact(
-                close_rect,
-                egui::Id::new(("tab-close", index)),
-                Sense::click(),
-            );
-            icons::paint(
-                ui.painter(),
-                close_rect.shrink(4.5),
-                Icon::Close,
-                if close_response.hovered() || close_response.has_focus() || is_active {
-                    if is_active {
-                        ink::on_accent()
-                    } else {
-                        ink::text()
+        ui.style_mut().always_scroll_the_only_direction = true;
+        let room = (ui.available_width() - 24.0 - theme::space::XXS).max(0.0);
+        egui::ScrollArea::horizontal()
+            .id_salt("tab-strip")
+            .max_width(room)
+            .scroll_bar_visibility(egui::scroll_area::ScrollBarVisibility::AlwaysHidden)
+            .show(ui, |ui| {
+                ui.horizontal_centered(|ui| {
+                    for (index, (name, unicode)) in tabs.iter().enumerate() {
+                        let is_active = index == active;
+                        let font = theme::font(theme::type_scale::LABEL);
+                        let label = format!("{}  {}", name, unicode);
+                        let galley = ui
+                            .painter()
+                            .layout_no_wrap(label.clone(), font.clone(), ink::text());
+                        let width = galley.size().x + 46.0;
+                        let (rect, response) = ui.allocate_exact_size(Vec2::new(width, 30.0), Sense::click());
+                        let focused = response.has_focus();
+                        if is_active {
+                            ui.painter()
+                                .rect_filled(rect, Radius::MD, ink::accent_highlight());
+                        } else if focused {
+                            ui.painter()
+                                .rect_filled(rect, Radius::MD, surface::selected());
+                        } else if response.hovered() {
+                            ui.painter().rect_filled(rect, Radius::MD, surface::hover());
+                        }
+                        ui.painter().text(
+                            Pos2::new(rect.left() + 11.0, rect.center().y),
+                            Align2::LEFT_CENTER,
+                            &label,
+                            font.clone(),
+                            if is_active {
+                                ink::on_accent()
+                            } else if focused {
+                                ink::text_strong()
+                            } else {
+                                ink::muted()
+                            },
+                        );
+                        let close_rect = Rect::from_center_size(
+                            Pos2::new(rect.right() - 13.0, rect.center().y),
+                            Vec2::splat(16.0),
+                        );
+                        let close_response = ui.interact(
+                            close_rect,
+                            egui::Id::new(("tab-close", index)),
+                            Sense::click(),
+                        );
+                        icons::paint(
+                            ui.painter(),
+                            close_rect.shrink(4.5),
+                            Icon::Close,
+                            if close_response.hovered() || close_response.has_focus() || is_active {
+                                if is_active {
+                                    ink::on_accent()
+                                } else {
+                                    ink::text()
+                                }
+                            } else {
+                                ink::faint()
+                            },
+                            1.6,
+                        );
+                        crate::ui::hits::record(ui, format!("tab.{index}"), rect);
+                        if is_active && reveal {
+                            response.scroll_to_me(None);
+                        }
+                        if close_response.clicked() || response.middle_clicked() {
+                            close = Some(index);
+                        } else if response.clicked() {
+                            select = Some(index);
+                        }
                     }
-                } else {
-                    ink::faint()
-                },
-                1.6,
-            );
-            if close_response.clicked() {
-                close = Some(index);
-            } else if response.clicked() {
-                select = Some(index);
-            }
-        }
+                });
+            });
         if widgets::icon_button(ui, Icon::Plus, 24.0, t("Open a rune from the Font View")).clicked()
         {
             app.actions.push(Action::ShowFontView);

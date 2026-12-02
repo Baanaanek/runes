@@ -1761,6 +1761,69 @@ fn the_dark_palette_is_chosen_in_the_preferences() {
 }
 
 #[test]
+fn a_long_tab_strip_scrolls_and_keeps_the_active_tab_in_view() {
+    let mut ui = Ui::new();
+    ui.open_demo();
+    let doc = ui.app.doc.as_mut().unwrap();
+    let mut ids = Vec::new();
+    for number in 0..30 {
+        let id = doc.font.take_id();
+        let mut rune = crate::model::Rune::new(id, format!("extra{number:02}"), None);
+        rune.layers.push(crate::model::Layer::new_master(doc.font.take_id(), "Regular", 0, 500.0));
+        doc.font.runes.push(rune);
+        ids.push(id);
+    }
+    for id in ids {
+        ui.app.open_in_editor(id);
+    }
+    for _ in 0..40 {
+        ui.frame();
+    }
+    let last = format!("tab.{}", ui.app.editor.tabs.len() - 1);
+    let strip = hits::clip(&last).unwrap();
+    assert!(strip.right() < SCREEN.x, "the add button keeps its place");
+    assert!(strip.contains(ui.hit(&last).center()), "the active tab is in view");
+    assert!(!strip.contains(ui.hit("tab.0").center()));
+
+    // The ordinary wheel scrolls the strip back to the first tab.
+    ui.pointer_moved(strip.center());
+    ui.frame_with(
+        vec![Event::MouseWheel {
+            unit: egui::MouseWheelUnit::Point,
+            delta: Vec2::new(0.0, 10_000.0),
+            modifiers: Modifiers::default(),
+        }],
+        Modifiers::default(),
+        false,
+    );
+    for _ in 0..40 {
+        ui.frame();
+    }
+    assert!(strip.contains(ui.hit("tab.0").center()));
+    ui.click("tab.0");
+    assert_eq!(ui.app.editor.active, 0);
+
+    // A middle click closes a tab.
+    let count = ui.app.editor.tabs.len();
+    let pos = ui.hit("tab.1").center();
+    ui.time += 0.5;
+    for pressed in [true, false] {
+        ui.frame_with(
+            vec![Event::PointerButton {
+                pos,
+                button: PointerButton::Middle,
+                pressed,
+                modifiers: Modifiers::default(),
+            }],
+            Modifiers::default(),
+            false,
+        );
+    }
+    ui.frame();
+    assert_eq!(ui.app.editor.tabs.len(), count - 1);
+}
+
+#[test]
 fn control_tab_walks_through_the_tabs_both_ways() {
     let mut ui = Ui::new();
     ui.open_demo();
