@@ -1157,6 +1157,22 @@ const DE: &[(&str, &str)] = &[
     ("Apply", "Anwenden"),
     ("RSB key", "RSB"),
     ("{} {} changed", "{} {} geändert"),
+    ("Kerning\tCtrl+K", "Kerning\tStrg+K"),
+    ("Exported {} as variable TrueType", "{} als variable TrueType exportiert"),
+    ("Variable TrueType", "Variable TrueType"),
+    ("The design space, its axes and named instances.", "Der Designraum mit Achsen und benannten Instanzen."),
+    ("Design space", "Designraum"),
+    ("Single master", "Einzelner Master"),
+    ("Export variable TTF…", "Variable TTF exportieren …"),
+    ("Design space position", "Position im Designraum"),
+    ("Coordinates of this master on the custom axes.", "Koordinaten dieses Masters auf den eigenen Achsen."),
+    ("Define the design space and named instances, then export fvar and gvar from File → Export as OpenType.", "Designraum und benannte Instanzen festlegen, dann über Datei → Als OpenType exportieren eine variable Schrift schreiben."),
+    ("Axes", "Achsen"),
+    ("{} axes · {} named instances", "{} Achsen · {} benannte Instanzen"),
+    ("{} glyphs · {} units per em", "{} Glyphen · {} Einheiten pro Geviert"),
+    ("{} runes · {} · .runes format", "{} Runen · {} · .runes-Format"),
+    ("{} Kerning pairs", "{} Kerning-Paare"),
+    ("Version {}", "Version {}"),
 ];
 
 #[cfg(test)]
