@@ -649,6 +649,14 @@ fn install_fonts(ctx: &egui::Context) {
     fonts
         .font_data
         .insert("runes-semibold".to_owned(), std::sync::Arc::new(semibold));
+    fonts.font_data.insert(
+        crate::icons::FAMILY.to_owned(),
+        std::sync::Arc::new(egui::FontData::from_static(crate::icons::FONT)),
+    );
+    fonts.families.insert(
+        FontFamily::Name(crate::icons::FAMILY.into()),
+        vec![crate::icons::FAMILY.to_owned()],
+    );
     fonts.families.insert(
         FontFamily::Proportional,
         vec!["runes-ui".to_owned(), "NotoEmoji-Regular".to_owned()],

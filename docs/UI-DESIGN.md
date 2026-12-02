@@ -1,6 +1,6 @@
 # Runes — UI-Designsystem v2
 
-Status: **Phase 13 abgeschlossen — der vollständige Monoline-Icon-Satz ist zentralisiert, vereinheitlicht und in allen Ansichten verdrahtet.**
+Status: **Phase 13 abgeschlossen. Die Icons kommen inzwischen aus Lucide (`src/icons.rs`, eingebettet als Schrift-Teilmenge).**
 Grundlage ist das separat gelieferte Dokument „Runes – UI-Designsystem (v2)“.
 Die dortigen Maße sind ungefähre Referenzwerte aus einem etwa 850 × 705 px
 großen Testfenster; sie werden auf die tatsächliche Fenstergröße und die
@@ -47,7 +47,7 @@ Visualisierung und wird nicht in die Anwendung übernommen.
 
 ![Startfenster mit Inter und neuen Kapsel-Aktionen](screenshot-start.png)
 
-![Monoline-Icon-Satz inklusive PanelLeft/PanelRight](icons-v2.png)
+![Lucide-Icon-Satz in der Icon-Prüfung](icons-v3.png)
 
 ### Zweites Inkrement (umgesetzt)
 
