@@ -122,7 +122,11 @@ pub fn section_label(ui: &mut Ui, text: &str) {
 /// Section label with its icon, laid out to content width so it also works
 /// inside the compact layer header without pushing the trailing buttons.
 pub fn section_label_icon(ui: &mut Ui, icon: Icon, text: &str) {
-    ui.add_space(space::XS);
+    // In a row the space would move the label away from the others.
+    let stacked = ui.layout().is_vertical();
+    if stacked {
+        ui.add_space(space::XS);
+    }
     let font = crate::theme::font_bold(type_scale::LABEL);
     let color = ink::section();
     let galley = ui
@@ -146,7 +150,9 @@ pub fn section_label_icon(ui: &mut Ui, icon: Icon, text: &str) {
         galley,
         color,
     );
-    ui.add_space(space::XS);
+    if stacked {
+        ui.add_space(space::XS);
+    }
 }
 
 /// Dialog section heading in the same quiet case as inspector sections.
@@ -391,8 +397,9 @@ pub fn number_input(ui: &mut Ui, value: &mut f64, suffix: &str, width: f32) -> R
             } else {
                 0.0
             };
+            let unit = if suffix.is_empty() { 0.0 } else { 14.0 };
             let mut response = ui.add_sized(
-                Vec2::new(width - 26.0, 17.0),
+                Vec2::new(width - 26.0 - unit, 17.0),
                 TextEdit::singleline(&mut text)
                     .id(id)
                     .frame(false)
@@ -423,10 +430,14 @@ pub fn number_input(ui: &mut Ui, value: &mut f64, suffix: &str, width: f32) -> R
                 ui.data_mut(|data| data.remove::<Typing>(id));
             }
             if !suffix.is_empty() {
-                ui.label(
-                    egui::RichText::new(suffix)
-                        .font(crate::theme::font(type_scale::CAPTION))
-                        .color(ink::faint()),
+                let room = Vec2::new(unit - space::XS, 17.0);
+                let (rect, _) = ui.allocate_exact_size(room, Sense::hover());
+                ui.painter().text(
+                    rect.right_center(),
+                    egui::Align2::RIGHT_CENTER,
+                    suffix,
+                    crate::theme::font(type_scale::CAPTION),
+                    ink::faint(),
                 );
             }
             response

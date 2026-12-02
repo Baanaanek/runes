@@ -517,7 +517,9 @@ impl RunesApp {
             show_sidebar: true,
             show_inspector: true,
             pending_action: None,
-            screenshot_scroll_inspector: None,
+            screenshot_scroll_inspector: std::env::var("RUNES_SCROLL")
+                .ok()
+                .and_then(|offset| offset.parse().ok()),
             screenshot_path,
             screenshot_frames: 0,
             screenshot_requested: false,
@@ -3479,11 +3481,11 @@ impl RunesApp {
                 );
                 ui.add_space(theme::space::LG);
                 egui::Grid::new("icon-gallery")
-                    .num_columns(9)
+                    .num_columns(12)
                     .spacing(Vec2::new(8.0, 8.0))
                     .show(ui, |ui| {
                         for (index, icon) in Icon::ALL.iter().enumerate() {
-                            if index > 0 && index % 9 == 0 {
+                            if index > 0 && index % 12 == 0 {
                                 ui.end_row();
                             }
                             let (rect, _) =

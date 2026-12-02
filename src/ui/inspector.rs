@@ -1297,7 +1297,7 @@ fn background_section(
     ui.horizontal(|ui| {
         widgets::field_label(ui, t("Image scale"));
         let mut percent = image.scale * 100.0;
-        if widgets::number_input(ui, &mut percent, "%", 58.0).changed() {
+        if widgets::number_input(ui, &mut percent, "%", 68.0).changed() {
             let scale = (percent / 100.0).clamp(0.01, 40.0);
             if let Some(doc) = app.doc.as_mut() {
                 doc.update_background_image(rune_id, layer_id, |image| image.scale = scale);
@@ -1351,12 +1351,15 @@ fn metric_keys_section(
     let mut apply = false;
     ui.horizontal(|ui| {
         widgets::section_label_icon(ui, Icon::MetricKey, t("Metric keys"));
-        widgets::badge(ui, t("Automatic"), ink::muted());
         ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
             // A labelled action instead of a 22 px key glyph: the old icon
             // was both hard to recognise and the smallest target in the row.
             if widgets::button(ui, t("Align keys"), widgets::ButtonKind::Secondary).clicked() {
                 apply = true;
+            }
+            // Longer translations need the room for the button.
+            if ui.available_width() > 90.0 {
+                widgets::badge(ui, t("Automatic"), ink::muted());
             }
         });
     });
