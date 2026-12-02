@@ -1560,16 +1560,21 @@ fn select_all_and_ranges_follow_the_filter() {
 }
 
 #[test]
-fn a_double_click_in_the_list_opens_the_rune() {
-    let mut ui = Ui::new();
-    ui.open_demo();
-    ui.app.font_view.grid_mode = 1;
-    ui.frame();
-    ui.double_click("row.A");
-    assert_eq!(ui.app.mode, Mode::Edit);
-    assert_eq!(ui.app.active_rune_name(), "A");
+fn a_double_click_opens_exactly_the_clicked_rune_in_grid_and_list() {
+    for (view, select, open) in [(0, "rune.A", "rune.period"), (1, "row.A", "row.period")] {
+        let mut ui = Ui::new();
+        ui.open_demo();
+        ui.app.font_view.grid_mode = view;
+        ui.frame();
+        // Another rune is selected first; the double click opens its own.
+        ui.click(select);
+        ui.double_click(open);
+        assert_eq!(ui.app.mode, Mode::Edit, "view {view}");
+        let tab = ui.app.editor.current().unwrap();
+        let opened = font(&ui).runes.iter().find(|r| r.id == tab.rune_id).unwrap();
+        assert_eq!((opened.name.as_str(), opened.unicode), ("period", Some(0x2E)), "view {view}");
+    }
 }
-
 #[test]
 fn dropped_and_passed_files_open_like_any_other() {
     let mut ui = Ui::new();
@@ -1859,17 +1864,6 @@ fn a_new_em_square_scales_the_drawings_when_wanted() {
 }
 
 #[test]
-fn the_start_window_asks_before_it_replaces_unsaved_work() {
-    let mut ui = Ui::new();
-    ui.open_demo();
-    ui.app.doc.as_mut().unwrap().mark_dirty();
-    ui.app.mode = Mode::Start;
-    ui.frame();
-    ui.click("Neu aus Runensätzen…");
-    assert!(matches!(ui.app.modal, Modal::UnsavedChanges));
-}
-
-#[test]
 fn rune_sets_are_added_to_an_open_font_without_repeating_characters() {
     let mut ui = Ui::new();
     ui.open_demo();
@@ -1920,18 +1914,24 @@ fn the_sidebar_filters_by_status_and_tag() {
 }
 
 #[test]
-fn the_dark_palette_is_chosen_in_the_preferences() {
+fn the_palette_starts_light_and_is_switched_in_the_preferences() {
     let mut ui = Ui::new();
+    // The light palette is installed before the first frame.
+    let light = crate::theme::surface::paper();
+    assert_eq!(ui.ctx.style().visuals.panel_fill, light);
+    assert!(!ui.ctx.style().visuals.dark_mode && !crate::theme::is_dark());
+
     ui.open_demo();
     ui.app.actions.push(Action::Preferences);
     ui.frame();
     ui.frame();
     ui.click("prefs.appearance.Dark");
     assert!(crate::theme::is_dark() && ui.ctx.style().visuals.dark_mode);
+    assert_ne!(ui.ctx.style().visuals.panel_fill, light);
     ui.click("prefs.appearance.Light");
-    assert!(!crate::theme::is_dark());
+    assert!(!crate::theme::is_dark() && !ui.ctx.style().visuals.dark_mode);
+    assert_eq!(ui.ctx.style().visuals.panel_fill, light);
 }
-
 fn secondary_click(ui: &mut Ui, pos: Pos2) {
     ui.time += 0.5;
     ui.pointer_moved(pos);
@@ -2246,103 +2246,101 @@ fn focused_text_fields_keep_editing_shortcuts_from_reaching_the_canvas() {
     );
 }
 
-#[test]
-fn new_and_close_commands_guard_unsaved_changes() {
-    let mut ui = Ui::new();
-    ui.open_demo();
-    ui.open_edit("A");
-    ui.app.doc.as_mut().unwrap().font.note = "unsaved new guard".to_string();
-    ui.app.doc.as_mut().unwrap().touch();
+const UNSAVED_NOTE: &str = "unsaved work";
 
-    ui.key(Key::N, command());
-    assert!(matches!(ui.app.modal, Modal::UnsavedChanges));
-    assert!(matches!(
-        ui.app.pending_action,
-        Some(crate::app::PendingAction::NewAscii)
-    ));
-    assert_eq!(
-        ui.app.doc.as_ref().unwrap().font.note,
-        "unsaved new guard",
-        "New must not replace the dirty document before a decision"
-    );
-    ui.click("Abbrechen");
-    assert!(matches!(ui.app.modal, Modal::None));
-    assert!(ui.app.pending_action.is_none());
-    assert_eq!(ui.app.doc.as_ref().unwrap().font.note, "unsaved new guard");
+fn note(ui: &Ui) -> &str {
+    &ui.app.doc.as_ref().expect("the document is still open").font.note
+}
 
-    ui.key(Key::N, command());
-    ui.click("Verwerfen");
+fn a_new_empty_document_opens(ui: &Ui) {
     let created = ui.app.doc.as_ref().expect("new document after discarding");
     assert_eq!(created.font.family_name, "Unbenannt");
     assert!(created.font.note.is_empty());
     assert_eq!(ui.app.mode, Mode::Font);
+}
 
-    let doc = ui.app.doc.as_mut().unwrap();
-    doc.font.note = "unsaved close guard".to_string();
-    doc.touch();
-    ui.key(Key::W, command_shift());
-    assert!(matches!(ui.app.modal, Modal::UnsavedChanges));
-    assert!(matches!(
-        ui.app.pending_action,
-        Some(crate::app::PendingAction::CloseDocument)
-    ));
-    assert!(ui.app.doc.is_some(), "Close must wait for the decision");
-    ui.click("Verwerfen");
+fn the_document_is_closed(ui: &Ui) {
     assert!(ui.app.doc.is_none());
     assert_eq!(ui.app.mode, Mode::Start);
 }
 
-#[test]
-fn new_from_sets_guards_unsaved_changes_before_opening_the_dialog() {
-    let mut ui = Ui::new();
-    ui.open_demo();
-    ui.app.doc.as_mut().unwrap().font.note = "unsaved sets guard".to_string();
-    ui.app.doc.as_mut().unwrap().touch();
-
-    ui.app.actions.push(Action::NewFromSets);
-    ui.frame();
-    assert!(matches!(ui.app.modal, Modal::UnsavedChanges));
-    assert!(matches!(
-        ui.app.pending_action,
-        Some(crate::app::PendingAction::NewFromSets)
-    ));
-    ui.frame();
-    ui.click("Verwerfen");
+fn the_sets_dialog_opens_over_the_old_document(ui: &Ui) {
     assert!(matches!(ui.app.modal, Modal::NewDocument(_)));
     assert_eq!(
-        ui.app.doc.as_ref().unwrap().font.note,
-        "unsaved sets guard",
+        note(ui),
+        UNSAVED_NOTE,
         "the old document stays intact until the new one is created"
     );
 }
 
-#[test]
-fn import_commands_guard_unsaved_changes() {
-    let mut ui = Ui::new();
-    ui.open_demo();
-    ui.app.doc.as_mut().unwrap().font.note = "unsaved import guard".to_string();
-    ui.app.doc.as_mut().unwrap().touch();
+fn push_action(ui: &mut Ui, action: Action) {
+    ui.app.actions.push(action);
+    ui.frame();
+    ui.frame();
+}
 
-    for (action, pending) in [
-        (Action::ImportOpenType, "ImportOpenType"),
-        (Action::ImportUfo, "ImportUfo"),
-        (Action::ImportGlyphs, "ImportGlyphs"),
-    ] {
-        ui.app.actions.push(action);
-        ui.frame();
-        ui.frame();
-        assert!(matches!(ui.app.modal, Modal::UnsavedChanges));
-        assert_eq!(format!("{:?}", ui.app.pending_action), format!("Some({pending})"));
-        assert_eq!(
-            ui.app.doc.as_ref().unwrap().font.note,
-            "unsaved import guard"
-        );
-        ui.click("Abbrechen");
-        assert!(ui.app.pending_action.is_none());
-        assert_eq!(
-            ui.app.doc.as_ref().unwrap().font.note,
-            "unsaved import guard"
-        );
+/// Every command that would replace or close a document with unsaved changes
+/// asks first: Cancel keeps everything, Discard carries the command out.
+#[test]
+fn commands_that_drop_unsaved_work_ask_first() {
+    type Trigger = fn(&mut Ui);
+    let commands: [(&str, Trigger, &str, Option<fn(&Ui)>); 7] = [
+        ("Ctrl+N", |ui| ui.key(Key::N, command()), "NewAscii", Some(a_new_empty_document_opens)),
+        ("Ctrl+Shift+W", |ui| ui.key(Key::W, command_shift()), "CloseDocument", Some(the_document_is_closed)),
+        (
+            "New from Rune Sets",
+            |ui| push_action(ui, Action::NewFromSets),
+            "NewFromSets",
+            Some(the_sets_dialog_opens_over_the_old_document),
+        ),
+        (
+            "start window",
+            |ui| {
+                ui.app.mode = Mode::Start;
+                ui.frame();
+                ui.click(crate::i18n::t("New from Rune Sets…"));
+            },
+            "NewFromSets",
+            None,
+        ),
+        ("Import OpenType", |ui| push_action(ui, Action::ImportOpenType), "ImportOpenType", None),
+        ("Import UFO", |ui| push_action(ui, Action::ImportUfo), "ImportUfo", None),
+        ("Import Glyphs", |ui| push_action(ui, Action::ImportGlyphs), "ImportGlyphs", None),
+    ];
+    for (name, trigger, pending, discarded) in commands {
+        // Cancel for every command; Discard where its outcome stays in Runes
+        // (the imports go on to a file dialog).
+        let mut choices = vec![None];
+        choices.extend(discarded.map(Some));
+        for choice in choices {
+            let mut ui = Ui::new();
+            ui.open_demo();
+            ui.open_edit("A");
+            ui.app.doc.as_mut().unwrap().font.note = UNSAVED_NOTE.to_string();
+            ui.app.doc.as_mut().unwrap().touch();
+
+            trigger(&mut ui);
+            assert!(matches!(ui.app.modal, Modal::UnsavedChanges), "{name} asks");
+            assert_eq!(
+                format!("{:?}", ui.app.pending_action),
+                format!("Some({pending})"),
+                "{name} waits"
+            );
+            assert_eq!(note(&ui), UNSAVED_NOTE, "{name} keeps the document until a decision");
+            match choice {
+                Some(outcome) => {
+                    ui.click("Verwerfen");
+                    assert!(ui.app.pending_action.is_none(), "{name}: discarded");
+                    outcome(&ui);
+                }
+                None => {
+                    ui.click("Abbrechen");
+                    assert!(matches!(ui.app.modal, Modal::None), "{name}: cancelled");
+                    assert!(ui.app.pending_action.is_none(), "{name}: cancelled");
+                    assert_eq!(note(&ui), UNSAVED_NOTE, "{name}: cancelled");
+                }
+            }
+        }
     }
 }
 
@@ -2533,21 +2531,6 @@ fn middle_drag_pans_the_canvas_and_pen_uses_document_coordinates() {
 }
 
 #[test]
-fn double_click_opens_exactly_the_clicked_glyph() {
-    let mut ui = Ui::new();
-    ui.open_demo();
-    ui.click("rune.A");
-    ui.double_click("rune.period");
-
-    assert_eq!(ui.app.mode, Mode::Edit);
-    let tab = ui.app.editor.current().unwrap();
-    let doc = ui.app.doc.as_ref().unwrap();
-    let opened = doc.font.runes.iter().find(|r| r.id == tab.rune_id).unwrap();
-    assert_eq!(opened.name, "period");
-    assert_eq!(opened.unicode, Some(0x2E));
-}
-
-#[test]
 fn dirty_flag_follows_saved_state_through_undo_redo_and_save() {
     let mut ui = Ui::new();
     ui.open_demo();
@@ -2608,49 +2591,72 @@ fn dirty_flag_follows_saved_state_through_undo_redo_and_save() {
     assert!(ui.app.forced_quit);
 }
 
+/// The shapes of the layer in the editor, to compare whole states.
+fn shapes(ui: &Ui) -> Vec<crate::model::Shape> {
+    ui.layer().shapes.clone()
+}
+
+fn first_path_nodes(ui: &Ui) -> Vec<crate::model::Node> {
+    match &ui.layer().shapes[0] {
+        crate::model::Shape::Path { path } => path.nodes.clone(),
+        _ => panic!("expected a path"),
+    }
+}
+
+/// After a command: one undo brings `before` back, one redo the result, and
+/// the result survives Save As and a reopen as a clean document.
+/// `clean_before` says whether the document was saved before the command.
+fn assert_undo_redo_and_reload<T: PartialEq + std::fmt::Debug>(
+    ui: &mut Ui,
+    file: &str,
+    rune: &str,
+    observe: impl Fn(&Ui) -> T,
+    before: T,
+    clean_before: bool,
+) {
+    let after = observe(ui);
+    assert_ne!(after, before, "the command changes the drawing");
+    assert!(ui.app.doc.as_ref().unwrap().dirty);
+
+    ui.key(Key::Z, command());
+    assert_eq!(observe(ui), before, "one undo restores the state before");
+    if clean_before {
+        assert!(!ui.app.doc.as_ref().unwrap().dirty, "undo returns to the saved state");
+    }
+    ui.key(Key::Z, command_shift());
+    assert_eq!(observe(ui), after, "redo brings the result back");
+
+    let path = sample_path(file);
+    ui.app.dialogs.set_save(&path);
+    ui.key(Key::S, command_shift());
+    assert!(path.exists());
+    ui.app.open_path(path);
+    ui.frame();
+    ui.open_edit(rune);
+    assert_eq!(observe(ui), after, "the result survives save and reload");
+    assert!(!ui.app.doc.as_ref().unwrap().dirty);
+}
+
 #[test]
 fn add_extremes_from_path_menu_is_undoable_and_survives_reload() {
     let mut ui = Ui::new();
     ui.open_demo();
     ui.open_edit("n");
 
-    fn nodes(ui: &Ui) -> usize {
-        match &ui.layer().shapes[0] {
-            crate::model::Shape::Path { path } => path.nodes.len(),
-            _ => panic!("expected a path"),
-        }
-    }
-
     // Turned, the curves have their extremes between the nodes.
     let (rune, id) = (ui.app.editor.current().unwrap().rune_id, ui.layer().id);
     let layer = ui.app.doc.as_mut().unwrap().layer_mut(rune, id).unwrap();
     let all = layer.full_selection();
     layer.transform_selection(&all, crate::drawing::rotation(0.4));
-    let before = nodes(&ui);
+    let before = shapes(&ui);
+    let nodes = first_path_nodes(&ui).len();
     ui.click("menu.path");
     ui.click("path.add_extremes");
-    let after = nodes(&ui);
     assert!(
-        after > before,
+        first_path_nodes(&ui).len() > nodes,
         "extreme nodes are inserted into the curved contours"
     );
-    assert!(ui.app.doc.as_ref().unwrap().dirty);
-
-    ui.key(Key::Z, command());
-    assert_eq!(nodes(&ui), before);
-    ui.key(Key::Z, command_shift());
-    assert_eq!(nodes(&ui), after);
-
-    let path = sample_path("extremes.runes");
-    ui.app.dialogs.set_save(&path);
-    ui.key(Key::S, command_shift());
-    assert!(path.exists());
-
-    ui.app.open_path(path);
-    ui.frame();
-    ui.open_edit("n");
-    assert_eq!(nodes(&ui), after, "the split nodes survive save and reload");
-    assert!(!ui.app.doc.as_ref().unwrap().dirty);
+    assert_undo_redo_and_reload(&mut ui, "extremes.runes", "n", shapes, before, false);
 }
 
 #[test]
@@ -2661,12 +2667,11 @@ fn force_extremes_splits_short_segments_via_alt_click() {
     // A deliberately tiny curved segment: regular Add Extremes skips it,
     // Force Extremes must split it. Build it through the document API, save it
     // clean and reopen it so the test starts from a saved state.
-    let rune_id = {
+    {
         let doc = ui.app.doc.as_mut().unwrap();
         let id = doc.add_rune("tiny", None);
         let rune = doc.font.runes.iter_mut().find(|r| r.id == id).unwrap();
-        let layer = rune.layers.first_mut().unwrap();
-        layer.shapes = vec![crate::model::Shape::Path {
+        rune.layers.first_mut().unwrap().shapes = vec![crate::model::Shape::Path {
             path: crate::model::RPath::new(
                 vec![
                     crate::model::Node::curve(P::new(100.0, 100.0), P::ZERO, P::new(0.0, 0.3)),
@@ -2675,45 +2680,24 @@ fn force_extremes_splits_short_segments_via_alt_click() {
                 false,
             ),
         }];
-        id
-    };
-    assert!(rune_id > 0);
-    let path = sample_path("force-extremes.runes");
+    }
+    let path = sample_path("force-extremes-start.runes");
     ui.app.doc.as_mut().unwrap().save_as(&path).unwrap();
-    ui.app.open_path(path.clone());
+    ui.app.open_path(path);
     ui.frame();
     ui.open_edit("tiny");
 
-    fn nodes(ui: &Ui) -> usize {
-        match &ui.layer().shapes[0] {
-            crate::model::Shape::Path { path } => path.nodes.len(),
-            _ => panic!("expected a path"),
-        }
-    }
-
-    assert_eq!(nodes(&ui), 2);
+    let before = shapes(&ui);
+    assert_eq!(first_path_nodes(&ui).len(), 2);
     ui.click("menu.path");
     ui.click("path.add_extremes");
-    assert_eq!(nodes(&ui), 2, "regular Add Extremes skips short segments");
+    assert_eq!(shapes(&ui), before, "regular Add Extremes skips short segments");
     assert!(!ui.app.doc.as_ref().unwrap().dirty);
 
     ui.click("menu.path");
     ui.click_mod("path.add_extremes", Modifiers::ALT);
-    assert_eq!(nodes(&ui), 3, "Alt-click forces the split");
-    assert!(ui.app.doc.as_ref().unwrap().dirty);
-
-    ui.key(Key::Z, command());
-    assert_eq!(nodes(&ui), 2);
-    ui.key(Key::Z, command_shift());
-    assert_eq!(nodes(&ui), 3);
-
-    ui.app.dialogs.set_save(&path);
-    ui.key(Key::S, command_shift());
-    ui.app.open_path(path);
-    ui.frame();
-    ui.open_edit("tiny");
-    assert_eq!(nodes(&ui), 3, "the forced node survives save and reload");
-    assert!(!ui.app.doc.as_ref().unwrap().dirty);
+    assert_eq!(first_path_nodes(&ui).len(), 3, "Alt-click forces the split");
+    assert_undo_redo_and_reload(&mut ui, "force-extremes.runes", "tiny", shapes, before, true);
 }
 
 #[test]
@@ -2724,56 +2708,22 @@ fn make_node_first_from_path_menu_is_undoable_and_survives_reload() {
     ui.key(Key::V, Modifiers::default());
 
     let (_, view) = ui.canvas_view();
-    let node = ui.node_pos(0, 3);
-    ui.click_at(view.to_screen(node), Modifiers::default());
+    ui.click_at(view.to_screen(ui.node_pos(0, 3)), Modifiers::default());
     assert_eq!(ui.app.editor.current().unwrap().selection, vec![(0, 3)]);
-
-    let before: Vec<P> = match &ui.layer().shapes[0] {
-        crate::model::Shape::Path { path } => path.nodes.iter().map(|n| n.pos).collect(),
-        _ => panic!("expected a path"),
-    };
+    let before: Vec<P> = first_path_nodes(&ui).iter().map(|n| n.pos).collect();
     assert!(before.len() > 3 && before[3] != before[0]);
 
     ui.click("menu.path");
     ui.click("path.make_node_first");
 
-    let (first, selection, closed) = {
-        let tab = ui.app.editor.current().unwrap();
-        match &ui.layer().shapes[0] {
-            crate::model::Shape::Path { path } => {
-                (path.nodes[0].pos, tab.selection.clone(), path.closed)
-            }
-            _ => panic!("expected a path"),
-        }
-    };
-    assert!(closed);
-    assert_eq!(first, before[3], "the clicked node becomes the start node");
-    assert_eq!(selection, vec![(0, 0)], "the selection follows the node");
-    let order: Vec<P> = match &ui.layer().shapes[0] {
-        crate::model::Shape::Path { path } => path.nodes.iter().map(|n| n.pos).collect(),
-        _ => unreachable!(),
-    };
-    assert_eq!(order.len(), before.len());
-    assert_eq!(&order[..before.len() - 3], &before[3..]);
+    let order: Vec<P> = first_path_nodes(&ui).iter().map(|n| n.pos).collect();
+    assert_eq!(order[0], before[3], "the clicked node becomes the start node");
+    assert_eq!(&order[..before.len() - 3], &before[3..], "the contour is only rotated");
     assert_eq!(&order[before.len() - 3..], &before[..3]);
-    assert!(ui.app.doc.as_ref().unwrap().dirty);
-
-    ui.key(Key::Z, command());
-    assert_eq!(ui.node_pos(0, 0), before[0]);
-    assert_eq!(ui.node_pos(0, 3), before[3]);
-    ui.key(Key::Z, command_shift());
-    assert_eq!(ui.node_pos(0, 0), before[3]);
-
-    let path = sample_path("make-first.runes");
-    ui.app.dialogs.set_save(&path);
-    ui.key(Key::S, command_shift());
-    assert!(path.exists());
-
-    ui.app.open_path(path);
-    ui.frame();
-    ui.open_edit("n");
-    assert_eq!(ui.node_pos(0, 0), before[3]);
-    assert!(!ui.app.doc.as_ref().unwrap().dirty);
+    assert_eq!(ui.app.editor.current().unwrap().selection, vec![(0, 0)], "the selection follows the node");
+    let positions = |ui: &Ui| first_path_nodes(ui).iter().map(|n| n.pos).collect::<Vec<P>>();
+    assert_undo_redo_and_reload(&mut ui, "make-first.runes", "n", positions, before, true);
+    assert!(matches!(&ui.layer().shapes[0], crate::model::Shape::Path { path } if path.closed));
 }
 
 #[test]
@@ -2781,20 +2731,16 @@ fn decompose_components_from_path_menu_is_undoable_and_survives_reload() {
     let mut ui = Ui::new();
     ui.open_demo();
     ui.open_edit("colon");
-
-    let components = |ui: &Ui| {
-        ui.layer()
-            .shapes
-            .iter()
-            .filter(|shape| matches!(shape, crate::model::Shape::Component { .. }))
-            .count()
-    };
-    assert_eq!(components(&ui), 2);
+    let before = shapes(&ui);
+    assert_eq!(
+        before.iter().filter(|s| matches!(s, crate::model::Shape::Component { .. })).count(),
+        2
+    );
 
     ui.click("menu.path");
     ui.click("path.decompose");
 
-    let positions: Vec<P> = ui
+    let starts: Vec<P> = ui
         .layer()
         .shapes
         .iter()
@@ -2803,35 +2749,8 @@ fn decompose_components_from_path_menu_is_undoable_and_survives_reload() {
             _ => panic!("every colon component should become a path"),
         })
         .collect();
-    assert_eq!(positions, vec![P::new(60.0, 0.0), P::new(60.0, 260.0)]);
-    assert_eq!(components(&ui), 0);
-    assert!(ui.app.doc.as_ref().unwrap().dirty);
-
-    ui.key(Key::Z, command());
-    assert_eq!(components(&ui), 2, "undo restores the components");
-    assert!(!ui.app.doc.as_ref().unwrap().dirty);
-    ui.key(Key::Z, command_shift());
-    assert_eq!(components(&ui), 0);
-
-    let path = sample_path("decompose.runes");
-    ui.app.dialogs.set_save(&path);
-    ui.key(Key::S, command_shift());
-    assert!(path.exists());
-
-    ui.app.open_path(path);
-    ui.frame();
-    ui.open_edit("colon");
-    let reloaded: Vec<P> = ui
-        .layer()
-        .shapes
-        .iter()
-        .map(|shape| match shape {
-            crate::model::Shape::Path { path } => path.nodes[0].pos,
-            _ => panic!("decomposed paths must survive reload"),
-        })
-        .collect();
-    assert_eq!(reloaded, vec![P::new(60.0, 0.0), P::new(60.0, 260.0)]);
-    assert!(!ui.app.doc.as_ref().unwrap().dirty);
+    assert_eq!(starts, vec![P::new(60.0, 0.0), P::new(60.0, 260.0)]);
+    assert_undo_redo_and_reload(&mut ui, "decompose.runes", "colon", shapes, before, true);
 }
 
 #[test]
@@ -2841,81 +2760,38 @@ fn create_component_from_selection_is_undoable_and_survives_reload() {
     ui.open_edit("n");
     ui.key(Key::V, Modifiers::default());
 
-    let before = match &ui.layer().shapes[0] {
-        crate::model::Shape::Path { path } => path.nodes.clone(),
-        _ => panic!("expected a path"),
-    };
+    let nodes = first_path_nodes(&ui);
     let (_, view) = ui.canvas_view();
-    ui.click_at(view.to_screen(before[3].pos), Modifiers::default());
+    ui.click_at(view.to_screen(nodes[3].pos), Modifiers::default());
     assert_eq!(ui.app.editor.current().unwrap().selection, vec![(0, 3)]);
+    // The drawing of n and the rune the component points to, if any.
+    let observe = |ui: &Ui| {
+        let base = font(ui).rune_by_name("n.part").map(|rune| {
+            (rune.export, rune.master_layer(0).unwrap().shapes.clone())
+        });
+        (shapes(ui), base)
+    };
+    let before = observe(&ui);
+    assert!(before.1.is_none());
 
     ui.click("menu.rune");
     ui.click("rune.create_component");
 
-    let base = {
-        let layer = ui.layer();
-        assert_eq!(layer.shapes.len(), 1);
-        let crate::model::Shape::Component { component } = &layer.shapes[0] else {
-            panic!("the selected path should become a component");
-        };
-        assert!(component.transform.is_identity());
-        assert!(ui.app.editor.current().unwrap().selection.is_empty());
-        component.base.clone()
-    };
-    assert_eq!(base, "n.part");
-    assert!(ui.app.doc.as_ref().unwrap().dirty);
-
-    let doc = ui.app.doc.as_ref().unwrap();
-    let base_rune = doc.font.rune_by_name(&base).unwrap();
-    assert!(!base_rune.export);
-    let crate::model::Shape::Path { path } = &base_rune.master_layer(0).unwrap().shapes[0] else {
-        panic!("base rune should own the path");
-    };
-    assert_eq!(path.nodes, before);
-
-    ui.key(Key::Z, command());
-    assert!(ui
-        .app
-        .doc
-        .as_ref()
-        .unwrap()
-        .font
-        .rune_by_name(&base)
-        .is_none());
-    assert!(matches!(
-        ui.layer().shapes[0],
-        crate::model::Shape::Path { .. }
-    ));
-    assert!(!ui.app.doc.as_ref().unwrap().dirty);
-    ui.key(Key::Z, command_shift());
-    assert!(ui
-        .app
-        .doc
-        .as_ref()
-        .unwrap()
-        .font
-        .rune_by_name(&base)
-        .is_some());
-    assert!(matches!(
-        ui.layer().shapes[0],
-        crate::model::Shape::Component { .. }
-    ));
-
-    let path = sample_path("create-component.runes");
-    ui.app.dialogs.set_save(&path);
-    ui.key(Key::S, command_shift());
-    assert!(path.exists());
-
-    ui.app.open_path(path);
-    ui.frame();
-    ui.open_edit("n");
-    let doc = ui.app.doc.as_ref().unwrap();
-    assert!(doc.font.rune_by_name("n.part").is_some());
-    let crate::model::Shape::Component { component } = &ui.layer().shapes[0] else {
-        panic!("component must survive reload");
+    let layer = ui.layer();
+    assert_eq!(layer.shapes.len(), 1);
+    let crate::model::Shape::Component { component } = &layer.shapes[0] else {
+        panic!("the selected path should become a component");
     };
     assert_eq!(component.base, "n.part");
-    assert!(!doc.dirty);
+    assert!(component.transform.is_identity());
+    assert!(ui.app.editor.current().unwrap().selection.is_empty());
+    let (export, base_shapes) = observe(&ui).1.expect("the base rune exists");
+    assert!(!export, "the base rune is not exported on its own");
+    assert!(
+        matches!(&base_shapes[..], [crate::model::Shape::Path { path }] if path.nodes == nodes),
+        "the base rune owns the path"
+    );
+    assert_undo_redo_and_reload(&mut ui, "create-component.runes", "n", observe, before, true);
 }
 
 #[test]
@@ -3212,426 +3088,199 @@ fn bundled_example_opens_saves_reloads_and_keeps_contours_selectable() {
     let _ = std::fs::remove_file(copy);
 }
 
-#[test]
-fn boolean_result_nodes_remain_draggable() {
-    let mut ui = Ui::new();
-    ui.open_demo();
-    ui.open_edit("A");
+/// Adds a rectangle that overlaps the first contour of A and returns the
+/// selection of both.
+fn with_overlapping_rectangle(ui: &mut Ui) -> Vec<(usize, usize)> {
+    let added = ui.layer().shapes.len();
     let tab = ui.app.editor.current().unwrap().clone();
-    let rune_id = tab.rune_id;
-    let layer_id = tab.layer_id;
-    let base = ui
-        .app
-        .doc
-        .as_ref()
-        .unwrap()
-        .layer(rune_id, layer_id)
-        .unwrap()
-        .shapes
-        .len();
     ui.app
         .doc
         .as_mut()
         .unwrap()
-        .add_rectangle(rune_id, layer_id, 250.0, 100.0, 300.0, 300.0);
-    if let Some(tab) = ui.app.editor.current_mut() {
-        tab.selection = vec![(0, 0), (base, 0)];
+        .add_rectangle(tab.rune_id, tab.layer_id, 250.0, 100.0, 300.0, 300.0);
+    vec![(0, 0), (added, 0)]
+}
+
+fn first_segment(_: &mut Ui) -> Vec<(usize, usize)> {
+    vec![(0, 0), (0, 1)]
+}
+
+fn first_path(layer: &crate::model::Layer) -> &crate::model::RPath {
+    match &layer.shapes[0] {
+        crate::model::Shape::Path { path } => path,
+        _ => panic!("expected the outline of A"),
     }
+}
+
+fn the_result_stays_selected(ui: &mut Ui, _: &crate::model::Layer) {
+    let layer = ui.layer();
+    let selected = &ui.app.editor.current().unwrap().selection;
+    assert!(!selected.is_empty(), "the result stays selected");
+    for (shape, _) in selected {
+        assert!(
+            matches!(layer.shapes.get(*shape), Some(crate::model::Shape::Path { path }) if path.closed),
+            "the selection points at closed result paths"
+        );
+    }
+}
+
+fn overlap_is_merged(ui: &mut Ui, before: &crate::model::Layer) {
+    assert!(ui.layer().shapes.len() < before.shapes.len(), "the overlapping contours became one");
+    the_result_stays_selected(ui, before);
+}
+
+fn curve_is_fitted(ui: &mut Ui, before: &crate::model::Layer) {
+    let (path, old) = (first_path(ui.layer()), first_path(before));
+    assert!(!path.nodes[0].hout.is_zero(), "the start handle was fitted");
+    assert!(!path.nodes[1].hin.is_zero(), "the end handle was fitted");
+    let positions = |path: &crate::model::RPath| path.nodes.iter().map(|n| n.pos).collect::<Vec<_>>();
+    assert_eq!(positions(path), positions(old), "on-curve points stay put");
+    assert!(path.closed);
+    assert!(ui.app.fit_curve_ready(), "an already smooth selection can be refitted");
+}
+
+fn direction_is_reversed(ui: &mut Ui, before: &crate::model::Layer) {
+    let (path, old) = (first_path(ui.layer()), first_path(before));
+    let last = old.nodes.len() - 1;
+    assert_eq!((path.nodes.len(), path.closed), (old.nodes.len(), old.closed));
+    assert_eq!(path.nodes[0].pos, old.nodes[0].pos);
+    assert_eq!(path.nodes[1].pos, old.nodes[last].pos);
+    assert_eq!(path.nodes[last].pos, old.nodes[1].pos);
+    assert!(path.signed_area() * old.signed_area() < 0.0, "the contour now runs the other way");
+    assert_eq!(
+        ui.app.editor.current().unwrap().selection,
+        vec![(0, 0), (0, last)],
+        "the selected nodes keep their identity"
+    );
+}
+
+/// A command on the contours of A, from the inspector or the Path menu.
+struct PathCommand {
+    clicks: &'static [&'static str],
+    /// Prepares the layer and returns the selection the command acts on.
+    select: fn(&mut Ui) -> Vec<(usize, usize)>,
+    /// Selections that are not enough for the command.
+    too_little: &'static [&'static [(usize, usize)]],
+    ready: fn(&RunesApp) -> bool,
+    /// Checks the result against the layer before the command.
+    check: fn(&mut Ui, &crate::model::Layer),
+}
+
+/// Each command acts on the selection, leaves a sensible selection, and is
+/// one undo step that brings back the drawing and the selection; redo brings
+/// back the result. With too little selected it is unavailable and inert.
+#[test]
+fn path_commands_are_one_undo_step_that_restores_the_selection() {
+    let booleans = |hit| PathCommand {
+        clicks: hit,
+        select: with_overlapping_rectangle,
+        too_little: &[&[], &[(0, 0)]],
+        ready: RunesApp::boolean_ready,
+        check: the_result_stays_selected,
+    };
+    let commands = [
+        booleans(&["boolean.union"]),
+        booleans(&["boolean.subtract"]),
+        booleans(&["boolean.intersect"]),
+        booleans(&["boolean.exclude"]),
+        PathCommand {
+            clicks: &["boolean.remove_overlap"],
+            select: with_overlapping_rectangle,
+            // Without a selection it cleans the whole layer.
+            too_little: &[],
+            ready: RunesApp::remove_overlap_ready,
+            check: overlap_is_merged,
+        },
+        PathCommand {
+            clicks: &["boolean.fit_curve"],
+            select: first_segment,
+            too_little: &[&[], &[(0, 0)]],
+            ready: RunesApp::fit_curve_ready,
+            check: curve_is_fitted,
+        },
+        PathCommand {
+            clicks: &["boolean.reverse_direction"],
+            select: first_segment,
+            too_little: &[&[]],
+            ready: RunesApp::path_direction_ready,
+            check: direction_is_reversed,
+        },
+        PathCommand {
+            clicks: &["menu.path", "path.reverse_direction"],
+            select: first_segment,
+            too_little: &[&[]],
+            ready: RunesApp::path_direction_ready,
+            check: direction_is_reversed,
+        },
+    ];
+    for command_under_test in commands {
+        let name = command_under_test.clicks.join(" → ");
+        let mut ui = Ui::new();
+        ui.open_demo();
+        ui.open_edit("A");
+        let selection = (command_under_test.select)(&mut ui);
+        ui.app.editor.current_mut().unwrap().selection = selection.clone();
+        ui.frame();
+        assert!((command_under_test.ready)(&ui.app), "{name} is ready");
+        let before = ui.layer().clone();
+        let font_before = font(&ui).clone();
+
+        for hit in command_under_test.clicks {
+            ui.click(hit);
+        }
+        assert!(ui.app.doc.as_ref().unwrap().dirty, "{name} edits the font");
+        (command_under_test.check)(&mut ui, &before);
+        let font_after = font(&ui).clone();
+
+        ui.key(Key::Z, command());
+        assert_eq!(font(&ui), &font_before, "{name}: one undo restores the drawing");
+        assert_eq!(
+            ui.app.editor.current().unwrap().selection,
+            selection,
+            "{name}: undo restores the selection"
+        );
+        ui.key(Key::Y, command());
+        assert_eq!(font(&ui), &font_after, "{name}: redo restores the result");
+        assert!(!ui.app.editor.current().unwrap().selection.is_empty());
+        ui.key(Key::Z, command());
+
+        for too_little in command_under_test.too_little {
+            ui.app.editor.current_mut().unwrap().selection = too_little.to_vec();
+            ui.frame();
+            assert!(!(command_under_test.ready)(&ui.app), "{name} needs more than {too_little:?}");
+            for hit in command_under_test.clicks {
+                ui.click(hit);
+            }
+            ui.close_menu();
+            assert_eq!(font(&ui), &font_before, "{name}: a disabled command changes nothing");
+        }
+    }
+}
+
+#[test]
+fn booleans_keep_the_first_selected_path_as_base_and_results_stay_draggable() {
+    let mut ui = Ui::new();
+    ui.open_demo();
+    ui.open_edit("A");
+    let both = with_overlapping_rectangle(&mut ui);
+    let rectangle = both[1].0;
+    ui.app.editor.current_mut().unwrap().selection = vec![(rectangle, 0), (0, 0)];
+    ui.frame();
+    assert_eq!(
+        ui.app.boolean_shape_indices(),
+        vec![rectangle, 0],
+        "the first selected path stays the base"
+    );
+
+    ui.app.editor.current_mut().unwrap().selection = both;
     ui.frame();
     ui.click("boolean.union");
-    let selected = ui.app.editor.current().unwrap().selection.clone();
-    assert!(!selected.is_empty());
-    let (shape, node) = selected[0];
+    let (shape, node) = ui.app.editor.current().unwrap().selection[0];
     let before = ui.node_pos(shape, node);
     let (_, view) = ui.canvas_view();
     let from = view.to_screen(before);
     ui.drag(from, from + Vec2::new(12.0, -8.0), Modifiers::default());
-    let after = ui.node_pos(shape, node);
-    assert_ne!(before, after, "a result node can be dragged");
-    assert!(ui.app.doc.as_ref().unwrap().dirty);
-}
-
-#[test]
-fn boolean_buttons_apply_all_four_operations_and_undo_restores_selection() {
-    let mut ui = Ui::new();
-    ui.open_demo();
-    ui.open_edit("A");
-    let tab = ui.app.editor.current().unwrap().clone();
-    let rune_id = tab.rune_id;
-    let layer_id = tab.layer_id;
-    let base_count = ui
-        .app
-        .doc
-        .as_ref()
-        .unwrap()
-        .layer(rune_id, layer_id)
-        .unwrap()
-        .shapes
-        .len();
-    assert!(!ui.app.boolean_ready(), "no selection means no boolean");
-    ui.click("boolean.union");
-    assert_eq!(
-        ui.app
-            .doc
-            .as_ref()
-            .unwrap()
-            .layer(rune_id, layer_id)
-            .unwrap()
-            .shapes
-            .len(),
-        base_count,
-        "a disabled boolean button does nothing"
-    );
-    if let Some(tab) = ui.app.editor.current_mut() {
-        tab.selection = vec![(0, 0)];
-    }
-    ui.frame();
-    assert!(!ui.app.boolean_ready(), "one path is not enough");
-    ui.click("boolean.union");
-    assert_eq!(
-        ui.app
-            .doc
-            .as_ref()
-            .unwrap()
-            .layer(rune_id, layer_id)
-            .unwrap()
-            .shapes
-            .len(),
-        base_count
-    );
-
-    ui.app
-        .doc
-        .as_mut()
-        .unwrap()
-        .add_rectangle(rune_id, layer_id, 250.0, 100.0, 300.0, 300.0);
-    let rect_index = base_count;
-    ui.frame();
-    if let Some(tab) = ui.app.editor.current_mut() {
-        tab.selection = vec![(rect_index, 0), (0, 0)];
-    }
-    ui.frame();
-    assert_eq!(
-        ui.app.boolean_shape_indices(),
-        vec![rect_index, 0],
-        "the first selected path stays the base"
-    );
-    let base_selection = vec![(0, 0), (rect_index, 0)];
-    if let Some(tab) = ui.app.editor.current_mut() {
-        tab.selection = base_selection.clone();
-    }
-    ui.frame();
-    assert!(ui.app.boolean_ready());
-
-    for (op, hit) in [
-        (crate::boolean::BooleanOp::Union, "union"),
-        (crate::boolean::BooleanOp::Subtract, "subtract"),
-        (crate::boolean::BooleanOp::Intersect, "intersect"),
-        (crate::boolean::BooleanOp::Exclude, "exclude"),
-    ] {
-        let before = ui
-            .app
-            .doc
-            .as_ref()
-            .unwrap()
-            .layer(rune_id, layer_id)
-            .unwrap()
-            .shapes
-            .len();
-        let before_selection = ui.app.editor.current().unwrap().selection.clone();
-        ui.click(&format!("boolean.{hit}"));
-        let layer = ui
-            .app
-            .doc
-            .as_ref()
-            .unwrap()
-            .layer(rune_id, layer_id)
-            .unwrap();
-        let selected = &ui.app.editor.current().unwrap().selection;
-        assert!(!selected.is_empty(), "{op:?} leaves a selected result path");
-        assert!(ui.app.doc.as_ref().unwrap().dirty);
-        assert!(
-            selected
-                .iter()
-                .all(|(shape, _)| *shape < layer.shapes.len()),
-            "{op:?} selects valid result paths"
-        );
-        let after = layer.shapes.len();
-        assert!(after > 0, "{op:?} produced paths");
-        let _ = before;
-
-        ui.key(Key::Z, command());
-        assert_eq!(
-            ui.app
-                .doc
-                .as_ref()
-                .unwrap()
-                .layer(rune_id, layer_id)
-                .unwrap()
-                .shapes
-                .len(),
-            base_count + 1,
-            "{op:?} undo restores the original paths"
-        );
-        assert_eq!(
-            ui.app.editor.current().unwrap().selection,
-            before_selection,
-            "{op:?} undo restores the previous selection"
-        );
-        ui.key(Key::Y, command());
-        assert!(!ui.app.editor.current().unwrap().selection.is_empty());
-        ui.key(Key::Z, command());
-    }
-}
-
-#[test]
-fn remove_overlap_cleans_selected_contours_and_undo_restores_selection() {
-    let mut ui = Ui::new();
-    ui.open_demo();
-    ui.open_edit("A");
-    let tab = ui.app.editor.current().unwrap().clone();
-    let rune_id = tab.rune_id;
-    let layer_id = tab.layer_id;
-    let base_count = ui
-        .app
-        .doc
-        .as_ref()
-        .unwrap()
-        .layer(rune_id, layer_id)
-        .unwrap()
-        .shapes
-        .len();
-    ui.app
-        .doc
-        .as_mut()
-        .unwrap()
-        .add_rectangle(rune_id, layer_id, 250.0, 100.0, 300.0, 300.0);
-    let added = base_count;
-    let selection_before = vec![(0, 0), (added, 0)];
-    if let Some(tab) = ui.app.editor.current_mut() {
-        tab.selection = selection_before.clone();
-    }
-    ui.frame();
-    assert!(ui.app.remove_overlap_ready());
-    let font_before = ui.app.doc.as_ref().unwrap().font.clone();
-
-    ui.click("boolean.remove_overlap");
-
-    let layer = ui
-        .app
-        .doc
-        .as_ref()
-        .unwrap()
-        .layer(rune_id, layer_id)
-        .unwrap();
-    assert!(
-        layer.shapes.len() < base_count + 1,
-        "the overlapping contours became one"
-    );
-    assert!(ui.app.doc.as_ref().unwrap().dirty);
-    let selected = ui.app.editor.current().unwrap().selection.clone();
-    assert!(!selected.is_empty(), "the result stays selected");
-    let mut shapes: Vec<usize> = selected.iter().map(|(shape, _)| *shape).collect();
-    shapes.sort_unstable();
-    shapes.dedup();
-    for shape in shapes {
-        assert!(
-            matches!(layer.shapes.get(shape), Some(crate::model::Shape::Path { path }) if path.closed),
-            "the result is a closed path"
-        );
-    }
-
-    ui.key(Key::Z, command());
-    assert_eq!(ui.app.doc.as_ref().unwrap().font, font_before);
-    assert_eq!(
-        ui.app.editor.current().unwrap().selection,
-        selection_before,
-        "undo restores the previous selection"
-    );
-}
-
-#[test]
-fn fit_curve_button_smooths_selected_segments_and_undo_restores() {
-    let mut ui = Ui::new();
-    ui.open_demo();
-    ui.open_edit("A");
-    let tab = ui.app.editor.current().unwrap().clone();
-    let rune_id = tab.rune_id;
-    let layer_id = tab.layer_id;
-    let selection = vec![(0, 0), (0, 1)];
-    if let Some(tab) = ui.app.editor.current_mut() {
-        tab.selection = selection.clone();
-    }
-    ui.frame();
-    assert!(ui.app.fit_curve_ready());
-    let font_before = ui.app.doc.as_ref().unwrap().font.clone();
-    let positions_before = match &ui
-        .app
-        .doc
-        .as_ref()
-        .unwrap()
-        .layer(rune_id, layer_id)
-        .unwrap()
-        .shapes[0]
-    {
-        crate::model::Shape::Path { path } => {
-            path.nodes.iter().map(|node| node.pos).collect::<Vec<_>>()
-        }
-        _ => panic!("expected the demo outline"),
-    };
-
-    ui.click("boolean.fit_curve");
-
-    let layer = ui
-        .app
-        .doc
-        .as_ref()
-        .unwrap()
-        .layer(rune_id, layer_id)
-        .unwrap();
-    match &layer.shapes[0] {
-        crate::model::Shape::Path { path } => {
-            assert!(!path.nodes[0].hout.is_zero(), "the start handle was fitted");
-            assert!(!path.nodes[1].hin.is_zero(), "the end handle was fitted");
-            assert_eq!(
-                path.nodes.iter().map(|node| node.pos).collect::<Vec<_>>(),
-                positions_before,
-                "on-curve points stay put"
-            );
-            assert!(path.closed);
-        }
-        _ => panic!("expected the demo outline"),
-    }
-    assert!(ui.app.doc.as_ref().unwrap().dirty);
-    assert!(
-        ui.app.fit_curve_ready(),
-        "an already smooth selection can be refitted"
-    );
-
-    ui.key(Key::Z, command());
-    assert_eq!(ui.app.doc.as_ref().unwrap().font, font_before);
-    assert_eq!(
-        ui.app.editor.current().unwrap().selection,
-        selection,
-        "undo restores the segment selection"
-    );
-
-    if let Some(tab) = ui.app.editor.current_mut() {
-        tab.selection = vec![(0, 0)];
-    }
-    ui.frame();
-    assert!(
-        !ui.app.fit_curve_ready(),
-        "one node does not enable Fit Curve"
-    );
-}
-
-#[test]
-fn reverse_direction_button_keeps_nodes_and_undo_restores_selection() {
-    let mut ui = Ui::new();
-    ui.open_demo();
-    ui.open_edit("A");
-    let tab = ui.app.editor.current().unwrap().clone();
-    let rune_id = tab.rune_id;
-    let layer_id = tab.layer_id;
-    let selection = vec![(0, 0), (0, 1)];
-    if let Some(tab) = ui.app.editor.current_mut() {
-        tab.selection = selection.clone();
-    }
-    ui.frame();
-    assert!(ui.app.path_direction_ready());
-    let font_before = ui.app.doc.as_ref().unwrap().font.clone();
-    let (nodes_before, area_before, closed_before) = match &ui
-        .app
-        .doc
-        .as_ref()
-        .unwrap()
-        .layer(rune_id, layer_id)
-        .unwrap()
-        .shapes[0]
-    {
-        crate::model::Shape::Path { path } => {
-            (path.nodes.clone(), path.signed_area(), path.closed)
-        }
-        _ => panic!("expected the demo outline"),
-    };
-
-    ui.click("boolean.reverse_direction");
-
-    let layer = ui
-        .app
-        .doc
-        .as_ref()
-        .unwrap()
-        .layer(rune_id, layer_id)
-        .unwrap();
-    match &layer.shapes[0] {
-        crate::model::Shape::Path { path } => {
-            assert_eq!(path.nodes.len(), nodes_before.len());
-            assert_eq!(path.closed, closed_before);
-            assert_eq!(path.nodes[0].pos, nodes_before[0].pos);
-            assert_eq!(path.nodes[1].pos, nodes_before[nodes_before.len() - 1].pos);
-            assert_eq!(
-                path.nodes[nodes_before.len() - 1].pos,
-                nodes_before[1].pos
-            );
-            assert!(
-                path.signed_area() * area_before < 0.0,
-                "the contour now runs the other way"
-            );
-        }
-        _ => panic!("expected the demo outline"),
-    }
-    assert!(ui.app.doc.as_ref().unwrap().dirty);
-    let expected_selection = vec![(0, 0), (0, nodes_before.len() - 1)];
-    assert_eq!(
-        ui.app.editor.current().unwrap().selection,
-        expected_selection,
-        "the selected nodes keep their identity"
-    );
-
-    ui.key(Key::Z, command());
-    assert_eq!(ui.app.doc.as_ref().unwrap().font, font_before);
-    assert_eq!(
-        ui.app.editor.current().unwrap().selection,
-        selection,
-        "undo restores the original node selection"
-    );
-
-    ui.click("menu.path");
-    ui.click("path.reverse_direction");
-    let area_after_menu = match &ui
-        .app
-        .doc
-        .as_ref()
-        .unwrap()
-        .layer(rune_id, layer_id)
-        .unwrap()
-        .shapes[0]
-    {
-        crate::model::Shape::Path { path } => path.signed_area(),
-        _ => panic!("expected the demo outline"),
-    };
-    assert!(area_after_menu * area_before < 0.0, "the Path menu works too");
-    ui.key(Key::Z, command());
-    assert_eq!(ui.app.doc.as_ref().unwrap().font, font_before);
-    assert_eq!(ui.app.editor.current().unwrap().selection, selection);
-
-    if let Some(tab) = ui.app.editor.current_mut() {
-        tab.selection.clear();
-    }
-    ui.frame();
-    assert!(
-        !ui.app.path_direction_ready(),
-        "no selected contour disables the assistant"
-    );
-    let font_before_disabled = ui.app.doc.as_ref().unwrap().font.clone();
-    ui.click("boolean.reverse_direction");
-    assert_eq!(
-        ui.app.doc.as_ref().unwrap().font,
-        font_before_disabled,
-        "a disabled click changes nothing"
-    );
+    assert_ne!(ui.node_pos(shape, node), before, "a result node can be dragged");
 }
 
 #[test]
@@ -3802,21 +3451,6 @@ fn layer_mask_toggles_clips_undoes_and_survives_reload() {
     let rune = reopened.font.rune_by_name("A").unwrap();
     let svg = crate::export::rune_svg(&reopened.font, rune, 0);
     assert!(svg.contains("clipPath"), "export applies the mask: {svg}");
-}
-
-#[test]
-fn preferences_use_the_fixed_light_palette() {
-    let mut ui = Ui::new();
-    ui.app.modal = Modal::Preferences;
-    // The auto-sized preferences window settles over a few frames.
-    ui.frame();
-    ui.frame();
-    assert_eq!(
-        ui.ctx.style().visuals.panel_fill,
-        crate::theme::surface::paper(),
-        "the fixed light palette is installed before the first frame"
-    );
-    assert_eq!(ui.ctx.style().visuals.dark_mode, false);
 }
 
 #[test]
