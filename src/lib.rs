@@ -8,6 +8,7 @@ pub mod demo;
 pub mod designspace;
 pub mod document;
 pub mod drawing;
+pub mod edits;
 pub mod export;
 pub mod fileio;
 pub mod filters;
