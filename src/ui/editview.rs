@@ -173,14 +173,14 @@ fn toolbar(app: &mut RunesApp, ui: &mut Ui) {
         egui::Frame::new()
             .fill(surface::field())
             .corner_radius(Radius::FULL)
-            .inner_margin(Margin::same(theme::space::XXS as i8))
+            .inner_margin(Margin::same(theme::space::XS as i8))
             .show(ui, |ui| {
                 ui.horizontal_centered(|ui| {
                     ui.spacing_mut().item_spacing.x = theme::space::XXS;
                     for tool in tools {
                         let active = app.editor.tool == tool;
                         let shortcut = tool_shortcut(tool);
-                        let response = icons::icon_button(
+                        let response = icons::round_icon_button(
                             ui,
                             tool.icon(),
                             30.0,
@@ -1384,6 +1384,19 @@ mod tests {
         assert_eq!(ids(&rune, 11), [10]);
         rune.layers[0].visible = false;
         assert!(ids(&rune, 10).is_empty());
+    }
+
+    #[test]
+    fn toolbar_capsule_uses_round_chips_and_menu_rows_with_icons() {
+        let source = include_str!("editview.rs");
+        let toolbar = source
+            .split("fn toolbar(")
+            .nth(1)
+            .and_then(|rest| rest.split("\nfn tab_strip(").next())
+            .expect("toolbar source");
+        assert!(toolbar.contains("icons::round_icon_button("));
+        assert!(toolbar.contains("crate::app::menu_icon_item("));
+        assert!(toolbar.contains("alternative.icon()"));
     }
 
     #[test]

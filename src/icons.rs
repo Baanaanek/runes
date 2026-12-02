@@ -418,6 +418,31 @@ pub fn icon_button(
     active: bool,
     tooltip: &str,
 ) -> egui::Response {
+    shaped_icon_button(ui, icon, size, active, tooltip, crate::theme::Radius::SM, surface::field())
+}
+
+/// Icon button for a capsule toolbar: the chip is a circle, so it sits
+/// concentric with the rounded ends of the capsule instead of poking out.
+pub fn round_icon_button(
+    ui: &mut egui::Ui,
+    icon: Icon,
+    size: f32,
+    active: bool,
+    tooltip: &str,
+) -> egui::Response {
+    // The capsule itself is field-coloured, so hover lifts the chip to paper.
+    shaped_icon_button(ui, icon, size, active, tooltip, crate::theme::Radius::FULL, surface::paper())
+}
+
+fn shaped_icon_button(
+    ui: &mut egui::Ui,
+    icon: Icon,
+    size: f32,
+    active: bool,
+    tooltip: &str,
+    corner: egui::CornerRadius,
+    hover: Color32,
+) -> egui::Response {
     let (rect, response) = ui.allocate_exact_size(egui::vec2(size, size), egui::Sense::click());
     let focused = response.has_focus();
     let pressed = response.is_pointer_button_down_on();
@@ -427,12 +452,12 @@ pub fn icon_button(
     } else if pressed || focused {
         surface::selected()
     } else if response.hovered() {
-        surface::field()
+        hover
     } else {
         Color32::TRANSPARENT
     };
     if bg != Color32::TRANSPARENT {
-        ui.painter().rect_filled(rect, crate::theme::Radius::SM, bg);
+        ui.painter().rect_filled(rect, corner, bg);
     }
     let color = if active {
         crate::theme::ink::accent_ink()
