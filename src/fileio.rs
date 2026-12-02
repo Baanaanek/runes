@@ -7,7 +7,7 @@
 use std::path::{Path, PathBuf};
 
 /// Extensions of the files that open as a document.
-pub const OPENABLE: [&str; 5] = ["runes", "otf", "ttf", "ttc", "designspace"];
+pub const OPENABLE: [&str; 6] = ["runes", "otf", "ttf", "ttc", "designspace", "glyphs"];
 
 /// Longest file name stem, leaving room for a suffix and an extension.
 const MAX_STEM: usize = 200;

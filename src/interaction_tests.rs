@@ -2154,6 +2154,7 @@ fn import_commands_guard_unsaved_changes() {
     for (action, pending) in [
         (Action::ImportOpenType, "ImportOpenType"),
         (Action::ImportUfo, "ImportUfo"),
+        (Action::ImportGlyphs, "ImportGlyphs"),
     ] {
         ui.app.actions.push(action);
         ui.frame();
@@ -3994,6 +3995,50 @@ fn ufo_export_and_import_work_through_the_real_dialogs() {
     assert!(doc.dirty);
     assert!(doc.font.rune_by_name("A").is_some());
     let _ = std::fs::remove_dir_all(&ufo);
+}
+
+#[test]
+fn glyphs_sources_open_as_unsaved_documents() {
+    const SOURCE: &str = r#"{
+.formatVersion = 3;
+axes = ({name = Weight; tag = wght;});
+familyName = "Moved \"Over\"";
+fontMaster = (
+{axesValues = (300); id = m1; name = Light;},
+{axesValues = (700); id = m2; name = Bold;}
+);
+glyphs = (
+{glyphname = H; unicode = 72; layers = (
+{layerId = m1; width = 600; shapes = ({closed = 1; nodes = ((500,0,l),(500,700,l),(100,700,l),(100,0,l));});},
+{layerId = m2; width = 640; shapes = ({closed = 1; nodes = ((540,0,l),(540,700,l),(100,700,l),(100,0,l));});}
+);},
+{glyphname = Hbar; layers = ({layerId = m1; width = 600; shapes = ({ref = H;});});}
+);
+}"#;
+    let mut ui = Ui::new();
+    ui.open_demo();
+    let path = sample_path("Runes-Interaction.glyphs");
+    std::fs::write(&path, SOURCE).unwrap();
+    ui.app.open_path(path.clone());
+    ui.frame();
+    let doc = ui.app.doc.as_ref().expect("imported Glyphs source");
+    assert!(doc.dirty, "an imported source is unsaved");
+    assert!(doc.path.is_none(), "saving must not overwrite the source");
+    assert_eq!(doc.font.family_name, "Moved \"Over\"");
+    assert_eq!(doc.font.masters.len(), 2);
+    let names: Vec<&str> = doc.font.runes.iter().map(|rune| rune.name.as_str()).collect();
+    assert_eq!(names, ["H", "Hbar"]);
+    let h = doc.font.rune_by_name("H").unwrap();
+    assert_eq!(h.unicode, Some(0x48));
+    assert_eq!((h.base_width(0), h.base_width(1)), (600.0, 640.0));
+    assert_eq!(ui.app.mode, Mode::Font);
+
+    // A broken source leaves the open document alone and says why.
+    std::fs::write(&path, "{ familyName = ;").unwrap();
+    ui.app.open_path(path.clone());
+    assert_eq!(ui.app.doc.as_ref().unwrap().font.family_name, "Moved \"Over\"");
+    assert!(ui.app.toast.as_ref().is_some_and(|(text, _)| text.contains("Zeile 1")));
+    let _ = std::fs::remove_file(&path);
 }
 
 #[test]

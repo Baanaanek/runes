@@ -325,6 +325,10 @@ const DE: &[(&str, &str)] = &[
     ("Export UFO…", "Als UFO exportieren…"),
     ("{} imported as OpenType", "{} als OpenType importiert"),
     ("{} imported from UFO", "{} aus UFO importiert"),
+    ("Glyphs File…", "Glyphs-Datei…"),
+    ("Glyphs File", "Glyphs-Datei"),
+    ("{} imported from Glyphs", "{} aus Glyphs importiert"),
+    ("Glyphs import is available in Runes.", "Der Glyphs-Import ist in Runes verfügbar."),
     ("Exported {} as UFO", "{} als UFO exportiert"),
     ("Outlines, metrics and names for one master.", "Umrisse, Metriken und Namen für einen Master."),
     (

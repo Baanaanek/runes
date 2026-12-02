@@ -320,6 +320,7 @@ pub enum PendingAction {
     CloseDocument,
     ImportOpenType,
     ImportUfo,
+    ImportGlyphs,
     Quit,
 }
 
@@ -339,6 +340,7 @@ pub enum Action {
     ExportUfo,
     ImportOpenType,
     ImportUfo,
+    ImportGlyphs,
     LoadBackgroundImage,
     RemoveBackgroundImage,
     Undo,
@@ -1468,8 +1470,8 @@ impl RunesApp {
         self.prefs.save();
     }
 
-    /// Opens a Runes file, a font or a UFO. Everything but Runes files is an
-    /// import, so saving never overwrites the source.
+    /// Opens a Runes file, a font, a UFO or a Glyphs source. Everything but
+    /// Runes files is an import, so saving never overwrites the source.
     pub fn open_path(&mut self, path: PathBuf) {
         let extension = path
             .extension()
@@ -1478,6 +1480,7 @@ impl RunesApp {
         match extension.as_str() {
             "otf" | "ttf" | "ttc" => self.import_open_type_from(&path),
             "ufo" | "designspace" => self.import_ufo_from(&path),
+            "glyphs" | "glyphspackage" => self.import_glyphs_from(&path),
             _ if path.is_dir() => self.import_ufo_from(&path),
             _ => match Document::open(&path) {
                 Ok(doc) => {
@@ -1560,6 +1563,7 @@ impl RunesApp {
             }
             PendingAction::ImportOpenType => self.import_open_type(),
             PendingAction::ImportUfo => self.import_ufo(),
+            PendingAction::ImportGlyphs => self.import_glyphs(),
             PendingAction::Quit => {
                 self.forced_quit = true;
                 ctx.send_viewport_cmd(egui::ViewportCommand::Close);
@@ -1768,6 +1772,37 @@ impl RunesApp {
                 doc.mark_dirty();
                 self.adopt(doc);
                 self.notify(tr!("{} imported from UFO", name));
+            }
+            Err(error) => self.notify(error),
+        }
+    }
+
+    pub fn import_glyphs(&mut self) {
+        if self.workspace_lite() {
+            self.notify(t("Glyphs import is available in Runes."));
+            return;
+        }
+        let Some(path) = self
+            .dialogs
+            .pick_file_with_filter(t("Glyphs File"), &["glyphs"])
+        else {
+            return;
+        };
+        self.import_glyphs_from(&path);
+    }
+
+    fn import_glyphs_from(&mut self, path: &std::path::Path) {
+        if self.workspace_lite() {
+            self.notify(t("Glyphs import is available in Runes."));
+            return;
+        }
+        match crate::glyphs::import(path) {
+            Ok(font) => {
+                let name = font.family_name.clone();
+                let mut doc = Document::new(font);
+                doc.mark_dirty();
+                self.adopt(doc);
+                self.notify(tr!("{} imported from Glyphs", name));
             }
             Err(error) => self.notify(error),
         }
@@ -2021,6 +2056,7 @@ impl RunesApp {
             Action::ExportUfo => self.export_ufo(),
             Action::ImportOpenType => self.request_pending(PendingAction::ImportOpenType, ctx),
             Action::ImportUfo => self.request_pending(PendingAction::ImportUfo, ctx),
+            Action::ImportGlyphs => self.request_pending(PendingAction::ImportGlyphs, ctx),
             Action::ExportFont => {
                 if let Some(doc) = &self.doc {
                     let state =
@@ -3016,6 +3052,12 @@ impl RunesApp {
                         && menu_icon_item(ui, Icon::FontFile, t("UFO Package…"), true).clicked()
                     {
                         actions.push(Action::ImportUfo);
+                        ui.close();
+                    }
+                    if !lite
+                        && menu_icon_item(ui, Icon::FontFile, t("Glyphs File…"), true).clicked()
+                    {
+                        actions.push(Action::ImportGlyphs);
                         ui.close();
                     }
                 });
