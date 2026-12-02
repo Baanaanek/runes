@@ -8,6 +8,7 @@ pub mod designspace;
 pub mod document;
 pub mod export;
 pub mod fileio;
+pub mod fontexport;
 pub mod fontimport;
 pub mod glyphsets;
 pub mod i18n;

@@ -8,10 +8,12 @@ use eframe::egui::{
 
 use crate::app::{Modal, PendingAction, RunesApp};
 use crate::document::Document;
+use crate::fontexport::{Container, Request, Scope};
 use crate::glyphsets;
 use crate::i18n::{t, tn};
 use crate::icons::{self, Icon};
 use crate::model::{CustomParameter, Font, FontFeature};
+use crate::opentype::Flavour;
 use crate::theme::{self, ink, surface, Radius};
 use crate::tr;
 use crate::ui::widgets;
@@ -45,35 +47,22 @@ pub struct FontInfoState {
     pub interpolation: InterpolationState,
 }
 
-#[derive(Clone, Copy, PartialEq, Eq)]
-pub enum ExportMode {
-    Variable,
-    Static,
-}
-
-#[derive(Clone, Copy, PartialEq, Eq)]
-pub enum ExportFormat {
-    TrueType,
-    OpenTypeCff,
-}
-
 pub struct ExportFontState {
-    pub master: usize,
-    pub mode: ExportMode,
-    pub format: ExportFormat,
+    pub request: Request,
 }
 
 impl ExportFontState {
     pub fn new(font: &Font, master: usize) -> Self {
-        let variable = font.has_variable_axes() && font.masters.len() > 1;
         Self {
-            master,
-            mode: if variable {
-                ExportMode::Variable
-            } else {
-                ExportMode::Static
+            request: Request {
+                scope: if font.has_variable_axes() && font.masters.len() > 1 {
+                    Scope::Variable
+                } else {
+                    Scope::Master(master)
+                },
+                flavour: Flavour::TrueType,
+                container: Container::Desktop,
             },
-            format: ExportFormat::TrueType,
         }
     }
 }
@@ -217,8 +206,7 @@ pub fn show(app: &mut RunesApp, ctx: &egui::Context) {
         }
         Modal::ExportFont(mut state) => {
             let mut open = true;
-            let mut export = false;
-            let mut cancel = false;
+            let mut choice = None;
             egui::Window::new(t("Export OpenType"))
                 .id(Id::new("export-font"))
                 .open(&mut open)
@@ -227,328 +215,19 @@ pub fn show(app: &mut RunesApp, ctx: &egui::Context) {
                 .default_width(500.0)
                 .anchor(Align2::CENTER_CENTER, Vec2::ZERO)
                 .frame(window_frame())
-                .show(ctx, |ui| {
-                    let Some(doc) = app.doc.as_ref() else {
+                .show(ctx, |ui| match app.doc.as_ref() {
+                    Some(doc) => {
+                        choice = export_dialog(ui, doc, &mut state.request, app.workspace_lite());
+                    }
+                    None => {
                         ui.label(t("No document"));
-                        return;
-                    };
-                    let font = &doc.font;
-                    state.master = state.master.min(font.masters.len().saturating_sub(1));
-                    let lite = app.workspace_lite();
-                    if lite {
-                        state.master = doc.active_master;
-                        state.mode = ExportMode::Static;
-                        state.format = ExportFormat::OpenTypeCff;
                     }
-                    let variable_available =
-                        !lite && font.has_variable_axes() && font.masters.len() > 1;
-                    if !variable_available {
-                        state.mode = ExportMode::Static;
-                    }
-                    let variable = state.mode == ExportMode::Variable && variable_available;
-                    ui.horizontal(|ui| {
-                        ui.spacing_mut().item_spacing.x = theme::space::LG;
-                        let (rect, _) = ui.allocate_exact_size(Vec2::splat(36.0), Sense::hover());
-                        ui.painter().rect_filled(rect, Radius::MD, ink::accent_soft());
-                        icons::paint(ui.painter(), rect, Icon::Export, ink::accent_deep(), 1.7);
-                        ui.vertical(|ui| {
-                            ui.label(
-                                egui::RichText::new(if variable {
-                                    t("Variable TrueType")
-                                } else if state.format == ExportFormat::OpenTypeCff {
-                                    t("CFF OpenType")
-                                } else {
-                                    t("Static TrueType")
-                                })
-                                .font(theme::font(theme::type_scale::LARGE))
-                                .color(ink::text_strong()),
-                            );
-                            ui.label(
-                                egui::RichText::new(if variable {
-                                    t("The design space, its axes and named instances.")
-                                } else if state.format == ExportFormat::OpenTypeCff {
-                                    t("Cubic outlines, metrics and names for one master.")
-                                } else {
-                                    t("Outlines, metrics and names for one master.")
-                                })
-                                .font(theme::font(theme::type_scale::CAPTION))
-                                .color(ink::muted()),
-                            );
-                        });
-                    });
-                    ui.add_space(theme::space::LG);
-                    if variable_available {
-                        ui.horizontal(|ui| {
-                            let variable_button = widgets::button(
-                                ui,
-                                t("Design space"),
-                                if variable {
-                                    widgets::ButtonKind::Primary
-                                } else {
-                                    widgets::ButtonKind::Ghost
-                                },
-                            );
-                            crate::ui::hits::record(
-                                ui,
-                                "export.mode.variable",
-                                variable_button.rect,
-                            );
-                            if variable_button.clicked() {
-                                state.mode = ExportMode::Variable;
-                                state.format = ExportFormat::TrueType;
-                            }
-                            let static_button = widgets::button(
-                                ui,
-                                t("Single master"),
-                                if !variable {
-                                    widgets::ButtonKind::Primary
-                                } else {
-                                    widgets::ButtonKind::Ghost
-                                },
-                            );
-                            crate::ui::hits::record(ui, "export.mode.static", static_button.rect);
-                            if static_button.clicked() {
-                                state.mode = ExportMode::Static;
-                            }
-                        });
-                        ui.add_space(theme::space::LG);
-                    }
-                    widgets::section_label_icon(ui, Icon::FontFile, t("Outline format"));
-                    ui.horizontal(|ui| {
-                        if !lite {
-                            let ttf = widgets::button(
-                                ui,
-                                t("TrueType"),
-                                if state.format == ExportFormat::TrueType {
-                                    widgets::ButtonKind::Primary
-                                } else {
-                                    widgets::ButtonKind::Ghost
-                                },
-                            );
-                            crate::ui::hits::record(ui, "export.format.ttf", ttf.rect);
-                            if ttf.clicked() {
-                                state.format = ExportFormat::TrueType;
-                            }
-                        }
-                        let cff = widgets::button(
-                            ui,
-                            t("OpenType CFF"),
-                            if state.format == ExportFormat::OpenTypeCff {
-                                widgets::ButtonKind::Primary
-                            } else {
-                                widgets::ButtonKind::Ghost
-                            },
-                        );
-                        crate::ui::hits::record(ui, "export.format.cff", cff.rect);
-                        if cff.clicked() {
-                            state.format = ExportFormat::OpenTypeCff;
-                            state.mode = ExportMode::Static;
-                        }
-                        ui.label(
-                            egui::RichText::new(if state.format == ExportFormat::OpenTypeCff {
-                                t("Cubic CFF outlines, one master.")
-                            } else {
-                                t("Quadratic TrueType outlines.")
-                            })
-                            .font(theme::font(theme::type_scale::MICRO))
-                            .color(ink::faint()),
-                        );
-                    });
-                    ui.add_space(theme::space::MD);
-                    if variable {
-                        let axis_count = usize::from(font.axes.weight)
-                            + usize::from(font.axes.width)
-                            + font.axes.custom.len();
-                        let mut axis_lines = Vec::new();
-                        if font.axes.weight {
-                            axis_lines.push(format!(
-                                "wght · {}",
-                                font.masters
-                                    .iter()
-                                    .map(|master| format!("{:.0}", master.weight))
-                                    .collect::<Vec<_>>()
-                                    .join(" / ")
-                            ));
-                        }
-                        if font.axes.width {
-                            axis_lines.push(format!(
-                                "wdth · {}",
-                                font.masters
-                                    .iter()
-                                    .map(|master| format!("{:.0}", master.width))
-                                    .collect::<Vec<_>>()
-                                    .join(" / ")
-                            ));
-                        }
-                        for axis in &font.axes.custom {
-                            axis_lines.push(format!(
-                                "{} · {:.0}–{:.0} (default {:.0})",
-                                axis.tag, axis.min, axis.max, axis.default
-                            ));
-                        }
-                        widgets::section_label_icon(ui, Icon::Master, t("Design space"));
-                        egui::Frame::new()
-                            .fill(surface::panel())
-                            .stroke(Stroke::new(1.0_f32, surface::border_soft()))
-                            .corner_radius(Radius::MD)
-                            .inner_margin(Margin::same(theme::space::LG as i8))
-                            .show(ui, |ui| {
-                                ui.label(
-                                    egui::RichText::new(tr!(
-                                        "{} axes · {} named instances",
-                                        axis_count,
-                                        font.instances.len()
-                                    ))
-                                    .font(theme::font(theme::type_scale::LABEL))
-                                    .color(ink::text()),
-                                );
-                                for line in axis_lines {
-                                    ui.label(
-                                        egui::RichText::new(line)
-                                            .font(theme::font_mono(theme::type_scale::CAPTION))
-                                            .color(ink::muted()),
-                                    );
-                                }
-                                ui.add_space(theme::space::XS);
-                                ui.label(
-                                    egui::RichText::new(tr!(
-                                        "{} glyphs · {} units per em",
-                                        font.runes.iter().filter(|rune| rune.export).count() + 1,
-                                        font.units_per_em.round() as i64
-                                    ))
-                                    .font(theme::font(theme::type_scale::CAPTION))
-                                    .color(ink::faint()),
-                                );
-                            });
-                        ui.add_space(theme::space::MD);
-                        ui.label(
-                            egui::RichText::new(t(
-                                "Exports fvar axes and instances, plus gvar deltas interpolated from every master. Masks are resolved; CFF is available for single-master exports.",
-                            ))
-                            .font(theme::font(theme::type_scale::MICRO))
-                            .color(ink::faint()),
-                        );
-                    } else {
-                        widgets::section_label_icon(ui, Icon::Master, t("Master"));
-                        if !lite {
-                            let selected = format!(
-                                "{} · {:.0}",
-                                font.master_at(state.master).name,
-                                font.master_at(state.master).weight
-                            );
-                            let combo = egui::ComboBox::from_id_salt("export-master")
-                                .selected_text(selected)
-                                .width(ui.available_width())
-                                .show_ui(ui, |ui| {
-                                    for (index, master) in font.masters.iter().enumerate() {
-                                        if ui
-                                            .selectable_label(
-                                                state.master == index,
-                                                format!("{} · {:.0}", master.name, master.weight),
-                                            )
-                                            .clicked()
-                                        {
-                                            state.master = index;
-                                        }
-                                    }
-                                });
-                            crate::ui::hits::record(ui, "export.master", combo.response.rect);
-                        }
-                        ui.add_space(theme::space::LG);
-                        egui::Frame::new()
-                            .fill(surface::panel())
-                            .stroke(Stroke::new(1.0_f32, surface::border_soft()))
-                            .corner_radius(Radius::MD)
-                            .inner_margin(Margin::same(theme::space::LG as i8))
-                            .show(ui, |ui| {
-                                ui.horizontal(|ui| {
-                                    let glyphs = font
-                                        .runes
-                                        .iter()
-                                        .filter(|rune| {
-                                            rune.export && rune.master_layer(state.master).is_some()
-                                        })
-                                        .count()
-                                        + 1;
-                                    ui.vertical(|ui| {
-                                        ui.label(
-                                            egui::RichText::new(tr!("{} glyphs", glyphs))
-                                                .font(theme::font(theme::type_scale::SMALL))
-                                                .color(ink::text()),
-                                        );
-                                        ui.label(
-                                            egui::RichText::new(tr!(
-                                                "{} units per em",
-                                                font.units_per_em.round() as i64
-                                            ))
-                                            .font(theme::font(theme::type_scale::CAPTION))
-                                            .color(ink::faint()),
-                                        );
-                                    });
-                                    ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
-                                        ui.label(
-                                            egui::RichText::new(format!(
-                                                "{} / {}",
-                                                font.export_settings.family(font),
-                                                font.export_settings.style()
-                                            ))
-                                            .font(theme::font_mono(theme::type_scale::CAPTION))
-                                            .color(ink::muted()),
-                                        );
-                                    });
-                                });
-                            });
-                        ui.add_space(theme::space::MD);
-                        ui.label(
-                            egui::RichText::new(t(
-                                "Masks are resolved before export; feature code and color glyphs are included. CFF keeps the original cubic curves.",
-                            ))
-                            .font(theme::font(theme::type_scale::MICRO))
-                            .color(ink::faint()),
-                        );
-                    }
-                    ui.add_space(theme::space::XL);
-                    widgets::hairline(ui);
-                    ui.add_space(theme::space::SM);
-                    ui.horizontal(|ui| {
-                        ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
-                            let button = widgets::button(
-                                ui,
-                                if variable {
-                                    t("Export variable TTF…")
-                                } else if lite || state.format == ExportFormat::OpenTypeCff {
-                                    t("Export OTF…")
-                                } else {
-                                    t("Export TTF…")
-                                },
-                                widgets::ButtonKind::Primary,
-                            );
-                            crate::ui::hits::record(ui, "export.ttf", button.rect);
-                            if button.clicked() {
-                                export = true;
-                            }
-                            if widgets::button(ui, t("Cancel"), widgets::ButtonKind::Secondary)
-                                .clicked()
-                            {
-                                cancel = true;
-                            }
-                        });
-                    });
                 });
-            if !open || cancel {
+            if !open || choice == Some(false) {
                 return;
             }
-            if export {
-                let exported = if state.mode == ExportMode::Variable {
-                    app.export_variable_ttf()
-                } else if state.format == ExportFormat::OpenTypeCff {
-                    app.export_otf(state.master)
-                } else {
-                    app.export_ttf(state.master)
-                };
-                if exported {
-                    return;
-                }
+            if choice == Some(true) && app.export_font(state.request) {
+                return;
             }
             app.modal = Modal::ExportFont(state);
         }
@@ -2663,6 +2342,265 @@ fn features_tab(ui: &mut Ui, font: &mut Font) {
             );
         }
     }
+}
+
+/// Contents of the export window. Returns `true` to export and `false` to
+/// cancel.
+fn export_dialog(
+    ui: &mut Ui,
+    doc: &crate::document::Document,
+    request: &mut Request,
+    lite: bool,
+) -> Option<bool> {
+    let font = &doc.font;
+    let masters = font.masters.len();
+    let variable_available = !lite && font.has_variable_axes() && masters > 1;
+    let family_available = !lite && masters + font.instances.len() > 1;
+    if lite {
+        request.scope = Scope::Master(doc.active_master);
+        request.flavour = Flavour::Cff;
+    }
+    match request.scope {
+        Scope::Variable if !variable_available => request.scope = Scope::Master(doc.active_master),
+        Scope::Family if !family_available => request.scope = Scope::Master(doc.active_master),
+        Scope::Master(index) => request.scope = Scope::Master(index.min(masters.saturating_sub(1))),
+        Scope::Instance(index) if index >= font.instances.len() => {
+            request.scope = Scope::Master(doc.active_master);
+        }
+        _ => {}
+    }
+
+    let (title, description) = match request.scope {
+        Scope::Variable => (
+            t("Variable TrueType"),
+            t("The design space, its axes and named instances."),
+        ),
+        Scope::Family => (t("Font family"), t("One file for every style, saved to a folder.")),
+        _ => (t("Static font"), t("Outlines, metrics and names of one style.")),
+    };
+    ui.horizontal(|ui| {
+        ui.spacing_mut().item_spacing.x = theme::space::LG;
+        let (rect, _) = ui.allocate_exact_size(Vec2::splat(36.0), Sense::hover());
+        ui.painter().rect_filled(rect, Radius::MD, ink::accent_soft());
+        icons::paint(ui.painter(), rect, Icon::Export, ink::accent_deep(), 1.7);
+        ui.vertical(|ui| {
+            ui.label(
+                egui::RichText::new(title)
+                    .font(theme::font(theme::type_scale::LARGE))
+                    .color(ink::text_strong()),
+            );
+            caption(ui, description, ink::muted());
+        });
+    });
+    ui.add_space(theme::space::LG);
+
+    if variable_available || family_available {
+        ui.horizontal(|ui| {
+            let single = matches!(request.scope, Scope::Master(_) | Scope::Instance(_));
+            if variable_available
+                && option(ui, t("Design space"), request.scope == Scope::Variable, "export.mode.variable")
+            {
+                request.scope = Scope::Variable;
+                request.flavour = Flavour::TrueType;
+            }
+            if option(ui, t("Single style"), single, "export.mode.static") && !single {
+                request.scope = Scope::Master(doc.active_master);
+            }
+            if family_available
+                && option(ui, t("Whole family"), request.scope == Scope::Family, "export.mode.family")
+            {
+                request.scope = Scope::Family;
+            }
+        });
+        ui.add_space(theme::space::LG);
+    }
+
+    widgets::section_label_icon(ui, Icon::FontFile, t("Outline format"));
+    ui.horizontal(|ui| {
+        if !lite
+            && option(ui, t("TrueType"), request.flavour == Flavour::TrueType, "export.format.ttf")
+        {
+            request.flavour = Flavour::TrueType;
+        }
+        if option(ui, t("OpenType CFF"), request.flavour == Flavour::Cff, "export.format.cff") {
+            request.flavour = Flavour::Cff;
+            // Variable fonts are always TrueType.
+            if request.scope == Scope::Variable {
+                request.scope = Scope::Master(doc.active_master);
+            }
+        }
+        caption(
+            ui,
+            match request.flavour {
+                Flavour::TrueType => t("Quadratic TrueType outlines."),
+                Flavour::Cff => t("The original cubic curves."),
+            },
+            ink::faint(),
+        );
+    });
+    ui.add_space(theme::space::MD);
+
+    widgets::section_label_icon(ui, Icon::Export, t("File type"));
+    ui.horizontal(|ui| {
+        for container in Container::ALL {
+            let (label, hit) = match container {
+                Container::Desktop => (request.flavour.extension().to_uppercase(), "desktop"),
+                Container::Woff2 => ("WOFF2".to_string(), "woff2"),
+                Container::Woff => ("WOFF".to_string(), "woff"),
+            };
+            let active = request.container == container;
+            if option(ui, &label, active, &format!("export.container.{hit}")) {
+                request.container = container;
+            }
+        }
+        caption(
+            ui,
+            match request.container {
+                Container::Desktop => t("For installing and for other programs."),
+                Container::Woff2 => t("Compressed for websites."),
+                Container::Woff => t("For very old browsers."),
+            },
+            ink::faint(),
+        );
+    });
+    ui.add_space(theme::space::MD);
+
+    if matches!(request.scope, Scope::Master(_) | Scope::Instance(_)) && !lite {
+        widgets::section_label_icon(ui, Icon::Master, t("Style"));
+        let label = |scope: Scope| match scope {
+            Scope::Instance(index) => {
+                format!("{} · {:.0}", font.instances[index].name, font.instances[index].weight)
+            }
+            Scope::Master(index) => {
+                let master = font.master_at(index);
+                format!("{} · {:.0}", master.name, master.weight)
+            }
+            _ => String::new(),
+        };
+        let combo = egui::ComboBox::from_id_salt("export-master")
+            .selected_text(label(request.scope))
+            .width(ui.available_width())
+            .show_ui(ui, |ui| {
+                caption(ui, t("Masters"), ink::faint());
+                for index in 0..masters {
+                    let scope = Scope::Master(index);
+                    ui.selectable_value(&mut request.scope, scope, label(scope));
+                }
+                if !font.instances.is_empty() {
+                    caption(ui, t("Instances"), ink::faint());
+                }
+                for index in 0..font.instances.len() {
+                    let scope = Scope::Instance(index);
+                    ui.selectable_value(&mut request.scope, scope, label(scope));
+                }
+            });
+        crate::ui::hits::record(ui, "export.master", combo.response.rect);
+        ui.add_space(theme::space::MD);
+    }
+
+    egui::Frame::new()
+        .fill(surface::panel())
+        .stroke(Stroke::new(1.0_f32, surface::border_soft()))
+        .corner_radius(Radius::MD)
+        .inner_margin(Margin::same(theme::space::LG as i8))
+        .show(ui, |ui| {
+            ui.set_width(ui.available_width());
+            let files = request.file_count(font);
+            let name = match request.scope {
+                Scope::Family => tr!("{} files", files),
+                _ => format!("{}.{}", request.stem(font), request.extension()),
+            };
+            ui.label(
+                egui::RichText::new(name)
+                    .font(theme::font_mono(theme::type_scale::CAPTION))
+                    .color(ink::text()),
+            );
+            if request.scope == Scope::Variable {
+                export_axes(ui, font);
+            }
+            caption(
+                ui,
+                &tr!(
+                    "{} glyphs · {} units per em",
+                    font.runes.iter().filter(|rune| rune.export).count() + 1,
+                    font.units_per_em.round() as i64
+                ),
+                ink::faint(),
+            );
+        });
+    ui.add_space(theme::space::MD);
+    ui.label(
+        egui::RichText::new(if request.scope == Scope::Variable {
+            t("Intermediate and alternate layers, anchors and kerning are included. The masters have to be compatible.")
+        } else {
+            t("Masks are resolved. Features, kerning, anchors, hints and color layers are included.")
+        })
+        .font(theme::font(theme::type_scale::MICRO))
+        .color(ink::faint()),
+    );
+    ui.add_space(theme::space::XL);
+    widgets::hairline(ui);
+    ui.add_space(theme::space::SM);
+    ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
+        let label = match request.scope {
+            Scope::Family => t("Export family…").to_string(),
+            Scope::Variable => t("Export variable font…").to_string(),
+            _ => tr!("Export {}…", request.extension().to_uppercase()),
+        };
+        let button = widgets::button(ui, &label, widgets::ButtonKind::Primary);
+        crate::ui::hits::record(ui, "export.ttf", button.rect);
+        let cancel = widgets::button(ui, t("Cancel"), widgets::ButtonKind::Secondary);
+        if button.clicked() {
+            Some(true)
+        } else if cancel.clicked() {
+            Some(false)
+        } else {
+            None
+        }
+    })
+    .inner
+}
+
+/// The axes with the range they will have in the exported font.
+fn export_axes(ui: &mut Ui, font: &Font) {
+    match font.design_space() {
+        Ok(space) => {
+            for axis in &space.axes {
+                caption(
+                    ui,
+                    &tr!(
+                        "{} · {} to {}, default {}",
+                        axis.tag_text(),
+                        widgets::format_number(axis.min),
+                        widgets::format_number(axis.max),
+                        widgets::format_number(axis.default)
+                    ),
+                    ink::muted(),
+                );
+            }
+        }
+        Err(error) => caption(ui, &error, ink::node_corner()),
+    }
+}
+
+fn caption(ui: &mut Ui, text: &str, color: egui::Color32) {
+    ui.label(
+        egui::RichText::new(text)
+            .font(theme::font(theme::type_scale::CAPTION))
+            .color(color),
+    );
+}
+
+/// One of several choices; returns whether it was clicked.
+fn option(ui: &mut Ui, label: &str, active: bool, hit: &str) -> bool {
+    let kind = if active {
+        widgets::ButtonKind::Primary
+    } else {
+        widgets::ButtonKind::Ghost
+    };
+    let response = widgets::button(ui, label, kind);
+    crate::ui::hits::record(ui, hit, response.rect);
+    response.clicked()
 }
 
 fn parameters_tab(ui: &mut Ui, font: &mut Font) {

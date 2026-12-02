@@ -1,0 +1,13 @@
+[package]
+name = "runes-webfont"
+version = "0.1.0"
+edition = "2021"
+rust-version = "1.82"
+description = "Wraps OpenType fonts as WOFF and WOFF2"
+license = "MIT"
+
+# A crate of its own, because the compressors are generic code that would be
+# compiled again with every change to the editor.
+[dependencies]
+flate2 = "1.1.11"
+brotli = "9.1.3"

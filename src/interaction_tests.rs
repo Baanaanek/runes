@@ -3040,8 +3040,8 @@ fn cff_export_and_open_type_import_work_through_the_real_dialogs() {
     assert!(matches!(
         ui.app.modal,
         Modal::ExportFont(ref state)
-            if state.format == crate::ui::dialogs::ExportFormat::OpenTypeCff
-                && state.mode == crate::ui::dialogs::ExportMode::Static
+            if state.request.flavour == crate::opentype::Flavour::Cff
+                && matches!(state.request.scope, crate::fontexport::Scope::Master(_))
     ));
     let otf_path = sample_path("Runes-Test.otf");
     ui.app.dialogs.set_save(&otf_path);
@@ -3597,7 +3597,7 @@ fn variable_export_dialog_writes_fvar_gvar_and_document_roundtrips() {
     ui.frame();
     assert!(matches!(
         &ui.app.modal,
-        Modal::ExportFont(state) if state.mode == crate::ui::dialogs::ExportMode::Variable
+        Modal::ExportFont(state) if state.request.scope == crate::fontexport::Scope::Variable
     ));
     let ttf_path = sample_path("Runes-Variable.ttf");
     ui.app.dialogs.set_save(&ttf_path);

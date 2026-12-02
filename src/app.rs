@@ -9,14 +9,16 @@ use eframe::CreationContext;
 use crate::boolean::BooleanOp;
 use crate::demo;
 use crate::document::{Document, FileError, SelectionSnapshot};
+use crate::fileio::sanitize_file_name;
+use crate::fontexport::{Request, Scope};
 use crate::glyphsets;
 use crate::i18n::{t, tn};
 use crate::icons::Icon;
 use crate::model::Font;
+use crate::opentype::Flavour;
 use crate::store::{Preferences, WorkspaceMode};
 use crate::theme::{self, ink, surface, Radius};
 use crate::tr;
-use crate::fileio::sanitize_file_name;
 use crate::ui;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -627,8 +629,8 @@ impl RunesApp {
                 .map(|doc| doc.font.clone())
                 .unwrap_or_else(|| crate::demo::build_demo_font());
             let mut state = ui::dialogs::ExportFontState::new(&font, master);
-            state.mode = ui::dialogs::ExportMode::Static;
-            state.format = ui::dialogs::ExportFormat::OpenTypeCff;
+            state.request.scope = Scope::Master(master);
+            state.request.flavour = Flavour::Cff;
             self.modal = Modal::ExportFont(state);
         }
         if view == "export-variable" {
@@ -1453,115 +1455,74 @@ impl RunesApp {
         ));
     }
 
-    /// Writes a static TrueType font for one master. Export is read-only, so it
-    /// deliberately does not create an undo step.
-    pub fn export_ttf(&mut self, master: usize) -> bool {
-        if self.workspace_lite() {
-            self.notify(t("TrueType export is available in Runes."));
-            return false;
-        }
-        let Some(doc) = &self.doc else {
-            return false;
-        };
-        let font = doc.font.clone();
-        let start_dir = doc
-            .path
-            .as_ref()
-            .and_then(|path| path.parent())
-            .map(PathBuf::from);
-        let family = font.export_settings.family(&font);
-        let style = font.export_settings.style();
-        let default_name = format!(
-            "{}-{}.ttf",
-            sanitize_file_name(family),
-            sanitize_file_name(style)
-        );
-        let Some(path) = self.dialogs.save_file_with_filter(
-            &default_name,
-            start_dir.as_deref(),
-            "TrueType Font",
-            &["ttf"],
-        ) else {
-            return false;
-        };
-        let path = with_extension(path, "ttf");
-        let bytes = match crate::opentype::build_ttf(&font, master) {
-            Ok(bytes) => bytes,
-            Err(error) => {
-                self.notify(error);
-                return false;
-            }
-        };
-        if let Err(error) = crate::fileio::write_atomically(&path, &bytes) {
-            self.notify(tr!(
-                "Could not write {}: {}",
-                path.display().to_string(),
-                error.to_string()
-            ));
-            return false;
-        }
-        let name = path
-            .file_name()
-            .map(|name| name.to_string_lossy().to_string())
-            .unwrap_or_else(|| path.display().to_string());
-        self.notify(tr!("Exported {} as TrueType", name));
-        true
-    }
-
-    /// Writes a static CFF OpenType font for one master. CFF keeps cubic
-    /// outlines and resolves mask layers before writing.
-    pub fn export_otf(&mut self, master: usize) -> bool {
+    /// Writes the requested fonts. Export is read-only, so it deliberately does
+    /// not create an undo step.
+    pub fn export_font(&mut self, mut request: Request) -> bool {
         let Some(doc) = &self.doc else {
             return false;
         };
         let lite = self.workspace_lite();
         let font = if lite {
+            request.scope = Scope::Master(0);
+            request.flavour = Flavour::Cff;
             doc.font.lite_export()
         } else {
             doc.font.clone()
         };
-        let master = if lite { 0 } else { master };
         let start_dir = doc
             .path
             .as_ref()
             .and_then(|path| path.parent())
             .map(PathBuf::from);
-        let family = font.export_settings.family(&font);
-        let style = font.export_settings.style();
-        let default_name = format!(
-            "{}-{}.otf",
-            sanitize_file_name(family),
-            sanitize_file_name(style)
-        );
-        let Some(path) = self.dialogs.save_file_with_filter(
-            &default_name,
-            start_dir.as_deref(),
-            "OpenType CFF Font",
-            &["otf"],
-        ) else {
+        let extension = request.extension();
+        // Ask for the target first: cancelling must not cost any time.
+        let target = if request.scope == Scope::Family {
+            self.dialogs.pick_folder()
+        } else {
+            self.dialogs
+                .save_file_with_filter(
+                    &format!("{}.{extension}", request.stem(&font)),
+                    start_dir.as_deref(),
+                    &tr!("{} font", extension.to_uppercase()),
+                    &[extension],
+                )
+                .map(|path| with_extension(path, extension))
+        };
+        let Some(target) = target else {
             return false;
         };
-        let path = with_extension(path, "otf");
-        let bytes = match crate::opentype::build_otf(&font, master) {
-            Ok(bytes) => bytes,
+        let files = match request.build(&font) {
+            Ok(files) => files,
             Err(error) => {
                 self.notify(error);
                 return false;
             }
         };
-        if let Err(error) = crate::fileio::write_atomically(&path, &bytes) {
-            self.notify(tr!(
-                "Could not write {}: {}",
-                path.display().to_string(),
-                error.to_string()
-            ));
-            return false;
+        let count = files.len();
+        for (name, bytes) in files {
+            let path = if request.scope == Scope::Family {
+                target.join(name)
+            } else {
+                target.clone()
+            };
+            if let Err(error) = crate::fileio::write_atomically(&path, &bytes) {
+                self.notify(tr!(
+                    "Could not write {}: {}",
+                    path.display().to_string(),
+                    error.to_string()
+                ));
+                return false;
+            }
         }
-        let name = path
+        let name = target
             .file_name()
             .map(|name| name.to_string_lossy().to_string())
-            .unwrap_or_else(|| path.display().to_string());
-        self.notify(tr!("Exported {} as CFF OpenType", name));
+            .unwrap_or_else(|| target.display().to_string());
+        self.notify(if request.scope == Scope::Family {
+            tr!("{} fonts exported to {}", count, name)
+        } else {
+            tr!("Exported {}", name)
+        });
         true
     }
 
@@ -1636,57 +1597,6 @@ impl RunesApp {
             }
             Err(error) => self.notify(error),
         }
-    }
-
-    /// Writes the variable TrueType design space (fvar + gvar + HVAR) from the
-    /// document's current axes, instances and masters. Export never mutates the
-    /// document and therefore creates no undo step.
-    pub fn export_variable_ttf(&mut self) -> bool {
-        if self.workspace_lite() {
-            self.notify(t("Variable fonts are available in Runes."));
-            return false;
-        }
-        let Some(doc) = &self.doc else {
-            return false;
-        };
-        let font = doc.font.clone();
-        let start_dir = doc
-            .path
-            .as_ref()
-            .and_then(|path| path.parent())
-            .map(PathBuf::from);
-        let family = font.export_settings.family(&font);
-        let default_name = format!("{}-VF.ttf", sanitize_file_name(family));
-        let Some(path) = self.dialogs.save_file_with_filter(
-            &default_name,
-            start_dir.as_deref(),
-            "Variable TrueType Font",
-            &["ttf"],
-        ) else {
-            return false;
-        };
-        let path = with_extension(path, "ttf");
-        let bytes = match crate::opentype::build_variable_ttf(&font) {
-            Ok(bytes) => bytes,
-            Err(error) => {
-                self.notify(error);
-                return false;
-            }
-        };
-        if let Err(error) = crate::fileio::write_atomically(&path, &bytes) {
-            self.notify(tr!(
-                "Could not write {}: {}",
-                path.display().to_string(),
-                error.to_string()
-            ));
-            return false;
-        }
-        let name = path
-            .file_name()
-            .map(|name| name.to_string_lossy().to_string())
-            .unwrap_or_else(|| path.display().to_string());
-        self.notify(tr!("Exported {} as variable TrueType", name));
-        true
     }
 
     pub fn selected_or_current_rune_ids(&self) -> Vec<u64> {
@@ -1887,15 +1797,8 @@ impl RunesApp {
             Action::ImportUfo => self.request_pending(PendingAction::ImportUfo, ctx),
             Action::ExportFont => {
                 if let Some(doc) = &self.doc {
-                    let mut state = ui::dialogs::ExportFontState::new(
-                        &doc.font,
-                        doc.active_master,
-                    );
-                    if self.workspace_lite() {
-                        state.mode = ui::dialogs::ExportMode::Static;
-                        state.format = ui::dialogs::ExportFormat::OpenTypeCff;
-                        state.master = doc.active_master;
-                    }
+                    let state =
+                        ui::dialogs::ExportFontState::new(&doc.font, doc.active_master);
                     self.modal = Modal::ExportFont(state);
                 }
             }
