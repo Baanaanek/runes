@@ -1129,27 +1129,17 @@ fn marquee_selects_all_nodes_inside_the_box() {
     ui.open_edit("A");
     ui.key(Key::V, Modifiers::default());
 
-    let total: usize = ui
-        .layer()
-        .shapes
-        .iter()
-        .map(|shape| match shape {
-            crate::model::Shape::Path { path } => path.nodes.len(),
-            _ => 0,
-        })
-        .sum();
-    assert!(total >= 4);
+    let mut every_node = ui.layer().full_selection();
+    every_node.sort_unstable();
 
     let (canvas, _) = ui.canvas_view();
     let start = Pos2::new(canvas.left() + 20.0, canvas.top() + 20.0);
     let end = Pos2::new(canvas.right() - 20.0, canvas.bottom() - 20.0);
     ui.drag(start, end, Modifiers::default());
 
-    assert_eq!(
-        ui.app.editor.current().unwrap().selection.len(),
-        total,
-        "marquee must select every node"
-    );
+    let mut selected = ui.app.editor.current().unwrap().selection.clone();
+    selected.sort_unstable();
+    assert_eq!(selected, every_node, "marquee must select every node, each once");
 }
 
 #[test]
@@ -4001,14 +3991,23 @@ fn file_open_errors_keep_the_document_and_explain_each_case() {
     )
     .unwrap();
 
+    let mut messages = std::collections::HashSet::new();
     for path in [&missing, &damaged, &wrong, &future] {
         ui.app.open_path(path.clone());
+        // The second frame paints the dialog once it has measured itself.
+        ui.frame();
         ui.frame();
         let error = match &ui.app.modal {
             Modal::FileError(error) => error,
             _ => panic!("expected an error dialog for {}", path.display()),
         };
-        assert!(!error.message().is_empty());
+        // Each case has its own explanation, and the dialog shows it.
+        let message = error.message();
+        assert!(messages.insert(message.clone()), "{message:?} is shared by two cases");
+        assert!(
+            ui.texts().iter().any(|text| text.text == message),
+            "the dialog shows {message:?}"
+        );
         assert_eq!(error.path_label(), path.as_path());
         assert!(hits::get("OK").is_some());
         assert_eq!(
@@ -5190,7 +5189,14 @@ fn handbook_opens_contextual_guides_and_switches_between_them() {
 
     let runes = HandbookGuide::Runes.steps();
     let lite = HandbookGuide::Lite.steps();
-    assert!(runes.len() >= 50 && lite.len() >= 12);
+    // Every step says something, and no title appears twice in one guide.
+    for steps in [&runes, &lite] {
+        let mut titles = std::collections::HashSet::new();
+        for step in steps.iter() {
+            assert!(!step.title.trim().is_empty() && !step.body.trim().is_empty(), "{:?}", step.title);
+            assert!(titles.insert(step.title), "{:?} appears twice", step.title);
+        }
+    }
     assert!(
         runes.iter().any(|step| step.section == "First steps")
             && runes.iter().any(|step| step.section == "Production")

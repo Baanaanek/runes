@@ -3607,9 +3607,12 @@ mod tests {
             let value = 300.0 + index as f64 * 25.0;
             metric.set(&mut master, value);
             assert_eq!(metric.value(&master), value);
-            assert!(!metric.key().is_empty());
-            assert!(!metric.label().is_empty());
         }
+        // Keys are stored and labels shown: each must name one metric.
+        let keys: std::collections::HashSet<_> = VerticalMetric::ALL.iter().map(|m| m.key()).collect();
+        let labels: std::collections::HashSet<_> = VerticalMetric::ALL.iter().map(|m| m.label()).collect();
+        assert!(!keys.contains("") && !labels.contains(""));
+        assert_eq!((keys.len(), labels.len()), (VerticalMetric::ALL.len(), VerticalMetric::ALL.len()));
         let loaded: Master = serde_json::from_value(serde_json::to_value(&master).unwrap()).unwrap();
         assert_eq!(loaded, master);
     }

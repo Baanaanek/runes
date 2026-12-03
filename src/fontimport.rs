@@ -635,13 +635,28 @@ mod tests {
         std::fs::write(&path, bytes).unwrap();
         let imported = import_font(&path).unwrap();
         let _ = std::fs::remove_file(&path);
-        assert!(imported.runes.len() >= 8);
+        // Every exported character comes back under its code point.
+        for rune in font.runes.iter().filter(|rune| rune.export) {
+            if let Some(unicode) = rune.unicode {
+                assert!(
+                    imported.runes.iter().any(|back| back.unicode == Some(unicode)),
+                    "{} (U+{unicode:04X}) is missing after the round trip",
+                    rune.name
+                );
+            }
+        }
         let a = imported.rune_by_name("A").expect("A was imported");
         assert_eq!(a.unicode, Some(0x41));
         assert_eq!(a.category, crate::model::Category::Letter);
         assert_eq!(a.script, "Latin");
+        // The outline and the advance survive, up to CFF's rounding.
+        let original = font.rune_by_name("A").unwrap().master_layer(0).unwrap();
         let layer = a.master_layer(0).unwrap();
-        assert!(!layer.shapes.is_empty());
-        assert!(layer.width > 0.0);
+        assert_eq!(layer.width, original.width.round());
+        let area = |font: &crate::model::Font, layer: &crate::model::Layer| -> f64 {
+            font.placed_paths(layer, 0).iter().map(|p| p.path.signed_area()).sum::<f64>().abs()
+        };
+        let (before, after) = (area(&font, original), area(&imported, layer));
+        assert!((after - before).abs() < before * 0.01, "area {after} instead of {before}");
     }
 }

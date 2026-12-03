@@ -256,10 +256,13 @@ mod tests {
         }
     }
 
+    /// Every icon at every size the interface uses comes out as its own glyph,
+    /// inside the box it was given and filling a fair part of it.
     #[test]
     fn every_icon_paints_at_every_ui_size() {
         let ctx = egui::Context::default();
         crate::theme::install(&ctx);
+        let mut boxes = Vec::new();
         let output = ctx.run(
             egui::RawInput {
                 screen_rect: Some(Rect::from_min_size(
@@ -278,16 +281,56 @@ mod tests {
                                     egui::Sense::hover(),
                                 );
                                 paint(ui.painter(), rect, *icon, Color32::BLACK, 1.5);
+                                boxes.push((*icon, rect));
                             }
                         }
                     });
                 });
             },
         );
-        assert!(
-            output.shapes.len() >= Icon::ALL.len(),
-            "the audit pass must actually draw the set"
-        );
+        fn texts(shape: &egui::Shape, out: &mut Vec<(String, Rect)>) {
+            match shape {
+                egui::Shape::Vec(shapes) => shapes.iter().for_each(|shape| texts(shape, out)),
+                egui::Shape::Text(text) => {
+                    out.push((text.galley.text().to_string(), text.visual_bounding_rect()))
+                }
+                _ => {}
+            }
+        }
+        let mut painted = Vec::new();
+        for clipped in &output.shapes {
+            texts(&clipped.shape, &mut painted);
+        }
+        assert_eq!(painted.len(), boxes.len(), "one glyph per icon and size");
+        let drawn: Vec<_> = boxes.iter().zip(&painted).collect();
+        let mut problems = Vec::new();
+        // The five sizes of one icon follow each other, the largest last.
+        for sizes in drawn.chunks(5) {
+            let ((_, large_box), (_, large_ink)) = sizes[4];
+            let extent = |ink: &Rect| ink.width().max(ink.height());
+            for ((icon, rect), (text, ink)) in sizes {
+                let (name, size) = (icon.name(), rect.width());
+                assert_eq!(text, &icon.glyph().to_string(), "{name} at {size}");
+                // One pixel of slack: glyphs snap to the pixel grid.
+                if !rect.expand(1.0).contains_rect(*ink) {
+                    let shift = ink.center() - rect.center();
+                    problems.push(format!("{name} at {size} leaves its box, off centre by {shift:?}"));
+                }
+                // Small and large icons are the same drawing, scaled.
+                let expected = extent(large_ink) * size / large_box.width();
+                if (extent(ink) - expected).abs() > 2.5 {
+                    problems.push(format!("{name} at {size} is {} px, not about {expected} px", extent(ink)));
+                }
+            }
+        }
+        // Known defect: the house glyph of the font subset sits 4 px high at
+        // 48 px. Remove the entry once the subset is rebuilt; the test then
+        // insists that the exception is gone.
+        let known = ["Home at 52 leaves its box, off centre by [0.0 -4.0]"];
+        let (expected, unexpected): (Vec<_>, Vec<_>) =
+            problems.iter().partition(|problem| known.contains(&problem.as_str()));
+        assert!(unexpected.is_empty(), "{}", unexpected.iter().map(|p| p.as_str()).collect::<Vec<_>>().join("\n"));
+        assert_eq!(expected.len(), known.len(), "a known icon defect is fixed: drop it from the list");
     }
 
     #[test]

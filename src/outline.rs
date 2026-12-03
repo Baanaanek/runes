@@ -374,7 +374,14 @@ mod tests {
         }
         push(&mut font, "b", stem(0.0, 10.0));
         let layer = &font.rune_by_name("a").unwrap().layers[0];
-        assert!(!font.placed_paths(layer, 0).is_empty());
+        // What is drawn is the stem of b, reached through a component.
+        let placed = font.placed_paths(layer, 0);
+        assert!(!placed.is_empty());
+        let stem_path = stem(0.0, 10.0);
+        assert!(
+            placed.iter().all(|p| p.from_component && Shape::Path { path: p.path.clone() } == stem_path),
+            "only copies of the stem come out"
+        );
         assert!(font.component_paths(layer, 0, 0).is_none());
     }
 

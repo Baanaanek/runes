@@ -796,10 +796,21 @@ mod tests {
             true,
         );
         let points = flatten(&path, 1000.0);
-        assert!(points.len() >= 4);
         let first = points[0];
         let last = *points.last().unwrap();
         assert!(first.dist(last) < 1e-6);
+        // Every point lies on the triangle, and all three corners are hit.
+        let corners = [P::new(0.0, 0.0), P::new(100.0, 0.0), P::new(100.0, 100.0)];
+        let on_edge = |p: P| {
+            (0..3).any(|i| {
+                let (a, b) = (corners[i], corners[(i + 1) % 3]);
+                (p.dist(a) + p.dist(b) - a.dist(b)).abs() < 1e-6
+            })
+        };
+        assert!(points.iter().all(|p| on_edge(*p)), "{points:?}");
+        for corner in corners {
+            assert!(points.iter().any(|p| p.dist(corner) < 1e-6), "{corner:?} in {points:?}");
+        }
     }
 
     #[test]

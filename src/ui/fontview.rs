@@ -1585,7 +1585,6 @@ mod tests {
             .map(|rune| rune.id)
             .collect();
         assert_eq!(visible, expected);
-        assert!(!visible.is_empty());
         assert_eq!(
             font.rune_by_name("circumflex")
                 .map(|rune| visible.contains(&rune.id)),
@@ -1606,7 +1605,6 @@ mod tests {
             .map(|rune| rune.id)
             .collect();
         assert_eq!(visible, expected);
-        assert!(!visible.is_empty());
         assert_eq!(
             font.rune_by_name("Vmod").map(|rune| visible.contains(&rune.id)),
             Some(true)
