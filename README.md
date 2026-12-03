@@ -6,7 +6,7 @@ TrueType, OpenType CFF, WOFF2, WOFF, UFO oder SVG exportieren.
 
 ![Font-Ansicht von Runes mit der Beispielschrift Runes Grotesk](docs/screenshot-font-view.png)
 
-Version 0.10.0 · MIT-Lizenz · Oberfläche auf Deutsch und Englisch
+Version 0.11.0 · MIT-Lizenz · Oberfläche auf Deutsch, Englisch und Niederländisch
 
 ## Funktionen
 
@@ -59,7 +59,7 @@ Version 0.10.0 · MIT-Lizenz · Oberfläche auf Deutsch und Englisch
   (`.glyphs`, `.glyphspackage`, Glyphs 2 und 3); Python-Plug-ins.
 
 **Oberfläche**
-- Helle und dunkle Darstellung oder „Wie das System“; Deutsch und Englisch.
+- Helle und dunkle Darstellung oder „Wie das System“; Deutsch, Englisch und Niederländisch.
 - **Runes Lite**: dieselbe Anwendung mit ausgeblendeten Produktionsfunktionen,
   für den täglichen Zeichen- und Metrik-Ablauf.
 - Eingebautes Handbuch (Hilfe → Handbuch) mit getrennten Anleitungen für
