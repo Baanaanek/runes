@@ -24,6 +24,8 @@ struct Ui {
     ctx: egui::Context,
     app: RunesApp,
     time: f64,
+    /// Size of the window the frames are laid out in.
+    screen: Vec2,
     /// Everything the last frame painted, in paint order.
     shapes: Vec<egui::epaint::ClippedShape>,
 }
@@ -98,6 +100,7 @@ impl Ui {
             ctx,
             app,
             time: 1.0,
+            screen: SCREEN,
             shapes: Vec::new(),
         };
         ui.frame();
@@ -233,7 +236,7 @@ impl Ui {
     fn frame_with(&mut self, events: Vec<Event>, modifiers: Modifiers, close: bool) {
         self.time += 0.02;
         let mut input = RawInput::default();
-        input.screen_rect = Some(Rect::from_min_size(Pos2::ZERO, SCREEN));
+        input.screen_rect = Some(Rect::from_min_size(Pos2::ZERO, self.screen));
         input.time = Some(self.time);
         input.focused = true;
         input.modifiers = modifiers;
@@ -5313,6 +5316,38 @@ fn handbook_is_available_without_an_open_document() {
     assert!(matches!(ui.app.modal, Modal::None));
 }
 
+#[test]
+fn handbook_and_shortcuts_stay_inside_a_small_window() {
+    use crate::ui::dialogs::HandbookGuide;
+
+    let mut ui = Ui::new();
+    ui.screen = Vec2::new(760.0, 520.0);
+    let screen = Rect::from_min_size(Pos2::ZERO, ui.screen);
+    for (modal, id) in [
+        (Modal::Shortcuts, "shortcuts"),
+        (Modal::Handbook(HandbookGuide::Runes), "handbook"),
+    ] {
+        ui.app.modal = modal;
+        for _ in 0..3 {
+            ui.frame();
+        }
+        let rect = ui
+            .ctx
+            .memory(|memory| memory.area_rect(egui::Id::new(id)))
+            .expect("dialog is shown");
+        assert!(
+            screen.contains_rect(rect),
+            "{id} fits the window: {rect:?} in {screen:?}"
+        );
+        if id == "handbook" {
+            let close = ui.hit("handbook.close");
+            assert!(rect.contains_rect(close), "the close button stays reachable: {close:?}");
+        }
+        ui.app.modal = Modal::None;
+        ui.frame();
+    }
+}
+
 /// Opens H and changes it four times through the canvas and the menus.
 /// Returns the font after each state, starting with the opened one.
 fn edited_for_history() -> (Ui, Vec<crate::model::Font>) {
@@ -6010,7 +6045,7 @@ fn appearance_and_workspace_chosen_in_the_preferences_survive_a_restart() {
     // The next start paints dark from its first frame.
     let ctx = egui::Context::default();
     let app = RunesApp::headless(&ctx, restarted);
-    let mut ui = Ui { ctx, app, time: 1.0, shapes: Vec::new() };
+    let mut ui = Ui { ctx, app, time: 1.0, screen: SCREEN, shapes: Vec::new() };
     ui.frame();
     assert!(crate::theme::is_dark() && ui.ctx.style().visuals.dark_mode);
     let _ = std::fs::remove_dir_all(&dir);
@@ -6043,7 +6078,7 @@ fn recent_documents_survive_a_restart_open_from_the_start_window_and_drop_missin
     // Second session: both tiles are on the start window and open on click.
     let ctx = egui::Context::default();
     let app = RunesApp::headless(&ctx, Preferences::load_from(&profile));
-    let mut ui = Ui { ctx, app, time: 1.0, shapes: Vec::new() };
+    let mut ui = Ui { ctx, app, time: 1.0, screen: SCREEN, shapes: Vec::new() };
     ui.app.prefs.persist = true;
     ui.frame();
     assert!(hits::get("start.recent.Recent Source").is_some());

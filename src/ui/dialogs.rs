@@ -562,11 +562,15 @@ pub fn show(app: &mut RunesApp, ctx: &egui::Context) {
         }
         Modal::Shortcuts => {
             let mut open = true;
+            let room = dialog_room(ctx);
             egui::Window::new(t("Keyboard Shortcuts"))
+                .id(Id::new("shortcuts"))
                 .open(&mut open)
                 .collapsible(false)
                 .resizable(false)
-                .default_width(520.0)
+                .default_width(520.0_f32.min(room.x))
+                .max_width(room.x)
+                .max_height(room.y)
                 .anchor(Align2::CENTER_CENTER, Vec2::ZERO)
                 .frame(window_frame())
                 .order(egui::Order::Foreground)
@@ -599,23 +603,30 @@ pub fn show(app: &mut RunesApp, ctx: &egui::Context) {
                         ("Pan", "Space+drag"),
                         ("Cancel a drag, end a contour", "Esc"),
                     ];
-                    egui::Grid::new("shortcut-grid")
-                        .num_columns(2)
-                        .spacing(Vec2::new(40.0, 6.0))
+                    // On a small screen the list scrolls instead of running
+                    // past the window's edge.
+                    ScrollArea::vertical()
+                        .id_salt("shortcut-list")
+                        .max_height(room.y)
                         .show(ui, |ui| {
-                            for (label, keys) in rows {
-                                ui.label(
-                                    egui::RichText::new(t(label))
-                                        .font(theme::font(theme::type_scale::LABEL))
-                                        .color(ink::muted()),
-                                );
-                                ui.label(
-                                    egui::RichText::new(t(keys))
-                                        .font(theme::font(theme::type_scale::LABEL))
-                                        .color(ink::text()),
-                                );
-                                ui.end_row();
-                            }
+                            egui::Grid::new("shortcut-grid")
+                                .num_columns(2)
+                                .spacing(Vec2::new(40.0, 6.0))
+                                .show(ui, |ui| {
+                                    for (label, keys) in rows {
+                                        ui.label(
+                                            egui::RichText::new(t(label))
+                                                .font(theme::font(theme::type_scale::LABEL))
+                                                .color(ink::muted()),
+                                        );
+                                        ui.label(
+                                            egui::RichText::new(t(keys))
+                                                .font(theme::font(theme::type_scale::LABEL))
+                                                .color(ink::text()),
+                                        );
+                                        ui.end_row();
+                                    }
+                                });
                         });
                 });
             if open {
@@ -910,17 +921,36 @@ pub fn show(app: &mut RunesApp, ctx: &egui::Context) {
     }
 }
 
+/// Height of the handbook's close row below its list of steps.
+const HANDBOOK_FOOTER: f32 = 96.0;
+/// Space kept free between a centred dialog and the window's edges.
+const DIALOG_MARGIN: f32 = 24.0;
+/// A dialog's title bar above its content.
+const DIALOG_TITLE: f32 = 80.0;
+
+/// Room a centred dialog's content may take: the window less a margin on
+/// every side, the dialog's own frame and its title bar, so a tall dialog
+/// scrolls instead of running off the screen.
+fn dialog_room(ctx: &egui::Context) -> Vec2 {
+    let edges = 2.0 * (DIALOG_MARGIN + theme::space::XXL);
+    let room = ctx.screen_rect().size() - Vec2::new(edges, edges + DIALOG_TITLE);
+    room.max(Vec2::splat(200.0))
+}
+
 fn handbook_window(ctx: &egui::Context, guide: &mut HandbookGuide, modal: &mut Modal) {
     let mut open = true;
     let mut close = false;
+    let room = dialog_room(ctx);
     egui::Window::new(t("Handbook"))
         .id(Id::new("handbook"))
         .open(&mut open)
         .collapsible(false)
         .resizable(true)
-        .default_width(880.0)
-        .default_height(720.0)
-        .min_width(560.0)
+        .default_width(880.0_f32.min(room.x))
+        .default_height(720.0_f32.min(room.y))
+        .min_width(560.0_f32.min(room.x))
+        .max_width(room.x)
+        .max_height(room.y)
         .anchor(Align2::CENTER_CENTER, Vec2::ZERO)
         .frame(window_frame())
         .order(egui::Order::Foreground)
@@ -977,7 +1007,8 @@ fn handbook_window(ctx: &egui::Context, guide: &mut HandbookGuide, modal: &mut M
             let guide_key = guide.key();
             ScrollArea::vertical()
                 .id_salt(("handbook-steps", guide_key))
-                .max_height(540.0)
+                // What is left above the close row, so the window fits the screen.
+                .max_height((ui.available_height() - HANDBOOK_FOOTER).clamp(80.0, 540.0))
                 .auto_shrink([false, false])
                 .scroll_bar_visibility(egui::scroll_area::ScrollBarVisibility::AlwaysVisible)
                 .show(ui, |ui| {
