@@ -4,14 +4,38 @@
 //! This is a lint over the whole source, not a check of one code path: no
 //! rendered frame can tell a token from the same number typed in by hand.
 //! What the menus, icons and states look like is tested on real frames in
-//! `src/interaction_tests.rs`.
+//! `src/interaction_tests/`.
 
 use std::fs;
 use std::path::PathBuf;
 
-fn source(path: &str) -> String {
+/// A view's file and the files of its child modules (`src/app.rs` and
+/// everything below `src/app/`), so splitting a view keeps it linted.
+fn view_sources(path: &str) -> Vec<(PathBuf, String)> {
     let root = PathBuf::from(env!("CARGO_MANIFEST_DIR"));
-    fs::read_to_string(root.join(path)).unwrap_or_else(|error| panic!("{path}: {error}"))
+    let mut files = vec![root.join(path)];
+    let mut folders = vec![root.join(path.trim_end_matches(".rs"))];
+    while let Some(folder) = folders.pop() {
+        let Ok(entries) = fs::read_dir(&folder) else {
+            continue;
+        };
+        for entry in entries {
+            let entry = entry.unwrap().path();
+            if entry.is_dir() {
+                folders.push(entry);
+            } else if entry.extension().is_some_and(|extension| extension == "rs") {
+                files.push(entry);
+            }
+        }
+    }
+    files
+        .into_iter()
+        .map(|file| {
+            let source = fs::read_to_string(&file)
+                .unwrap_or_else(|error| panic!("{}: {error}", file.display()));
+            (file, source)
+        })
+        .collect()
 }
 
 fn numeric_argument(source: &str, prefix: &str) -> Option<String> {
@@ -50,12 +74,12 @@ fn redesigned_views_use_central_spacing_and_type_tokens() {
         "button_padding = Vec2::new(",
         "item_spacing = egui::vec2(",
     ];
-    for path in views {
-        let source = source(path);
+    for (file, source) in views.into_iter().flat_map(view_sources) {
         for prefix in numeric_prefixes {
             assert!(
                 numeric_argument(&source, prefix).is_none(),
-                "{path} hardcodes a layout value in {prefix}: {:?}",
+                "{} hardcodes a layout value in {prefix}: {:?}",
+                file.display(),
                 numeric_argument(&source, prefix)
             );
         }
