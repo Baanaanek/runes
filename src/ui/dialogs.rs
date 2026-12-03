@@ -405,14 +405,6 @@ pub fn show(app: &mut RunesApp, ctx: &egui::Context) {
                             });
                         });
                     }
-                    ui.add_space(theme::space::LG);
-                    ui.label(
-                        egui::RichText::new(
-                            t("Runes stores preferences in your user profile. Documents are plain JSON inside a .runes file."),
-                        )
-                        .font(theme::font(theme::type_scale::CAPTION))
-                        .color(ink::faint()),
-                    );
                 });
             if changed {
                 app.prefs.save();
@@ -1462,13 +1454,13 @@ fn font_info_body(ui: &mut Ui, state: &mut FontInfoState, lite: bool, units: f64
         ui.label(
             egui::RichText::new(if lite {
                 tr!(
-                    "{} runes · {} · .runes format",
+                    "{} runes · {}",
                     state.draft.runes.len(),
                     t("Runes Lite")
                 )
             } else {
                 tr!(
-                    "{} runes · {} masters · .runes format",
+                    "{} runes · {} masters",
                     state.draft.runes.len(),
                     state.draft.masters.len()
                 )
@@ -2025,7 +2017,7 @@ fn variable_tab(ui: &mut Ui, font: &mut Font) {
     ui.add_space(theme::space::XS);
     ui.label(
         egui::RichText::new(t(
-            "Define the design space and named instances, then export fvar and gvar from File → Export as OpenType.",
+            "Define the design space and named instances, then export a variable font from File → Export as OpenType.",
         ))
         .font(theme::font(theme::type_scale::CAPTION))
         .color(ink::muted()),

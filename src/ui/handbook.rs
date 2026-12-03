@@ -93,7 +93,7 @@ const RUNES_HANDBOOK: &[HandbookStep] = &[
     step(
         "First steps",
         "Open, save and the unsaved-changes question",
-        "Use File → Open… (Ctrl+O), the start window, or a recent file. Open accepts .runes projects as well as .otf, .ttf, .ttc and .designspace files; everything that is not a .runes file opens as a new, unsaved import, so saving never overwrites the source. Runes saves with Ctrl+S and Save As with Ctrl+Shift+S. The title bar shows a dot while the document has unsaved edits, and the status bar names the state. Closing, opening another project or quitting with unsaved work asks whether to save, discard or cancel. Save writes to the current path; Save and Quit/Open combines the save and the pending action. A .runes file is JSON and is written atomically, so a failed save does not truncate the previous file.",
+        "Use File → Open… (Ctrl+O), the start window, or a recent file. Open accepts .runes projects as well as .otf, .ttf, .ttc and .designspace files; everything that is not a .runes file opens as a new, unsaved import, so saving never overwrites the source. Runes saves with Ctrl+S and Save As with Ctrl+Shift+S. The title bar shows a dot while the document has unsaved edits, and the status bar names the state. Closing, opening another project or quitting with unsaved work asks whether to save, discard or cancel. Save writes to the current path; Save and Quit/Open combines the save and the pending action. A failed save never damages the previous .runes file.",
     ),
     step(
         "First steps",
@@ -289,7 +289,7 @@ const RUNES_HANDBOOK: &[HandbookStep] = &[
     step(
         "Layers and masters",
         "Set up a variable design space",
-        "Font Info → Variable activates the weight and width axes and lets you add custom axes with tag, name, minimum, default and maximum. Each master gets a position on every axis. Named instances store coordinates plus active, bold, italic and style-link flags. Tags and ranges are validated and repaired on apply, coordinates are clamped into range, and instance IDs stay unique. The variable TTF export writes fvar, gvar and HVAR directly from this data.",
+        "Font Info → Variable activates the weight and width axes and lets you add custom axes with tag, name, minimum, default and maximum. Each master gets a position on every axis. Named instances store coordinates plus active, bold, italic and style-link flags. Tags and ranges are validated and repaired on apply, and coordinates are clamped into range. The variable TTF export writes fvar, gvar and HVAR directly from this data.",
     ),
     step(
         "Layers and masters",
@@ -350,7 +350,7 @@ const RUNES_HANDBOOK: &[HandbookStep] = &[
     step(
         "Production",
         "Manual TrueType hinting",
-        "In the Inspector's Hinting section you can add horizontal and vertical stems with a position and width, edit them and delete them. Each change is undoable. The TrueType export writes MDAP instructions for these stems and records the maximum instruction length in maxp. Hinting is per layer, so each master can carry its own stems. It is optional; an unhinted export remains valid.",
+        "In the Inspector's Hinting section you can add horizontal and vertical stems with a position and width, edit them and delete them. Each change is undoable. The TrueType export writes MDAP instructions for these stems. Hinting is per layer, so each master can carry its own stems. It is optional; an unhinted export remains valid.",
     ),
     step(
         "Production",
