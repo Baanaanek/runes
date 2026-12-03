@@ -331,6 +331,8 @@ pub enum Action {
     NewFromSets,
     OpenDialog,
     OpenPath(PathBuf),
+    /// Empties the list of recently opened documents.
+    ClearRecent,
     Save,
     SaveAs,
     CloseDocument,
@@ -2156,6 +2158,10 @@ impl RunesApp {
                 }
             }
             Action::OpenPath(path) => self.request_open(path, ctx),
+            Action::ClearRecent => {
+                self.prefs.recent.clear();
+                self.prefs.save();
+            }
             Action::Save => self.save(),
             Action::SaveAs => self.save_as(),
             Action::CloseDocument => {
@@ -3111,6 +3117,7 @@ impl RunesApp {
     pub fn show_menu(&mut self, ui: &mut egui::Ui) {
         let mut actions = Vec::new();
         let lite = self.workspace_lite();
+        let recent = self.prefs.recent.clone();
         {
             let style = ui.style_mut();
             style.visuals.window_fill = surface::panel_raised();
@@ -3163,11 +3170,36 @@ impl RunesApp {
                     actions.push(Action::OpenDialog);
                     ui.close();
                 }
-                let (import_response, _) = egui::containers::menu::SubMenuButton::from_button(
-                    egui::Button::new("")
-                        .min_size(Vec2::new(ui.available_width(), theme::theme_row_height())),
-                )
-                .ui(ui, |ui| {
+                let recent_response =
+                    submenu_row(ui, Icon::Document, t("Open Recent"), !recent.is_empty(), |ui| {
+                        menu_begin(ui);
+                        for entry in &recent {
+                            let file = entry
+                                .path
+                                .file_name()
+                                .map(|name| name.to_string_lossy().to_string())
+                                .unwrap_or_default();
+                            let row = format!("{}\t{}", entry.name, shorten(&file, 22));
+                            let item = menu_icon_item(ui, Icon::FontFile, &row, true)
+                                .on_hover_text(entry.path.display().to_string());
+                            crate::ui::hits::record(
+                                ui,
+                                format!("menu.recent.{}", entry.name),
+                                item.rect,
+                            );
+                            if item.clicked() {
+                                actions.push(Action::OpenPath(entry.path.clone()));
+                                ui.close();
+                            }
+                        }
+                        ui.separator();
+                        if menu_icon_item(ui, Icon::Trash, t("Clear Menu"), true).clicked() {
+                            actions.push(Action::ClearRecent);
+                            ui.close();
+                        }
+                    });
+                crate::ui::hits::record(ui, "menu.recent", recent_response.rect);
+                let import_response = submenu_row(ui, Icon::Import, t("Import"), true, |ui| {
                     menu_begin(ui);
                     if menu_icon_item(ui, Icon::FontFile, t("OpenType Font…"), true).clicked() {
                         actions.push(Action::ImportOpenType);
@@ -3186,39 +3218,6 @@ impl RunesApp {
                         ui.close();
                     }
                 });
-                let row = import_response.rect;
-                let color = if import_response.hovered() || import_response.has_focus() {
-                    ink::text_strong()
-                } else {
-                    ink::text()
-                };
-                crate::icons::paint(
-                    ui.painter(),
-                    Rect::from_center_size(
-                        Pos2::new(row.left() + theme::space::XL, row.center().y),
-                        Vec2::splat(theme::space::XL),
-                    ),
-                    Icon::Import,
-                    color,
-                    1.5,
-                );
-                ui.painter().text(
-                    Pos2::new(row.left() + theme::space::XXXL, row.center().y),
-                    Align2::LEFT_CENTER,
-                    t("Import"),
-                    theme::font_medium(theme::type_scale::BODY),
-                    color,
-                );
-                crate::icons::paint(
-                    ui.painter(),
-                    Rect::from_center_size(
-                        Pos2::new(row.right() - theme::space::MD - theme::space::XS, row.center().y),
-                        Vec2::splat(theme::space::XL),
-                    ),
-                    Icon::ChevronRight,
-                    ink::faint(),
-                    1.5,
-                );
                 if self.screenshot_menu.as_deref() == Some("file") {
                     // Documentation capture: open the submenu through the same
                     // menu state a hover or click would set.
@@ -4056,6 +4055,71 @@ impl RunesApp {
 pub(crate) fn menu_begin(ui: &mut egui::Ui) {
     ui.set_width(theme::menu_width());
     ui.spacing_mut().item_spacing.y = theme::space::XXS;
+}
+
+/// A menu row that opens a submenu: icon, label and a chevron, drawn like
+/// the other rows. A disabled row shows faint and opens nothing.
+fn submenu_row(
+    ui: &mut egui::Ui,
+    icon: Icon,
+    label: &str,
+    enabled: bool,
+    add_contents: impl FnOnce(&mut egui::Ui),
+) -> egui::Response {
+    let size = Vec2::new(ui.available_width(), theme::theme_row_height());
+    let response = if enabled {
+        egui::containers::menu::SubMenuButton::from_button(egui::Button::new("").min_size(size))
+            .ui(ui, add_contents)
+            .0
+    } else {
+        ui.allocate_exact_size(size, egui::Sense::hover()).1
+    };
+    let row = response.rect;
+    let color = if !enabled {
+        ink::faint()
+    } else if response.hovered() || response.has_focus() {
+        ink::text_strong()
+    } else {
+        ink::text()
+    };
+    crate::icons::paint(
+        ui.painter(),
+        Rect::from_center_size(
+            Pos2::new(row.left() + theme::space::XL, row.center().y),
+            Vec2::splat(theme::space::XL),
+        ),
+        icon,
+        color,
+        1.5,
+    );
+    ui.painter().text(
+        Pos2::new(row.left() + theme::space::XXXL, row.center().y),
+        Align2::LEFT_CENTER,
+        label,
+        theme::font_medium(theme::type_scale::BODY),
+        color,
+    );
+    crate::icons::paint(
+        ui.painter(),
+        Rect::from_center_size(
+            Pos2::new(row.right() - theme::space::MD - theme::space::XS, row.center().y),
+            Vec2::splat(theme::space::XL),
+        ),
+        Icon::ChevronRight,
+        ink::faint(),
+        1.5,
+    );
+    response
+}
+
+/// Cuts `text` to `max_chars` characters, ending it with an ellipsis.
+fn shorten(text: &str, max_chars: usize) -> String {
+    if text.chars().count() <= max_chars {
+        text.to_string()
+    } else {
+        let kept: String = text.chars().take(max_chars.saturating_sub(1)).collect();
+        format!("{kept}…")
+    }
 }
 
 pub(crate) fn menu_icon_item(

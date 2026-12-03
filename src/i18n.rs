@@ -326,6 +326,8 @@ const DE: &[(&str, &str)] = &[
         "Masken werden vor dem Export aufgelöst; Feature-Code und Farbglyphen sind enthalten. CFF behält die ursprünglichen kubischen Kurven.",
     ),
     ("Import", "Importieren"),
+    ("Open Recent", "Zuletzt geöffnet"),
+    ("Clear Menu", "Liste leeren"),
     ("OpenType Font…", "OpenType-Schrift…"),
     ("UFO Package…", "UFO-Paket…"),
     ("Export UFO…", "Als UFO exportieren…"),

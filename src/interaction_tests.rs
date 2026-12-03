@@ -6135,6 +6135,46 @@ fn recent_documents_survive_a_restart_open_from_the_start_window_and_drop_missin
 }
 
 #[test]
+fn file_menu_switches_between_recent_projects_and_clears_the_list() {
+    let dir = std::env::temp_dir().join(format!(
+        "runes-recent-menu-{}-{}",
+        std::process::id(),
+        crate::store::now_secs()
+    ));
+    let _ = std::fs::remove_dir_all(&dir);
+    std::fs::create_dir_all(&dir).unwrap();
+    let mut paths = Vec::new();
+    for name in ["Menu First", "Menu Second"] {
+        let path = dir.join(format!("{name}.runes"));
+        let mut font = crate::demo::build_demo_font();
+        font.family_name = name.to_string();
+        Document::new(font).save_as(&path).unwrap();
+        paths.push(path);
+    }
+
+    let mut ui = Ui::new();
+    ui.app.prefs = Preferences::load_from(&dir.join("profile"));
+    ui.app.open_path(paths[0].clone());
+    ui.app.open_path(paths[1].clone());
+    ui.frame();
+    assert_eq!(ui.app.doc.as_ref().unwrap().font.family_name, "Menu Second");
+
+    ui.click("menu.file");
+    ui.click("menu.recent");
+    ui.click("menu.recent.Menu First");
+    ui.frame();
+    let doc = ui.app.doc.as_ref().expect("a project is open");
+    assert_eq!(doc.font.family_name, "Menu First", "the menu switches projects");
+    assert_eq!(doc.path.as_deref(), Some(paths[0].as_path()));
+
+    ui.click("menu.file");
+    ui.click("menu.recent");
+    ui.click(crate::i18n::t("Clear Menu"));
+    assert!(ui.app.prefs.recent.is_empty());
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
+#[test]
 fn hidden_panels_stay_hidden_after_a_restart() {
     let dir = std::env::temp_dir().join(format!(
         "runes-panels-ui-{}-{}",
