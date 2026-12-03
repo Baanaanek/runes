@@ -1,6 +1,6 @@
 # Phase 14 — Handbuch, Zeichenabdeckung und Produktionslücken
 
-Stand: 2. Dezember 2026 · Version 0.9.0
+Stand: 2. Dezember 2026 · Version 0.10.0
 
 Diese Phase sammelt die Befunde aus dem Vergleich mit dem
 [Glyphs-Handbuch](https://handbook.glyphsapp.com/en/Glyphs%20Handbook.pdf). Sie
@@ -269,6 +269,89 @@ weiter oben unter „In dieser Phase bereits umgesetzt“.
 31. **Plug-in-API mit UI-Erweiterungen** statt nur Datei-Ein-/Ausgabe.
 32. **Linux-Desktop-Unterstützung** (Debian-Paket existiert, ist aber nicht
     als unterstütztes Ziel getestet).
+
+### D — Marke, Icons und Oberflächenpolitur
+
+Die folgenden Punkte sind Feinschliff, keine neue Fachfunktion. Sie werden in
+dieser Reihenfolge abgearbeitet, damit die Farb- und Markenentscheidungen vor
+den Icon-Korrekturen feststehen. Bei Überschneidungen mit Änderungen des
+künftigen Mitarbeiters gilt dessen Stand; die Pakete werden dann nur auf die
+verbliebenen Mängel angewendet, ohne seine menüspezifischen Lösungen zu
+überschreiben.
+
+33. **Akzentfarben-Audit und Ersatz des dunklen Grüns — Status: offen.**
+    Alle sichtbaren Buttonflächen prüfen, insbesondere normale Primärbuttons
+    (`accent_dark`), Hover-, Fokus- und Pressed-Zustände, deaktivierte
+    Buttons, Chips sowie Buttons in Dialogen, Einstellungen und Menüs. Harte
+    Grüntöne außerhalb von `src/theme.rs` auffinden und durch Tokens ersetzen.
+    Den Ersatzton einmal im Theme festlegen und auf Kontrast zu Text und Icon
+    prüfen; keine Farbe nur an einer Fundstelle überschreiben.
+    Abnahme: keine festen Grünwerte mehr in Button- und Auswahlflächen;
+    Primär-, Hover- und Pressed-Zustand verwenden den neuen Token;
+    Sichtprüfung bei 100 %, 125 % und 150 % Skalierung.
+34. **Markenassets und verlorene Effekte.** `assets/brand/runes-icon.svg`,
+    `assets/brand/runes-logo.svg`, die PNG-Exporte und `assets/runes.ico`
+    vergleichen. Wichtig: Beide SVGs enthalten derzeit keine Vektorzeichen,
+    sondern nur ein eingebettetes Base64-PNG; deshalb zuerst klären, ob
+    Schatten, Glanz, Kantenlicht oder andere Effekte im eingebetteten Raster
+    liegen oder beim früheren Export verloren gingen. Danach eine eindeutige
+    Quelle festlegen und PNG sowie
+    ICO daraus reproduzierbar neu erzeugen, statt die Formate getrennt zu
+    pflegen.
+    Abnahme: SVG, PNG und ICO zeigen dieselbe Marke; Transparenz, Rand und
+    kleine Größen (Taskleiste, Installer, Fenstericon) sind geprüft; ein
+    kurzer Pixel-/Alpha-Vergleich dokumentiert die Unterschiede.
+35. **Icon-Inventur und Geometriekorrektur.** Zuerst die genannten
+    Werkzeug- und Raster-Icons gemeinsam prüfen: Kerning und seine Nachbarn,
+    Duplicate, Master, „Komponente aus Auswahl erstellen“ sowie das
+    Font-Info-Icon. Danach die Regeln aus `docs/PHASE-13-ICONS.md` einzeln
+    nachmessen: 24 × 24, zwei Einheiten Rand, Strichstärke
+    `1,65 × (Größe / 24)` mit mindestens
+    1,05 px, runde Enden und Verbindungen sowie optische Größe. Kerning darf
+    lesbar größer werden, ohne die Nachbarn zu erschlagen; die Nachbaricons
+    werden auf dieselbe optische Größe angehoben. Duplicate erhält eine
+    klarere Metapher als zwei überlappende Rechtecke mit hineinragendem
+    Plus; die Formen brauchen sichtbaren Abstand und dürfen sich nicht
+    selbst überdecken.
+    Abnahme: die Icons wirken bei 16, 17 und 22 px gleich schwer, sind ohne
+    Kontext unterscheidbar und halten alle Ränder ein.
+36. **Master-Symbol und Referenzabgleich.** Die offene Frage 1 aus Phase 13
+    wird hier abgeschlossen: Prüfen, ob die Vorlage für Master überhaupt ein
+    eigenes Icon vorsieht. Wenn nein, wird das Icon an dieser Stelle entfernt
+    oder durch die vorhandene Textbeschriftung ersetzt; wenn ja, wird die
+    Rautenmarke gegen die Referenz neu gezeichnet. Keine Beibehaltung nur aus
+    Gewohnheit.
+    Abnahme: Master-Auswahl, Masterverwaltung und Font Info verwenden
+    dieselbe belegte Darstellung; keine unklare Raute ohne Referenz.
+37. **Menü- und Einstellungs-Mängel synchron beheben.** Alle Fundstellen der
+    betroffenen Icons in Kontextmenüs, Einstellungen, Font Info und Dialogen
+    erfassen. Fehler zuerst im gemeinsamen `src/icons.rs` beheben; wo Menüs
+    bewusst andere Größen oder Varianten nutzen (16 px Menüs gegenüber
+    22–30 px Primäraktionen), nur die Variante anpassen und die
+    menüspezifische Lösung nicht überschreiben. Icons nicht doppelt
+    definieren, nur weil sie an zwei Stellen erscheinen.
+    Abnahme: dieselbe Aktion sieht in Menü und Einstellungen konsistent aus;
+    jede menüspezifische Abweichung ist begründet und bleibt erhalten.
+38. **Suchfeld optisch zentrieren — Status: offen.** Im Suchfeld
+    „Runen suchen“ Text und Lupe auf dieselbe optische Mitte bringen. Die
+    Lupe nicht nur geometrisch auf
+    `rect.center().y` setzen, sondern gegen die tatsächliche Texthöhe und den
+    asymmetrischen Innenabstand ausrichten; dasselbe für weitere Suchfelder
+    prüfen.
+    Abnahme: Text und Lupe sitzen bei allen DPI-Stufen auf einer Linie, ohne
+    das Feld höher zu machen oder die Trefferfläche zu verschieben.
+39. **Abschließende Sichtprüfung und Regression.** Ein Kontaktblatt der
+    geänderten Icons bei 12, 16, 17, 22 und 30 px auf allen verwendeten
+    Flächen (Papier, Panel, Feld, ausgewählt, Primärbutton) rendern.
+    Zusätzlich die betroffenen Dialoge und Menüs sowie das Suchfeld ansehen.
+    Danach die bestehenden UI-/Interaktionstests und den Release-Build
+    ausführen.
+    Abnahme: keine abgeschnittenen oder überlappenden Formen, keine
+    kontrastarmen Zustände, alle Tests grün, Release-Build ohne Warnungen.
+
+**Status 14.5:** Noch nicht bearbeitet; alle Schritte 33–39 sind offen und
+werden von der übernehmenden Person von 0 begonnen. Die Bracket-/Brace-Arbeit
+im Arbeitsbaum bleibt unangetastet.
 
 ## Vorgeschlagene Reihenfolge
 
