@@ -83,7 +83,7 @@ const RUNES_HANDBOOK: &[HandbookStep] = &[
     step(
         "First steps",
         "Create a document with the right characters",
-        "New Document on the start window, File → New or Ctrl+N creates a Basic Latin document right away. To choose the characters first, use New from Rune Sets… on the start window or in the File menu. The sets are grouped by writing system: pick Latin, Greek, Cyrillic or Common on the left, then tick the sets you need on the right. Basic Latin is selected by default, and the German interface also selects Latin-1 so that umlauts and ß are there; Latin Extended-A to -E add accents, historic, epigraphic and dialect letters; IPA Extensions, Spacing Modifier Letters and Combining Diacritical Marks cover phonetic and accent work; the curated Vietnamese set adds its 90 tone-marked vowels; Greek, Greek Extended, Cyrillic and Cyrillic Supplement add their alphabets. Use the search field to search across all scripts, then press Create Document. Runes you do not draw yet appear in the grid as light ghost letters, so you can see the planned character set without drawing it first.",
+        "New Document on the start window, File → New or Ctrl+N creates a Basic Latin document right away. To choose the characters first, use New from Rune Sets… on the start window or in the File menu. The sets are grouped by writing system: pick Latin, Greek, Cyrillic or Common on the left, then tick the sets you need on the right. Basic Latin is selected by default, and the German and Dutch interfaces also select Latin-1 so that umlauts, ß and the Dutch accents are there; Latin Extended-A to -E add accents, historic, epigraphic and dialect letters; IPA Extensions, Spacing Modifier Letters and Combining Diacritical Marks cover phonetic and accent work; the curated Vietnamese set adds its 90 tone-marked vowels; Greek, Greek Extended, Cyrillic and Cyrillic Supplement add their alphabets. Use the search field to search across all scripts, then press Create Document. Runes you do not draw yet appear in the grid as light ghost letters, so you can see the planned character set without drawing it first.",
     ),
     step(
         "First steps",
@@ -143,7 +143,7 @@ const RUNES_HANDBOOK: &[HandbookStep] = &[
     step(
         "First steps",
         "Settings, language and the workspace choice",
-        "Window → Preferences… (or Runes → Preferences…) opens Settings. There you choose the workspace, the appearance (Light, Dark or Like the system, which follows the operating system), whether the start window appears on launch, the node size and the interface language (German or English). The Runes | Runes Lite choice now lives only here, not in the title bar. Switching workspaces changes which tools are visible; it never changes the document or deletes hidden data. Choose Runes for the complete editor.",
+        "Window → Preferences… (or Runes → Preferences…) opens Settings. There you choose the workspace, the appearance (Light, Dark or Like the system, which follows the operating system), whether the start window appears on launch, the node size and the interface language (German, English or Dutch). The Runes | Runes Lite choice now lives only here, not in the title bar. Switching workspaces changes which tools are visible; it never changes the document or deletes hidden data. Choose Runes for the complete editor.",
     ),
     // ------------------------------------------------------------------
     // Drawing

@@ -32,8 +32,8 @@ impl NewDocumentState {
     pub fn new() -> Self {
         let mut selected = HashSet::new();
         selected.insert("basic-latin".to_string());
-        // German needs ä, ö, ü and ß.
-        if crate::i18n::lang() == crate::i18n::Lang::De {
+        // German needs ä, ö, ü and ß; Dutch needs é, ë, ï and friends.
+        if crate::i18n::lang().wants_latin1() {
             selected.insert("latin-1".to_string());
         }
         Self {
@@ -369,7 +369,7 @@ pub fn show(app: &mut RunesApp, ctx: &egui::Context) {
                     widgets::heading(ui, t("Language"));
                     ui.add_space(theme::space::XS);
                     ui.horizontal(|ui| {
-                        for language in [crate::i18n::Lang::De, crate::i18n::Lang::En] {
+                        for language in crate::i18n::Lang::ALL {
                             let active = app.prefs.language == language;
                             if widgets::chip(ui, language.native_name(), active).clicked() && !active
                             {

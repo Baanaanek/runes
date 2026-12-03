@@ -227,6 +227,7 @@ fn relative_label(then: chrono::NaiveDateTime, now: chrono::NaiveDateTime) -> St
         let pattern = match crate::i18n::lang() {
             crate::i18n::Lang::De => "%d.%m.%Y",
             crate::i18n::Lang::En => "%Y-%m-%d",
+            crate::i18n::Lang::Nl => "%d-%m-%Y",
         };
         then.format(pattern).to_string()
     }
@@ -257,6 +258,11 @@ mod tests {
         assert_eq!(label("2025-12-30 18:05", "2026-01-01 08:00"), "30.12.2025");
         assert_eq!(relative_time(now_secs()), "Gerade eben");
         assert_eq!(relative_time(u64::MAX), "");
+        crate::i18n::set_lang(crate::i18n::Lang::Nl);
+        assert_eq!(label("2025-12-31 18:05", "2026-01-01 08:00"), "Gisteren, 18:05");
+        assert_eq!(label("2025-12-30 18:05", "2026-01-01 08:00"), "30-12-2025");
+        assert_eq!(label("2026-05-04 23:50", "2026-05-05 00:20"), "30 min. geleden");
+        crate::i18n::set_lang(crate::i18n::Lang::De);
     }
 
     #[test]
@@ -279,6 +285,15 @@ mod tests {
         let parsed: Preferences = serde_json::from_str(legacy).unwrap();
         assert_eq!(parsed.language, crate::i18n::Lang::En);
         assert!(parsed.show_start_window);
+
+        // Dutch is stored as "nl" and comes back.
+        prefs.language = crate::i18n::Lang::Nl;
+        let json = serde_json::to_string(&prefs).unwrap();
+        assert!(json.contains(r#""language":"nl""#));
+        let back: Preferences = serde_json::from_str(&json).unwrap();
+        assert_eq!(back.language, crate::i18n::Lang::Nl);
+        let dutch: Preferences = serde_json::from_str(r#"{"language":"nl"}"#).unwrap();
+        assert_eq!(dutch.language, crate::i18n::Lang::Nl);
     }
 
     #[test]

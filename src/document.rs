@@ -3702,6 +3702,7 @@ mod tests {
         assert!(names.len() > 60, "the scan finds the names");
         for name in names {
             assert!(crate::i18n::has_german(name), "no German text for step {name:?}");
+            assert!(crate::i18n::has_dutch(name), "no Dutch text for step {name:?}");
         }
     }
 
