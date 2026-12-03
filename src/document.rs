@@ -421,8 +421,12 @@ impl Document {
         self.dirty = true;
     }
 
-    /// Recomputes the dirty flag from the last saved state.
+    /// Recomputes the dirty flag from the last saved state, after automatic
+    /// components have followed the change.
     pub fn refresh_dirty(&mut self) {
+        if self.font.align_components() {
+            self.font.sync_sidebearings();
+        }
         self.dirty = self.saved_font.as_ref() != Some(&self.font);
     }
 
@@ -505,6 +509,7 @@ impl Document {
         let file = DocumentFile::parse(&text).map_err(|error| FileError::parse(path, error))?;
         let mut font = file.font;
         font.repair();
+        font.align_components();
         font.sync_sidebearings();
         let mut doc = Self::new(font);
         doc.path = Some(path.to_path_buf());
@@ -1102,6 +1107,22 @@ impl Document {
         }
         self.refresh_dirty();
         Some((base_name, moved))
+    }
+
+    /// Switches automatic alignment of one component on or off as one undo
+    /// step. Switched on, it moves onto the anchors right away.
+    pub fn set_component_automatic(
+        &mut self,
+        rune_id: u64,
+        layer_id: u64,
+        shape_index: usize,
+        automatic: bool,
+    ) -> bool {
+        self.edit_layer_as(StepName::new("Automatic Alignment"), rune_id, layer_id, |layer| {
+            if let Some(Shape::Component { component }) = layer.shapes.get_mut(shape_index) {
+                component.automatic = automatic;
+            }
+        })
     }
 
     /// Stores smart/cap/corner semantics on one component of a layer. The

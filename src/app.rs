@@ -792,6 +792,17 @@ impl RunesApp {
             let id = self.doc.as_ref().unwrap().font.runes[index].id;
             self.font_view.selected = vec![id];
         }
+        if view == "components" {
+            // The colon is two periods: the component cards with automatic
+            // alignment and placement.
+            self.mode = Mode::Edit;
+            let doc = self.doc.as_ref().unwrap();
+            if let Some(id) = doc.font.rune_by_name("colon").map(|rune| rune.id) {
+                self.editor.open_rune(doc, id);
+            }
+            self.screenshot_scroll_inspector = Some(420.0);
+            return;
+        }
         if view == "edit" || view == "lite-edit" {
             if let Some(&id) = ids.get(1) {
                 self.editor.open_rune(self.doc.as_ref().unwrap(), id);

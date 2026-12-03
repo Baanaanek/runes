@@ -6101,3 +6101,24 @@ fn a_duplicate_on_top_of_its_original_is_dragged_as_a_whole() {
     ui.key(Key::ArrowRight, Modifiers::default());
     assert_eq!(ui.node_pos(2, 3), moved[3].add(P::new(1.0, 0.0)));
 }
+
+#[test]
+fn automatic_alignment_is_switched_per_component_in_the_inspector() {
+    let mut ui = Ui::new();
+    ui.open_demo();
+    ui.open_edit("colon");
+    let offset = |ui: &Ui, index: usize| {
+        let crate::model::Shape::Component { component } = &ui.layer().shapes[index] else {
+            panic!("colon is made of components");
+        };
+        (component.automatic, component.transform.tx, component.transform.ty)
+    };
+    assert_eq!(offset(&ui, 1), (false, 0.0, 260.0));
+
+    // Switched on, the upper dot follows the advance of the one before it,
+    // which the anchorless period leaves at the origin.
+    ui.click("inspector.component.1.automatic");
+    assert_eq!(offset(&ui, 1), (true, 0.0, 0.0));
+    ui.key(Key::Z, command());
+    assert_eq!(offset(&ui, 1), (false, 0.0, 260.0), "switching is one step");
+}

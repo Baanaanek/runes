@@ -1645,6 +1645,7 @@ fn component_semantics_section(
 
     ui.add_space(theme::space::XS);
     let mut updates = Vec::new();
+    let mut toggled = Vec::new();
     for (index, component) in components {
         let mut semantic = component.semantic;
         let mut anchor = component.anchor.clone();
@@ -1672,7 +1673,23 @@ fn component_semantics_section(
                     });
                 });
 
-                shaping::placement_fields(app, ui, (rune_id, layer_id), index, &component);
+                let mut automatic = component.automatic;
+                let response = widgets::checkbox(ui, &mut automatic, t("Align automatically"))
+                    .on_hover_text(t(
+                        "Follows the anchors and width of the runes before it. Switch off to place it by hand.",
+                    ));
+                crate::ui::hits::record(
+                    ui,
+                    format!("inspector.component.{index}.automatic"),
+                    response.rect,
+                );
+                if automatic != component.automatic {
+                    toggled.push((index, automatic));
+                }
+                // Automatic components sit where their anchors put them.
+                ui.add_enabled_ui(!component.automatic, |ui| {
+                    shaping::placement_fields(app, ui, (rune_id, layer_id), index, &component);
+                });
                 ui.horizontal_wrapped(|ui| {
                     ui.spacing_mut().item_spacing.x = theme::space::XXS;
                     widgets::field_label(ui, t("Semantic"));
@@ -1749,6 +1766,9 @@ fn component_semantics_section(
         }
     }
     if let Some(doc) = app.doc.as_mut() {
+        for (index, automatic) in toggled {
+            doc.set_component_automatic(rune_id, layer_id, index, automatic);
+        }
         for (index, semantic, anchor, parent_anchor) in updates {
             doc.set_component_semantics(
                 rune_id,

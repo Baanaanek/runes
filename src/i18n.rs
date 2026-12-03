@@ -1467,6 +1467,12 @@ const DE: &[(&str, &str)] = &[
     ("Rename Rune", "Rune umbenennen"),
     ("Create Component", "Komponente erstellen"),
     ("Component Settings", "Komponenten-Einstellungen"),
+    ("Automatic Alignment", "Automatische Ausrichtung"),
+    ("Align automatically", "Automatisch ausrichten"),
+    (
+        "Follows the anchors and width of the runes before it. Switch off to place it by hand.",
+        "Folgt den Ankern und der Breite der Runen davor. Ausschalten, um sie von Hand zu platzieren.",
+    ),
     ("Add Guide", "Hilfslinie hinzufügen"),
     ("Remove Guide", "Hilfslinie entfernen"),
     ("Layer Visibility", "Ebenen-Sichtbarkeit"),

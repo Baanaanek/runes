@@ -761,6 +761,13 @@ pub struct Component {
     /// explicitly named target.
     #[serde(default, skip_serializing_if = "String::is_empty")]
     pub parent_anchor: String,
+    /// Placed from the anchors of the components before it, like automatic
+    /// alignment in Glyphs: a mark's `_top` sits on the `top` of the letter
+    /// before it, and a component without a matching anchor follows the
+    /// advance width of the ones before. Such a layer takes the width of
+    /// its letters. See [`Font::align_components`].
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub automatic: bool,
 }
 
 impl Default for Component {
@@ -771,6 +778,7 @@ impl Default for Component {
             semantic: ComponentSemantic::Plain,
             anchor: String::new(),
             parent_anchor: String::new(),
+            automatic: false,
         }
     }
 }
@@ -784,6 +792,7 @@ impl Component {
             semantic: ComponentSemantic::Plain,
             anchor: String::new(),
             parent_anchor: String::new(),
+            automatic: false,
         }
     }
 
@@ -2388,6 +2397,147 @@ impl Font {
         base.to_string()
     }
 
+    /// Anchors a layer offers to the marks after it: those of its components
+    /// in order, a later one replacing an earlier one of the same name (an
+    /// accent's `top` replaces the letter's), then the layer's own. Names
+    /// with a leading underscore are attachment points and stay out.
+    pub fn offered_anchors(&self, layer: &Layer, master: usize) -> Vec<Anchor> {
+        self.offered_anchors_at(layer, master, 0)
+    }
+
+    fn offered_anchors_at(&self, layer: &Layer, master: usize, depth: usize) -> Vec<Anchor> {
+        let mut offered: Vec<Anchor> = Vec::new();
+        let offer = |offered: &mut Vec<Anchor>, anchor: Anchor| {
+            if anchor.name.starts_with('_') {
+                return;
+            }
+            match offered.iter_mut().find(|own| own.name == anchor.name) {
+                Some(own) => own.pos = anchor.pos,
+                None => offered.push(anchor),
+            }
+        };
+        if depth < 8 {
+            for shape in &layer.shapes {
+                let Shape::Component { component } = shape else { continue };
+                let Some(base) = self
+                    .rune_by_name(&component.base)
+                    .and_then(|rune| rune.master_layer(master))
+                else {
+                    continue;
+                };
+                let transform = component.resolved_transform(base, layer);
+                for anchor in self.offered_anchors_at(base, master, depth + 1) {
+                    let pos = transform.apply(anchor.pos);
+                    offer(&mut offered, Anchor { pos, ..anchor });
+                }
+            }
+        }
+        for anchor in &layer.anchors {
+            offer(&mut offered, anchor.clone());
+        }
+        offered
+    }
+
+    /// Where the automatic components of `layer` belong, and the width the
+    /// layer takes from them. `None` when the layer has none.
+    fn aligned_layout(&self, layer: &Layer) -> Option<(Vec<(usize, Affine)>, Option<f64>)> {
+        if !layer.shapes.iter().any(
+            |shape| matches!(shape, Shape::Component { component } if component.automatic),
+        ) {
+            return None;
+        }
+        let master = layer.master;
+        let mut offered: Vec<Anchor> = Vec::new();
+        let mut placed = Vec::new();
+        let mut pen = 0.0;
+        let mut advanced = false;
+        for (index, shape) in layer.shapes.iter().enumerate() {
+            let Shape::Component { component } = shape else { continue };
+            let Some(base) = self
+                .rune_by_name(&component.base)
+                .and_then(|rune| rune.master_layer(master))
+            else {
+                continue;
+            };
+            let base_anchors = self.offered_anchors_at(base, master, 1);
+            let transform = if component.automatic {
+                let linear = Affine { tx: 0.0, ty: 0.0, ..component.transform };
+                // The first attachment point of the base that the components
+                // before it offer a partner for.
+                let attachment = base
+                    .anchors
+                    .iter()
+                    .filter_map(|own| Some((own, own.name.strip_prefix('_')?)))
+                    .find_map(|(own, name)| {
+                        let target = offered.iter().find(|anchor| anchor.name == name)?;
+                        Some((own.pos, target.pos))
+                    });
+                let at = match attachment {
+                    Some((own, target)) => target.sub(linear.apply(own)),
+                    None => {
+                        let at = P::new(pen, 0.0);
+                        pen += base.width;
+                        advanced = true;
+                        at
+                    }
+                };
+                let transform = Affine { tx: at.x.round(), ty: at.y.round(), ..linear };
+                placed.push((index, transform));
+                transform
+            } else {
+                component.resolved_transform(base, layer)
+            };
+            for anchor in base_anchors {
+                let pos = transform.apply(anchor.pos);
+                match offered.iter_mut().find(|own| own.name == anchor.name) {
+                    Some(own) => own.pos = pos,
+                    None => offered.push(Anchor { pos, ..anchor }),
+                }
+            }
+        }
+        Some((placed, advanced.then_some(pen)))
+    }
+
+    /// Moves every automatic component onto the anchors of the components
+    /// before it and gives its layer the width of its letters, so that a
+    /// composite such as Aacute follows when A or the acute changes. Runs
+    /// until composites of composites have settled; returns whether anything
+    /// moved.
+    pub fn align_components(&mut self) -> bool {
+        let mut changed = false;
+        for _ in 0..8 {
+            let mut updates = Vec::new();
+            for (rune_index, rune) in self.runes.iter().enumerate() {
+                for (layer_index, layer) in rune.layers.iter().enumerate() {
+                    let Some((placed, width)) = self.aligned_layout(layer) else { continue };
+                    let moved = placed.iter().any(|(index, transform)| {
+                        matches!(&layer.shapes[*index], Shape::Component { component } if component.transform != *transform)
+                    });
+                    let widened = width.is_some_and(|width| width != layer.width);
+                    if moved || widened {
+                        updates.push((rune_index, layer_index, placed, width));
+                    }
+                }
+            }
+            if updates.is_empty() {
+                break;
+            }
+            changed = true;
+            for (rune_index, layer_index, placed, width) in updates {
+                let layer = &mut self.runes[rune_index].layers[layer_index];
+                for (index, transform) in placed {
+                    if let Shape::Component { component } = &mut layer.shapes[index] {
+                        component.transform = transform;
+                    }
+                }
+                if let Some(width) = width {
+                    layer.width = width;
+                }
+            }
+        }
+        changed
+    }
+
     pub fn sorted_scripts(&self) -> Vec<String> {
         let mut v: Vec<String> = self
             .runes
@@ -2953,6 +3103,7 @@ fn interpolate_layers(a: &Layer, b: &Layer, t: f64) -> Result<Layer, &'static st
                         semantic: a_component.semantic,
                         anchor: a_component.anchor.clone(),
                         parent_anchor: a_component.parent_anchor.clone(),
+                        automatic: a_component.automatic && b_component.automatic,
                         transform: Affine {
                             a: mix(a_component.transform.a, b_component.transform.a, t),
                             b: mix(a_component.transform.b, b_component.transform.b, t),
@@ -4468,6 +4619,7 @@ mod tests {
             semantic: ComponentSemantic::Corner,
             anchor: "corner".to_string(),
             parent_anchor: "bottom".to_string(),
+            automatic: false,
         };
         let json = serde_json::to_value(&component).unwrap();
         let loaded: Component = serde_json::from_value(json.clone()).unwrap();
@@ -4502,5 +4654,115 @@ mod tests {
         let placed = resolved.apply(P::new(50.0, 50.0));
         assert_close(placed.x, 3.0);
         assert_close(placed.y, 4.0);
+    }
+
+    /// A font with a letter and accents for the automatic alignment tests:
+    /// A (width 600, top at 300/700), acutecomb (_top at 100/500, top at
+    /// 100/800) and gravecomb (_top at 50/500).
+    fn accent_font() -> Font {
+        let mut font = Font::new("Accents");
+        let mut add = |font: &mut Font, name: &str, width: f64, anchors: &[(&str, f64, f64)]| {
+            let id = font.take_id();
+            let mut rune = Rune::new(id, name, None);
+            let mut layer = Layer::new_master(font.take_id(), "Regular", 0, width);
+            layer.shapes.push(Shape::Path { path: RPath::rectangle(0.0, 0.0, width.max(100.0), 100.0) });
+            layer.anchors = anchors
+                .iter()
+                .map(|(name, x, y)| Anchor { name: name.to_string(), pos: P::new(*x, *y) })
+                .collect();
+            rune.layers.push(layer);
+            font.runes.push(rune);
+        };
+        add(&mut font, "A", 600.0, &[("top", 300.0, 700.0)]);
+        add(&mut font, "acutecomb", 0.0, &[("_top", 100.0, 500.0), ("top", 100.0, 800.0)]);
+        add(&mut font, "gravecomb", 0.0, &[("_top", 50.0, 500.0)]);
+        font
+    }
+
+    fn composite(font: &mut Font, name: &str, parts: &[&str]) {
+        let id = font.take_id();
+        let mut rune = Rune::new(id, name, None);
+        let mut layer = Layer::new_master(font.take_id(), "Regular", 0, 0.0);
+        for part in parts {
+            layer.shapes.push(Shape::Component {
+                component: Component { automatic: true, ..Component::new(*part) },
+            });
+        }
+        rune.layers.push(layer);
+        font.runes.push(rune);
+    }
+
+    fn offsets(font: &Font, name: &str) -> Vec<(f64, f64)> {
+        let layer = font.rune_by_name(name).unwrap().master_layer(0).unwrap();
+        layer
+            .shapes
+            .iter()
+            .filter_map(|shape| match shape {
+                Shape::Component { component } => Some((component.transform.tx, component.transform.ty)),
+                _ => None,
+            })
+            .collect()
+    }
+
+    #[test]
+    fn automatic_components_sit_on_the_anchors_and_follow_them() {
+        let mut font = accent_font();
+        composite(&mut font, "Aacute", &["A", "acutecomb"]);
+        assert!(font.align_components());
+        // _top (100, 500) of the acute lands on top (300, 700) of the A.
+        assert_eq!(offsets(&font, "Aacute"), [(0.0, 0.0), (200.0, 200.0)]);
+        let width = |font: &Font| font.rune_by_name("Aacute").unwrap().master_layer(0).unwrap().width;
+        assert_eq!(width(&font), 600.0);
+        assert!(!font.align_components(), "aligned layers stay put");
+
+        // Moving the anchor of the A or widening it moves the composite along.
+        let a = font.runes.iter_mut().find(|rune| rune.name == "A").unwrap();
+        let layer = a.master_layer_mut(0).unwrap();
+        layer.anchors[0].pos = P::new(320.0, 720.0);
+        layer.width = 640.0;
+        assert!(font.align_components());
+        assert_eq!(offsets(&font, "Aacute"), [(0.0, 0.0), (220.0, 220.0)]);
+        assert_eq!(width(&font), 640.0);
+    }
+
+    #[test]
+    fn stacked_accents_sit_on_each_other_and_composites_nest() {
+        let mut font = accent_font();
+        // The grave sits on the top anchor the acute brings along.
+        composite(&mut font, "Aacutegrave", &["A", "acutecomb", "gravecomb"]);
+        // A composite built on a composite takes its propagated anchors.
+        composite(&mut font, "Aacute", &["A", "acutecomb"]);
+        composite(&mut font, "Aacute_grave", &["Aacute", "gravecomb"]);
+        font.align_components();
+        assert_eq!(offsets(&font, "Aacutegrave"), [(0.0, 0.0), (200.0, 200.0), (250.0, 500.0)]);
+        assert_eq!(offsets(&font, "Aacute_grave"), [(0.0, 0.0), (250.0, 500.0)]);
+        let anchors = font.offered_anchors(font.rune_by_name("Aacute").unwrap().master_layer(0).unwrap(), 0);
+        assert_eq!(anchors.iter().find(|anchor| anchor.name == "top").unwrap().pos, P::new(300.0, 1000.0));
+    }
+
+    #[test]
+    fn components_without_anchors_follow_the_advance_and_manual_ones_stay() {
+        let mut font = accent_font();
+        composite(&mut font, "A_A", &["A", "A"]);
+        composite(&mut font, "Amanual", &["A", "acutecomb"]);
+        if let Some(Shape::Component { component }) = font
+            .runes
+            .iter_mut()
+            .find(|rune| rune.name == "Amanual")
+            .unwrap()
+            .layers[0]
+            .shapes
+            .get_mut(1)
+        {
+            component.automatic = false;
+            component.transform = Affine::translate(5.0, 6.0);
+        }
+        font.align_components();
+        assert_eq!(offsets(&font, "A_A"), [(0.0, 0.0), (600.0, 0.0)]);
+        assert_eq!(font.rune_by_name("A_A").unwrap().layers[0].width, 1200.0);
+        assert_eq!(offsets(&font, "Amanual"), [(0.0, 0.0), (5.0, 6.0)]);
+        // Saved files only mention the flag where it is set.
+        let json = serde_json::to_string(&Component::new("A")).unwrap();
+        assert!(!json.contains("automatic"), "{json}");
     }
 }
