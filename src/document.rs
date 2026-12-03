@@ -1696,8 +1696,10 @@ impl Document {
         true
     }
 
-    /// Replaces the given closed paths with the result of a boolean operation.
-    /// Returns the result path indices, or `None` when the input is not valid.
+    /// Applies the frontmost of the given closed paths (drawn last) to the
+    /// others with a boolean operation; see [`crate::boolean::combine`].
+    /// Returns the result path indices, or `None` when the input is not valid
+    /// or the frontmost path overlaps none of the others.
     pub fn boolean_paths(
         &mut self,
         rune_id: u64,
@@ -1706,27 +1708,16 @@ impl Document {
         op: BooleanOp,
         before: SelectionSnapshot,
     ) -> Option<Vec<usize>> {
-        let mut unique: Vec<usize> = Vec::new();
-        for shape in shapes {
-            if !unique.contains(shape) {
-                unique.push(*shape);
-            }
-        }
-        if unique.len() < 2 {
-            return None;
-        }
-        let layer_state = self.layer(rune_id, layer_id)?;
-        let mut paths = Vec::new();
-        for index in &unique {
-            match layer_state.shapes.get(*index) {
-                Some(Shape::Path { path }) if path.is_fillable() => {
-                    paths.push(path.clone());
-                }
-                _ => return None,
-            }
-        }
-
-        let result = crate::boolean::combine(&paths, op, self.font.units_per_em);
+        let (base, operand) = self.boolean_operands(rune_id, layer_id, shapes)?;
+        let base_paths: Vec<RPath> = base.iter().map(|(_, path)| path.clone()).collect();
+        let combined = crate::boolean::combine(&base_paths, &operand.1, op, self.font.units_per_em)?;
+        let mut unique: Vec<usize> = combined
+            .replaced
+            .iter()
+            .map(|position| base[*position].0)
+            .collect();
+        unique.push(operand.0);
+        let result = combined.paths;
         let insert_at = unique.iter().copied().min()?;
         let name = match op {
             BooleanOp::Union => StepName::new("Union"),
@@ -1751,6 +1742,36 @@ impl Document {
         }
         self.dirty = true;
         Some(indices)
+    }
+
+    /// Splits the given closed paths into the base and the operand of a
+    /// boolean operation: the operand is the frontmost path, the one drawn
+    /// last; the base is every other one. Each comes with its shape index.
+    /// `None` unless there are at least two distinct closed paths.
+    pub fn boolean_operands(
+        &self,
+        rune_id: u64,
+        layer_id: u64,
+        shapes: &[usize],
+    ) -> Option<(Vec<(usize, RPath)>, (usize, RPath))> {
+        let mut unique: Vec<usize> = shapes.to_vec();
+        unique.sort_unstable();
+        unique.dedup();
+        if unique.len() < 2 {
+            return None;
+        }
+        let layer = self.layer(rune_id, layer_id)?;
+        let mut paths = Vec::new();
+        for index in unique {
+            match layer.shapes.get(index) {
+                Some(Shape::Path { path }) if path.is_fillable() => {
+                    paths.push((index, path.clone()));
+                }
+                _ => return None,
+            }
+        }
+        let operand = paths.pop()?;
+        Some((paths, operand))
     }
 
     /// Resolves overlapping and self-intersecting contours of the selected

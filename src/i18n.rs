@@ -652,20 +652,20 @@ const DE: &[(&str, &str)] = &[
     ("Intersect", "Schnittmenge"),
     ("Exclude", "Ausschluss"),
     (
-        "Merge the selected paths into one shape",
-        "Vereinigt die ausgewählten Pfade zu einer Form",
+        "Merge the frontmost selected path with the paths it overlaps",
+        "Vereinigt den vordersten ausgewählten Pfad mit den Pfaden, die er überlappt",
     ),
     (
-        "Remove the other selected paths from the first one",
-        "Zieht die übrigen ausgewählten Pfade vom ersten ab",
+        "Cut the frontmost selected path out of the paths beneath it",
+        "Schneidet den vordersten ausgewählten Pfad aus den Pfaden darunter aus",
     ),
     (
-        "Keep only the area shared by the selected paths",
-        "Behält nur die gemeinsame Fläche der ausgewählten Pfade",
+        "Keep only what the frontmost selected path covers of the others",
+        "Behält nur, was der vorderste ausgewählte Pfad von den übrigen bedeckt",
     ),
     (
-        "Keep only the areas that do not overlap",
-        "Behält nur die Flächen, die sich nicht überlappen",
+        "Keep only where the frontmost path and the others do not overlap",
+        "Behält nur, wo sich der vorderste Pfad und die übrigen nicht überlappen",
     ),
     (
         "Select at least two closed paths.",
@@ -723,8 +723,12 @@ const DE: &[(&str, &str)] = &[
     ("segments fitted", "Segmente angepasst"),
     ("The result is empty", "Das Ergebnis ist leer"),
     (
-        "The first selected path is the base.",
-        "Der zuerst ausgewählte Pfad ist die Basis.",
+        "The frontmost path does not overlap the other selected paths.",
+        "Der vorderste Pfad überlappt keinen der übrigen ausgewählten Pfade.",
+    ),
+    (
+        "The frontmost selected path, drawn last, acts on the others.",
+        "Der vorderste ausgewählte Pfad, der zuletzt gezeichnete, wirkt auf die übrigen.",
     ),
     ("closed path", "geschlossener Pfad"),
     ("closed paths", "geschlossene Pfade"),

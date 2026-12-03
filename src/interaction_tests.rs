@@ -3276,19 +3276,27 @@ fn path_commands_are_one_undo_step_that_restores_the_selection() {
 }
 
 #[test]
-fn booleans_keep_the_first_selected_path_as_base_and_results_stay_draggable() {
+fn booleans_apply_the_frontmost_path_and_results_stay_draggable() {
     let mut ui = Ui::new();
     ui.open_demo();
     ui.open_edit("A");
     let both = with_overlapping_rectangle(&mut ui);
     let rectangle = both[1].0;
-    ui.app.editor.current_mut().unwrap().selection = vec![(rectangle, 0), (0, 0)];
-    ui.frame();
-    assert_eq!(
-        ui.app.boolean_shape_indices(),
-        vec![rectangle, 0],
-        "the first selected path stays the base"
-    );
+    let (rune, layer) = {
+        let tab = ui.app.editor.current().unwrap();
+        (tab.rune_id, tab.layer_id)
+    };
+    for selection in [vec![(rectangle, 0), (0, 0)], both.clone()] {
+        let (base, operand) = ui
+            .app
+            .doc
+            .as_ref()
+            .unwrap()
+            .boolean_operands(rune, layer, &[selection[0].0, selection[1].0])
+            .unwrap();
+        assert_eq!(operand.0, rectangle, "the path drawn last acts, whatever the order");
+        assert_eq!(base.iter().map(|(index, _)| *index).collect::<Vec<_>>(), vec![0]);
+    }
 
     ui.app.editor.current_mut().unwrap().selection = both;
     ui.frame();
@@ -3299,6 +3307,64 @@ fn booleans_keep_the_first_selected_path_as_base_and_results_stay_draggable() {
     let from = view.to_screen(before);
     ui.drag(from, from + Vec2::new(12.0, -8.0), Modifiers::default());
     assert_ne!(ui.node_pos(shape, node), before, "a result node can be dragged");
+}
+
+#[test]
+fn subtract_cuts_only_where_the_frontmost_path_overlaps() {
+    let mut ui = Ui::new();
+    ui.open_demo();
+    ui.open_edit("A");
+    let tab = ui.app.editor.current().unwrap().clone();
+    let doc = ui.app.doc.as_mut().unwrap();
+    // A separate contour beside the outline, like the dot of an i.
+    let dot = doc
+        .add_path(tab.rune_id, tab.layer_id, crate::model::RPath::rectangle(700.0, 600.0, 80.0, 80.0))
+        .unwrap();
+    let cutter = doc
+        .add_path(tab.rune_id, tab.layer_id, crate::model::RPath::rectangle(250.0, 100.0, 300.0, 300.0))
+        .unwrap();
+    let dot_path = ui.layer().shapes[dot].clone();
+    let shapes_before = ui.layer().shapes.len();
+    ui.app.editor.current_mut().unwrap().selection = vec![(0, 0), (dot, 0), (cutter, 0)];
+    ui.frame();
+    ui.click("boolean.subtract");
+
+    let layer = ui.layer();
+    assert!(
+        layer.shapes.iter().any(|shape| *shape == dot_path),
+        "the contour the cut does not reach keeps its nodes"
+    );
+    assert!(
+        layer.shapes.len() < shapes_before + 2,
+        "the cutter is consumed and nothing else is added beyond the cut outline"
+    );
+    let result = &ui.app.editor.current().unwrap().selection;
+    assert!(result.iter().all(|(shape, _)| layer.shapes[*shape] != dot_path));
+}
+
+#[test]
+fn a_boolean_without_overlap_changes_nothing_and_says_why() {
+    let mut ui = Ui::new();
+    ui.open_demo();
+    ui.open_edit("A");
+    let tab = ui.app.editor.current().unwrap().clone();
+    let away = ui
+        .app
+        .doc
+        .as_mut()
+        .unwrap()
+        .add_path(tab.rune_id, tab.layer_id, crate::model::RPath::rectangle(2000.0, 0.0, 50.0, 50.0))
+        .unwrap();
+    let before = ui.layer().clone();
+    ui.app.editor.current_mut().unwrap().selection = vec![(0, 0), (away, 0)];
+    ui.frame();
+    ui.click("boolean.subtract");
+    assert_eq!(*ui.layer(), before);
+    assert!(ui
+        .app
+        .toast
+        .as_ref()
+        .is_some_and(|(text, _)| text.contains("überlappt")));
 }
 
 #[test]

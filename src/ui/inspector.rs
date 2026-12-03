@@ -323,28 +323,28 @@ pub fn edit_panel(app: &mut RunesApp, ui: &mut Ui) {
                     BooleanOp::Union,
                     Icon::BooleanUnion,
                     t("Union"),
-                    t("Merge the selected paths into one shape"),
+                    t("Merge the frontmost selected path with the paths it overlaps"),
                     "union",
                 ),
                 (
                     BooleanOp::Subtract,
                     Icon::BooleanSubtract,
                     t("Subtract"),
-                    t("Remove the other selected paths from the first one"),
+                    t("Cut the frontmost selected path out of the paths beneath it"),
                     "subtract",
                 ),
                 (
                     BooleanOp::Intersect,
                     Icon::BooleanIntersect,
                     t("Intersect"),
-                    t("Keep only the area shared by the selected paths"),
+                    t("Keep only what the frontmost selected path covers of the others"),
                     "intersect",
                 ),
                 (
                     BooleanOp::Exclude,
                     Icon::BooleanExclude,
                     t("Exclude"),
-                    t("Keep only the areas that do not overlap"),
+                    t("Keep only where the frontmost path and the others do not overlap"),
                     "exclude",
                 ),
             ] {
@@ -410,7 +410,7 @@ pub fn edit_panel(app: &mut RunesApp, ui: &mut Ui) {
             app.actions.push(Action::ReverseDirection);
         }
         let (hint, hint_accent): (String, bool) = if boolean_ready {
-            (t("The first selected path is the base.").to_string(), false)
+            (t("The frontmost selected path, drawn last, acts on the others.").to_string(), false)
         } else if fit_ready {
             (
                 t("Selected segments get smooth Bézier handles.").to_string(),

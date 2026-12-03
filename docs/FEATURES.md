@@ -181,11 +181,13 @@ Anwendung (Hilfe → Handbuch).
 
 - Boolesche Operationen (Inspector „Pfadoperationen“ oder Path-Menü):
   Vereinigen, Subtrahieren, Schnittmenge und Ausschluss ausgewählter
-  geschlossener Pfade; der zuerst ausgewählte Pfad ist die Basis. Das Ergebnis
+  geschlossener Pfade. Der vorderste ausgewählte Pfad (der zuletzt gezeichnete)
+  wirkt auf die übrigen; Konturen, die er nicht erreicht – etwa der i-Punkt –,
+  behalten ihre Punkte und Kurven, Zähler bleiben Löcher. Das Ergebnis
   besteht aus normalen, voll ausgewählten Pfaden – eine Kontur je Ergebnisform,
   Löcher bleiben als gegenläufig gewundene Konturen erhalten – und lässt sich
-  wie jeder andere Pfad bearbeiten. Bei nicht überlappenden Eingaben bleibt
-  Vereinigen eine Vereinigung getrennter Formen, Subtrahieren entfernt nur die
+  wie jeder andere Pfad bearbeiten. Überlappt der vorderste Pfad nichts, bleibt
+  alles unverändert und ein Hinweis nennt den Grund; Subtrahieren entfernt nur die
   tatsächliche Überlappung; ein leeres Subtraktionsergebnis wird als Toast
   gemeldet. Ohne mindestens zwei geschlossene Pfade sind die Aktionen
   deaktiviert und nennen den Grund. Undo/Redo stellt Pfadmenge und Auswahl

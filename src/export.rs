@@ -288,7 +288,14 @@ mod tests {
                 _ => None,
             })
             .collect();
-        let result = crate::boolean::combine(&paths, crate::boolean::BooleanOp::Subtract, 1000.0);
+        let result = crate::boolean::combine(
+            &paths[..1],
+            &paths[1],
+            crate::boolean::BooleanOp::Subtract,
+            1000.0,
+        )
+        .unwrap()
+        .paths;
         layer.shapes = result
             .into_iter()
             .map(|path| Shape::Path { path })

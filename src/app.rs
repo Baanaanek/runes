@@ -2469,6 +2469,7 @@ impl RunesApp {
                     doc.boolean_paths(tab.rune_id, tab.layer_id, &shapes, op, before)
                 });
                 let Some(result) = result else {
+                    self.notify(t("The frontmost path does not overlap the other selected paths."));
                     return;
                 };
                 let selection: Vec<(usize, usize)> = self
@@ -3531,25 +3532,25 @@ impl RunesApp {
                     (
                         BooleanOp::Union,
                         t("Union"),
-                        t("Merge the selected paths into one shape"),
+                        t("Merge the frontmost selected path with the paths it overlaps"),
                         "union",
                     ),
                     (
                         BooleanOp::Subtract,
                         t("Subtract"),
-                        t("Remove the other selected paths from the first one"),
+                        t("Cut the frontmost selected path out of the paths beneath it"),
                         "subtract",
                     ),
                     (
                         BooleanOp::Intersect,
                         t("Intersect"),
-                        t("Keep only the area shared by the selected paths"),
+                        t("Keep only what the frontmost selected path covers of the others"),
                         "intersect",
                     ),
                     (
                         BooleanOp::Exclude,
                         t("Exclude"),
-                        t("Keep only the areas that do not overlap"),
+                        t("Keep only where the frontmost path and the others do not overlap"),
                         "exclude",
                     ),
                 ] {

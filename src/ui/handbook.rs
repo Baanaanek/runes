@@ -242,7 +242,7 @@ const RUNES_HANDBOOK: &[HandbookStep] = &[
     step(
         "Paths and shapes",
         "Combine shapes with boolean operations",
-        "The Inspector's Path Operations and the Path menu offer Union, Subtract, Intersect and Exclude for selected closed paths. The first selected path is the base. The result consists of ordinary, fully selected paths, with counters kept as oppositely wound contours, so you can keep editing it. With fewer than two closed paths the buttons are disabled and say why. Union of separate shapes stays two shapes; a subtraction that removes everything reports an empty result instead of silently doing nothing.",
+        "The Inspector's Path Operations and the Path menu offer Union, Subtract, Intersect and Exclude for selected closed paths. The frontmost selected path, the one drawn last, acts on the others; contours it does not reach, like the dot of an i, keep their nodes and curves. The result consists of ordinary, fully selected paths, with counters kept as oppositely wound contours, so you can keep editing it. With fewer than two closed paths the buttons are disabled and say why. When the frontmost path overlaps none of the others nothing changes and a note says so; a subtraction that removes everything reports an empty result instead of silently doing nothing.",
     ),
     step(
         "Paths and shapes",
