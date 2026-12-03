@@ -69,6 +69,14 @@ Anwendung (Hilfe → Handbuch).
   Einstellungen.
 
   ![Handbuch mit getrennten Anleitungen für Runes und Runes Lite](handbook-v2.png)
+- **Suche im Handbuch:** Das Suchfeld oben im Handbuch (Strg+F) findet
+  Schritte in der angezeigten Sprache über Kapitel, Titel und Text, ohne auf
+  Groß-/Kleinschreibung und Akzente zu achten („uberlappung“ findet
+  „Überlappung“). Mehrere Wörter müssen alle vorkommen, ein Ausdruck in
+  Anführungszeichen genau so. Die Treffer zeigen Kapitel, Titel und einen
+  Ausschnitt mit markierten Fundstellen; ein Klick öffnet den Schritt, die
+  Markierungen bleiben sichtbar. „Beide Handbücher durchsuchen“ nimmt die
+  andere Anleitung dazu, Esc leert die Suche.
 
 ## Font View
 - Glyphenraster mit echten Outlines (kubische Bézierkurven, Komponenten,

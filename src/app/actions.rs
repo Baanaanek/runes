@@ -382,11 +382,11 @@ impl RunesApp {
                 }
             }
             Action::Handbook => {
-                self.modal = Modal::Handbook(if self.workspace_lite() {
+                self.modal = Modal::Handbook(ui::dialogs::HandbookState::new(if self.workspace_lite() {
                     ui::dialogs::HandbookGuide::Lite
                 } else {
                     ui::dialogs::HandbookGuide::Runes
-                });
+                }));
             }
             Action::About => self.modal = Modal::About,
             Action::Shortcuts => self.modal = Modal::Shortcuts,

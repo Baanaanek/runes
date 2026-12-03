@@ -302,6 +302,19 @@ const DE: &[(&str, &str)] = &[
         "Ein Master, dieselben Zeichenwerkzeuge und nur die Bedienelemente für eine statische Schrift.",
     ),
     ("{} steps", "{} Schritte"),
+    ("Search the handbook…", "Handbuch durchsuchen…"),
+    ("Search both handbooks", "Beide Handbücher durchsuchen"),
+    ("Back to results", "Zurück zu den Treffern"),
+    ("1 result", "1 Treffer"),
+    ("No step matches your search.", "Kein Schritt passt zu deiner Suche."),
+    (
+        "Try fewer or shorter words, or check the spelling.",
+        "Versuche es mit weniger oder kürzeren Wörtern oder prüfe die Schreibweise.",
+    ),
+    (
+        "Try fewer or shorter words, check the spelling, or search both handbooks.",
+        "Versuche es mit weniger oder kürzeren Wörtern, prüfe die Schreibweise oder durchsuche beide Handbücher.",
+    ),
     ("Open or create a project", "Projekt anlegen oder öffnen"),
     (
         "Use New, New from Rune Sets…, or Open. Projects are saved as .runes files. Ctrl+S saves to the current path; Ctrl+Shift+S chooses a new one.",

@@ -327,7 +327,7 @@ pub enum Modal {
     ExportFont(ui::dialogs::ExportFontState),
     Preferences,
     Plugins(crate::plugins::PluginsState),
-    Handbook(ui::dialogs::HandbookGuide),
+    Handbook(ui::dialogs::HandbookState),
     Shortcuts,
     About,
     UnsavedChanges,

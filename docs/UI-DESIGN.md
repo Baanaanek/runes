@@ -207,6 +207,13 @@ Visualisierung und wird nicht in die Anwendung übernommen.
   Metriken und Kerning, Font Info, Export, Arbeitsumgebungswechsel, die
   Lite-Grenzen und der Rückweg zu Runes. Keine erfundenen Funktionen und keine
   Bezeichnung „Runes (fortgeschritten)“.
+- **Suche:** Ein Suchfeld mit `widgets::search_input()` steht ganz oben,
+  daneben „Beide Handbücher durchsuchen“ als gemeinsame Checkbox. Während
+  der Suche weicht die Kopfkarte der Trefferliste; jede Zeile zeigt Kapitel,
+  Titel und Ausschnitt mit Hover-Fläche `surface::hover()`. Fundstellen
+  liegen auf dem bestätigten Treffergrün `ink::multi_select()`, auch im
+  geöffneten Schritt, dessen Nummernkreis dasselbe Grün trägt. Strg+F fokussiert
+  die Suche, Esc leert sie, ein zweites Esc schließt das Fenster.
 - **Zustand:** Das Handbuch führt keinen Dokument- oder Projektzustand ein und
   wird nicht in `.runes` gespeichert. Die Auswahl der Anleitung ist nur für
   die geöffnete Sitzung gültig.

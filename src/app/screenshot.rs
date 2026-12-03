@@ -921,14 +921,14 @@ impl RunesApp {
             self.modal = Modal::About;
         }
         if view == "handbook" {
-            self.modal = Modal::Handbook(ui::dialogs::HandbookGuide::Runes);
+            self.modal = Modal::Handbook(ui::dialogs::HandbookState::new(ui::dialogs::HandbookGuide::Runes));
         }
         if view == "handbook-lite" {
             self.prefs.workspace = WorkspaceMode::Lite;
             if let Some(doc) = self.doc.as_mut() {
                 doc.active_master = 0;
             }
-            self.modal = Modal::Handbook(ui::dialogs::HandbookGuide::Lite);
+            self.modal = Modal::Handbook(ui::dialogs::HandbookState::new(ui::dialogs::HandbookGuide::Lite));
         }
         if view == "unsaved" {
             if let Some(doc) = self.doc.as_mut() {

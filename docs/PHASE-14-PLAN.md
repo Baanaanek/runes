@@ -245,7 +245,10 @@ weiter oben unter „In dieser Phase bereits umgesetzt“.
     Runen nach Name und jeder Stelle im Designraum. Eine Wasserfall-Ansicht
     fehlt noch.
 23. **Durchsuchbares Handbuch** mit Stichwortsuche und Direktsprung aus einem
-    Dialog in das passende Kapitel.
+    Dialog in das passende Kapitel. **Umgesetzt** als Suchfeld im Handbuch
+    (Strg+F) mit Wörtern, Ausdrücken in Anführungszeichen, markierten
+    Fundstellen und Sprung zum Schritt; ein Direktsprung aus anderen Dialogen
+    fehlt noch.
 24. **Lokalisierte Anzeigenamen im Raster:** freundliche Namen wie
     „Leerzeichen“ oder „Umlaut A“ neben dem technischen Glyphennamen. Der
     technische Name bleibt unverändert, weil er in die Schrift geschrieben
@@ -281,8 +284,8 @@ weiter oben unter „In dieser Phase bereits umgesetzt“.
    `STAT` und WOFF/WOFF2 sind umgesetzt; offen bleiben Ausrichtungszonen und
    `avar`.
 4. **14.4 Oberfläche und Komfort:** Textvorschau, Schriftprüfung, dunkler
-   Modus, Wiederherstellung und die Historienliste sind umgesetzt; offen
-   bleiben Glyphen-Notizen und ein durchsuchbares Handbuch.
+   Modus, Wiederherstellung, die Historienliste und das durchsuchbare
+   Handbuch sind umgesetzt; offen bleiben die Glyphen-Notizen.
 
 Jeder Schritt bleibt einzeln testbar und erhält Regressionstests über die
 echte egui-Eingabe, wie in den Phasen 1–13. Das `.runes`-Format bleibt bei

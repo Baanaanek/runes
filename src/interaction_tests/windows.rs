@@ -56,7 +56,7 @@ fn handbook_opens_contextual_guides_and_switches_between_them() {
     ui.frame();
     assert!(matches!(
         ui.app.modal,
-        Modal::Handbook(HandbookGuide::Runes)
+        Modal::Handbook(ref state) if state.guide == HandbookGuide::Runes
     ));
     assert!(hits::get("handbook.step.runes.0").is_some());
     assert!(hits::get("handbook.step.lite.0").is_none());
@@ -64,7 +64,7 @@ fn handbook_opens_contextual_guides_and_switches_between_them() {
     ui.click("handbook.tab.lite");
     assert!(matches!(
         ui.app.modal,
-        Modal::Handbook(HandbookGuide::Lite)
+        Modal::Handbook(ref state) if state.guide == HandbookGuide::Lite
     ));
     assert!(hits::get("handbook.step.lite.0").is_some());
     assert!(hits::get("handbook.step.runes.0").is_none());
@@ -109,7 +109,7 @@ fn handbook_opens_contextual_guides_and_switches_between_them() {
     ui.click(crate::i18n::t("Handbook"));
     ui.frame();
     assert!(
-        matches!(ui.app.modal, Modal::Handbook(HandbookGuide::Lite)),
+        matches!(ui.app.modal, Modal::Handbook(ref state) if state.guide == HandbookGuide::Lite),
         "Lite opens its own guide first"
     );
     ui.key(Key::Escape, Modifiers::default());
@@ -127,7 +127,7 @@ fn handbook_is_available_without_an_open_document() {
     ui.frame();
     assert!(matches!(
         ui.app.modal,
-        Modal::Handbook(HandbookGuide::Runes)
+        Modal::Handbook(ref state) if state.guide == HandbookGuide::Runes
     ));
     assert!(hits::get("handbook.step.runes.0").is_some());
     assert!(hits::get("handbook.tab.runes").is_some());
@@ -140,12 +140,22 @@ fn handbook_is_available_without_an_open_document() {
 fn handbook_and_shortcuts_stay_inside_a_small_window() {
     use crate::ui::dialogs::HandbookGuide;
 
+    use crate::ui::dialogs::HandbookState;
+
     let mut ui = Ui::new();
     ui.screen = Vec2::new(760.0, 520.0);
     let screen = Rect::from_min_size(Pos2::ZERO, ui.screen);
+    let mut searching = HandbookState::new(HandbookGuide::Runes);
+    searching.query = "kontur".to_string();
+    searching.both = true;
+    let mut opened = searching.clone();
+    opened.opened = Some(HandbookGuide::Runes.steps().len() - 1);
+    opened.reveal = true;
     for (modal, id) in [
         (Modal::Shortcuts, "shortcuts"),
-        (Modal::Handbook(HandbookGuide::Runes), "handbook"),
+        (Modal::Handbook(HandbookState::new(HandbookGuide::Runes)), "handbook"),
+        (Modal::Handbook(searching), "handbook"),
+        (Modal::Handbook(opened), "handbook"),
     ] {
         ui.app.modal = modal;
         for _ in 0..3 {
@@ -166,6 +176,129 @@ fn handbook_and_shortcuts_stay_inside_a_small_window() {
         ui.app.modal = Modal::None;
         ui.frame();
     }
+}
+
+/// Painted texts that carry a hit marked on the light green of hits, and
+/// that are not scrolled out of view.
+fn marked_hits(ui: &Ui) -> Vec<String> {
+    let green = crate::theme::ink::multi_select();
+    ui.painted()
+        .into_iter()
+        .filter_map(|(clip, shape)| {
+            let egui::Shape::Text(text) = shape else {
+                return None;
+            };
+            let galley = &text.galley;
+            let visible = text.visual_bounding_rect().intersect(clip).is_positive();
+            let marked: String = galley
+                .job
+                .sections
+                .iter()
+                .filter(|section| section.format.background == green)
+                .map(|section| &galley.job.text[section.byte_range.clone()])
+                .collect::<Vec<_>>()
+                .join("|");
+            (visible && !marked.is_empty()).then_some(marked)
+        })
+        .collect()
+}
+
+fn handbook_state(ui: &Ui) -> crate::ui::dialogs::HandbookState {
+    match &ui.app.modal {
+        Modal::Handbook(state) => state.clone(),
+        _ => panic!("the handbook is not open"),
+    }
+}
+
+#[test]
+fn handbook_search_lists_matching_steps_and_opens_them_with_marked_hits() {
+    use crate::ui::dialogs::HandbookGuide;
+
+    let mut ui = Ui::new();
+    ui.click("menu.help");
+    ui.click(crate::i18n::t("Handbook"));
+    ui.frame();
+    assert!(hits::get("handbook.search").is_some(), "the search sits in the handbook");
+
+    // Ctrl+F puts the cursor into the search; case and umlauts do not matter.
+    ui.key(Key::F, command());
+    ui.type_text("UBERLAPPUNGEN entfernen");
+    ui.frame();
+    assert_eq!(handbook_state(&ui).query, "UBERLAPPUNGEN entfernen");
+    let steps = HandbookGuide::Runes.steps();
+    let target = steps
+        .iter()
+        .position(|step| step.title == "Remove overlap and fit curves")
+        .unwrap();
+    let result = format!("handbook.result.runes.{target}");
+    assert!(hits::get(&result).is_some(), "the overlap step is listed: {:?}", hits::keys());
+    assert!(hits::get("handbook.step.runes.0").is_none(), "results replace the steps");
+    let marked = marked_hits(&ui);
+    assert!(
+        marked.iter().any(|text| text.contains("Überlappungen")),
+        "the hit is marked in the result: {marked:?}"
+    );
+    assert!(marked.iter().any(|text| text.contains("entfernen")));
+
+    // A click opens the step in the guide, scrolled into view, hits still marked.
+    ui.click(&result);
+    // The layout settles over a few frames.
+    for _ in 0..6 {
+        ui.frame();
+    }
+    let state = handbook_state(&ui);
+    assert_eq!(state.opened, Some(target));
+    let step = format!("handbook.step.runes.{target}");
+    let rect = ui.hit(&step);
+    let clip = hits::clip(&step).unwrap();
+    assert!(clip.contains(rect.center()), "the opened step is in view: {rect:?} in {clip:?}");
+    assert!(
+        marked_hits(&ui).iter().any(|text| text.contains("Überlappungen")),
+        "the hits stay marked in the opened step"
+    );
+    assert!(hits::get("handbook.search.back").is_some());
+    ui.click("handbook.search.back");
+    assert!(hits::get(&result).is_some(), "back to the results");
+
+    // A quoted phrase must occur as written.
+    ui.click("handbook.search");
+    ui.key(Key::A, command());
+    ui.type_text("\"entfernen Überlappungen\"");
+    ui.frame();
+    assert!(hits::get(&result).is_none());
+    assert!(hits::get("handbook.results.empty").is_some(), "a friendly hint instead of nothing");
+
+    // Esc clears the search and keeps the handbook open; the next one closes it.
+    ui.key(Key::Escape, Modifiers::default());
+    assert_eq!(handbook_state(&ui).query, "");
+    assert!(hits::get("handbook.step.runes.0").is_some());
+    assert!(marked_hits(&ui).is_empty(), "no marks without a search");
+
+    // Both handbooks: results are labelled by guide.
+    ui.click("handbook.search");
+    ui.type_text("arbeitsumgebung");
+    ui.frame();
+    assert!(!hits::keys().iter().any(|key| key.starts_with("handbook.result.lite.")));
+    ui.click("handbook.search.both");
+    assert!(handbook_state(&ui).both);
+    assert!(hits::keys().iter().any(|key| key.starts_with("handbook.result.runes.")));
+    let lite = hits::keys()
+        .into_iter()
+        .find(|key| key.starts_with("handbook.result.lite."))
+        .expect("the Lite guide is searched too");
+    assert!(
+        ui.texts().iter().any(|text| text.text == crate::i18n::t("Runes Lite")),
+        "results name their handbook"
+    );
+    ui.click(&lite);
+    let state = handbook_state(&ui);
+    assert_eq!(state.guide, HandbookGuide::Lite, "a Lite result opens the Lite guide");
+    assert!(state.opened.is_some());
+
+    ui.key(Key::Escape, Modifiers::default());
+    assert!(matches!(ui.app.modal, Modal::Handbook(_)));
+    ui.key(Key::Escape, Modifiers::default());
+    assert!(matches!(ui.app.modal, Modal::None));
 }
 
 /// Opens H and changes it four times through the canvas and the menus.
