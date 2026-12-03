@@ -823,6 +823,7 @@ pub fn add_class_pair(
         Some(table) if fits(table) => table.pairs.push((left, right, first, second)),
         _ => subtables.push(ClassPairs {
             pairs: vec![(left, right, first, second)],
+            ..ClassPairs::default()
         }),
     }
 }

@@ -248,6 +248,19 @@ mod tests {
     }
 
     #[test]
+    fn default_kerning_fills_the_pairs_without_a_rule() {
+        let mut font = font();
+        font.default_kerning = -5.0;
+        let space = font.runes.iter_mut().find(|rune| rune.name == "space").unwrap();
+        space.category = crate::model::Category::Separator;
+        let line = &set_text(&font, 0, "aba", true, false, 1e9).lines[0];
+        assert_eq!(line.width, 275.0, "a b keeps its pair, b a takes the default");
+        let line = &set_text(&font, 0, "a a", true, false, 1e9).lines[0];
+        assert_eq!(line.width, 300.0, "the space keeps 0");
+        assert_eq!(set_text(&font, 0, "aba", false, false, 1e9).lines[0].width, 300.0);
+    }
+
+    #[test]
     fn long_lines_break_at_spaces_first() {
         let font = font();
         let proof = set_text(&font, 0, "aa aa bb", true, false, 520.0);

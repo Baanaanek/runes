@@ -323,6 +323,11 @@ const RUNES_HANDBOOK: &[HandbookStep] = &[
     ),
     step(
         "Spacing",
+        "Set a default kerning",
+        "The Default kerning field at the top of the Kerning window gives every pair without its own value one shared value, for example -10 to set a whole font a little tighter. Minus and plus change it by 10 units, the field takes any number, and each change is one undo step. A pair value wins over a group value, and a group value wins over the default; a pair or group value of 0 is kept and switches the default off for exactly that pair. Marks such as accents, separators such as the space and glyphs without width never take the default. The preview and the status line name the default when it is the rule in effect, and the Text Preview applies it. On export it becomes the last subtable of the kerning lookup, so it reaches every remaining pair; UFO keeps it in the lib as com.runes.defaultKerning.",
+    ),
+    step(
+        "Spacing",
         "Build ligatures",
         "View → Ligatures (Ctrl+L) opens the Ligatures window. Click a slot and choose each character from the tile grid; the plus button adds a third or further character, the minus button removes it again. The preview sets the parts side by side and shows the resulting name, such as f_i or f_f_i. Choose the feature: Standard (liga) is on by default in apps, Discretionary (dlig) and Historical (hlig) appear only where they are switched on, Required (rlig) always; the choice becomes the name suffix, as in f_i.dlig. Create ligature adds the rune as one undo step, built from the parts as components placed one after another with their widths added up, and opens it for drawing. The list on the left shows every rune named like a ligature with its parts and feature, and opens or deletes it. On export each ligature becomes a substitution of its feature by itself, and the Text Preview sets ligatures as soon as Ligatures is switched on.",
     ),
@@ -470,6 +475,11 @@ const LITE_HANDBOOK: &[HandbookStep] = &[
         "Spacing",
         "Pair kerning",
         "Ctrl+K opens Kerning with individual pairs and exceptions. Pick both glyphs from the tile grid under the preview. The Groups view and group mode are hidden in Lite, so group kerning is not editable here. The preview uses the first master. Values, search, editing and undo behave as in Runes, and the saved project keeps any group kerning that already existed.",
+    ),
+    step(
+        "Spacing",
+        "Set a default kerning",
+        "The Default kerning field at the top of the Kerning window gives every pair without its own value one shared value, for example -10 to set a whole font a little tighter. Minus and plus change it by 10 units, the field takes any number, and each change is one undo step. A pair value wins over a group value, and a group value wins over the default; a pair or group value of 0 is kept and switches the default off for exactly that pair. Marks such as accents, separators such as the space and glyphs without width never take the default. The preview and the status line name the default when it is the rule in effect, and the Text Preview applies it. On export it becomes the last subtable of the kerning lookup, so it reaches every remaining pair; UFO keeps it in the lib as com.runes.defaultKerning.",
     ),
     step(
         "Spacing",

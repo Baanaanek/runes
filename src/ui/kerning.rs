@@ -246,7 +246,14 @@ fn rule_text(font: &Font, left: &Rune, right: &Rune) -> String {
             value_label(entry.value)
         ),
         Some(entry) => format!("{} · {}", t("Exception"), value_label(entry.value)),
-        None => t("No entry").to_string(),
+        None => {
+            let value = font.kerning_value(&left.name, &right.name);
+            if value == 0.0 {
+                t("No entry").to_string()
+            } else {
+                format!("{} · {}", t("Default kerning"), value_label(value))
+            }
+        }
     };
     format!("{} {} · {}", left.name, right.name, rule)
 }
@@ -440,6 +447,11 @@ fn controls(app: &mut RunesApp, ui: &mut Ui) {
         .id_salt("kern-controls")
         .auto_shrink([false, false])
         .show(ui, |ui| {
+            default_kerning(app, ui, &font);
+            ui.add_space(theme::space::LG);
+            widgets::hairline(ui);
+            ui.add_space(theme::space::XS);
+
             let rune = |id: Option<u64>| {
                 id.and_then(|id| font.runes.iter().find(|r| r.id == id).cloned())
             };
@@ -586,11 +598,20 @@ fn controls(app: &mut RunesApp, ui: &mut Ui) {
                     );
                 }
             } else if entry.is_none() {
-                ui.label(
-                    egui::RichText::new(t("No entry"))
-                        .font(theme::font(theme::type_scale::MICRO))
-                        .color(ink::faint()),
-                );
+                let fallback = font.kerning_value(&left.name, &right.name);
+                if fallback != 0.0 {
+                    widgets::badge(
+                        ui,
+                        &tr!("{} {} applies", t("Default kerning"), value_label(fallback)),
+                        ink::muted(),
+                    );
+                } else {
+                    ui.label(
+                        egui::RichText::new(t("No entry"))
+                            .font(theme::font(theme::type_scale::MICRO))
+                            .color(ink::faint()),
+                    );
+                }
             }
 
             ui.add_space(theme::space::MD);
@@ -633,6 +654,38 @@ fn controls(app: &mut RunesApp, ui: &mut Ui) {
                     .color(ink::faint()),
             );
         });
+}
+
+/// The font-wide value for every pair without its own pair or group value.
+fn default_kerning(app: &mut RunesApp, ui: &mut Ui, font: &Font) {
+    widgets::section_label(ui, t("Default kerning"));
+    let value = font.default_kerning;
+    let mut edited = value;
+    let mut apply = None;
+    ui.horizontal(|ui| {
+        if widgets::icon_button(ui, Icon::Minus, 26.0, t("Decrease default kerning")).clicked() {
+            apply = Some(value - 10.0);
+        }
+        let field = widgets::number_input(ui, &mut edited, t("units"), 118.0);
+        hits::record(ui, "kerning.default", field.rect);
+        if field.changed() {
+            apply = Some(edited);
+        }
+        if widgets::icon_button(ui, Icon::Plus, 26.0, t("Increase default kerning")).clicked() {
+            apply = Some(value + 10.0);
+        }
+    });
+    if let (Some(value), Some(doc)) = (apply, app.doc.as_mut()) {
+        doc.set_default_kerning(value);
+    }
+    ui.add_space(theme::space::XS);
+    ui.label(
+        egui::RichText::new(t(
+            "Applies to every pair without a pair or group value. Marks such as accents, spaces and glyphs without width keep 0.",
+        ))
+        .font(theme::font(theme::type_scale::MICRO))
+        .color(ink::faint()),
+    );
 }
 
 fn commit_group_field(
@@ -908,6 +961,7 @@ fn preview(app: &mut RunesApp, ui: &mut Ui, font: &Font, master: usize, height: 
             format!("{} {}", t("Group pair"), value_label(entry.value))
         }
         Some(entry) => format!("{} {}", t("Exception"), value_label(entry.value)),
+        None if kerning != 0.0 => format!("{} {}", t("Default kerning"), value_label(kerning)),
         None => t("No entry").to_string(),
     };
     let galley = painter.layout_no_wrap(

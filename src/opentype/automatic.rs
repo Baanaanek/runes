@@ -10,7 +10,7 @@ use crate::model::{Category, Font};
 use super::features::{add_class_pair, Compiler};
 use super::glyphs::{ligature_parts, Alternate, Glyph, GlyphSet};
 use super::layout::{
-    gdef, Anchor, Conditional, Glyphs, Layout, Lookup, MarkTarget, Rules, Value,
+    gdef, Anchor, ClassPairs, Conditional, Glyphs, Layout, Lookup, MarkTarget, Rules, Value,
     DEFAULT_LANGUAGE, DEFAULT_SCRIPT, IGNORE_MARKS,
 };
 use super::tables::Names;
@@ -375,7 +375,10 @@ fn script_tag(script: &str) -> &'static str {
 // ---------------------------------------------------------------------------
 
 /// All kerning in one lookup. Pairs with single glyphs are exceptions to the
-/// group pairs and are therefore listed in front of them.
+/// group pairs and are therefore listed in front of them. A default kerning
+/// fills every class subtable and ends the lookup with one more subtable that
+/// covers all remaining pairs, so a pair without a rule gets the default and
+/// any pair or group value, zero included, wins over it.
 fn kerning(font: &Font, glyphs: &[Glyph], ids: &BTreeMap<&str, u16>) -> Vec<Lookup> {
     let group = |name: &str, left: bool| -> Glyphs {
         glyphs
@@ -395,6 +398,18 @@ fn kerning(font: &Font, glyphs: &[Glyph], ids: &BTreeMap<&str, u16>) -> Vec<Look
             ids.get(name).copied().into_iter().collect()
         }
     };
+    let fill = Value::advance(to_i16(font.default_kerning));
+    let filled = fill != Value::default();
+    // The glyphs `Font::takes_default_kerning` leaves out.
+    let excluded: Glyphs = glyphs
+        .iter()
+        .enumerate()
+        .filter(|(_, glyph)| {
+            matches!(glyph.category, Category::Mark | Category::Separator)
+                || glyph.default_source().advance <= 0.0
+        })
+        .map(|(index, _)| index as u16)
+        .collect();
     let mut single = BTreeMap::new();
     let mut classes = Vec::new();
     for (left_is_group, right_is_group) in [(true, true), (true, false), (false, true), (false, false)] {
@@ -409,7 +424,22 @@ fn kerning(font: &Font, glyphs: &[Glyph], ids: &BTreeMap<&str, u16>) -> Vec<Look
             }
             let value = Value::advance(to_i16(pair.value));
             if left_is_group && right_is_group {
-                if value.advance != 0 {
+                if value.advance == 0 && !filled {
+                    continue;
+                }
+                // A class subtable hands the default to every first glyph it
+                // covers, so glyphs without it are listed one by one instead.
+                let (alone, left): (Glyphs, Glyphs) = if filled {
+                    left.into_iter().partition(|glyph| excluded.contains(glyph))
+                } else {
+                    (Glyphs::new(), left)
+                };
+                for a in &alone {
+                    for b in &right {
+                        single.insert((*a, *b), (value, Value::default()));
+                    }
+                }
+                if !left.is_empty() {
                     add_class_pair(&mut classes, left, right, value, Value::default());
                 }
                 continue;
@@ -419,6 +449,22 @@ fn kerning(font: &Font, glyphs: &[Glyph], ids: &BTreeMap<&str, u16>) -> Vec<Look
                     single.insert((*a, *b), (value, Value::default()));
                 }
             }
+        }
+    }
+    if filled {
+        for table in &mut classes {
+            table.fill = fill;
+            table.unfilled = excluded.clone();
+        }
+        let takers: Glyphs = (0..glyphs.len() as u16)
+            .filter(|glyph| !excluded.contains(glyph))
+            .collect();
+        if !takers.is_empty() {
+            classes.push(ClassPairs {
+                pairs: vec![(takers, excluded, Value::default(), Value::default())],
+                fill,
+                unfilled: Glyphs::new(),
+            });
         }
     }
     if single.values().all(|(value, _)| value.advance == 0) && classes.is_empty() {

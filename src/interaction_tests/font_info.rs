@@ -744,6 +744,41 @@ fn ligatures_are_built_from_picked_characters_listed_and_undone() {
 }
 
 #[test]
+fn default_kerning_is_set_in_the_kerning_window_and_undone_in_one_step() {
+    let mut ui = Ui::new();
+    ui.open_demo();
+    ui.key(Key::K, command());
+    ui.click("kerning.slot.left");
+    ui.click("kerning.pick.H");
+    ui.click("kerning.pick.I");
+    let rule = |ui: &Ui| {
+        ui.texts()
+            .into_iter()
+            .find(|text| text.text.starts_with("H I · "))
+            .expect("the status line names the rule of the pair")
+            .text
+    };
+    assert!(rule(&ui).contains(crate::i18n::t("No entry")), "{}", rule(&ui));
+    assert!(hits::get("kerning.default").is_some());
+
+    ui.click(crate::i18n::t("Decrease default kerning"));
+    let value = |ui: &Ui, left: &str, right: &str| font(ui).kerning_value(left, right);
+    assert_eq!(font(&ui).default_kerning, -10.0);
+    assert_eq!(value(&ui, "H", "I"), -10.0, "a pair without a rule takes the default");
+    assert_eq!(value(&ui, "T", "o"), -60.0, "the exception still wins");
+    assert_eq!(value(&ui, "H", "space"), 0.0, "the space keeps 0");
+    assert!(rule(&ui).contains(crate::i18n::t("Default kerning")), "{}", rule(&ui));
+
+    ui.click(crate::i18n::t("Decrease default kerning"));
+    assert_eq!(font(&ui).default_kerning, -20.0);
+    ui.key(Key::Z, command());
+    assert_eq!(font(&ui).default_kerning, -10.0, "each click is one undo step");
+    ui.key(Key::Z, command());
+    assert_eq!(font(&ui).default_kerning, 0.0);
+    assert_eq!(value(&ui, "H", "I"), 0.0);
+}
+
+#[test]
 fn kerning_pair_glyphs_are_chosen_from_the_tile_picker() {
     let mut ui = Ui::new();
     ui.open_demo();

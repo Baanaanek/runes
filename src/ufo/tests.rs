@@ -176,6 +176,22 @@ fn kerning_keeps_groups_and_fractions() {
 }
 
 #[test]
+fn default_kerning_travels_in_the_lib() {
+    let mut font = build_demo_font();
+    let folder = Folder::new();
+    let target = export(&font, &folder.0.join("Plain.ufo")).unwrap();
+    let lib = std::fs::read_to_string(target.join("lib.plist")).unwrap();
+    assert!(!lib.contains("com.runes.defaultKerning"), "{lib}");
+    assert_eq!(import(&target).unwrap().default_kerning, 0.0);
+
+    font.default_kerning = -12.0;
+    let target = export(&font, &folder.0.join("Default.ufo")).unwrap();
+    let lib = std::fs::read_to_string(target.join("lib.plist")).unwrap();
+    assert!(lib.contains("com.runes.defaultKerning"), "{lib}");
+    assert_eq!(import(&target).unwrap().default_kerning, -12.0);
+}
+
+#[test]
 fn smart_components_keep_their_meaning_and_look_right_elsewhere() {
     let mut font = build_demo_font();
     if let Shape::Component { component } =

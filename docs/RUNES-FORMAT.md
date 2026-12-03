@@ -80,6 +80,7 @@ diffbar und von Werkzeugen außerhalb von Runes gelesen werden können.
 | `instances` | Array | benannte Instanzen mit Achsenkoordinaten |
 | `runes` | Array | Glyphen |
 | `kerning` | Array | `{ left, right, value, leftIsGroup?, rightIsGroup? }` |
+| `default_kerning` | Zahl, optional | Standard-Kerning in Font-Units für Paare ohne Regel (fehlt = 0) |
 | `next_id` | Zahl | nächste freie Objekt-ID |
 
 ### Font Info und Migration
@@ -448,7 +449,22 @@ Die Gruppen eines Glyphen stehen in `leftGroup` und `rightGroup` der Rune.
 Beim Auflösen gilt: ein Glyph-Paar (`false`/`false`) ist eine Ausnahme und
 gewinnt immer; danach folgen Glyph/Gruppe, Gruppe/Glyph und zuletzt
 Gruppe/Gruppe. Ein Wert von `0` bedeutet keinen Eintrag – das Kerning-Fenster
-entfernt den Eintrag dann aus der Liste.
+entfernt den Eintrag dann aus der Liste, es sei denn, er überschreibt einen
+Gruppenwert oder das Standard-Kerning.
+
+`default_kerning` gilt schriftweit für jedes Glyphenpaar, für das weder ein
+Glyph- noch ein Gruppenpaar existiert (Rangfolge: Paar > Gruppe > Standard).
+Markierungen (Kategorie `Mark`), Trenner wie das Leerzeichen (Kategorie
+`Separator`) und Glyphen ohne Breite im ersten Master bekommen ihn nie. Ist
+ein Standard gesetzt, bleibt jeder Eintrag mit `0` erhalten, weil er den
+Standard für genau dieses Paar abschaltet. Das Feld wird nur geschrieben,
+wenn es von `0` abweicht; ältere Dateien laden mit `0`. Wie die Paare gilt
+der Wert für alle Master gleich. Der OpenType-Export hängt an die
+Kerning-Lookup eine letzte PairPos-Untertabelle (Format 2) an, deren Klasse 0
+den Standard trägt; die Klassen-Untertabellen davor füllen leere Zellen
+ebenfalls mit ihm. Der UFO-Export legt ihn als `com.runes.defaultKerning` in
+`lib.plist` ab, der UFO-Import liest ihn von dort. Glyphs-Dateien und der
+OpenType-Import kennen keinen Standardwert und lassen ihn bei `0`.
 
 ## Validierung beim Laden
 

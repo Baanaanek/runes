@@ -1628,6 +1628,18 @@ impl Document {
         true
     }
 
+    /// Sets the kerning of pairs without their own value. One undo step.
+    pub fn set_default_kerning(&mut self, value: f64) -> bool {
+        let value = value.round();
+        if !value.is_finite() || self.font.default_kerning == value {
+            return false;
+        }
+        self.snapshot_as(StepName::new("Default Kerning"));
+        self.font.default_kerning = value;
+        self.dirty = true;
+        true
+    }
+
     /// Sets both kerning group names of a rune as one undo step.
     pub fn set_rune_groups(&mut self, rune_id: u64, left: &str, right: &str) -> bool {
         let Some(rune) = self.font.runes.iter().find(|rune| rune.id == rune_id) else {

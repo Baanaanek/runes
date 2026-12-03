@@ -568,6 +568,14 @@ impl RunesApp {
             }
             self.mode = Mode::Kerning;
         }
+        if view == "kerning-default" {
+            if let Some(doc) = self.doc.as_mut() {
+                doc.font.default_kerning = -10.0;
+                self.kerning.left = doc.font.rune_by_name("H").map(|rune| rune.id);
+                self.kerning.right = doc.font.rune_by_name("I").map(|rune| rune.id);
+            }
+            self.mode = Mode::Kerning;
+        }
         if view == "kerning-groups" {
             if let Some(doc) = self.doc.as_mut() {
                 for rune in doc.font.runes.iter_mut() {

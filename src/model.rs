@@ -1484,6 +1484,11 @@ impl Rune {
     pub fn base_width(&self, master: usize) -> f64 {
         self.master_layer(master).map(|l| l.width).unwrap_or(0.0)
     }
+
+    /// See `Font::takes_default_kerning`.
+    pub fn takes_default_kerning(&self) -> bool {
+        !matches!(self.category, Category::Mark | Category::Separator) && self.base_width(0) > 0.0
+    }
 }
 
 // ---------------------------------------------------------------------------
@@ -1760,6 +1765,10 @@ fn is_false(value: &bool) -> bool {
     !*value
 }
 
+fn is_zero_value(value: &f64) -> bool {
+    *value == 0.0
+}
+
 impl KerningPair {
     pub fn glyph(left: impl Into<String>, right: impl Into<String>, value: f64) -> Self {
         Self {
@@ -1824,6 +1833,11 @@ pub struct Font {
     pub instances: Vec<Instance>,
     pub runes: Shared<Rune>,
     pub kerning: Shared<KerningPair>,
+    /// Kerning of every pair that has no pair or group value, in font units.
+    /// Marks, separators such as the space and glyphs without width are left
+    /// out; see `Font::takes_default_kerning`. Older documents load with 0.
+    #[serde(default, skip_serializing_if = "is_zero_value")]
+    pub default_kerning: f64,
     pub next_id: u64,
 }
 
@@ -1877,6 +1891,7 @@ impl Font {
             instances: Vec::new(),
             runes: Shared::new(),
             kerning: Shared::new(),
+            default_kerning: 0.0,
             next_id: 1,
         };
         let master = Master::regular(font.take_id());
@@ -2609,10 +2624,26 @@ impl Font {
         None
     }
 
+    /// The kerning of a glyph pair: its pair or group value, otherwise the
+    /// default kerning when both glyphs take it.
     pub fn kerning_value(&self, left: &str, right: &str) -> f64 {
-        self.kerning_entry_for(left, right)
-            .map(|pair| pair.value)
-            .unwrap_or(0.0)
+        match self.kerning_entry_for(left, right) {
+            Some(pair) => pair.value,
+            None if self.default_kerning != 0.0
+                && self.takes_default_kerning(left)
+                && self.takes_default_kerning(right) =>
+            {
+                self.default_kerning
+            }
+            None => 0.0,
+        }
+    }
+
+    /// Whether a glyph is kerned by the default kerning. Marks sit on other
+    /// glyphs, separators such as the space and glyphs without width are not
+    /// letters next to each other, so none of them take it.
+    pub fn takes_default_kerning(&self, name: &str) -> bool {
+        self.rune_by_name(name).is_some_and(Rune::takes_default_kerning)
     }
 
     /// Updates, inserts or removes one entry. Returns `true` when the font
@@ -2620,10 +2651,13 @@ impl Font {
     ///
     /// Zero normally removes the entry. It is kept as an explicit exception
     /// when a broader group pair would otherwise apply, because "no kerning
-    /// here" is a different statement than "use the group value".
+    /// here" is a different statement than "use the group value". With a
+    /// default kerning every zero is kept, since it overrides the default.
     pub fn set_kerning_entry(&mut self, entry: KerningPair) -> bool {
         let index = self.kerning.iter().position(|pair| pair.same_key(&entry));
-        let redundant = entry.value == 0.0 && !self.overrides_group_kerning(&entry);
+        let redundant = entry.value == 0.0
+            && self.default_kerning == 0.0
+            && !self.overrides_group_kerning(&entry);
         match index {
             Some(index) if redundant => {
                 self.kerning.remove(index);
@@ -3730,6 +3764,53 @@ mod tests {
         font.add_rune(other);
         assert_eq!(font.kerning_value("A", "o"), -15.0);
         assert_eq!(font.kerning_value("A", "A"), 0.0);
+    }
+
+    #[test]
+    fn default_kerning_fills_pairs_without_a_rule_but_not_marks_or_spaces() {
+        let mut font = Font::new("Default");
+        for (name, category) in [
+            ("T", Category::Letter),
+            ("o", Category::Letter),
+            ("A", Category::Letter),
+            ("space", Category::Separator),
+            ("acutecomb", Category::Mark),
+            ("blank", Category::Letter),
+        ] {
+            let mut rune = Rune::new(font.take_id(), name, None);
+            rune.category = category;
+            font.add_rune(rune);
+        }
+        font.runes.iter_mut().find(|r| r.name == "blank").unwrap().layers[0].width = 0.0;
+        font.runes.iter_mut().find(|r| r.name == "o").unwrap().right_group = "Round".into();
+        font.set_kerning("T", "o", -60.0);
+        font.set_kerning_entry(KerningPair::group_pair("Round", "Round", -40.0));
+        font.runes.iter_mut().find(|r| r.name == "A").unwrap().left_group = "Round".into();
+
+        // Without a default nothing changes.
+        assert_eq!(font.kerning_value("o", "T"), 0.0);
+        font.default_kerning = -10.0;
+        assert_eq!(font.kerning_value("o", "T"), -10.0, "no rule: the default");
+        assert_eq!(font.kerning_value("T", "o"), -60.0, "the pair wins");
+        assert_eq!(font.kerning_value("A", "o"), -40.0, "the group wins");
+        for other in ["space", "acutecomb", "blank", "missing"] {
+            assert_eq!(font.kerning_value("T", other), 0.0, "{other}");
+            assert_eq!(font.kerning_value(other, "T"), 0.0, "{other}");
+        }
+
+        // A zero pair is kept and switches the default off for that pair.
+        font.set_kerning("o", "T", 0.0);
+        assert!(font.kerning_entry("o", "T", false, false).is_some());
+        assert_eq!(font.kerning_value("o", "T"), 0.0);
+
+        // Stored only when set; older files load with 0.
+        let json = serde_json::to_value(&font).unwrap();
+        assert_eq!(json.get("default_kerning"), Some(&serde_json::json!(-10.0)));
+        let mut map = json.as_object().unwrap().clone();
+        map.remove("default_kerning");
+        let old: Font = serde_json::from_value(serde_json::Value::Object(map)).unwrap();
+        assert_eq!(old.default_kerning, 0.0);
+        assert!(serde_json::to_value(&old).unwrap().get("default_kerning").is_none());
     }
 
     #[test]
