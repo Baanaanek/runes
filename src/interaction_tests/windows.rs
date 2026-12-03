@@ -312,3 +312,47 @@ fn history_window_keeps_the_current_step_in_view() {
     }
     assert!(visible(&ui, 59));
 }
+
+/// The text preview sets the first line as a waterfall of sizes and, in a
+/// family, once per style, lightest first, to judge the styles side by side.
+#[test]
+fn text_preview_shows_a_waterfall_and_every_style() {
+    use crate::ui::windows::ProofLayout;
+    let mut ui = Ui::new();
+    ui.open_demo();
+    {
+        let font = &mut ui.app.doc.as_mut().unwrap().font;
+        font.axes.weight = true;
+        font.masters[0].weight = 400.0;
+        let bold = font.duplicate_master(0).unwrap();
+        font.masters[bold].weight = 800.0;
+        font.masters[bold].name = "Heavy".to_string();
+    }
+    ui.app.proof.open = true;
+    ui.app.proof.text = "HoH\nLine two".to_string();
+    ui.settle();
+
+    ui.click("proof.layout.waterfall");
+    ui.frame();
+    assert_eq!(ui.app.proof.layout, ProofLayout::Waterfall);
+    for size in ["10 px", "48 px", "96 px"] {
+        ui.text(size);
+    }
+    assert!(hits::get("proof.paper").is_some());
+
+    ui.click("proof.layout.styles");
+    ui.frame();
+    assert_eq!(ui.app.proof.layout, ProofLayout::Styles);
+    let regular = ui.text("Regular").rect;
+    let heavy = ui.text("Heavy").rect;
+    assert!(regular.top() < heavy.top(), "lightest first");
+
+    // A font with one master has no styles to compare.
+    let mut single = Ui::new();
+    single.open_demo();
+    single.app.proof.open = true;
+    single.app.proof.layout = ProofLayout::Styles;
+    single.settle();
+    assert_eq!(single.app.proof.layout, ProofLayout::Text);
+    assert!(hits::get("proof.layout.styles").is_none());
+}

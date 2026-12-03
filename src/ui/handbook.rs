@@ -321,7 +321,7 @@ const RUNES_HANDBOOK: &[HandbookStep] = &[
     step(
         "Spacing",
         "Set text in the Text Preview",
-        "Window → Text Preview (Ctrl+Shift+T) opens a window that stays open beside the drawing. Type text, or runes by name as /A.alt; the chips fill in a sentence, the alphabet, figures or, in the Edit View, the current rune between n, o, H and O. Lines wrap at the window edge, Size sets the em height and Kerning switches kerning on or off. With several masters, a slider per axis and a chip per master and instance show any place in the design space. Characters the font lacks are named in a line of their own. Ctrl+Shift+T closes the window again.",
+        "Window → Text Preview (Ctrl+Shift+T) opens a window that stays open beside the drawing. Type text, or runes by name as /A.alt; the chips fill in a sentence, the alphabet, figures or, in the Edit View, the current rune between n, o, H and O. Lines wrap at the window edge, Size sets the em height and Kerning switches kerning on or off. With several masters, a slider per axis and a chip per master and instance show any place in the design space. Show switches between running Text, a Waterfall of the first line from 10 to 96 px and, with several masters, All styles: the first line once per master and instance, lightest first, to judge the family side by side. Characters the font lacks are named in a line of their own. Ctrl+Shift+T closes the window again.",
     ),
     // ------------------------------------------------------------------
     // Font Info
