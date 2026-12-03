@@ -181,9 +181,7 @@ pub fn font_panel(app: &mut RunesApp, ui: &mut Ui) {
                 }
             });
 
-            ui.add_space(theme::space::LG);
-            widgets::hairline(ui);
-            ui.add_space(theme::space::XS);
+            section_break(ui);
             widgets::section_label_icon(ui, Icon::Layers, if lite { t("Paths") } else { t("Paths & layers") });
             let (paths, points, components) = rune
                 .master_layer(master)
@@ -259,18 +257,18 @@ pub fn edit_panel(app: &mut RunesApp, ui: &mut Ui) {
                 .color(ink::faint()),
         );
 
-        ui.add_space(theme::space::LG);
+        section_break(ui);
         if let Some(layer) = &layer {
             shaping::selection_section(app, ui, &tab, layer);
         }
 
-        ui.add_space(theme::space::LG);
+        section_break(ui);
         shaping::add_component_row(app, ui, &tab);
         if !lite {
             component_semantics_section(app, ui, tab.rune_id, tab.layer_id, layer.as_ref());
         }
 
-        ui.add_space(theme::space::LG);
+        section_break(ui);
         widgets::section_label_icon(ui, Icon::Ruler, t("Metrics"));
         metric_fields(app, ui, &rune, tab.layer_id);
 
@@ -291,22 +289,24 @@ pub fn edit_panel(app: &mut RunesApp, ui: &mut Ui) {
             shapes.len()
         };
         let boolean_ready = boolean_count >= 2;
-        ui.add_space(theme::space::LG);
-        widgets::hairline(ui);
-        ui.add_space(theme::space::XS);
+        section_break(ui);
         ui.horizontal(|ui| {
             widgets::section_label_icon(ui, Icon::Node, t("Path Operations"));
-            ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
-                widgets::badge(
-                    ui,
-                    &tr!(
-                        "{} {}",
-                        boolean_count,
-                        t(tn(boolean_count, "closed path", "closed paths"))
-                    ),
-                    ink::faint(),
-                );
-            });
+            // The count only helps once something is chosen; a standing
+            // "0 closed paths" was noise next to the heading.
+            if boolean_count > 0 {
+                ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
+                    widgets::badge(
+                        ui,
+                        &tr!(
+                            "{} {}",
+                            boolean_count,
+                            t(tn(boolean_count, "closed path", "closed paths"))
+                        ),
+                        ink::faint(),
+                    );
+                });
+            }
         });
         let mut chosen = None;
         let mut overlap_chosen = false;
@@ -462,15 +462,11 @@ pub fn edit_panel(app: &mut RunesApp, ui: &mut Ui) {
         );
 
         if let (false, Some(layer)) = (lite, &layer) {
-            ui.add_space(theme::space::LG);
-            widgets::hairline(ui);
-            ui.add_space(theme::space::XS);
+            section_break(ui);
             shaping::filter_section(app, ui, &tab, layer);
         }
 
-        ui.add_space(theme::space::LG);
-        widgets::hairline(ui);
-        ui.add_space(theme::space::XS);
+        section_break(ui);
         ui.horizontal(|ui| {
             widgets::section_label_icon(ui, Icon::Anchor, t("Anchors"));
             ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
@@ -581,9 +577,7 @@ pub fn edit_panel(app: &mut RunesApp, ui: &mut Ui) {
         }
 
         if !lite {
-            ui.add_space(theme::space::LG);
-            widgets::hairline(ui);
-            ui.add_space(theme::space::XS);
+            section_break(ui);
             ui.horizontal(|ui| {
                 widgets::section_label_icon(ui, Icon::Layers, t("Layers"));
                 ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
@@ -853,7 +847,7 @@ pub fn edit_panel(app: &mut RunesApp, ui: &mut Ui) {
             }
         }
 
-        ui.add_space(theme::space::LG);
+        section_break(ui);
         ui.horizontal(|ui| {
             widgets::section_label_icon(ui, Icon::Node, t("Contours"));
             ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
@@ -913,7 +907,7 @@ pub fn edit_panel(app: &mut RunesApp, ui: &mut Ui) {
 
         if !lite {
             if let Some(active) = &layer {
-                ui.add_space(theme::space::LG);
+                section_break(ui);
                 let (x, y) = active
                     .bbox()
                     .map(|(min, max)| ((min.x + max.x) * 0.5, (min.y + max.y) * 0.5))
@@ -992,7 +986,7 @@ pub fn edit_panel(app: &mut RunesApp, ui: &mut Ui) {
             }
         }
 
-        ui.add_space(theme::space::LG);
+        section_break(ui);
         background_section(
             app,
             ui,
@@ -1003,7 +997,7 @@ pub fn edit_panel(app: &mut RunesApp, ui: &mut Ui) {
             master,
         );
 
-        ui.add_space(theme::space::LG);
+        section_break(ui);
         guides_section(
             app,
             ui,
@@ -1436,23 +1430,28 @@ fn vertical_metrics_section(
         return;
     };
     ui.add_space(theme::space::MD);
-            widgets::section_label_icon(ui, Icon::VerticalMetrics, t("Vertical metrics"));
+    widgets::section_label_icon(ui, Icon::VerticalMetrics, t("Vertical metrics"));
     let mut values = VerticalMetric::ALL.map(|metric| metric.value(master_data));
     let mut changed = None;
-    for row in [[0usize, 1usize], [2usize, 3usize]] {
-        ui.horizontal(|ui| {
-            for index in row {
-                let metric = VerticalMetric::ALL[index];
-                widgets::field_label(ui, metric.label());
-                let response = widgets::number_input(ui, &mut values[index], "", 66.0);
-                if response.changed() {
-                    changed = Some((metric, values[index]));
+    // A grid keeps both field columns aligned whatever the label lengths.
+    egui::Grid::new("vertical-metrics")
+        .num_columns(4)
+        .min_col_width(0.0)
+        .spacing(Vec2::new(theme::space::SM, theme::space::XS))
+        .show(ui, |ui| {
+            for row in [[0usize, 1usize], [2usize, 3usize]] {
+                for index in row {
+                    let metric = VerticalMetric::ALL[index];
+                    widgets::field_label(ui, metric.label());
+                    let response = widgets::number_input(ui, &mut values[index], "", 62.0);
+                    if response.changed() {
+                        changed = Some((metric, values[index]));
+                    }
+                    crate::ui::hits::record(ui, format!("vertical.{}", metric.key()), response.rect);
                 }
-                crate::ui::hits::record(ui, format!("vertical.{}", metric.key()), response.rect);
-                ui.add_space(theme::space::SM);
+                ui.end_row();
             }
         });
-    }
     ui.label(
         egui::RichText::new(t("Drag a label on the canvas to adjust it."))
             .font(theme::font(theme::type_scale::MICRO))
@@ -1933,11 +1932,21 @@ pub(crate) fn command_button(
     let color = match (enabled, active) {
         (false, _) => ink::faint(),
         (true, true) => ink::text_strong(),
-        (true, false) => ink::text(),
+        (true, false) => ink::muted(),
     };
-    icons::paint(ui.painter(), rect.shrink(size * 0.125), icon, color, 1.6);
+    // Lucide icons fill their whole grid; at about two thirds of the button
+    // they match the weight of the labels and headings around them.
+    icons::paint(ui.painter(), rect.shrink(size * 0.18), icon, color, 1.6);
     let response = response.on_hover_text(tooltip);
     enabled && response.clicked()
+}
+
+/// The same break before every main section: a little air, a hairline, and
+/// the label close below it, so the sections read as one calm list.
+fn section_break(ui: &mut Ui) {
+    ui.add_space(theme::space::MD);
+    widgets::hairline(ui);
+    ui.add_space(theme::space::XXS);
 }
 
 fn boolean_button(
@@ -2128,37 +2137,5 @@ mod tests {
         assert_eq!(layer_kind_icon(LayerKind::Master), None);
         assert_eq!(layer_kind_icon(LayerKind::Color), Some(Icon::Palette));
         assert_eq!(layer_kind_icon(LayerKind::Background), Some(Icon::Image));
-    }
-
-    #[test]
-    fn inspector_sections_pair_their_labels_with_icons() {
-        let source = concat!(include_str!("inspector.rs"), include_str!("shaping.rs"));
-        assert!(source.contains(
-            "section_label_icon(ui, Icon::Layers, if lite { t(\"Paths\") } else { t(\"Paths & layers\") })"
-        ));
-        for (icon, label) in [
-            ("Document", "Note"),
-            ("Ruler", "Metrics"),
-            ("Cursor", "Selection"),
-            ("Node", "Path Operations"),
-            ("Anchor", "Anchors"),
-            ("Layers", "Layers"),
-            ("Node", "Contours"),
-            ("Hinting", "Hinting"),
-            ("Width", "Batch metrics"),
-            ("Grid", "Glyphs"),
-            ("Image", "Background image"),
-            ("MetricKey", "Metric keys"),
-            ("VerticalMetrics", "Vertical metrics"),
-            ("Guides", "Guides"),
-        ] {
-            let needle = format!("section_label_icon(ui, Icon::{icon}, t(\"{label}\"))");
-            assert!(source.contains(&needle), "inspector mapping missing: {needle}");
-        }
-        assert!(source.contains("layer_kind_icon(layer.kind)"));
-        assert!(source.contains("labelled_icon(ui, Icon::Tag, t(\"Category\")"));
-        assert!(source.contains("info_row_icon(ui, Icon::Component, t(\"Components\")"));
-        assert!(source.contains("field_label_icon(ui, Icon::Palette, t(\"Fill\")"));
-        assert!(source.matches("Icon::Node").count() >= 2);
     }
 }

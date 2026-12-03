@@ -166,12 +166,46 @@ pub fn heading(ui: &mut Ui, text: &str) {
     ui.add_space(space::XS);
 }
 
+/// Height of the text line inside a framed number input.
+const FIELD_TEXT_HEIGHT: f32 = 17.0;
+
+/// Height the row inside a field frame takes: egui rows are at least one
+/// interaction height tall, even around the shorter text line.
+const FIELD_ROW_HEIGHT: f32 = 26.0;
+
+/// Outer height of a framed input: its text line plus the frame's vertical
+/// margin and border.
+pub fn field_height() -> f32 {
+    FIELD_ROW_HEIGHT + 2.0 * space::XS + 2.0
+}
+
+/// Label in front of a field. In a row it takes the height of the field, so
+/// its text sits on the field's centre line instead of riding above it: egui
+/// places the label before the taller field grows the row.
 pub fn field_label(ui: &mut Ui, text: &str) {
-    ui.label(
-        egui::RichText::new(text)
-            .font(crate::theme::font(type_scale::LABEL))
-            .color(ink::muted()),
+    let rich = egui::RichText::new(text)
+        .font(crate::theme::font(type_scale::LABEL))
+        .color(ink::muted());
+    if !ui.layout().main_dir().is_horizontal() {
+        ui.label(rich);
+        return;
+    }
+    let galley = ui.painter().layout_no_wrap(
+        text.to_owned(),
+        crate::theme::font(type_scale::LABEL),
+        ink::muted(),
     );
+    let size = Vec2::new(galley.size().x, field_height().max(galley.size().y));
+    // A child scope is placed like the fields next to it (they are scopes
+    // too), so label and field share one centre line, also in grids.
+    ui.scope(|ui| {
+        let (rect, _) = ui.allocate_exact_size(size, Sense::hover());
+        ui.painter().galley(
+            Pos2::new(rect.left(), rect.center().y - galley.size().y * 0.5),
+            galley,
+            ink::muted(),
+        );
+    });
 }
 
 /// Field label with a small semantic icon in front, for the compact metric
@@ -407,7 +441,7 @@ pub fn number_input(ui: &mut Ui, value: &mut f64, suffix: &str, width: f32) -> R
             };
             let unit = if suffix.is_empty() { 0.0 } else { 14.0 };
             let mut response = ui.add_sized(
-                Vec2::new(width - 26.0 - unit, 17.0),
+                Vec2::new(width - 26.0 - unit, FIELD_TEXT_HEIGHT),
                 TextEdit::singleline(&mut text)
                     .id(id)
                     .frame(false)
@@ -438,7 +472,7 @@ pub fn number_input(ui: &mut Ui, value: &mut f64, suffix: &str, width: f32) -> R
                 ui.data_mut(|data| data.remove::<Typing>(id));
             }
             if !suffix.is_empty() {
-                let room = Vec2::new(unit - space::XS, 17.0);
+                let room = Vec2::new(unit - space::XS, FIELD_TEXT_HEIGHT);
                 let (rect, _) = ui.allocate_exact_size(room, Sense::hover());
                 ui.painter().text(
                     rect.right_center(),
