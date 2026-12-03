@@ -28,12 +28,13 @@ struct Ui {
     shapes: Vec<egui::epaint::ClippedShape>,
 }
 
-/// A text the last frame painted, and where.
+/// A text the last frame painted: where, and in which colour.
 #[derive(Clone, Debug)]
 struct PaintedText {
     text: String,
     rect: Rect,
     font: egui::FontId,
+    color: egui::Color32,
     /// The part that is not clipped away; empty when scrolled out of view.
     visible: Rect,
     /// Position in paint order, to find what lies underneath.
@@ -59,6 +60,23 @@ fn icon_of(text: &str) -> Option<char> {
         return None;
     }
     Icon::ALL.iter().any(|icon| icon.glyph() == glyph).then_some(glyph)
+}
+
+/// WCAG 2.x contrast ratio of two opaque colours.
+fn contrast(a: egui::Color32, b: egui::Color32) -> f32 {
+    let luminance = |color: egui::Color32| {
+        let channel = |value: u8| {
+            let value = value as f32 / 255.0;
+            if value <= 0.04045 {
+                value / 12.92
+            } else {
+                ((value + 0.055) / 1.055).powf(2.4)
+            }
+        };
+        0.2126 * channel(color.r()) + 0.7152 * channel(color.g()) + 0.0722 * channel(color.b())
+    };
+    let (a, b) = (luminance(a), luminance(b));
+    (a.max(b) + 0.05) / (a.min(b) + 0.05)
 }
 
 /// `color` drawn over `below`, both premultiplied like egui paints them.
@@ -107,11 +125,18 @@ impl Ui {
                 };
                 let rect = text.visual_bounding_rect();
                 let section = text.galley.job.sections.first();
+                let color = text
+                    .override_text_color
+                    .or(section
+                        .map(|s| s.format.color)
+                        .filter(|c| *c != egui::Color32::PLACEHOLDER))
+                    .unwrap_or(text.fallback_color);
                 Some(PaintedText {
                     font: section.map(|s| s.format.font_id.clone()).unwrap_or_default(),
                     text: text.galley.text().to_string(),
                     rect,
                     visible: rect.intersect(clip),
+                    color,
                     order,
                 })
             })
@@ -5724,3 +5749,205 @@ fn the_active_tool_sits_on_a_round_chip() {
     }
 }
 
+
+// -- visible mistakes nobody caught before ------------------------------------
+
+impl Ui {
+    /// The texts painted inside a recorded widget area.
+    fn texts_in(&self, hit: &str) -> Vec<PaintedText> {
+        let area = self.hit(hit);
+        self.texts()
+            .into_iter()
+            .filter(|text| text.visible.is_positive() && area.contains(text.visible.center()))
+            .filter(|text| icon_of(&text.text).is_none())
+            .collect()
+    }
+
+    /// WCAG contrast of a text against what is painted under it.
+    fn contrast_of(&self, text: &PaintedText) -> f32 {
+        let background = self.background_of(text);
+        contrast(over(text.color, background), background)
+    }
+}
+
+/// Toasts and the hints of empty views must stay readable: WCAG asks for at
+/// least 4.5:1 for normal text, in the light and in the dark palette.
+#[test]
+fn toast_and_hint_texts_reach_wcag_contrast_in_light_and_dark() {
+    use crate::theme::Appearance;
+    for appearance in [Appearance::Light, Appearance::Dark] {
+        let mut ui = Ui::new();
+        ui.app.prefs.appearance = appearance;
+        ui.settle();
+        let mut texts = ui.texts_in("start.empty");
+
+        ui.open_demo();
+        ui.app.font_view.search = "no-such-rune".to_string();
+        ui.frame();
+        texts.extend(ui.texts_in("fontview.empty"));
+        ui.app.font_view.search.clear();
+
+        ui.app.editor.tabs.clear();
+        ui.app.mode = Mode::Edit;
+        ui.frame();
+        texts.extend(ui.texts_in("editview.empty"));
+        texts.extend(ui.texts_in("inspector.empty"));
+        assert!(texts.len() >= 4, "{appearance:?}: the empty states show hints");
+        let mut low: Vec<String> = texts
+            .iter()
+            .map(|text| (text, ui.contrast_of(text)))
+            .filter(|(_, ratio)| *ratio < 4.5)
+            .map(|(text, ratio)| format!("{:?} {ratio:.2}:1", text.text))
+            .collect();
+
+        let message = "Outline copied";
+        ui.app.notify(message);
+        ui.frame();
+        let toast = ui.text(message);
+        let ratio = ui.contrast_of(&toast);
+        if ratio < 4.5 {
+            low.push(format!("toast {ratio:.2}:1"));
+        }
+        assert!(low.is_empty(), "{appearance:?}: too little contrast: {low:?}");
+    }
+}
+
+/// The scroll bar of the inspector has a lane of its own: no row, field,
+/// text or line of the content reaches under the handle, wherever it scrolls.
+#[test]
+fn inspector_content_keeps_clear_of_the_scroll_bar() {
+    let mut ui = Ui::new();
+    ui.open_demo();
+    let a = font(&ui).rune_by_name("A").unwrap().id;
+    let b = font(&ui).runes.iter().find(|r| r.id != a).unwrap().id;
+    let scenes: [(&str, fn(&mut Ui, u64, u64)); 3] = [
+        ("font view, one rune", |ui, a, _| ui.app.font_view.selected = vec![a]),
+        ("font view, two runes", |ui, a, b| ui.app.font_view.selected = vec![a, b]),
+        ("editor with selection", |ui, _, _| {
+            ui.open_edit("A");
+            ui.app.actions.push(Action::SelectAll);
+        }),
+    ];
+    for (scene, prepare) in scenes {
+        prepare(&mut ui, a, b);
+        ui.settle();
+        let id = if ui.app.mode == Mode::Edit { "ev_inspector" } else { "fv_inspector" };
+        let panel = egui::containers::panel::PanelState::load(&ui.ctx, egui::Id::new(id))
+            .unwrap_or_else(|| panic!("{scene}: no inspector"))
+            .rect;
+        let style = ui.ctx.style().spacing.scroll;
+        let painted = ui.painted();
+        // The handle: the last slim, tall rectangle at the right of the panel.
+        let (handle_order, handle) = painted
+            .iter()
+            .enumerate()
+            .filter_map(|(order, (_, shape))| match shape {
+                egui::Shape::Rect(rect)
+                    if rect.rect.width() <= style.bar_width + 0.5
+                        && rect.rect.height() >= style.handle_min_length
+                        && rect.rect.left() > panel.center().x
+                        && panel.contains_rect(rect.rect) =>
+                {
+                    Some((order, rect.rect))
+                }
+                _ => None,
+            })
+            .last()
+            .unwrap_or_else(|| panic!("{scene}: the inspector shows its scroll bar"));
+        // The content: everything clipped to the scroll area, which ends
+        // just right of the scroll lane, painted before the handle.
+        let mut checked = 0;
+        for (order, (clip, shape)) in painted.iter().enumerate().take(handle_order) {
+            if !(panel.contains_rect(*clip) && clip.right() < handle.right() + style.floating_allocated_width) {
+                continue;
+            }
+            if matches!(shape, egui::Shape::Rect(rect) if rect.blur_width > 0.0) {
+                continue;
+            }
+            let bounds = shape.visual_bounding_rect();
+            if !bounds.is_positive() {
+                continue;
+            }
+            checked += 1;
+            assert!(
+                bounds.right() <= handle.left() - 1.0,
+                "{scene}: shape {order} {bounds:?} reaches under the scroll bar at {handle:?}: {shape:?}"
+            );
+        }
+        assert!(checked >= 5, "{scene}: the inspector content was found ({checked} shapes)");
+    }
+}
+
+/// A point is inside a rounded rectangle (radius clamped like egui does).
+fn inside_rounded(point: Pos2, rect: Rect, radius: f32) -> bool {
+    let radius = radius.min(rect.width() * 0.5).min(rect.height() * 0.5);
+    let half = rect.size() * 0.5 - Vec2::splat(radius);
+    let q = (point - rect.center()).abs() - half;
+    Vec2::new(q.x.max(0.0), q.y.max(0.0)).length() <= radius + 0.5
+}
+
+/// The outline of a rounded rectangle, sampled along its corner arcs.
+fn rounded_outline(rect: Rect, radius: f32) -> Vec<Pos2> {
+    let radius = radius.min(rect.width() * 0.5).min(rect.height() * 0.5);
+    let inner = rect.shrink(radius);
+    let corners = [
+        (inner.right_top(), 0.0_f32),
+        (inner.left_top(), 90.0),
+        (inner.left_bottom(), 180.0),
+        (inner.right_bottom(), 270.0),
+    ];
+    let mut points = Vec::new();
+    for (center, start) in corners {
+        for step in 0..=8 {
+            let angle = (start + step as f32 * 90.0 / 8.0).to_radians();
+            points.push(center + Vec2::new(angle.cos(), -angle.sin()) * radius);
+        }
+    }
+    points
+}
+
+/// The chip of the active tool lies inside the capsule of the toolbar, also
+/// at both rounded ends, for every tool.
+#[test]
+fn the_active_tool_chip_stays_inside_the_capsule() {
+    let mut ui = Ui::new();
+    ui.open_demo();
+    ui.open_edit("A");
+    for (tool, key) in ui.tool_buttons() {
+        ui.click(&key);
+        ui.pointer_moved(Pos2::new(SCREEN.x * 0.5, SCREEN.y * 0.6));
+        ui.settle();
+        let button = ui.hit(&key);
+        let chip = ui
+            .rects_over(button)
+            .into_iter()
+            .find(|rect| rect.fill == crate::theme::ink::accent_soft())
+            .unwrap_or_else(|| panic!("{tool:?} shows its chip"));
+        let chip_radius = chip.corner_radius.nw as f32;
+        // The capsule: the smallest field-coloured shape around the chip.
+        let capsule = ui
+            .painted()
+            .into_iter()
+            .filter_map(|(_, shape)| match shape {
+                egui::Shape::Rect(rect)
+                    if rect.fill == crate::theme::surface::field()
+                        && rect.rect.contains(chip.rect.center())
+                        && rect.rect.width() > rect.rect.height() =>
+                {
+                    Some(rect.clone())
+                }
+                _ => None,
+            })
+            .min_by(|a, b| a.rect.area().total_cmp(&b.rect.area()))
+            .unwrap_or_else(|| panic!("{tool:?}: the toolbar capsule is painted"));
+        let capsule_radius = capsule.corner_radius.nw as f32;
+        for point in rounded_outline(chip.rect, chip_radius) {
+            assert!(
+                inside_rounded(point, capsule.rect, capsule_radius),
+                "{tool:?}: the chip {:?} pokes out of the capsule {:?} at {point:?}",
+                chip.rect,
+                capsule.rect
+            );
+        }
+    }
+}
