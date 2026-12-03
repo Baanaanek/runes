@@ -6076,3 +6076,28 @@ fn a_single_contour_aligns_with_the_rune_from_the_inspector() {
     ui.key(Key::Z, command());
     assert_eq!(*ui.layer(), original, "aligning is one step");
 }
+
+#[test]
+fn a_duplicate_on_top_of_its_original_is_dragged_as_a_whole() {
+    let mut ui = Ui::new();
+    ui.open_demo();
+    ui.open_edit("o");
+    let original = ui.layer().shapes.clone();
+    ui.app.editor.select(vec![(0, 0), (0, 1), (0, 2), (0, 3)]);
+    ui.key(Key::D, command());
+    assert_eq!(selection(&ui), [(2, 0), (2, 1), (2, 2), (2, 3)]);
+    let corners = |ui: &Ui| -> Vec<P> { (0..4).map(|node| ui.node_pos(2, node)).collect() };
+    let before = corners(&ui);
+    // The copy covers its original exactly; grabbing a node takes the copy.
+    let (_, view) = ui.canvas_view();
+    let start = view.to_screen(before[0]);
+    ui.drag(start, Pos2::new(start.x + 60.0, start.y), Modifiers::default());
+    assert_eq!(&ui.layer().shapes[..2], &original[..], "the original stays");
+    let shift = ui.node_pos(2, 0).sub(before[0]);
+    assert!(shift.x > 0.0 && shift.y == 0.0, "{shift:?}");
+    let moved: Vec<P> = before.iter().map(|pos| pos.add(shift)).collect();
+    assert_eq!(corners(&ui), moved, "the copy moves as a whole");
+    assert_eq!(selection(&ui), [(2, 0), (2, 1), (2, 2), (2, 3)]);
+    ui.key(Key::ArrowRight, Modifiers::default());
+    assert_eq!(ui.node_pos(2, 3), moved[3].add(P::new(1.0, 0.0)));
+}

@@ -498,7 +498,11 @@ fn hit_node(layer: &Layer, view: &ViewTransform, pos: P) -> Option<(usize, usize
         };
         for (node_index, node) in path.nodes.iter().enumerate() {
             let distance = node.pos.dist(pos);
-            if distance <= reach && best.is_none_or(|(_, best)| distance < best) {
+            // On a tie the contour drawn last wins, like the outline does.
+            let closer = |((shape, _), best): ((usize, usize), f64)| {
+                distance < best || (distance == best && shape_index > shape)
+            };
+            if distance <= reach && best.is_none_or(closer) {
                 best = Some(((shape_index, node_index), distance));
             }
         }
@@ -1545,6 +1549,12 @@ mod tests {
         let handle = hit_handle(&layer, &view, P::new(40.0, 0.0), &[(0, 0)]);
         assert_eq!(handle, Some((0, 0, true)));
         assert_eq!(hit_handle(&layer, &view, P::new(40.0, 0.0), &[(0, 1)]), None);
+        // A copy lying exactly on its original is the one under the pointer.
+        let copy = layer.shapes[0].clone();
+        layer.shapes.push(copy);
+        assert_eq!(hit_node(&layer, &view, P::new(100.0, 100.0)), Some((1, 2)));
+        let hit = closest_on_outline(&layer, P::new(50.0, 102.0), 5.0).unwrap();
+        assert_eq!(hit.shape, 1);
     }
 
     #[test]
