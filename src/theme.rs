@@ -388,24 +388,31 @@ pub mod ink {
     }
 }
 
-/// Status toasts ("Outlines copied", "Rotated") float over every surface,
-/// light or dark, so they keep one dark capsule in both palettes instead of
-/// inverting the text colour (which left light text on a light capsule in
-/// the dark palette).
+/// Status toasts ("Outlines copied", "Saved") float over every surface. They
+/// take the raised surface of the palette with a hairline and a soft shadow,
+/// like a popup, so they belong to the light and the dark look alike instead
+/// of standing out as a black blot.
 pub mod toast {
     use eframe::egui::Color32;
 
+    use super::{ink, surface};
+
     pub fn fill() -> Color32 {
-        Color32::from_rgb(0x26, 0x26, 0x25)
+        surface::panel_raised()
     }
 
     pub fn text() -> Color32 {
-        Color32::from_rgb(0xF4, 0xF3, 0xF0)
+        ink::text_strong()
     }
 
-    /// Edge that separates the capsule from equally dark surfaces.
+    /// Edge that separates the toast from an equally light surface.
     pub fn border() -> Color32 {
-        Color32::from_white_alpha(28)
+        surface::border()
+    }
+
+    /// Small mark before the message.
+    pub fn mark() -> Color32 {
+        ink::accent()
     }
 }
 
@@ -999,17 +1006,14 @@ mod tests {
         assert!(contrast(c.node_corner, c.canvas) >= 7.0);
     }
 
-    /// The status toast stays readable in both palettes, and its capsule
-    /// stands out from the light surfaces it floats over.
+    /// The status toast stays readable in both palettes, and a hairline sets
+    /// its raised surface off from the paper and panels it floats over.
     #[test]
     fn toast_text_reads_on_its_capsule_in_both_palettes() {
-        assert!(contrast(toast::text(), toast::fill()) >= 4.5);
         for c in [&LIGHT_COLORS, &DARK_COLORS] {
-            for surface in [c.paper, c.panel, c.canvas] {
-                if surface.r() > 128 {
-                    assert!(contrast(toast::fill(), surface) >= 4.5, "{surface:?}");
-                }
-            }
+            assert!(contrast(c.text_strong, c.panel_raised) >= 4.5);
+            assert_ne!(c.border, c.panel_raised);
+            assert!(contrast(c.accent, c.panel_raised) >= 1.5, "the mark shows");
         }
     }
 

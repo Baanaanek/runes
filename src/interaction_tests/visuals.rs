@@ -438,3 +438,28 @@ fn the_active_tool_chip_stays_inside_the_capsule() {
         }
     }
 }
+
+/// A short status toast stays on one line; it used to be squeezed into a
+/// blob with one syllable per line.
+#[test]
+fn a_status_toast_keeps_a_short_message_on_one_line() {
+    let mut ui = Ui::new();
+    ui.open_demo();
+    let message = "1 Rune kopiert";
+    ui.app.notify(message);
+    ui.frame();
+    let text = ui.text(message);
+    assert!(
+        text.rect.height() < text.font.size * 1.8,
+        "one line: {:?} for a font of {}",
+        text.rect,
+        text.font.size
+    );
+    assert!(text.rect.width() > text.rect.height() * 3.0, "laid out side by side");
+
+    let long = "A much longer message that names a file and explains what went wrong while it was being saved to the disk";
+    ui.app.notify(long);
+    ui.frame();
+    let text = ui.text(long);
+    assert!(text.rect.width() <= 521.0, "long messages wrap: {:?}", text.rect);
+}

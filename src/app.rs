@@ -809,18 +809,34 @@ impl RunesApp {
             .anchor(egui::Align2::CENTER_BOTTOM, Vec2::new(0.0, -34.0))
             .order(egui::Order::Tooltip)
             .show(ctx, |ui| {
+                // The area near the bottom edge offers next to no width, so
+                // the text is laid out on its own: one line up to a generous
+                // width, and only longer messages wrap.
+                let widest = (ctx.screen_rect().width() - 2.0 * theme::space::XXL).clamp(160.0, 520.0);
+                let galley = ui.painter().layout(
+                    text,
+                    theme::font_medium(theme::type_scale::LABEL),
+                    theme::toast::text(),
+                    widest,
+                );
                 egui::Frame::new()
                     .fill(theme::toast::fill())
                     .stroke(egui::Stroke::new(1.0_f32, theme::toast::border()))
-                    .corner_radius(theme::Radius::FULL)
+                    .corner_radius(theme::Radius::MD)
                     .shadow(theme::shadow::popup())
-                    .inner_margin(egui::Margin::symmetric(theme::space::XL as i8, theme::space::MD as i8))
+                    .inner_margin(egui::Margin {
+                        left: theme::space::MD as i8,
+                        right: theme::space::LG as i8,
+                        top: theme::space::SM as i8 + 2,
+                        bottom: theme::space::SM as i8 + 2,
+                    })
                     .show(ui, |ui| {
-                        ui.label(
-                            egui::RichText::new(text)
-                                .font(theme::font_medium(theme::type_scale::LABEL))
-                                .color(theme::toast::text()),
-                        );
+                        ui.horizontal(|ui| {
+                            ui.spacing_mut().item_spacing.x = theme::space::SM;
+                            let (mark, _) = ui.allocate_exact_size(Vec2::splat(8.0), egui::Sense::hover());
+                            ui.painter().circle_filled(mark.center(), 3.5, theme::toast::mark());
+                            ui.add(egui::Label::new(galley).selectable(false));
+                        });
                     });
             });
         ctx.request_repaint_after(std::time::Duration::from_millis(200));
