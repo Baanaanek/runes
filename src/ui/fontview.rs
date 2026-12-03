@@ -1251,12 +1251,13 @@ fn cell_widget(
         );
     }
 
-    ui.painter().text(
-        Pos2::new(rect.center().x, rect.bottom() - theme::space::MD),
-        Align2::CENTER_CENTER,
-        &rune.name,
-        theme::font_medium(theme::type_scale::CAPTION),
-        if selected { on_fill } else { ink::muted() },
+    // Long names, such as most emoji, end in an ellipsis inside the tile
+    // instead of running into the neighbours; the tooltip shows them whole.
+    let name = name_galley(ui, &rune.name, rect.width() - 2.0 * theme::space::XS, if selected { on_fill } else { ink::muted() });
+    ui.painter().galley(
+        Pos2::new(rect.center().x, rect.bottom() - theme::space::MD) - name.size() * 0.5,
+        name,
+        ink::muted(),
     );
 
     response
@@ -1291,6 +1292,18 @@ fn cell_widget(
                 .color(ink::muted()),
             );
         })
+}
+
+/// A rune name on one line, cut with an ellipsis where it would be wider
+/// than `width`.
+fn name_galley(ui: &Ui, name: &str, width: f32, color: Color32) -> std::sync::Arc<egui::Galley> {
+    let mut job = egui::text::LayoutJob::simple_singleline(
+        name.to_owned(),
+        theme::font_medium(theme::type_scale::CAPTION),
+        color,
+    );
+    job.wrap = egui::text::TextWrapping::truncate_at_width(width.max(0.0));
+    ui.fonts(|fonts| fonts.layout_job(job))
 }
 
 // ---------------------------------------------------------------------------
@@ -1673,5 +1686,21 @@ mod tests {
         assert_eq!(Status::Uppercase.icon(), Icon::CategoryUppercase);
         assert_eq!(Status::Lowercase.icon(), Icon::CategoryLowercase);
         assert_ne!(Status::Uppercase.icon().glyph(), Status::Lowercase.icon().glyph());
+    }
+
+    #[test]
+    fn long_rune_names_end_inside_their_tile() {
+        let ctx = egui::Context::default();
+        crate::theme::install(&ctx);
+        let _ = ctx.run(egui::RawInput::default(), |ctx| {
+            egui::CentralPanel::default().show(ctx, |ui| {
+                let long = name_galley(ui, "leftArrowCurvingRight", 60.0, Color32::BLACK);
+                assert!(long.size().x <= 60.0, "{}", long.size().x);
+                let last = long.rows[0].glyphs.last().map(|glyph| glyph.chr);
+                assert_eq!(last, Some('…'));
+                let short = name_galley(ui, "A", 60.0, Color32::BLACK);
+                assert_eq!(short.rows[0].glyphs.len(), 1);
+            });
+        });
     }
 }
