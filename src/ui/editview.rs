@@ -617,6 +617,9 @@ fn draw_canvas(
         }
     }
 
+    if visible {
+        draw_boolean_guides(app, ui, &clip, &view, doc, &tab);
+    }
     if app.editor.show_metrics {
         draw_metrics(&clip, &metric_labels, &view, m, width, metric_locks);
     }
@@ -1115,6 +1118,99 @@ fn vertical_metric_handles(
             Rect::from_min_size(Pos2::new(right + 7.0, y - 9.0), Vec2::new(120.0, 18.0)),
         )
     })
+}
+
+/// Previews a boolean operation while the pointer rests on its button: what
+/// the operation replaces fades, the outcome shows in the accent colour on
+/// top, and the path that acts on the others, the frontmost selected one,
+/// gets a dashed accent outline.
+fn draw_boolean_guides(
+    app: &RunesApp,
+    ui: &Ui,
+    painter: &egui::Painter,
+    view: &ViewTransform,
+    doc: &crate::document::Document,
+    tab: &ViewTab,
+) {
+    let Some(op) = app.editor.boolean_preview(ui.ctx()) else {
+        return;
+    };
+    if app.editor.tool != Tool::Select {
+        return;
+    }
+    // Keep painting while the pointer rests, so the preview also leaves with
+    // it.
+    ui.ctx().request_repaint();
+    // The document is out of `app` while the canvas draws, so the closed
+    // paths of the selection are gathered from `doc` here.
+    let Some(layer) = doc.layer(tab.rune_id, tab.layer_id) else {
+        return;
+    };
+    let shapes: Vec<usize> = tab
+        .selection
+        .iter()
+        .map(|(shape, _)| *shape)
+        .filter(|shape| {
+            matches!(layer.shapes.get(*shape), Some(Shape::Path { path }) if path.is_fillable())
+        })
+        .collect();
+    let Some((base, operand)) = doc.boolean_operands(tab.rune_id, tab.layer_id, &shapes) else {
+        return;
+    };
+    let upem = doc.font.units_per_em;
+    let contour = |shape: usize, path: &RPath| render::Contour {
+        points: render::flatten_path(path, upem),
+        closed: true,
+        depth: 0,
+        shape,
+        from_component: false,
+    };
+
+    let base_paths: Vec<RPath> = base.iter().map(|(_, path)| path.clone()).collect();
+    if let Some(combined) = crate::boolean::combine(&base_paths, &operand.1, op, upem) {
+        let replaced: Vec<render::Contour> = combined
+            .replaced
+            .iter()
+            .map(|position| contour(base[*position].0, &base[*position].1))
+            .chain(std::iter::once(contour(operand.0, &operand.1)))
+            .collect();
+        render::draw_outlines(
+            painter,
+            view,
+            &replaced,
+            ink::alpha(surface::panel_raised(), 215),
+            None,
+        );
+        let result: Vec<render::Contour> = combined
+            .paths
+            .iter()
+            .map(|path| contour(operand.0, path))
+            .collect();
+        render::draw_outlines(
+            painter,
+            view,
+            &result,
+            ink::alpha(ink::accent_ink(), 150),
+            Some(Stroke::new(1.5_f32, ink::accent_ink())),
+        );
+    }
+
+    let mut points: Vec<Pos2> = render::flatten_path(&operand.1, upem)
+        .into_iter()
+        .map(|point| view.to_screen(point))
+        .collect();
+    if let Some(first) = points.first().copied() {
+        points.push(first);
+    }
+    for pair in points.windows(2) {
+        dashed_line(
+            painter,
+            pair[0],
+            pair[1],
+            Stroke::new(1.5_f32, ink::accent_ink()),
+            5.0,
+        );
+    }
 }
 
 fn vertical_value(value: f64) -> String {

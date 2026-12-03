@@ -204,6 +204,9 @@ pub struct EditorState {
     pub snap: bool,
     /// Values of the running drag.
     pub readout: Option<crate::ui::editview::Readout>,
+    /// The boolean operation whose button the pointer rests on, with the
+    /// pass it was seen in, so the canvas previews its result.
+    pub boolean_hover: Option<(BooleanOp, u64)>,
 }
 
 impl Default for EditorState {
@@ -222,11 +225,25 @@ impl Default for EditorState {
             pen_path: None,
             snap: true,
             readout: None,
+            boolean_hover: None,
         }
     }
 }
 
 impl EditorState {
+    /// Notes that the pointer rests on the button of `op`.
+    pub fn hover_boolean(&mut self, op: BooleanOp, ctx: &egui::Context) {
+        self.boolean_hover = Some((op, ctx.cumulative_pass_nr()));
+    }
+
+    /// The boolean operation to preview on the canvas: one whose button was
+    /// hovered in this pass or the one before, whichever panel came first.
+    pub fn boolean_preview(&self, ctx: &egui::Context) -> Option<BooleanOp> {
+        self.boolean_hover
+            .filter(|(_, pass)| pass + 1 >= ctx.cumulative_pass_nr())
+            .map(|(op, _)| op)
+    }
+
     pub fn current(&self) -> Option<&Tab> {
         self.tabs.get(self.active)
     }
@@ -3119,6 +3136,7 @@ impl RunesApp {
         let mut actions = Vec::new();
         let lite = self.workspace_lite();
         let recent = self.prefs.recent.clone();
+        let mut boolean_hover = None;
         {
             let style = ui.style_mut();
             style.visuals.window_fill = surface::panel_raised();
@@ -3567,6 +3585,9 @@ impl RunesApp {
                             t("Select at least two closed paths.")
                         });
                     crate::ui::hits::record(ui, format!("path.{hit}"), item.rect);
+                    if boolean_ready && item.hovered() {
+                        boolean_hover = Some(op);
+                    }
                     if item.clicked() {
                         actions.push(Action::Boolean(op));
                         ui.close();
@@ -3674,6 +3695,9 @@ impl RunesApp {
             // The document name and its unsaved dot already stand in the
             // window title and the font header, so the bar ends here.
         });
+        if let Some(op) = boolean_hover {
+            self.editor.hover_boolean(op, ui.ctx());
+        }
         self.actions.extend(actions);
     }
 

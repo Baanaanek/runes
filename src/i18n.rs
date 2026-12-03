@@ -727,8 +727,8 @@ const DE: &[(&str, &str)] = &[
         "Der vorderste Pfad überlappt keinen der übrigen ausgewählten Pfade.",
     ),
     (
-        "The frontmost selected path, drawn last, acts on the others.",
-        "Der vorderste ausgewählte Pfad, der zuletzt gezeichnete, wirkt auf die übrigen.",
+        "The path drawn last acts on the others. Rest on a button to preview the result.",
+        "Der zuletzt gezeichnete Pfad wirkt auf die übrigen. Zeige auf eine Schaltfläche, um das Ergebnis vorab zu sehen.",
     ),
     ("closed path", "geschlossener Pfad"),
     ("closed paths", "geschlossene Pfade"),

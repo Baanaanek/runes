@@ -309,6 +309,7 @@ pub fn edit_panel(app: &mut RunesApp, ui: &mut Ui) {
             }
         });
         let mut chosen = None;
+        let mut hovered = None;
         let mut overlap_chosen = false;
         let mut fit_chosen = false;
         let mut direction_chosen = false;
@@ -348,7 +349,7 @@ pub fn edit_panel(app: &mut RunesApp, ui: &mut Ui) {
                     "exclude",
                 ),
             ] {
-                if boolean_button(
+                let button = boolean_button_response(
                     ui,
                     icon,
                     label,
@@ -356,7 +357,14 @@ pub fn edit_panel(app: &mut RunesApp, ui: &mut Ui) {
                     boolean_ready,
                     hit,
                     t("Select at least two closed paths."),
-                ) {
+                );
+                // The tooltip can take the hover from the button for a pass;
+                // the pointer still rests on it.
+                let resting = button.hovered() || ui.rect_contains_pointer(button.rect);
+                if boolean_ready && resting {
+                    hovered = Some(op);
+                }
+                if boolean_ready && button.clicked() {
                     chosen = Some(op);
                 }
             }
@@ -397,6 +405,9 @@ pub fn edit_panel(app: &mut RunesApp, ui: &mut Ui) {
                 direction_chosen = true;
             }
         });
+        if let Some(op) = hovered {
+            app.editor.hover_boolean(op, ui.ctx());
+        }
         if let Some(op) = chosen {
             app.actions.push(Action::Boolean(op));
         }
@@ -410,7 +421,7 @@ pub fn edit_panel(app: &mut RunesApp, ui: &mut Ui) {
             app.actions.push(Action::ReverseDirection);
         }
         let (hint, hint_accent): (String, bool) = if boolean_ready {
-            (t("The frontmost selected path, drawn last, acts on the others.").to_string(), false)
+            (t("The path drawn last acts on the others. Rest on a button to preview the result.").to_string(), false)
         } else if fit_ready {
             (
                 t("Selected segments get smooth Bézier handles.").to_string(),
@@ -1938,6 +1949,18 @@ pub(crate) fn command_button(
     enabled: bool,
     size: f32,
 ) -> bool {
+    let response = command_button_response(ui, icon, tooltip, hit, enabled, size);
+    enabled && response.clicked()
+}
+
+fn command_button_response(
+    ui: &mut Ui,
+    icon: Icon,
+    tooltip: &str,
+    hit: &str,
+    enabled: bool,
+    size: f32,
+) -> egui::Response {
     let (rect, response) = ui.allocate_exact_size(Vec2::splat(size), Sense::click());
     crate::ui::hits::record(ui, hit, rect);
     let active = enabled && (response.hovered() || response.has_focus());
@@ -1957,8 +1980,7 @@ pub(crate) fn command_button(
     // Lucide icons fill their whole grid; at about two thirds of the button
     // they match the weight of the labels and headings around them.
     icons::paint(ui.painter(), rect.shrink(size * 0.18), icon, color, 1.6);
-    let response = response.on_hover_text(tooltip);
-    enabled && response.clicked()
+    response.on_hover_text(tooltip)
 }
 
 /// The same break before every main section: a little air, a hairline, and
@@ -1978,12 +2000,25 @@ fn boolean_button(
     hit: &str,
     disabled_hint: &str,
 ) -> bool {
+    let response = boolean_button_response(ui, icon, label, tooltip, enabled, hit, disabled_hint);
+    enabled && response.clicked()
+}
+
+fn boolean_button_response(
+    ui: &mut Ui,
+    icon: Icon,
+    label: &str,
+    tooltip: &str,
+    enabled: bool,
+    hit: &str,
+    disabled_hint: &str,
+) -> egui::Response {
     let text = if enabled {
         format!("{label} — {tooltip}")
     } else {
         format!("{label} — {disabled_hint}")
     };
-    command_button(ui, icon, &text, &format!("boolean.{hit}"), enabled, 32.0)
+    command_button_response(ui, icon, &text, &format!("boolean.{hit}"), enabled, 32.0)
 }
 
 /// Icon that marks a layer kind in the layer list. Master layers are the

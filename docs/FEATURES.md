@@ -183,7 +183,9 @@ Anwendung (Hilfe → Handbuch).
   Vereinigen, Subtrahieren, Schnittmenge und Ausschluss ausgewählter
   geschlossener Pfade. Der vorderste ausgewählte Pfad (der zuletzt gezeichnete)
   wirkt auf die übrigen; Konturen, die er nicht erreicht – etwa der i-Punkt –,
-  behalten ihre Punkte und Kurven, Zähler bleiben Löcher. Das Ergebnis
+  behalten ihre Punkte und Kurven, Zähler bleiben Löcher. Zeigt der Mauszeiger
+  auf eine Operation, erscheint ihr Ergebnis als Vorschau auf der Zeichenfläche
+  und der wirkende Pfad wird gestrichelt umrandet. Das Ergebnis
   besteht aus normalen, voll ausgewählten Pfaden – eine Kontur je Ergebnisform,
   Löcher bleiben als gegenläufig gewundene Konturen erhalten – und lässt sich
   wie jeder andere Pfad bearbeiten. Überlappt der vorderste Pfad nichts, bleibt

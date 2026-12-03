@@ -3343,6 +3343,48 @@ fn subtract_cuts_only_where_the_frontmost_path_overlaps() {
 }
 
 #[test]
+fn resting_on_a_boolean_button_previews_without_changing_the_outline() {
+    use crate::boolean::BooleanOp;
+
+    let mut ui = Ui::new();
+    ui.open_demo();
+    ui.open_edit("A");
+    let both = with_overlapping_rectangle(&mut ui);
+    ui.app.editor.current_mut().unwrap().selection = both;
+    ui.frame();
+    ui.scroll_into_view("boolean.subtract");
+    let preview = crate::theme::ink::alpha(crate::theme::ink::accent_ink(), 150);
+    let previewed = |ui: &Ui| {
+        ui.painted().iter().any(|(_, shape)| {
+            matches!(shape, egui::Shape::Mesh(mesh)
+                if mesh.vertices.first().is_some_and(|vertex| vertex.color == preview))
+        })
+    };
+    let (canvas, _) = ui.canvas_view();
+    let away = canvas.left_top() + Vec2::new(20.0, 20.0);
+    ui.pointer_moved(away);
+    ui.frame();
+    assert!(!previewed(&ui));
+    let before = ui.layer().clone();
+
+    let button = ui.hit("boolean.subtract").center();
+    ui.pointer_moved(button);
+    ui.frame();
+    assert_eq!(
+        ui.app.editor.boolean_preview(&ui.ctx),
+        Some(BooleanOp::Subtract)
+    );
+    assert!(previewed(&ui), "the canvas paints the result");
+    assert_eq!(*ui.layer(), before, "a preview changes nothing");
+
+    ui.pointer_moved(away);
+    ui.frame();
+    ui.frame();
+    assert_eq!(ui.app.editor.boolean_preview(&ui.ctx), None, "the preview leaves with the pointer");
+    assert!(!previewed(&ui));
+}
+
+#[test]
 fn a_boolean_without_overlap_changes_nothing_and_says_why() {
     let mut ui = Ui::new();
     ui.open_demo();
