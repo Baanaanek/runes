@@ -37,7 +37,27 @@ impl ViewTransform {
     pub fn font_len(&self, len: f32) -> f32 {
         len / self.scale
     }
+
+    /// How far, in font units, a flattened outline may stray from the curve
+    /// before it looks angular in this view.
+    pub fn flatten_tolerance(&self) -> f64 {
+        SCREEN_TOLERANCE / f64::from(self.scale.abs().max(1e-6))
+    }
+
+    /// The part of the font plane that `rect` shows, with a few pixels to
+    /// spare for strokes.
+    pub fn font_area(&self, rect: Rect) -> (P, P) {
+        let rect = rect.expand(4.0);
+        let (a, b) = (self.to_font(rect.left_top()), self.to_font(rect.right_bottom()));
+        (P::new(a.x.min(b.x), a.y.min(b.y)), P::new(a.x.max(b.x), a.y.max(b.y)))
+    }
 }
+
+/// How far a drawn outline may stray from the true curve, in screen pixels.
+pub const SCREEN_TOLERANCE: f64 = 0.2;
+
+/// Most straight pieces for one curve, however far the view zooms in.
+const MAX_CURVE_STEPS: usize = 256;
 
 #[derive(Clone, Debug)]
 pub struct Contour {
@@ -110,6 +130,61 @@ pub fn flatten_path(path: &RPath, upem: f64) -> Vec<P> {
     flatten(path, upem)
 }
 
+/// Straight pieces that keep a cubic within `tolerance` of the true curve.
+///
+/// Cut at `n` equal parameter steps, a cubic strays at most |B''| / (8 n²)
+/// from its chords, and |B''| never exceeds six times the larger second
+/// difference of the control points.
+fn curve_steps([p0, p1, p2, p3]: [P; 4], tolerance: f64) -> usize {
+    let bend = p0.sub(p1.mul(2.0)).add(p2).len().max(p1.sub(p2.mul(2.0)).add(p3).len());
+    let steps = (0.75 * bend / tolerance.max(1e-9)).sqrt().ceil();
+    if steps.is_finite() {
+        (steps as usize).clamp(1, MAX_CURVE_STEPS)
+    } else {
+        MAX_CURVE_STEPS
+    }
+}
+
+fn cubic_at([p0, p1, p2, p3]: [P; 4], t: f64) -> P {
+    let mt = 1.0 - t;
+    p0.mul(mt * mt * mt)
+        .add(p1.mul(3.0 * mt * mt * t))
+        .add(p2.mul(3.0 * mt * t * t))
+        .add(p3.mul(t * t * t))
+}
+
+/// Flattens a path so the polyline stays within `tolerance` font units of the
+/// curve. A curve whose control points all lie outside `area` becomes its
+/// chord: chord and curve both stay inside the control hull, so nothing
+/// within `area` changes.
+pub fn flatten_within(path: &RPath, tolerance: f64, area: Option<(P, P)>) -> Vec<P> {
+    let Some(first) = path.nodes.first() else {
+        return Vec::new();
+    };
+    let mut points = vec![first.pos];
+    for (a, b) in path.segments() {
+        let controls = path.segment_points(a, b);
+        let hidden = area.is_some_and(|(min, max)| {
+            controls.iter().all(|p| p.x < min.x)
+                || controls.iter().all(|p| p.x > max.x)
+                || controls.iter().all(|p| p.y < min.y)
+                || controls.iter().all(|p| p.y > max.y)
+        });
+        let steps = if hidden || path.is_line_segment(a, b) {
+            1
+        } else {
+            curve_steps(controls, tolerance)
+        };
+        points.extend((1..=steps).map(|i| cubic_at(controls, i as f64 / steps as f64)));
+    }
+    points
+}
+
+/// Flattens a path just finely enough to look smooth where `clip` shows it.
+pub fn flatten_for_view(path: &RPath, view: &ViewTransform, clip: Rect) -> Vec<P> {
+    flatten_within(path, view.flatten_tolerance(), Some(view.font_area(clip)))
+}
+
 pub fn point_in_polygon(pt: P, poly: &[P]) -> bool {
     let mut inside = false;
     let n = poly.len();
@@ -132,13 +207,17 @@ pub fn point_in_polygon(pt: P, poly: &[P]) -> bool {
     inside
 }
 
-/// Flattens all shapes of a layer including components.
-pub fn layer_contours(font: &Font, layer: &Layer, master: usize) -> Vec<Contour> {
-    let mut out: Vec<Contour> = font
-        .placed_paths(layer, master)
+/// Flattens every shape of a layer, components included, without nesting.
+fn flat_contours(
+    font: &Font,
+    layer: &Layer,
+    master: usize,
+    flatten: impl Fn(&RPath) -> Vec<P>,
+) -> Vec<Contour> {
+    font.placed_paths(layer, master)
         .into_iter()
         .filter_map(|placed| {
-            let points = flatten(&placed.path, font.units_per_em);
+            let points = flatten(&placed.path);
             (points.len() >= 2).then(|| Contour {
                 points,
                 closed: placed.path.closed,
@@ -147,7 +226,25 @@ pub fn layer_contours(font: &Font, layer: &Layer, master: usize) -> Vec<Contour>
                 from_component: placed.from_component,
             })
         })
-        .collect();
+        .collect()
+}
+
+/// A layer's contours for painting in `view`: smooth at any zoom where `clip`
+/// shows them. Painting uses the winding rule, so the nesting depth is left
+/// at zero.
+pub fn view_contours(
+    font: &Font,
+    layer: &Layer,
+    master: usize,
+    view: &ViewTransform,
+    clip: Rect,
+) -> Vec<Contour> {
+    flat_contours(font, layer, master, |path| flatten_for_view(path, view, clip))
+}
+
+/// Flattens all shapes of a layer including components.
+pub fn layer_contours(font: &Font, layer: &Layer, master: usize) -> Vec<Contour> {
+    let mut out = flat_contours(font, layer, master, |path| flatten(path, font.units_per_em));
     // Nesting depth against every other closed contour.
     let closed_indices: Vec<usize> = out
         .iter()
@@ -505,12 +602,12 @@ pub fn draw_rune(
         if layer.mask {
             continue;
         }
-        let contours = layer_contours(font, layer, master);
+        let contours = view_contours(font, layer, master, view, painter.clip_rect());
         let masks: Vec<Vec<Vec<Pos2>>> = stack[index + 1..]
             .iter()
             .filter(|l| l.mask)
             .map(|mask| {
-                let mask_contours = layer_contours(font, mask, master);
+                let mask_contours = view_contours(font, mask, master, view, painter.clip_rect());
                 screen_polygons(view, &mask_contours)
             })
             .collect();
@@ -538,7 +635,7 @@ pub fn draw_rune_master(
     let Some(layer) = rune.master_layer(master) else {
         return;
     };
-    let contours = layer_contours(font, layer, master);
+    let contours = view_contours(font, layer, master, view, painter.clip_rect());
     draw_outlines_masked(painter, view, &contours, &[], fill, None);
 }
 
@@ -811,6 +908,59 @@ mod tests {
         for corner in corners {
             assert!(points.iter().any(|p| p.dist(corner) < 1e-6), "{corner:?} in {points:?}");
         }
+    }
+
+    /// Largest distance from the true curve to the polyline, in font units.
+    fn worst_deviation(path: &RPath, points: &[P]) -> f64 {
+        let to_polyline = |p: P| {
+            points
+                .windows(2)
+                .map(|pair| {
+                    let (a, b) = (pair[0], pair[1]);
+                    let ab = b.sub(a);
+                    let t = (p.sub(a).x * ab.x + p.sub(a).y * ab.y) / ab.len().powi(2).max(1e-12);
+                    p.dist(a.lerp(b, t.clamp(0.0, 1.0)))
+                })
+                .fold(f64::INFINITY, f64::min)
+        };
+        path.segments()
+            .into_iter()
+            .flat_map(|(a, b)| (0..=2000).map(move |i| path.point_at(a, b, i as f64 / 2000.0)))
+            .map(to_polyline)
+            .fold(0.0, f64::max)
+    }
+
+    #[test]
+    fn curves_stay_smooth_on_screen_at_every_zoom() {
+        // A bowl like the one of an "a", a tight S-bend and a long flat curve.
+        let mut bend = RPath::new(
+            vec![
+                Node::curve(P::new(0.0, 0.0), P::ZERO, P::new(400.0, 0.0)),
+                Node::curve(P::new(100.0, 300.0), P::new(-400.0, 0.0), P::ZERO),
+            ],
+            false,
+        );
+        bend.nodes.push(Node::curve(P::new(700.0, 20.0), P::new(-10.0, 300.0), P::ZERO));
+        let paths = [RPath::ellipse(250.0, 250.0, 230.0, 260.0), bend];
+        for scale in [0.03_f32, 0.08, 0.5, 2.0, 12.0] {
+            let view = ViewTransform::new(Pos2::ZERO, scale);
+            for path in &paths {
+                let points = flatten_within(path, view.flatten_tolerance(), None);
+                let pixels = worst_deviation(path, &points) * f64::from(scale);
+                assert!(pixels <= SCREEN_TOLERANCE, "{pixels} px at scale {scale}");
+            }
+        }
+        // Small views stay cheap: a grid tile needs only a few points per curve.
+        let tile = ViewTransform::new(Pos2::ZERO, 0.06);
+        let points = flatten_within(&paths[0], tile.flatten_tolerance(), None);
+        assert!(points.len() <= 4 * 12, "{}", points.len());
+        // Extreme zoom caps every curve, and curves out of sight are chords.
+        let huge = ViewTransform::new(Pos2::ZERO, 1000.0);
+        let points = flatten_within(&paths[0], huge.flatten_tolerance(), None);
+        assert!(points.len() <= 4 * MAX_CURVE_STEPS + 1);
+        let corner = (P::new(400.0, 400.0), P::new(500.0, 500.0));
+        let points = flatten_within(&paths[0], huge.flatten_tolerance(), Some(corner));
+        assert!(points.len() <= MAX_CURVE_STEPS + 4, "{}", points.len());
     }
 
     #[test]

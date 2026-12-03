@@ -2010,6 +2010,7 @@ fn interpolation_preview_card(
             Stroke::new(1.0_f32, surface::border_soft()),
         );
     }
+    let contours = crate::render::view_contours(font, layer, master, &view, rect);
     crate::render::draw_outlines(ui.painter(), &view, &contours, ink::text_strong(), None);
 }
 

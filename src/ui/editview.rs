@@ -548,12 +548,13 @@ fn draw_canvas(
         if other.mask {
             continue;
         }
-        let contours = render::layer_contours(font, other, master);
+        let contours = render::view_contours(font, other, master, &view, clip.clip_rect());
         let masks: Vec<Vec<Vec<Pos2>>> = stack[index + 1..]
             .iter()
             .filter(|l| l.mask)
             .map(|mask| {
-                let mask_contours = render::layer_contours(font, mask, master);
+                let mask_contours =
+                    render::view_contours(font, mask, master, &view, clip.clip_rect());
                 render::screen_polygons(&view, &mask_contours)
             })
             .collect();
@@ -585,7 +586,7 @@ fn draw_canvas(
     }
     // Mask shapes stay editable: show them as a dashed accent guide.
     for mask in stack.iter().filter(|l| l.mask) {
-        let contours = render::layer_contours(font, mask, master);
+        let contours = render::view_contours(font, mask, master, &view, clip.clip_rect());
         let guide = ink::alpha(ink::accent_ink(), 26);
         render::draw_outlines_masked(&clip, &view, &contours, &[], guide, None);
         for contour in &contours {
@@ -950,7 +951,7 @@ fn draw_selected_components(
 ) {
     for (shape, _) in selection {
         for path in font.component_paths(layer, *shape, master).unwrap_or_default() {
-            let points = render::flatten_path(&path, font.units_per_em);
+            let points = render::flatten_for_view(&path, view, painter.clip_rect());
             painter.add(egui::Shape::line(
                 points.iter().map(|point| view.to_screen(*point)).collect(),
                 Stroke::new(1.8_f32, ink::accent_dark()),
@@ -1003,7 +1004,7 @@ fn draw_tool_preview(
                 vec![last.clone(), crate::model::Node::corner(target.x, target.y)],
                 false,
             );
-            let points = render::flatten_path(&next, doc.font.units_per_em);
+            let points = render::flatten_for_view(&next, view, painter.clip_rect());
             painter.add(egui::Shape::line(
                 points.iter().map(|point| view.to_screen(*point)).collect(),
                 Stroke::new(1.2_f32, accent.linear_multiply(0.7)),
