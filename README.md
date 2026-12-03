@@ -89,9 +89,11 @@ Voraussetzung ist Rust 1.82 oder neuer (`rust-version` in `Cargo.toml`).
 cargo build --release   # target/release/runes(.exe)
 ```
 
-Der Windows-Installer entsteht mit Inno Setup 6:
+Der Windows-Installer ist für x64 und entsteht mit Inno Setup 6. Das Ziel
+steht ausdrücklich dabei, damit auch ein ARM64-Rechner eine x64-Datei baut:
 
 ```bat
+cargo build --release --target x86_64-pc-windows-msvc
 "%LOCALAPPDATA%\Programs\Inno Setup 6\ISCC.exe" installer\runes.iss
 ```
 
