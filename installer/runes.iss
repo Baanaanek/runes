@@ -1,7 +1,11 @@
 ; Runes installer. Build the release binary first:
-;   cargo build --release
+;   cargo build --release --target x86_64-pc-windows-msvc
 ; then compile this file with Inno Setup 6:
 ;   "%LOCALAPPDATA%\Programs\Inno Setup 6\ISCC.exe" installer\runes.iss
+;
+; The target is spelled out: a plain `cargo build --release` on an ARM64
+; machine yields an ARM64 binary, which the x64-only setup below would ship
+; to PCs that cannot run it.
 ;
 ; The AppId is deliberately stable: installing a newer setup over an existing
 ; Runes installation updates that installation in place.
@@ -48,7 +52,7 @@ Name: "english"; MessagesFile: "compiler:Default.isl"
 Name: "desktopicon"; Description: "{cm:CreateDesktopIcon}"; GroupDescription: "{cm:AdditionalIcons}"; Flags: unchecked
 
 [Files]
-Source: "..\target\release\{#AppExe}"; DestDir: "{app}"; Flags: ignoreversion
+Source: "..\target\x86_64-pc-windows-msvc\release\{#AppExe}"; DestDir: "{app}"; Flags: ignoreversion
 Source: "..\README.md"; DestDir: "{app}"; Flags: ignoreversion isreadme
 Source: "..\LICENSE"; DestDir: "{app}"; Flags: ignoreversion
 
