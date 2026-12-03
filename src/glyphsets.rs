@@ -326,10 +326,46 @@ fn greek() -> Vec<Entry> {
         "omega",
     ];
     let mut v = Vec::new();
-    for (i, name) in upper.iter().enumerate() {
-        v.push(es(0x391 + i as u32, name, Category::Letter, "Greek"));
-        v.push(es(0x3B1 + i as u32, lower[i], Category::Letter, "Greek"));
+    // U+03A2 is unassigned: the capitals skip it, while the lowercase run has
+    // final sigma in that place and so one letter more.
+    let capitals = (0x391..=0x3A9u32).filter(|cp| *cp != 0x3A2);
+    for (cp, name) in capitals.zip(upper) {
+        v.push(es(cp, name, Category::Letter, "Greek"));
     }
+    for (cp, name) in (0x3B1..=0x3C9u32).zip(lower) {
+        v.push(es(cp, name, Category::Letter, "Greek"));
+    }
+    // Accented letters of monotonic Greek, named as in Glyphs.
+    let accented: [(u32, &str); 20] = [
+        (0x386, "Alphatonos"),
+        (0x388, "Epsilontonos"),
+        (0x389, "Etatonos"),
+        (0x38A, "Iotatonos"),
+        (0x38C, "Omicrontonos"),
+        (0x38E, "Upsilontonos"),
+        (0x38F, "Omegatonos"),
+        (0x390, "iotadieresistonos"),
+        (0x3AA, "Iotadieresis"),
+        (0x3AB, "Upsilondieresis"),
+        (0x3AC, "alphatonos"),
+        (0x3AD, "epsilontonos"),
+        (0x3AE, "etatonos"),
+        (0x3AF, "iotatonos"),
+        (0x3B0, "upsilondieresistonos"),
+        (0x3CA, "iotadieresis"),
+        (0x3CB, "upsilondieresis"),
+        (0x3CC, "omicrontonos"),
+        (0x3CD, "upsilontonos"),
+        (0x3CE, "omegatonos"),
+    ];
+    for (cp, name) in accented {
+        v.push(es(cp, name, Category::Letter, "Greek"));
+    }
+    for (cp, name) in [(0x384, "tonos"), (0x385, "tonosdieresis")] {
+        v.push(Entry { sub_category: "Spacing", ..es(cp, name, Category::Mark, "Greek") });
+    }
+    v.push(es(0x37E, "question-greek", Category::Punctuation, "Greek"));
+    v.push(es(0x387, "anoteleia", Category::Punctuation, "Greek"));
     v.sort_by_key(|x| x.cp);
     v
 }
@@ -857,6 +893,23 @@ mod tests {
             .into_iter()
             .find(|entry| entry.cp == cp)
             .unwrap_or_else(|| panic!("missing U+{cp:04X} in {id}"))
+    }
+
+    #[test]
+    fn greek_letters_sit_on_their_own_code_points() {
+        let greek = set("greek");
+        assert!(greek.entries.iter().all(|entry| entry.cp != 0x3A2), "U+03A2 is unassigned");
+        assert_eq!(entry("greek", 0x3A1).name, "Rho");
+        assert_eq!(entry("greek", 0x3A3).name, "Sigma");
+        assert_eq!(entry("greek", 0x3A9).name, "Omega");
+        assert_eq!(entry("greek", 0x3C2).name, "sigmafinal");
+        assert_eq!(entry("greek", 0x3C3).name, "sigma");
+        assert_eq!(entry("greek", 0x3C9).name, "omega");
+        assert_eq!(entry("greek", 0x3AC).name, "alphatonos");
+        assert_eq!(entry("greek", 0x384).category, Category::Mark);
+        let names: std::collections::HashSet<&str> =
+            greek.entries.iter().map(|entry| entry.name.as_str()).collect();
+        assert_eq!(names.len(), greek.count());
     }
 
     #[test]
