@@ -681,17 +681,26 @@ pub fn show(app: &mut RunesApp, ctx: &egui::Context) {
                         .color(ink::faint()),
                     );
                     ui.add_space(theme::space::XL);
+                    let save_label = if opening {
+                        t("Save and Open")
+                    } else if quitting {
+                        t("Save and Quit")
+                    } else {
+                        t("Save and Continue")
+                    };
+                    // Longer labels, as in German, widen the dialog instead of
+                    // pushing Cancel on top of Discard.
+                    let row = widgets::button_width(ui, save_label)
+                        + widgets::button_width(ui, t("Discard"))
+                        + widgets::button_width(ui, t("Cancel"))
+                        + 2.0 * theme::space::SM
+                        + theme::space::XL;
+                    ui.set_min_width(row);
                     ui.horizontal(|ui| {
                         ui.spacing_mut().item_spacing.x = theme::space::SM;
                         if widgets::button(
                             ui,
-                            if opening {
-                                t("Save and Open")
-                            } else if quitting {
-                                t("Save and Quit")
-                            } else {
-                                t("Save and Continue")
-                            },
+                            save_label,
                             widgets::ButtonKind::Primary,
                         )
                         .clicked()

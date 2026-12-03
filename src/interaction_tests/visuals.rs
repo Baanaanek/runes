@@ -463,3 +463,81 @@ fn a_status_toast_keeps_a_short_message_on_one_line() {
     let text = ui.text(long);
     assert!(text.rect.width() <= 521.0, "long messages wrap: {:?}", text.rect);
 }
+
+/// The buttons of the unsaved-changes dialog stand side by side and never on
+/// top of each other, for every reason the dialog asks and in both languages.
+#[test]
+fn unsaved_changes_buttons_stand_apart_in_one_row() {
+    use crate::app::PendingAction;
+    use crate::i18n::{set_lang, t, Lang};
+    for lang in [Lang::De, Lang::En] {
+        for quitting in [true, false] {
+            set_lang(lang);
+            let mut ui = Ui::new();
+            set_lang(lang);
+            ui.open_demo();
+            ui.app.doc.as_mut().unwrap().touch();
+            ui.app.pending_action = Some(if quitting { PendingAction::Quit } else { PendingAction::CloseDocument });
+            ui.app.modal = Modal::UnsavedChanges;
+            ui.settle();
+            let save = ui.hit(t(if quitting { "Save and Quit" } else { "Save and Continue" }));
+            let discard = ui.hit(t("Discard"));
+            let cancel = ui.hit(t("Cancel"));
+            let rects = [save, discard, cancel];
+            for (index, a) in rects.iter().enumerate() {
+                for b in &rects[index + 1..] {
+                    assert!(!a.intersects(b.shrink(0.5)), "{lang:?}: {a:?} overlaps {b:?}");
+                    assert!((a.center().y - b.center().y).abs() < 1.0, "{lang:?}: one row {a:?} {b:?}");
+                }
+            }
+            assert!(save.right() < discard.left() && discard.right() < cancel.left());
+        }
+    }
+    set_lang(Lang::De);
+}
+
+/// No dialog lays texts or buttons on top of each other, in German, whose
+/// labels run longest, and in a small window as well as a large one.
+#[test]
+fn dialog_texts_never_lie_on_top_of_each_other() {
+    let dialogs: [(&str, Action); 7] = [
+        ("font info", Action::FontInfo),
+        ("export", Action::ExportFont),
+        ("preferences", Action::Preferences),
+        ("plug-ins", Action::Plugins),
+        ("handbook", Action::Handbook),
+        ("about", Action::About),
+        ("shortcuts", Action::Shortcuts),
+    ];
+    let mut problems = Vec::new();
+    for screen in [SCREEN, Vec2::new(1024.0, 680.0)] {
+        for (name, action) in dialogs.clone() {
+            let mut ui = Ui::new();
+            ui.screen = screen;
+            ui.open_demo();
+            ui.settle();
+            let behind: Vec<(String, Rect)> =
+                ui.texts().into_iter().map(|text| (text.text, text.rect)).collect();
+            ui.app.actions.push(action);
+            ui.settle();
+            let texts: Vec<PaintedText> = ui
+                .texts()
+                .into_iter()
+                .filter(|text| text.visible.is_positive() && !text.text.trim().is_empty())
+                .filter(|text| !behind.contains(&(text.text.clone(), text.rect)))
+                .collect();
+            assert!(texts.len() > 3, "{name}: the dialog shows its texts");
+            for (index, a) in texts.iter().enumerate() {
+                for b in &texts[index + 1..] {
+                    if a.visible.shrink(1.0).intersects(b.visible.shrink(1.0)) {
+                        problems.push(format!(
+                            "{name} at {screen:?}: {:?} {:?} / {:?} {:?}",
+                            a.text, a.visible, b.text, b.visible
+                        ));
+                    }
+                }
+            }
+        }
+    }
+    assert!(problems.is_empty(), "{}", problems.join("\n"));
+}

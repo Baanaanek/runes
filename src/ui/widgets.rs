@@ -19,6 +19,13 @@ pub fn button(ui: &mut Ui, label: &str, kind: ButtonKind) -> Response {
     button_enabled(ui, label, kind, true)
 }
 
+/// Width that `button` takes for `label`, to make room for a row of them.
+pub fn button_width(ui: &Ui, label: &str) -> f32 {
+    let font = crate::theme::font_medium(type_scale::BUTTON);
+    let galley = ui.painter().layout_no_wrap(label.to_string(), font, ink::text());
+    galley.size().x + 2.0 * space::XL
+}
+
 pub fn button_enabled(ui: &mut Ui, label: &str, kind: ButtonKind, enabled: bool) -> Response {
     let font = crate::theme::font_medium(type_scale::BUTTON);
     let galley = ui
