@@ -606,12 +606,19 @@ pub fn checkbox(ui: &mut Ui, value: &mut bool, label: &str) -> Response {
         Pos2::new(rect.left(), rect.center().y - 7.5),
         Vec2::splat(15.0),
     );
-    let fill = if *value {
-        ink::accent_dark()
+    if *value {
+        ui.painter().rect_filled(box_rect, Radius::SM, ink::accent_dark());
     } else {
-        surface::field()
-    };
-    ui.painter().rect_filled(box_rect, Radius::SM, fill);
+        // Framed like the input fields, so the empty box shows on every
+        // surface, cards included.
+        ui.painter().rect(
+            box_rect,
+            Radius::SM,
+            surface::panel_raised(),
+            Stroke::new(1.0_f32, surface::border()),
+            egui::StrokeKind::Inside,
+        );
+    }
     if *value {
         icons::paint(
             ui.painter(),
