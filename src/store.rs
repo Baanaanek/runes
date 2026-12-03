@@ -51,6 +51,11 @@ pub struct Preferences {
     /// Full editor or the reduced Runes Lite workspace.
     #[serde(default)]
     pub workspace: WorkspaceMode,
+    /// Whether the side panels of the font and edit views are shown.
+    #[serde(default = "default_true")]
+    pub show_sidebar: bool,
+    #[serde(default = "default_true")]
+    pub show_inspector: bool,
     /// Whether preferences may touch the disk. Only `load` turns this on, so
     /// preferences built in tests never overwrite the user's file.
     #[serde(skip)]
@@ -77,6 +82,8 @@ impl Default for Preferences {
             language: crate::i18n::Lang::De,
             appearance: crate::theme::Appearance::Light,
             workspace: WorkspaceMode::Runes,
+            show_sidebar: true,
+            show_inspector: true,
             persist: false,
             dir: None,
         }

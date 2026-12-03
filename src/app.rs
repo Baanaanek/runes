@@ -519,6 +519,8 @@ impl RunesApp {
             // The capture overrides appearance and workspace; none of that
             // may end up in the user's preferences.
             app.prefs.persist = false;
+            app.show_sidebar = true;
+            app.show_inspector = true;
             app.forced_quit = true;
             app.prefs.appearance = match std::env::var("RUNES_APPEARANCE").as_deref() {
                 Ok("dark") => theme::Appearance::Dark,
@@ -557,6 +559,7 @@ impl RunesApp {
 
     fn build(prefs: Preferences, screenshot_path: Option<PathBuf>) -> Self {
         crate::i18n::set_lang(prefs.language);
+        let (show_sidebar, show_inspector) = (prefs.show_sidebar, prefs.show_inspector);
         Self {
             prefs,
             doc: None,
@@ -571,8 +574,8 @@ impl RunesApp {
             recent_fonts: HashMap::new(),
             background_images: crate::background::ImageCache::default(),
             actions: Vec::new(),
-            show_sidebar: true,
-            show_inspector: true,
+            show_sidebar,
+            show_inspector,
             pending_action: None,
             screenshot_scroll_inspector: std::env::var("RUNES_SCROLL")
                 .ok()
@@ -3873,6 +3876,14 @@ impl RunesApp {
             .unwrap_or_else(|| t("Runes").to_string());
         ctx.send_viewport_cmd(egui::ViewportCommand::Title(window_title));
         theme::set_dark(ctx, self.prefs.appearance.is_dark(ctx));
+        // Panel toggles in the views and menus change the fields; keep them.
+        if (self.show_sidebar, self.show_inspector)
+            != (self.prefs.show_sidebar, self.prefs.show_inspector)
+        {
+            self.prefs.show_sidebar = self.show_sidebar;
+            self.prefs.show_inspector = self.show_inspector;
+            self.prefs.save();
+        }
         if self.icon_gallery {
             self.show_icon_gallery(ctx);
             self.handle_screenshot(ctx);

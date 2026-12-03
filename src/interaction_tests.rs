@@ -6036,3 +6036,26 @@ fn recent_documents_survive_a_restart_open_from_the_start_window_and_drop_missin
     assert_eq!(names, ["Recent Source"]);
     let _ = std::fs::remove_dir_all(&dir);
 }
+
+#[test]
+fn hidden_panels_stay_hidden_after_a_restart() {
+    let dir = std::env::temp_dir().join(format!(
+        "runes-panels-ui-{}-{}",
+        std::process::id(),
+        crate::store::now_secs()
+    ));
+    let _ = std::fs::remove_dir_all(&dir);
+    let mut ui = Ui::new();
+    ui.app.prefs = Preferences::load_from(&dir);
+    ui.open_demo();
+    ui.click(crate::i18n::t("Toggle Sidebar"));
+    ui.click(crate::i18n::t("Toggle Inspector"));
+    assert!(!ui.app.show_sidebar && !ui.app.show_inspector);
+
+    let restarted = Preferences::load_from(&dir);
+    assert!(!restarted.show_sidebar && !restarted.show_inspector);
+    let ctx = egui::Context::default();
+    let app = RunesApp::headless(&ctx, restarted);
+    assert!(!app.show_sidebar && !app.show_inspector);
+    let _ = std::fs::remove_dir_all(&dir);
+}
