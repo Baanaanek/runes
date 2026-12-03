@@ -4,7 +4,7 @@
 //! editors: categories first, writing systems second. Each row opens to show
 //! the other axis, so a category can be narrowed to one script and the other
 //! way round. The grid draws undrawn runes as ghost letters from the bundled
-//! sans-serif UI face.
+//! sans-serif UI face, and emoji from the bundled Noto Emoji face.
 
 use std::collections::{BTreeMap, HashMap, HashSet};
 
@@ -829,6 +829,23 @@ pub fn ghost_char(name: &str, unicode: Option<u32>) -> Option<char> {
         .or_else(|| name.chars().find(|c| !c.is_whitespace()))
 }
 
+/// Whether a rune is an emoji and its ghost uses the Noto Emoji face.
+pub fn is_emoji_rune(rune: &Rune) -> bool {
+    rune.sub_category == crate::glyphsets::EMOJI
+        || rune.unicode.is_some_and(crate::glyphsets::is_emoji)
+}
+
+/// The face for a ghost letter: Noto Emoji for emoji runes, the interface
+/// face for everything else. Emoji newer than the bundled face get no ghost
+/// instead of a replacement box.
+fn ghost_font(ui: &Ui, rune: &Rune, ghost: char, size: f32) -> Option<egui::FontId> {
+    if !is_emoji_rune(rune) {
+        return Some(theme::font(size));
+    }
+    let font = theme::font_emoji(size);
+    ui.fonts(|fonts| fonts.has_glyph(&font, ghost)).then_some(font)
+}
+
 /// Filtered and ordered rune ids for the current view.
 /// How far a rune is, for the filter in the sidebar.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -1214,15 +1231,18 @@ fn cell_widget(
         } else {
             render::draw_rune(ui.painter(), font, rune, master, &view, on_fill);
         }
-    } else if let Some(ghost) = ghost_char(&rune.name, rune.unicode) {
-        // Undrawn runes show the letter from the bundled sans-serif UI face,
-        // very light, so the grid still reads as an alphabet.
+    } else if let Some((ghost, font)) = ghost_char(&rune.name, rune.unicode).and_then(|ghost| {
         let ghost_size = (size.y * 0.42).clamp(14.0, 42.0);
+        ghost_font(ui, rune, ghost, ghost_size).map(|font| (ghost, font))
+    }) {
+        // Undrawn runes show the letter from the bundled sans-serif UI face,
+        // emoji from Noto Emoji, very light, so the grid still reads as an
+        // alphabet.
         ui.painter().text(
             glyph_area.center() + Vec2::new(0.0, 2.0),
             Align2::CENTER_CENTER,
             ghost.to_string(),
-            theme::font(ghost_size),
+            font,
             if selected {
                 surface::overlay(120)
             } else {
@@ -1353,12 +1373,15 @@ fn list(app: &mut RunesApp, ui: &mut Ui) {
                     Vec2::splat(22.0),
                 );
                 if rune.master_layer(master).map(|l| l.shapes.is_empty()).unwrap_or(true) {
-                    if let Some(ghost) = ghost_char(&rune.name, rune.unicode) {
+                    let ghost = ghost_char(&rune.name, rune.unicode).and_then(|ghost| {
+                        ghost_font(ui, rune, ghost, 14.0).map(|font| (ghost, font))
+                    });
+                    if let Some((ghost, font)) = ghost {
                         ui.painter().text(
                             glyph_rect.center(),
                             Align2::CENTER_CENTER,
                             ghost.to_string(),
-                            theme::font(14.0),
+                            font,
                             if is_selected { muted } else { ink::grid_ghost() },
                         );
                     }

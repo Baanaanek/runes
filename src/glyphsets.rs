@@ -5,6 +5,7 @@
 
 use crate::model::{Category, Font, Layer, Rune};
 
+mod emoji;
 mod tables;
 
 #[derive(Clone)]
@@ -417,20 +418,42 @@ fn generated(start: u32, end: u32, category: Category, script: &'static str) -> 
         .collect()
 }
 
-fn emoji() -> Vec<Entry> {
-    const ITEMS: &[(u32, &str)] = &[
-        (0x1F600, "grinningFace"),
-        (0x1F60A, "smilingFace"),
-        (0x1F914, "thinkingFace"),
-        (0x1F44D, "thumbsUp"),
-        (0x1F525, "fire"),
-        (0x1F680, "rocket"),
-        (0x1F4A1, "lightBulb"),
-        (0x1F3A8, "artistPalette"),
-    ];
-    ITEMS
+/// Emoji share no script, like in Glyphs; the subcategory keeps them
+/// together in the sidebar and selects the emoji face for ghost letters.
+fn emoji_entries(items: &[(u32, &str)]) -> Vec<Entry> {
+    items
         .iter()
-        .map(|(cp, name)| e(*cp, *name, Category::Symbol))
+        .map(|(cp, name)| Entry {
+            cp: *cp,
+            name: name.to_string(),
+            category: Category::Symbol,
+            sub_category: EMOJI,
+            script: "",
+        })
+        .collect()
+}
+
+/// Subcategory of every emoji rune.
+pub const EMOJI: &str = "Emoji";
+
+/// The emoji groups of Unicode, each as its own rune set.
+const EMOJI_GROUPS: [(&str, &str, &str, &[(u32, &str)]); 10] = [
+    ("emoji-smileys", "Smileys & Emotion", "Faces, hearts and emotions", emoji::SMILEYS),
+    ("emoji-people", "People & Body", "Hands, gestures and people", emoji::PEOPLE),
+    ("emoji-components", "Emoji Components", "Skin tones and hair styles", emoji::COMPONENTS),
+    ("emoji-animals", "Animals & Nature", "Animals, plants and weather", emoji::ANIMALS),
+    ("emoji-food", "Food & Drink", "Fruit, dishes and drinks", emoji::FOOD),
+    ("emoji-travel", "Travel & Places", "Buildings, vehicles, sky and time", emoji::TRAVEL),
+    ("emoji-activities", "Activities", "Sports, games and celebrations", emoji::ACTIVITIES),
+    ("emoji-objects", "Objects", "Clothing, tools, music and office", emoji::OBJECTS),
+    ("emoji-symbols", "Emoji Symbols", "Signs, arrows and geometric emoji", emoji::SYMBOLS),
+    ("emoji-flags", "Flags", "Flags and regional indicator letters", emoji::FLAGS),
+];
+
+fn emoji_all() -> Vec<Entry> {
+    EMOJI_GROUPS
+        .iter()
+        .flat_map(|(_, _, _, items)| emoji_entries(items))
         .collect()
 }
 
@@ -589,14 +612,34 @@ pub fn all_sets() -> Vec<RuneSet> {
             description: "Squares, circles and polygons",
             entries: generated(0x25A0, 0x25FF, Category::Symbol, ""),
         },
-        RuneSet {
-            id: "emoji",
-            name: "Emoji",
-            script: "Common",
-            description: "Colour emoji samples",
-            entries: emoji(),
-        },
     ]
+    .into_iter()
+    .chain(std::iter::once(RuneSet {
+        id: "emoji",
+        name: "All Emoji",
+        script: "Emoji",
+        description: "Every emoji that is a single character",
+        entries: emoji_all(),
+    }))
+    .chain(
+        EMOJI_GROUPS
+            .iter()
+            .map(|&(id, name, description, items)| RuneSet {
+                id,
+                name,
+                script: "Emoji",
+                description,
+                entries: emoji_entries(items),
+            }),
+    )
+    .collect()
+}
+
+/// Whether a code point is an emoji of the built-in sets. Shared symbols that
+/// are also emoji, such as the copyright sign, count only when no other set
+/// claims them first.
+pub fn is_emoji(cp: u32) -> bool {
+    glyph_info(cp).is_some_and(|info| info.sub_category == EMOJI)
 }
 
 pub fn set_by_id(id: &str) -> Option<RuneSet> {
@@ -727,6 +770,59 @@ mod tests {
                 );
             }
         }
+    }
+
+    #[test]
+    fn emoji_sets_hold_every_single_character_emoji() {
+        let all = set("emoji");
+        assert_eq!(all.script, "Emoji");
+        assert_eq!(all.count(), 1435, "Emoji 18.0 single code points and regional indicators");
+        assert!(all.entries.iter().all(|entry| entry.category == Category::Symbol
+            && entry.sub_category == EMOJI
+            && entry.script.is_empty()));
+        // Sequences never end up as one rune.
+        assert!(all
+            .entries
+            .iter()
+            .all(|entry| entry.cp != 0xFE0F && entry.cp != 0x200D && entry.cp != 0x20E3));
+        assert_eq!(entry("emoji", 0x1F600).name, "grinningFace");
+        assert_eq!(entry("emoji", 0x1F44D).name, "thumbsUp");
+        assert_eq!(entry("emoji-smileys", 0x2764).name, "redHeart");
+        assert_eq!(entry("emoji-people", 0x1F44B).name, "wavingHand");
+        assert_eq!(entry("emoji-components", 0x1F3FB).name, "lightSkinTone");
+        assert_eq!(entry("emoji-flags", 0x1F3C1).name, "chequeredFlag");
+        assert_eq!(entry("emoji-flags", 0x1F1E9).name, "regionalIndicatorD");
+        assert_eq!(entry("emoji-symbols", 0x2122).name, "trademark");
+
+        // The groups split the complete set without overlap.
+        let groups: Vec<RuneSet> = all_sets()
+            .into_iter()
+            .filter(|set| set.script == "Emoji" && set.id != "emoji")
+            .collect();
+        assert_eq!(groups.len(), 10);
+        assert_eq!(groups.iter().map(RuneSet::count).sum::<usize>(), all.count());
+
+        // Emoji runes stay emoji; shared symbols keep their own sets' data.
+        assert!(is_emoji(0x1F680));
+        assert!(!is_emoji(0x00A9), "the copyright sign belongs to Latin-1 first");
+        assert!(!is_emoji(0x41));
+    }
+
+    #[test]
+    fn emoji_names_do_not_clash_with_other_sets() {
+        let mut names: std::collections::HashMap<String, u32> = std::collections::HashMap::new();
+        for set in all_sets().into_iter().filter(|set| set.script != "Emoji") {
+            for entry in set.entries {
+                names.entry(entry.name).or_insert(entry.cp);
+            }
+        }
+        let clashes: Vec<String> = set("emoji")
+            .entries
+            .into_iter()
+            .filter(|entry| names.get(&entry.name).is_some_and(|cp| *cp != entry.cp))
+            .map(|entry| format!("{} U+{:04X}", entry.name, entry.cp))
+            .collect();
+        assert!(clashes.is_empty(), "names used for two characters: {clashes:?}");
     }
 
     #[test]

@@ -649,6 +649,15 @@ pub fn font_bold(size: f32) -> FontId {
     FontId::new(size, family_bold())
 }
 
+/// The monochrome Noto Emoji face, used for emoji ghost letters and previews.
+pub fn family_emoji() -> FontFamily {
+    FontFamily::Name("emoji".into())
+}
+
+pub fn font_emoji(size: f32) -> FontId {
+    FontId::new(size, family_emoji())
+}
+
 /// Installs the bundled Inter family and the fixed light style. Inter is
 /// embedded so the same typography is available on Windows and Debian.
 pub fn install(ctx: &egui::Context) {
@@ -678,9 +687,29 @@ fn install_fonts(ctx: &egui::Context) {
         FontFamily::Name(crate::icons::FAMILY.into()),
         vec![crate::icons::FAMILY.to_owned()],
     );
+    // Noto Emoji covers every emoji up to Emoji 15.1, unlike egui's small
+    // built-in subset, which stays behind it as the last fallback.
+    fonts.font_data.insert(
+        "noto-emoji".to_owned(),
+        std::sync::Arc::new(egui::FontData::from_static(include_bytes!(
+            "../assets/fonts/NotoEmoji.ttf"
+        ))),
+    );
+    fonts.families.insert(
+        family_emoji(),
+        vec![
+            "noto-emoji".to_owned(),
+            "NotoEmoji-Regular".to_owned(),
+            "runes-ui".to_owned(),
+        ],
+    );
     fonts.families.insert(
         FontFamily::Proportional,
-        vec!["runes-ui".to_owned(), "NotoEmoji-Regular".to_owned()],
+        vec![
+            "runes-ui".to_owned(),
+            "noto-emoji".to_owned(),
+            "NotoEmoji-Regular".to_owned(),
+        ],
     );
     fonts.families.insert(
         FontFamily::Name("medium".into()),

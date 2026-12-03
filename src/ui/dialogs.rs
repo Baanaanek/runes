@@ -1114,7 +1114,7 @@ fn new_document_window(
 
             let sets = glyphsets::all_sets();
             let query = state.search.trim().to_lowercase();
-            let scripts = ["Latin", "Greek", "Cyrillic", "Common"];
+            let scripts = ["Latin", "Greek", "Cyrillic", "Common", "Emoji"];
             let matches = |set: &glyphsets::RuneSet| {
                 query.is_empty()
                     || set.name.to_lowercase().contains(&query)
@@ -1165,18 +1165,19 @@ fn new_document_window(
                                         ui.painter()
                                             .rect_filled(rect, Radius::SM, surface::hover());
                                     }
-                                    let glyph = match script {
-                                        "Latin" => 'A',
-                                        "Greek" => 'Ω',
-                                        "Cyrillic" => 'Я',
-                                        _ => '¶',
+                                    let (glyph, glyph_font) = match script {
+                                        "Latin" => ('A', theme::font(theme::type_scale::BODY)),
+                                        "Greek" => ('Ω', theme::font(theme::type_scale::BODY)),
+                                        "Cyrillic" => ('Я', theme::font(theme::type_scale::BODY)),
+                                        "Emoji" => ('😀', theme::font_emoji(theme::type_scale::BODY)),
+                                        _ => ('¶', theme::font(theme::type_scale::BODY)),
                                     };
                                     let colour = if active { ink::text_strong() } else { ink::text() };
                                     ui.painter().text(
                                         Pos2::new(rect.left() + 20.0, rect.center().y),
                                         Align2::CENTER_CENTER,
                                         glyph,
-                                        theme::font(theme::type_scale::BODY),
+                                        glyph_font,
                                         colour,
                                     );
                                     ui.painter().text(
@@ -1280,7 +1281,11 @@ fn new_document_window(
                                                 egui::StrokeKind::Inside,
                                             );
                                         }
-                                        let font = theme::font(theme::type_scale::HERO);
+                                        let font = if set.script == "Emoji" {
+                                            theme::font_emoji(theme::type_scale::HERO)
+                                        } else {
+                                            theme::font(theme::type_scale::HERO)
+                                        };
                                         // Characters the interface font
                                         // lacks would show as boxes.
                                         let mut sample: String = ui.fonts(|fonts| {

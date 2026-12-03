@@ -216,3 +216,6 @@ der SIL Open Font License 1.1 (`assets/fonts/Inter-OFL.txt`).
 Die Icons stammen aus [Lucide](https://lucide.dev) (ISC-Lizenz,
 `assets/fonts/Lucide-LICENSE.txt`); `tools/icons` baut daraus die
 eingebettete Teilmenge `assets/fonts/Lucide-Runes.ttf`.
+Die Geisterbuchstaben der Emoji zeichnet die monochrome Schrift
+[Noto Emoji](https://github.com/google/fonts/tree/main/ofl/notoemoji)
+(SIL Open Font License 1.1, `assets/fonts/NotoEmoji-OFL.txt`).

@@ -609,6 +609,20 @@ impl RunesApp {
             self.mode = Mode::Font;
             return;
         }
+        if view == "emoji" {
+            let mut font = crate::model::Font::new("Runes Emoji");
+            crate::glyphsets::apply_sets(&mut font, &["emoji".to_string()]);
+            self.doc = Some(Document::new(font));
+            self.mode = Mode::Font;
+            return;
+        }
+        if view == "emoji-sets" {
+            let mut state = ui::dialogs::NewDocumentState::new();
+            state.script = "Emoji".to_string();
+            self.mode = Mode::Start;
+            self.modal = Modal::NewDocument(state);
+            return;
+        }
         if view == "file-error" {
             self.doc = Some(Document::new(demo::build_demo_font()));
             self.mode = Mode::Font;
