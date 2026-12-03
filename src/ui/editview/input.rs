@@ -489,6 +489,20 @@ fn is_locked(app: &mut RunesApp, tab: &ViewTab) -> bool {
 // Hit testing
 // ---------------------------------------------------------------------------
 
+/// Whether a press at `pos` would take a node, handle or anchor: these lie
+/// on top of the metric labels and win over them.
+pub(super) fn grabs_point(
+    layer: &Layer,
+    view: &ViewTransform,
+    pos: P,
+    selection: &[(usize, usize)],
+) -> bool {
+    let reach = 9.0 / f64::from(view.scale.max(0.001));
+    hit_handle(layer, view, pos, selection).is_some()
+        || hit_node(layer, view, pos).is_some()
+        || hit_anchor(layer, reach, pos).is_some()
+}
+
 fn hit_node(layer: &Layer, view: &ViewTransform, pos: P) -> Option<(usize, usize)> {
     let reach = NODE_REACH / f64::from(view.scale.max(0.001));
     let mut best: Option<((usize, usize), f64)> = None;
@@ -721,17 +735,6 @@ fn press_select(
     let additive = pointer.modifiers.shift || pointer.modifiers.command;
     let master = scene.font.master_at(scene.master);
 
-    let vertical = scene
-        .show_metrics
-        .then(|| vertical_metric_handles(view, master, layer.width))
-        .into_iter()
-        .flatten()
-        .find(|(_, rect)| rect.contains(pointer.screen));
-    if let Some((metric, _)) = vertical {
-        let value = metric.value(master);
-        return Some((Kind::VerticalMetric { metric, value }, false));
-    }
-
     if scene.show_nodes {
         if let Some((shape, node, outgoing)) = hit_handle(layer, view, pos, &tab.selection) {
             let kind = Kind::Handle {
@@ -754,6 +757,19 @@ fn press_select(
             app.editor.current_mut()?.anchor = Some(index);
             return (!is_locked(app, tab)).then_some((Kind::Anchor { index }, false));
         }
+    }
+
+    // A metric label lies beside the outline and under its nodes: a node,
+    // handle or anchor on top of it is what the click is meant for.
+    let vertical = scene
+        .show_metrics
+        .then(|| vertical_metric_handles(view, master, layer.width))
+        .into_iter()
+        .flatten()
+        .find(|(_, rect)| rect.contains(pointer.screen));
+    if let Some((metric, _)) = vertical {
+        let value = metric.value(master);
+        return Some((Kind::VerticalMetric { metric, value }, false));
     }
 
     let locks = metric_key_locks(scene.font, tab.rune_id);

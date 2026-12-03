@@ -4909,6 +4909,40 @@ fn vertical_metrics_drag_undo_redo_and_persist() {
 }
 
 #[test]
+fn node_on_a_metric_label_moves_instead_of_the_metric() {
+    let mut ui = Ui::new();
+    ui.open_demo();
+    ui.open_edit("A");
+    let (rune, layer) = {
+        let tab = ui.app.editor.current().unwrap();
+        (tab.rune_id, tab.layer_id)
+    };
+    let label = ui.hit("vmetric.ascender").center();
+    let (_, view) = ui.canvas_view();
+    let spot = view.to_font(label);
+    let target = ui.app.doc.as_mut().unwrap().layer_mut(rune, layer).unwrap();
+    let crate::model::Shape::Path { path } = &mut target.shapes[0] else {
+        panic!("first shape is a path");
+    };
+    path.nodes[0].pos = spot;
+    ui.frame();
+
+    let ascender = ui.app.doc.as_ref().unwrap().font.masters[0].ascender;
+    ui.key(Key::V, Modifiers::default());
+    ui.drag(label, label + Vec2::new(0.0, -40.0), Modifiers::default());
+    assert_eq!(
+        ui.app.doc.as_ref().unwrap().font.masters[0].ascender,
+        ascender,
+        "the metric under the node stays put"
+    );
+    let moved = ui.node_pos(0, 0);
+    assert!(
+        (moved.y - (spot.y + 40.0 / view.scale as f64)).abs() < 2.0,
+        "the node follows the drag: {spot:?} -> {moved:?}"
+    );
+}
+
+#[test]
 fn automatic_alignment_tracks_a_dragged_source_and_locks_keyed_handles() {
     let mut ui = Ui::new();
     ui.open_demo();

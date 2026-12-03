@@ -481,7 +481,13 @@ fn draw_canvas(
         }
         if app.editor.tool == Tool::Select {
             if let Some(hover) = ui.ctx().pointer_hover_pos() {
-                if vertical_metric_handles(&view, m, width)
+                let on_point = app.editor.show_nodes
+                    && layer.is_some_and(|layer| {
+                        layer.visible
+                            && input::grabs_point(layer, &view, view.to_font(hover), &tab.selection)
+                    });
+                if !on_point
+                    && vertical_metric_handles(&view, m, width)
                     .iter()
                     .any(|(_, rect)| rect.contains(hover))
                 {
