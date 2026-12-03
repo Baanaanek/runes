@@ -754,26 +754,8 @@ fn draw_canvas(
         chip_label(&painter, mid + Vec2::new(0.0, -14.0), &label);
     }
 
-    let name = doc
-        .rune(tab.rune_id)
-        .map(|r| format!("{}   {}", r.name, r.unicode_string()))
-        .unwrap_or_default();
-    let label_rect = Rect::from_min_size(
-        rect.left_top() + Vec2::new(14.0, 12.0),
-        Vec2::new(170.0, 22.0),
-    );
-    painter.rect_filled(
-        label_rect,
-        Radius::FULL,
-        surface::overlay(225),
-    );
-    painter.text(
-        Pos2::new(label_rect.left() + 11.0, label_rect.center().y),
-        Align2::LEFT_CENTER,
-        &name,
-        theme::font(theme::type_scale::CAPTION),
-        ink::muted(),
-    );
+    // The rune's name and code point already sit in its tab above the
+    // canvas; repeating them in a floating pill only covered the drawing.
 
     let is_drawn = layer.is_some_and(|layer| !layer.shapes.is_empty());
     let hint = if !visible {
