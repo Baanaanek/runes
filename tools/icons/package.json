@@ -1,0 +1,13 @@
+{
+  "name": "runes-icon-font",
+  "private": true,
+  "description": "Builds the Lucide subset that Runes embeds as its icon font",
+  "type": "module",
+  "scripts": {
+    "build": "node subset-lucide.mjs"
+  },
+  "devDependencies": {
+    "lucide-static": "1.86.0",
+    "subset-font": "^2.4.0"
+  }
+}

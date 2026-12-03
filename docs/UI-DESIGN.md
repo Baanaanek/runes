@@ -1,6 +1,6 @@
 # Runes — UI-Designsystem v2
 
-Status: **Phase 13 abgeschlossen — der vollständige Monoline-Icon-Satz ist zentralisiert, vereinheitlicht und in allen Ansichten verdrahtet.**
+Status: **Phase 13 abgeschlossen. Die Icons kommen inzwischen aus Lucide (`src/icons.rs`, eingebettet als Schrift-Teilmenge).**
 Grundlage ist das separat gelieferte Dokument „Runes – UI-Designsystem (v2)“.
 Die dortigen Maße sind ungefähre Referenzwerte aus einem etwa 850 × 705 px
 großen Testfenster; sie werden auf die tatsächliche Fenstergröße und die
@@ -47,7 +47,7 @@ Visualisierung und wird nicht in die Anwendung übernommen.
 
 ![Startfenster mit Inter und neuen Kapsel-Aktionen](screenshot-start.png)
 
-![Monoline-Icon-Satz inklusive PanelLeft/PanelRight](icons-v2.png)
+![Lucide-Icon-Satz in der Icon-Prüfung](icons-v3.png)
 
 ### Zweites Inkrement (umgesetzt)
 
@@ -207,6 +207,13 @@ Visualisierung und wird nicht in die Anwendung übernommen.
   Metriken und Kerning, Font Info, Export, Arbeitsumgebungswechsel, die
   Lite-Grenzen und der Rückweg zu Runes. Keine erfundenen Funktionen und keine
   Bezeichnung „Runes (fortgeschritten)“.
+- **Suche:** Ein Suchfeld mit `widgets::search_input()` steht ganz oben,
+  daneben „Beide Handbücher durchsuchen“ als gemeinsame Checkbox. Während
+  der Suche weicht die Kopfkarte der Trefferliste; jede Zeile zeigt Kapitel,
+  Titel und Ausschnitt mit Hover-Fläche `surface::hover()`. Fundstellen
+  liegen auf dem bestätigten Treffergrün `ink::multi_select()`, auch im
+  geöffneten Schritt, dessen Nummernkreis dasselbe Grün trägt. Strg+F fokussiert
+  die Suche, Esc leert sie, ein zweites Esc schließt das Fenster.
 - **Zustand:** Das Handbuch führt keinen Dokument- oder Projektzustand ein und
   wird nicht in `.runes` gespeichert. Die Auswahl der Anleitung ist nur für
   die geöffnete Sitzung gültig.
@@ -265,7 +272,7 @@ Visualisierung und wird nicht in die Anwendung übernommen.
 
 **Abgeschlossen:** Phase 13. **Aktuell:** Phase 14. Alle Phasen 1–13 sind
 abgeschlossen; die verbleibenden Produktionslücken stehen in
-`docs/PHASE-14-PLAN.md`. Version 0.10.0 ist als Windows-Release mit Installer
+`docs/PHASE-14-PLAN.md`. Version 0.11.0 ist als Windows-Release mit Installer
 veröffentlicht.
 
 ## Leitentscheidungen

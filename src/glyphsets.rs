@@ -5,6 +5,7 @@
 
 use crate::model::{Category, Font, Layer, Rune};
 
+mod emoji;
 mod tables;
 
 #[derive(Clone)]
@@ -147,7 +148,14 @@ fn latin_basic() -> Vec<Entry> {
         (0x7E, "asciitilde"),
     ];
     for (cp, name) in punct {
-        v.push(e(cp, name, Category::Punctuation));
+        let (category, sub_category) = match cp {
+            0x24 => (Category::Symbol, "Currency"),
+            0x2B | 0x3C..=0x3E | 0x7C | 0x7E => (Category::Symbol, "Math"),
+            0x5E => (Category::Symbol, ""),
+            0x60 => (Category::Mark, "Spacing"),
+            _ => (Category::Punctuation, ""),
+        };
+        v.push(Entry { sub_category, ..e(cp, name, category) });
     }
     for cp in 0x30..=0x39u32 {
         let name: &str = [
@@ -275,18 +283,20 @@ fn latin1() -> Vec<Entry> {
     let mut v = Vec::new();
     for (i, name) in NAMES.iter().enumerate() {
         let cp = 0xA0 + i as u32;
-        let category = match cp {
-            0xB2 | 0xB3 | 0xB9 | 0xBC..=0xBE => Category::Number,
-            0xA9 | 0xAE | 0xB0 | 0xB1 | 0xB5 | 0xB6 | 0xB7 | 0xD7 | 0xF7 => Category::Symbol,
-            0xA0 | 0xAD => Category::Separator,
-            0xA1 | 0xA7 | 0xAB | 0xBB | 0xBF | 0xB4 | 0xA8 | 0xB8 => Category::Punctuation,
-            _ => Category::Letter,
+        let (category, sub_category) = match cp {
+            0xB2 | 0xB3 | 0xB9 | 0xBC..=0xBE => (Category::Number, ""),
+            0xA2..=0xA5 => (Category::Symbol, "Currency"),
+            0xAC | 0xB1 | 0xD7 | 0xF7 => (Category::Symbol, "Math"),
+            0xA6 | 0xA9 | 0xAE | 0xB0 => (Category::Symbol, ""),
+            // Spacing accents are marks that take their own width, as in Glyphs.
+            0xA8 | 0xAF | 0xB4 | 0xB8 => (Category::Mark, "Spacing"),
+            0xA0 | 0xAD => (Category::Separator, ""),
+            0xA1 | 0xA7 | 0xAB | 0xB6 | 0xB7 | 0xBB | 0xBF => (Category::Punctuation, ""),
+            _ => (Category::Letter, ""),
         };
-        v.push(if category == Category::Letter {
-            es(cp, name, category, "Latin")
-        } else {
-            e(cp, name, category)
-        });
+        // ª, º and the letters are Latin; µ is shared with Greek.
+        let script = if category == Category::Letter && cp != 0xB5 { "Latin" } else { "" };
+        v.push(Entry { sub_category, ..es(cp, name, category, script) });
     }
     v
 }
@@ -325,28 +335,74 @@ fn greek() -> Vec<Entry> {
         "omega",
     ];
     let mut v = Vec::new();
-    for (i, name) in upper.iter().enumerate() {
-        v.push(es(0x391 + i as u32, name, Category::Letter, "Greek"));
-        v.push(es(0x3B1 + i as u32, lower[i], Category::Letter, "Greek"));
+    // U+03A2 is unassigned: the capitals skip it, while the lowercase run has
+    // final sigma in that place and so one letter more.
+    let capitals = (0x391..=0x3A9u32).filter(|cp| *cp != 0x3A2);
+    for (cp, name) in capitals.zip(upper) {
+        v.push(es(cp, name, Category::Letter, "Greek"));
     }
+    for (cp, name) in (0x3B1..=0x3C9u32).zip(lower) {
+        v.push(es(cp, name, Category::Letter, "Greek"));
+    }
+    // Accented letters of monotonic Greek, named as in Glyphs.
+    let accented: [(u32, &str); 20] = [
+        (0x386, "Alphatonos"),
+        (0x388, "Epsilontonos"),
+        (0x389, "Etatonos"),
+        (0x38A, "Iotatonos"),
+        (0x38C, "Omicrontonos"),
+        (0x38E, "Upsilontonos"),
+        (0x38F, "Omegatonos"),
+        (0x390, "iotadieresistonos"),
+        (0x3AA, "Iotadieresis"),
+        (0x3AB, "Upsilondieresis"),
+        (0x3AC, "alphatonos"),
+        (0x3AD, "epsilontonos"),
+        (0x3AE, "etatonos"),
+        (0x3AF, "iotatonos"),
+        (0x3B0, "upsilondieresistonos"),
+        (0x3CA, "iotadieresis"),
+        (0x3CB, "upsilondieresis"),
+        (0x3CC, "omicrontonos"),
+        (0x3CD, "upsilontonos"),
+        (0x3CE, "omegatonos"),
+    ];
+    for (cp, name) in accented {
+        v.push(es(cp, name, Category::Letter, "Greek"));
+    }
+    for (cp, name) in [(0x384, "tonos"), (0x385, "tonosdieresis")] {
+        v.push(Entry { sub_category: "Spacing", ..es(cp, name, Category::Mark, "Greek") });
+    }
+    v.push(es(0x37E, "question-greek", Category::Punctuation, "Greek"));
+    v.push(es(0x387, "anoteleia", Category::Punctuation, "Greek"));
     v.sort_by_key(|x| x.cp);
     v
 }
 
 fn cyrillic() -> Vec<Entry> {
+    // Glyphs names: the "-cy" suffix keeps them apart from the Latin and
+    // Greek letters that look the same (A, O, E ...).
     const NAMES: [&str; 32] = [
-        "A", "Be", "Ve", "Ghe", "De", "Ie", "Zhe", "Ze", "I", "ShortI", "Ka", "El", "Em", "En",
-        "O", "Pe", "Er", "Es", "Te", "U", "Ef", "Ha", "Tse", "Che", "Sha", "Shcha", "Hardsign",
-        "Yeru", "Softsign", "E", "Yu", "Ya",
+        "A-cy", "Be-cy", "Ve-cy", "Ge-cy", "De-cy", "Ie-cy", "Zhe-cy", "Ze-cy", "Ii-cy",
+        "Iishort-cy", "Ka-cy", "El-cy", "Em-cy", "En-cy", "O-cy", "Pe-cy", "Er-cy", "Es-cy",
+        "Te-cy", "U-cy", "Ef-cy", "Ha-cy", "Tse-cy", "Che-cy", "Sha-cy", "Shcha-cy",
+        "Hardsign-cy", "Yeru-cy", "Softsign-cy", "Ereversed-cy", "Iu-cy", "Ia-cy",
+    ];
+    // Ё and the letters of Ukrainian, Belarusian, Serbian and Macedonian.
+    const EXTRA: [&str; 16] = [
+        "Iegrave-cy", "Io-cy", "Dje-cy", "Gje-cy", "E-cy", "Dze-cy", "I-cy", "Yi-cy", "Je-cy",
+        "Lje-cy", "Nje-cy", "Tshe-cy", "Kje-cy", "Iigrave-cy", "Ushort-cy", "Dzhe-cy",
     ];
     let mut v = Vec::new();
-    for (i, name) in NAMES.iter().enumerate() {
-        v.push(es(0x410 + i as u32, name, Category::Letter, "Cyrillic"));
+    let runs: [(u32, u32, &[&str]); 2] = [(0x400, 0x450, &EXTRA), (0x410, 0x430, &NAMES)];
+    for (upper, lower, names) in runs {
+        for (i, name) in names.iter().enumerate() {
+            v.push(es(upper + i as u32, name, Category::Letter, "Cyrillic"));
+            v.push(es(lower + i as u32, &name.to_lowercase(), Category::Letter, "Cyrillic"));
+        }
     }
-    for (i, name) in NAMES.iter().enumerate() {
-        let lower = name.to_lowercase();
-        v.push(es(0x430 + i as u32, &lower, Category::Letter, "Cyrillic"));
-    }
+    v.push(es(0x490, "Gheupturn-cy", Category::Letter, "Cyrillic"));
+    v.push(es(0x491, "gheupturn-cy", Category::Letter, "Cyrillic"));
     v.sort_by_key(|x| x.cp);
     v
 }
@@ -417,20 +473,42 @@ fn generated(start: u32, end: u32, category: Category, script: &'static str) -> 
         .collect()
 }
 
-fn emoji() -> Vec<Entry> {
-    const ITEMS: &[(u32, &str)] = &[
-        (0x1F600, "grinningFace"),
-        (0x1F60A, "smilingFace"),
-        (0x1F914, "thinkingFace"),
-        (0x1F44D, "thumbsUp"),
-        (0x1F525, "fire"),
-        (0x1F680, "rocket"),
-        (0x1F4A1, "lightBulb"),
-        (0x1F3A8, "artistPalette"),
-    ];
-    ITEMS
+/// Emoji share no script, like in Glyphs; the subcategory keeps them
+/// together in the sidebar and selects the emoji face for ghost letters.
+fn emoji_entries(items: &[(u32, &str)]) -> Vec<Entry> {
+    items
         .iter()
-        .map(|(cp, name)| e(*cp, *name, Category::Symbol))
+        .map(|(cp, name)| Entry {
+            cp: *cp,
+            name: name.to_string(),
+            category: Category::Symbol,
+            sub_category: EMOJI,
+            script: "",
+        })
+        .collect()
+}
+
+/// Subcategory of every emoji rune.
+pub const EMOJI: &str = "Emoji";
+
+/// The emoji groups of Unicode, each as its own rune set.
+const EMOJI_GROUPS: [(&str, &str, &str, &[(u32, &str)]); 10] = [
+    ("emoji-smileys", "Smileys & Emotion", "Faces, hearts and emotions", emoji::SMILEYS),
+    ("emoji-people", "People & Body", "Hands, gestures and people", emoji::PEOPLE),
+    ("emoji-components", "Emoji Components", "Skin tones and hair styles", emoji::COMPONENTS),
+    ("emoji-animals", "Animals & Nature", "Animals, plants and weather", emoji::ANIMALS),
+    ("emoji-food", "Food & Drink", "Fruit, dishes and drinks", emoji::FOOD),
+    ("emoji-travel", "Travel & Places", "Buildings, vehicles, sky and time", emoji::TRAVEL),
+    ("emoji-activities", "Activities", "Sports, games and celebrations", emoji::ACTIVITIES),
+    ("emoji-objects", "Objects", "Clothing, tools, music and office", emoji::OBJECTS),
+    ("emoji-symbols", "Emoji Symbols", "Signs, arrows and geometric emoji", emoji::SYMBOLS),
+    ("emoji-flags", "Flags", "Flags and regional indicator letters", emoji::FLAGS),
+];
+
+fn emoji_all() -> Vec<Entry> {
+    EMOJI_GROUPS
+        .iter()
+        .flat_map(|(_, _, _, items)| emoji_entries(items))
         .collect()
 }
 
@@ -589,14 +667,34 @@ pub fn all_sets() -> Vec<RuneSet> {
             description: "Squares, circles and polygons",
             entries: generated(0x25A0, 0x25FF, Category::Symbol, ""),
         },
-        RuneSet {
-            id: "emoji",
-            name: "Emoji",
-            script: "Common",
-            description: "Colour emoji samples",
-            entries: emoji(),
-        },
     ]
+    .into_iter()
+    .chain(std::iter::once(RuneSet {
+        id: "emoji",
+        name: "All Emoji",
+        script: "Emoji",
+        description: "Every emoji that is a single character",
+        entries: emoji_all(),
+    }))
+    .chain(
+        EMOJI_GROUPS
+            .iter()
+            .map(|&(id, name, description, items)| RuneSet {
+                id,
+                name,
+                script: "Emoji",
+                description,
+                entries: emoji_entries(items),
+            }),
+    )
+    .collect()
+}
+
+/// Whether a code point is an emoji of the built-in sets. Shared symbols that
+/// are also emoji, such as the copyright sign, count only when no other set
+/// claims them first.
+pub fn is_emoji(cp: u32) -> bool {
+    glyph_info(cp).is_some_and(|info| info.sub_category == EMOJI)
 }
 
 pub fn set_by_id(id: &str) -> Option<RuneSet> {
@@ -730,6 +828,59 @@ mod tests {
     }
 
     #[test]
+    fn emoji_sets_hold_every_single_character_emoji() {
+        let all = set("emoji");
+        assert_eq!(all.script, "Emoji");
+        assert_eq!(all.count(), 1435, "Emoji 18.0 single code points and regional indicators");
+        assert!(all.entries.iter().all(|entry| entry.category == Category::Symbol
+            && entry.sub_category == EMOJI
+            && entry.script.is_empty()));
+        // Sequences never end up as one rune.
+        assert!(all
+            .entries
+            .iter()
+            .all(|entry| entry.cp != 0xFE0F && entry.cp != 0x200D && entry.cp != 0x20E3));
+        assert_eq!(entry("emoji", 0x1F600).name, "grinningFace");
+        assert_eq!(entry("emoji", 0x1F44D).name, "thumbsUp");
+        assert_eq!(entry("emoji-smileys", 0x2764).name, "redHeart");
+        assert_eq!(entry("emoji-people", 0x1F44B).name, "wavingHand");
+        assert_eq!(entry("emoji-components", 0x1F3FB).name, "lightSkinTone");
+        assert_eq!(entry("emoji-flags", 0x1F3C1).name, "chequeredFlag");
+        assert_eq!(entry("emoji-flags", 0x1F1E9).name, "regionalIndicatorD");
+        assert_eq!(entry("emoji-symbols", 0x2122).name, "trademark");
+
+        // The groups split the complete set without overlap.
+        let groups: Vec<RuneSet> = all_sets()
+            .into_iter()
+            .filter(|set| set.script == "Emoji" && set.id != "emoji")
+            .collect();
+        assert_eq!(groups.len(), 10);
+        assert_eq!(groups.iter().map(RuneSet::count).sum::<usize>(), all.count());
+
+        // Emoji runes stay emoji; shared symbols keep their own sets' data.
+        assert!(is_emoji(0x1F680));
+        assert!(!is_emoji(0x00A9), "the copyright sign belongs to Latin-1 first");
+        assert!(!is_emoji(0x41));
+    }
+
+    #[test]
+    fn emoji_names_do_not_clash_with_other_sets() {
+        let mut names: std::collections::HashMap<String, u32> = std::collections::HashMap::new();
+        for set in all_sets().into_iter().filter(|set| set.script != "Emoji") {
+            for entry in set.entries {
+                names.entry(entry.name).or_insert(entry.cp);
+            }
+        }
+        let clashes: Vec<String> = set("emoji")
+            .entries
+            .into_iter()
+            .filter(|entry| names.get(&entry.name).is_some_and(|cp| *cp != entry.cp))
+            .map(|entry| format!("{} U+{:04X}", entry.name, entry.cp))
+            .collect();
+        assert!(clashes.is_empty(), "names used for two characters: {clashes:?}");
+    }
+
+    #[test]
     fn basic_latin_has_ascii() {
         let font_sets = all_sets();
         let basic = font_sets.iter().find(|s| s.id == "basic-latin").unwrap();
@@ -761,6 +912,61 @@ mod tests {
             .into_iter()
             .find(|entry| entry.cp == cp)
             .unwrap_or_else(|| panic!("missing U+{cp:04X} in {id}"))
+    }
+
+    #[test]
+    fn cyrillic_covers_the_slavic_alphabets_with_names_apart_from_latin() {
+        assert_eq!(entry("cyrillic", 0x410).name, "A-cy");
+        assert_eq!(entry("cyrillic", 0x44F).name, "ia-cy");
+        assert_eq!(entry("cyrillic", 0x401).name, "Io-cy");
+        assert_eq!(entry("cyrillic", 0x451).name, "io-cy");
+        assert_eq!(entry("cyrillic", 0x457).name, "yi-cy");
+        assert_eq!(entry("cyrillic", 0x491).name, "gheupturn-cy");
+        let mut font = Font::new("Both");
+        apply_sets(&mut font, &["basic-latin".to_string(), "cyrillic".to_string()]);
+        assert!(
+            font.runes.iter().all(|rune| !rune.name.contains('.')),
+            "no rune needed a numbered name"
+        );
+    }
+
+    #[test]
+    fn latin_signs_are_sorted_into_symbols_and_spacing_marks() {
+        let kind = |id: &str, cp: u32| {
+            let entry = entry(id, cp);
+            (entry.category, entry.sub_category)
+        };
+        assert_eq!(kind("basic-latin", 0x24), (Category::Symbol, "Currency"));
+        assert_eq!(kind("basic-latin", 0x2B), (Category::Symbol, "Math"));
+        assert_eq!(kind("basic-latin", 0x60), (Category::Mark, "Spacing"));
+        assert_eq!(kind("basic-latin", 0x21), (Category::Punctuation, ""));
+        for cp in 0xA2..=0xA5 {
+            assert_eq!(kind("latin-1", cp), (Category::Symbol, "Currency"), "U+{cp:04X}");
+        }
+        assert_eq!(kind("latin-1", 0xAC), (Category::Symbol, "Math"));
+        for cp in [0xA8, 0xAF, 0xB4, 0xB8] {
+            assert_eq!(kind("latin-1", cp), (Category::Mark, "Spacing"), "U+{cp:04X}");
+        }
+        assert_eq!(kind("latin-1", 0xB5), (Category::Letter, ""));
+        assert_eq!(kind("latin-1", 0xB6), (Category::Punctuation, ""));
+        assert_eq!(entry("latin-1", 0xE9).script, "Latin");
+    }
+
+    #[test]
+    fn greek_letters_sit_on_their_own_code_points() {
+        let greek = set("greek");
+        assert!(greek.entries.iter().all(|entry| entry.cp != 0x3A2), "U+03A2 is unassigned");
+        assert_eq!(entry("greek", 0x3A1).name, "Rho");
+        assert_eq!(entry("greek", 0x3A3).name, "Sigma");
+        assert_eq!(entry("greek", 0x3A9).name, "Omega");
+        assert_eq!(entry("greek", 0x3C2).name, "sigmafinal");
+        assert_eq!(entry("greek", 0x3C3).name, "sigma");
+        assert_eq!(entry("greek", 0x3C9).name, "omega");
+        assert_eq!(entry("greek", 0x3AC).name, "alphatonos");
+        assert_eq!(entry("greek", 0x384).category, Category::Mark);
+        let names: std::collections::HashSet<&str> =
+            greek.entries.iter().map(|entry| entry.name.as_str()).collect();
+        assert_eq!(names.len(), greek.count());
     }
 
     #[test]
@@ -1064,7 +1270,7 @@ mod tests {
             .find(|rune| rune.unicode == Some(0x30))
             .unwrap();
         assert!(digit.script.is_empty(), "digits are shared between scripts");
-        assert_eq!(font.count_category(Category::Mark), 112);
+        assert_eq!(font.count_category(Category::Mark), 113, "the combining marks and the spacing grave");
     }
 
     #[test]

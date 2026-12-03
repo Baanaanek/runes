@@ -4,7 +4,7 @@
 //! editors: categories first, writing systems second. Each row opens to show
 //! the other axis, so a category can be narrowed to one script and the other
 //! way round. The grid draws undrawn runes as ghost letters from the bundled
-//! sans-serif UI face.
+//! sans-serif UI face, and emoji from the bundled Noto Emoji face.
 
 use std::collections::{BTreeMap, HashMap, HashSet};
 
@@ -26,7 +26,7 @@ use crate::ui::widgets;
 
 /// Space kept clear on the right of a scrolling inspector/sidebar so the bar
 /// never paints over counts or labels.
-pub const SCROLLBAR_RESERVE: f32 = 14.0;
+pub const SCROLLBAR_RESERVE: f32 = 6.0;
 
 /// Width available to content inside a scrolling column.
 pub fn content_width(available: f32) -> f32 {
@@ -542,18 +542,8 @@ fn sidebar(app: &mut RunesApp, ui: &mut Ui) {
                     } else {
                         ink::muted()
                     };
-                    icons::paint(
-                        ui.painter(),
-                        Rect::from_center_size(
-                            Pos2::new(rect.left() + 10.0, rect.center().y),
-                            Vec2::splat(12.0),
-                        ),
-                        Icon::Master,
-                        color,
-                        1.5,
-                    );
                     ui.painter().text(
-                        Pos2::new(rect.left() + theme::space::LG + 8.0, rect.center().y),
+                        Pos2::new(rect.left() + 22.0, rect.center().y),
                         Align2::LEFT_CENTER,
                         &master.name,
                         theme::font_medium(theme::type_scale::LABEL),
@@ -839,6 +829,23 @@ pub fn ghost_char(name: &str, unicode: Option<u32>) -> Option<char> {
         .or_else(|| name.chars().find(|c| !c.is_whitespace()))
 }
 
+/// Whether a rune is an emoji and its ghost uses the Noto Emoji face.
+pub fn is_emoji_rune(rune: &Rune) -> bool {
+    rune.sub_category == crate::glyphsets::EMOJI
+        || rune.unicode.is_some_and(crate::glyphsets::is_emoji)
+}
+
+/// The face for a ghost letter: Noto Emoji for emoji runes, the interface
+/// face for everything else. Emoji newer than the bundled face get no ghost
+/// instead of a replacement box.
+pub(crate) fn ghost_font(ui: &Ui, rune: &Rune, ghost: char, size: f32) -> Option<egui::FontId> {
+    if !is_emoji_rune(rune) {
+        return Some(theme::font(size));
+    }
+    let font = theme::font_emoji(size);
+    ui.fonts(|fonts| fonts.has_glyph(&font, ghost)).then_some(font)
+}
+
 /// Filtered and ordered rune ids for the current view.
 /// How far a rune is, for the filter in the sidebar.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -878,7 +885,8 @@ impl Status {
             Status::NotDrawn => Icon::Dot,
             Status::Incompatible => Icon::Warning,
             Status::NotExported => Icon::EyeOff,
-            Status::Uppercase | Status::Lowercase => Icon::Text,
+            Status::Uppercase => Icon::CategoryUppercase,
+            Status::Lowercase => Icon::CategoryLowercase,
         }
     }
 
@@ -966,6 +974,8 @@ pub fn visible_runes(font: &Font, view: &FontViewState) -> Vec<u64> {
             }
             let hex = query.trim_start_matches("0x");
             rune.name.to_lowercase().contains(&query)
+                // The readable name the grid shows finds the rune, too.
+                || crate::i18n::rune_label(&rune.name).to_lowercase().contains(&query)
                 || rune.codepoints().any(|code| format!("{code:04x}").contains(hex))
                 || rune.tags.iter().any(|t| t.to_lowercase().contains(&query))
         })
@@ -1223,15 +1233,18 @@ fn cell_widget(
         } else {
             render::draw_rune(ui.painter(), font, rune, master, &view, on_fill);
         }
-    } else if let Some(ghost) = ghost_char(&rune.name, rune.unicode) {
-        // Undrawn runes show the letter from the bundled sans-serif UI face,
-        // very light, so the grid still reads as an alphabet.
+    } else if let Some((ghost, font)) = ghost_char(&rune.name, rune.unicode).and_then(|ghost| {
         let ghost_size = (size.y * 0.42).clamp(14.0, 42.0);
+        ghost_font(ui, rune, ghost, ghost_size).map(|font| (ghost, font))
+    }) {
+        // Undrawn runes show the letter from the bundled sans-serif UI face,
+        // emoji from Noto Emoji, very light, so the grid still reads as an
+        // alphabet.
         ui.painter().text(
             glyph_area.center() + Vec2::new(0.0, 2.0),
             Align2::CENTER_CENTER,
             ghost.to_string(),
-            theme::font(ghost_size),
+            font,
             if selected {
                 surface::overlay(120)
             } else {
@@ -1240,17 +1253,24 @@ fn cell_widget(
         );
     }
 
-    ui.painter().text(
-        Pos2::new(rect.center().x, rect.bottom() - theme::space::MD),
-        Align2::CENTER_CENTER,
-        &rune.name,
-        theme::font_medium(theme::type_scale::CAPTION),
-        if selected { on_fill } else { ink::muted() },
+    // Long names, such as most emoji, end in an ellipsis inside the tile
+    // instead of running into the neighbours; the tooltip shows them whole.
+    // A German or Dutch interface shows readable names such as "a Trema";
+    // the tooltip keeps the real glyph name.
+    let label = crate::i18n::rune_label(&rune.name);
+    let name = name_galley(ui, &label, rect.width() - 2.0 * theme::space::XS, if selected { on_fill } else { ink::muted() });
+    ui.painter().galley(
+        Pos2::new(rect.center().x, rect.bottom() - theme::space::MD) - name.size() * 0.5,
+        name,
+        ink::muted(),
     );
 
     response
         .on_hover_cursor(egui::CursorIcon::PointingHand)
         .on_hover_ui(|ui| {
+            if label != rune.name {
+                ui.label(widgets::tooltip_text(&label));
+            }
             ui.label(widgets::tooltip_text(&format!(
                 "{} · {}",
                 rune.name,
@@ -1280,6 +1300,25 @@ fn cell_widget(
                 .color(ink::muted()),
             );
         })
+}
+
+/// A rune name on one line, cut with an ellipsis where it would be wider
+/// than `width`.
+fn name_galley(ui: &Ui, name: &str, width: f32, color: Color32) -> std::sync::Arc<egui::Galley> {
+    truncated_galley(ui, name, theme::font_medium(theme::type_scale::CAPTION), width, color)
+}
+
+/// One line of text in `font`, cut with an ellipsis beyond `width`.
+fn truncated_galley(
+    ui: &Ui,
+    text: &str,
+    font: egui::FontId,
+    width: f32,
+    color: Color32,
+) -> std::sync::Arc<egui::Galley> {
+    let mut job = egui::text::LayoutJob::simple_singleline(text.to_owned(), font, color);
+    job.wrap = egui::text::TextWrapping::truncate_at_width(width.max(0.0));
+    ui.fonts(|fonts| fonts.layout_job(job))
 }
 
 // ---------------------------------------------------------------------------
@@ -1362,12 +1401,15 @@ fn list(app: &mut RunesApp, ui: &mut Ui) {
                     Vec2::splat(22.0),
                 );
                 if rune.master_layer(master).map(|l| l.shapes.is_empty()).unwrap_or(true) {
-                    if let Some(ghost) = ghost_char(&rune.name, rune.unicode) {
+                    let ghost = ghost_char(&rune.name, rune.unicode).and_then(|ghost| {
+                        ghost_font(ui, rune, ghost, 14.0).map(|font| (ghost, font))
+                    });
+                    if let Some((ghost, font)) = ghost {
                         ui.painter().text(
                             glyph_rect.center(),
                             Align2::CENTER_CENTER,
                             ghost.to_string(),
-                            theme::font(14.0),
+                            font,
                             if is_selected { muted } else { ink::grid_ghost() },
                         );
                     }
@@ -1379,14 +1421,27 @@ fn list(app: &mut RunesApp, ui: &mut Ui) {
                         render::draw_rune(ui.painter(), &font, rune, master, &view, muted);
                     }
                 }
-                let painter = ui.painter();
-                painter.text(
-                    Pos2::new(rect.left() + rect.width() * 0.10, rect.center().y),
-                    Align2::LEFT_CENTER,
-                    &rune.name,
+                // The readable name in German or Dutch; the real one shows
+                // on hover. Long names end before the Unicode column.
+                let label = crate::i18n::rune_label(&rune.name);
+                let name = truncated_galley(
+                    ui,
+                    &label,
                     theme::font_medium(theme::type_scale::LABEL),
+                    rect.width() * 0.34,
                     if is_selected { muted } else { ink::text() },
                 );
+                let painter = ui.painter();
+                painter.galley(
+                    Pos2::new(rect.left() + rect.width() * 0.10, rect.center().y - name.size().y * 0.5),
+                    name,
+                    ink::text(),
+                );
+                let response = if label != rune.name {
+                    response.on_hover_text(rune.name.as_str())
+                } else {
+                    response
+                };
                 painter.text(
                     Pos2::new(rect.left() + rect.width() * 0.46, rect.center().y),
                     Align2::LEFT_CENTER,
@@ -1594,7 +1649,6 @@ mod tests {
             .map(|rune| rune.id)
             .collect();
         assert_eq!(visible, expected);
-        assert!(!visible.is_empty());
         assert_eq!(
             font.rune_by_name("circumflex")
                 .map(|rune| visible.contains(&rune.id)),
@@ -1615,7 +1669,6 @@ mod tests {
             .map(|rune| rune.id)
             .collect();
         assert_eq!(visible, expected);
-        assert!(!visible.is_empty());
         assert_eq!(
             font.rune_by_name("Vmod").map(|rune| visible.contains(&rune.id)),
             Some(true)
@@ -1654,5 +1707,64 @@ mod tests {
         }
         assert_eq!(icons.len(), Category::ALL.len());
         assert_ne!(category_icon(Category::Letter), Icon::Text);
+    }
+
+    #[test]
+    fn uppercase_and_lowercase_filters_have_their_own_icons() {
+        assert_eq!(Status::Uppercase.icon(), Icon::CategoryUppercase);
+        assert_eq!(Status::Lowercase.icon(), Icon::CategoryLowercase);
+        assert_ne!(Status::Uppercase.icon().glyph(), Status::Lowercase.icon().glyph());
+    }
+
+    #[test]
+    fn search_finds_runes_by_their_readable_name() {
+        use crate::glyphsets::apply_sets;
+        use crate::i18n::{rune_label, set_lang, set_localized_rune_names, Lang};
+
+        let mut font = Font::new("Names");
+        apply_sets(&mut font, &["basic-latin".to_string(), "latin-1".to_string()]);
+        let id = |name: &str| font.rune_by_name(name).unwrap().id;
+        let mut view = FontViewState::default();
+        let search = |view: &mut FontViewState, query: &str| {
+            view.search = query.to_string();
+            visible_runes(&font, view)
+        };
+
+        set_lang(Lang::De);
+        assert_eq!(rune_label("adieresis"), "a Trema");
+        assert!(search(&mut view, "a trema").contains(&id("adieresis")));
+        assert!(search(&mut view, "Eszett").contains(&id("germandbls")));
+        // The real name still finds it.
+        assert!(search(&mut view, "adieresis").contains(&id("adieresis")));
+
+        set_lang(Lang::Nl);
+        assert_eq!(rune_label("comma"), "komma");
+        assert!(search(&mut view, "ringel-s").contains(&id("germandbls")));
+
+        // Production names only, when the preference says so.
+        set_localized_rune_names(false);
+        assert_eq!(rune_label("comma"), "comma");
+        assert!(!search(&mut view, "ringel-s").contains(&id("germandbls")));
+        set_localized_rune_names(true);
+
+        set_lang(Lang::En);
+        assert_eq!(rune_label("adieresis"), "adieresis");
+        set_lang(Lang::De);
+    }
+
+    #[test]
+    fn long_rune_names_end_inside_their_tile() {
+        let ctx = egui::Context::default();
+        crate::theme::install(&ctx);
+        let _ = ctx.run(egui::RawInput::default(), |ctx| {
+            egui::CentralPanel::default().show(ctx, |ui| {
+                let long = name_galley(ui, "leftArrowCurvingRight", 60.0, Color32::BLACK);
+                assert!(long.size().x <= 60.0, "{}", long.size().x);
+                let last = long.rows[0].glyphs.last().map(|glyph| glyph.chr);
+                assert_eq!(last, Some('…'));
+                let short = name_galley(ui, "A", 60.0, Color32::BLACK);
+                assert_eq!(short.rows[0].glyphs.len(), 1);
+            });
+        });
     }
 }

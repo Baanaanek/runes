@@ -20,13 +20,18 @@ pub struct OutlineHit {
     pub distance: f64,
 }
 
-/// Finds the place on the paths of `layer` that is closest to `pos`.
+/// Finds the place on the paths of `layer` that is closest to `pos`. Of
+/// contours lying on top of each other, such as a fresh copy and its original,
+/// the one drawn last wins.
 pub fn closest_on_outline(layer: &Layer, pos: P, max_distance: f64) -> Option<OutlineHit> {
     let mut best: Option<OutlineHit> = None;
     for (shape, path) in paths(layer) {
         for (from, to) in path.segments() {
             let (t, distance) = closest_on_segment(path, from, to, pos);
-            if distance <= max_distance && best.is_none_or(|best| distance < best.distance) {
+            let closer = |best: OutlineHit| {
+                distance < best.distance || (distance == best.distance && shape > best.shape)
+            };
+            if distance <= max_distance && best.is_none_or(closer) {
                 best = Some(OutlineHit {
                     shape,
                     from,

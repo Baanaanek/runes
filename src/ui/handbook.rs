@@ -72,6 +72,9 @@ const fn step(
     }
 }
 
+/// Both guides explain the search in the same words.
+const SEARCH_STEP: &str = "The search field at the top of this window finds steps by keyword; Ctrl+F puts the cursor in it while the handbook is open. Several words must all occur in a step, in any order, and part of a word is enough. Put words in quotation marks, such as \"remove overlap\", to find them as an exact phrase. Upper and lower case and accents do not matter, so uberlappung finds Überlappung. Search both handbooks also looks in the other guide and names the handbook of each result. Click a result to open its step with the hits marked; Back to results returns to the list, and Esc clears the search.";
+
 const RUNES_HANDBOOK: &[HandbookStep] = &[
     // ------------------------------------------------------------------
     // First steps
@@ -83,7 +86,7 @@ const RUNES_HANDBOOK: &[HandbookStep] = &[
     step(
         "First steps",
         "Create a document with the right characters",
-        "New Document on the start window, File → New or Ctrl+N creates a Basic Latin document right away. To choose the characters first, use New from Rune Sets… on the start window or in the File menu. The sets are grouped by writing system: pick Latin, Greek, Cyrillic or Common on the left, then tick the sets you need on the right. Basic Latin is selected by default, and the German interface also selects Latin-1 so that umlauts and ß are there; Latin Extended-A to -E add accents, historic, epigraphic and dialect letters; IPA Extensions, Spacing Modifier Letters and Combining Diacritical Marks cover phonetic and accent work; the curated Vietnamese set adds its 90 tone-marked vowels; Greek, Greek Extended, Cyrillic and Cyrillic Supplement add their alphabets. Use the search field to search across all scripts, then press Create Document. Runes you do not draw yet appear in the grid as light ghost letters, so you can see the planned character set without drawing it first.",
+        "New Document on the start window, File → New or Ctrl+N creates a Basic Latin document right away. To choose the characters first, use New from Rune Sets… on the start window or in the File menu. The sets are grouped by writing system: pick Latin, Greek, Cyrillic or Common on the left, then tick the sets you need on the right. Basic Latin is selected by default, and the German and Dutch interfaces also select Latin-1 so that umlauts, ß and the Dutch accents are there; Latin Extended-A to -E add accents, historic, epigraphic and dialect letters; IPA Extensions, Spacing Modifier Letters and Combining Diacritical Marks cover phonetic and accent work; the curated Vietnamese set adds its 90 tone-marked vowels; Greek, Greek Extended, Cyrillic and Cyrillic Supplement add their alphabets. Use the search field to search across all scripts, then press Create Document. Runes you do not draw yet appear in the grid as light ghost letters, so you can see the planned character set without drawing it first.",
     ),
     step(
         "First steps",
@@ -93,7 +96,7 @@ const RUNES_HANDBOOK: &[HandbookStep] = &[
     step(
         "First steps",
         "Open, save and the unsaved-changes question",
-        "Use File → Open… (Ctrl+O), the start window, or a recent file. Open accepts .runes projects as well as .otf, .ttf, .ttc and .designspace files; everything that is not a .runes file opens as a new, unsaved import, so saving never overwrites the source. Runes saves with Ctrl+S and Save As with Ctrl+Shift+S. The title bar shows a dot while the document has unsaved edits, and the status bar names the state. Closing, opening another project or quitting with unsaved work asks whether to save, discard or cancel. Save writes to the current path; Save and Quit/Open combines the save and the pending action. A .runes file is JSON and is written atomically, so a failed save does not truncate the previous file.",
+        "Use File → Open… (Ctrl+O), the start window, or a recent file. Open accepts .runes projects as well as .otf, .ttf, .ttc and .designspace files; everything that is not a .runes file opens as a new, unsaved import, so saving never overwrites the source. Runes saves with Ctrl+S and Save As with Ctrl+Shift+S. The title bar shows a dot while the document has unsaved edits, and the status bar names the state. Closing, opening another project or quitting with unsaved work asks whether to save, discard or cancel. Save writes to the current path; Save and Quit/Open combines the save and the pending action. A failed save never damages the previous .runes file.",
     ),
     step(
         "First steps",
@@ -108,7 +111,7 @@ const RUNES_HANDBOOK: &[HandbookStep] = &[
     step(
         "First steps",
         "The Font View at a glance",
-        "The Font View is the overview. The left sidebar filters by category, subcategory, writing system, status and tag and lists the masters. The centre is the rune grid or list, with every rune centred in its tile. The right Inspector shows the selected rune, and the bottom bar reports selection, save state and zoom. Double-click a tile or a list row to edit that rune. A single click selects it; Ctrl-click adds or removes a rune, and Shift-click selects everything between the last selected rune and the clicked one. Select All (Ctrl+A) only takes the runes the filters show. The toolbar at the top switches between grid and list, open panels, undo and redo, and the zoom level.",
+        "The Font View is the overview. The left sidebar filters by category, subcategory, writing system, status and tag and lists the masters. The centre is the rune grid or list, with every rune centred in its tile. The right Inspector shows the selected rune, and the bottom bar reports selection, save state and zoom. Double-click a tile or a list row to edit that rune. A single click selects it; Ctrl-click adds or removes a rune, and Shift-click selects everything between the last selected rune and the clicked one. Select All (Ctrl+A) only takes the runes the filters show. The toolbar at the top switches between grid and list, open panels, undo and redo, and the zoom level. With a German or Dutch interface, tiles and list rows show readable names such as a Trema or komma instead of production names such as adieresis; the tooltip always names the real glyph, the search finds both, and Preferences → Show localized rune names switches back to production names.",
     ),
     step(
         "First steps",
@@ -143,14 +146,14 @@ const RUNES_HANDBOOK: &[HandbookStep] = &[
     step(
         "First steps",
         "Settings, language and the workspace choice",
-        "Window → Preferences… (or Runes → Preferences…) opens Settings. There you choose the workspace, the appearance (Light, Dark or Like the system, which follows the operating system), whether the start window appears on launch, the node size and the interface language (German or English). The Runes | Runes Lite choice now lives only here, not in the title bar. Switching workspaces changes which tools are visible; it never changes the document or deletes hidden data. Choose Runes for the complete editor.",
+        "Window → Preferences… (or Runes → Preferences…) opens Settings. There you choose the workspace, the appearance (Light, Dark or Like the system, which follows the operating system), whether the start window appears on launch, the node size and the interface language (German, English or Dutch). The Runes | Runes Lite choice now lives only here, not in the title bar. Switching workspaces changes which tools are visible; it never changes the document or deletes hidden data. Choose Runes for the complete editor.",
     ),
     // ------------------------------------------------------------------
     // Drawing
     step(
         "Drawing",
         "Select and move nodes",
-        "Choose the Select tool (V). Click a node to select it, Shift-click to add nodes, and drag on empty canvas to draw a marquee around several nodes. Drag a selected node to move it. Arrow keys nudge by one unit, Shift+arrow by ten and Ctrl+arrow by one hundred. Dragging a handle reshapes the curve; dragging a segment moves the whole segment. Double-click a rune tile in the Font View to jump straight into its outline.",
+        "Choose the Select tool (V). Click a node to select it, Shift-click to add nodes, and drag on empty canvas to draw a marquee around several nodes. Drag a selected node to move it. Arrow keys nudge by one unit, Shift+arrow by ten and Ctrl+arrow by one hundred. Dragging a handle reshapes the curve; with several nodes selected, their handles on the same side grow and turn alike, so the sides of an O stay even. Dragging a segment moves the whole segment. Double-click a rune tile in the Font View to jump straight into its outline.",
     ),
     step(
         "Drawing",
@@ -175,7 +178,7 @@ const RUNES_HANDBOOK: &[HandbookStep] = &[
     step(
         "Drawing",
         "Position, size, turn and align in the Inspector",
-        "The Inspector's Selection section shows the box of the selected nodes and components, or of the Whole drawing when nothing is selected. Type X, Y, W or H to move or resize it; a typed value is one undo step. The buttons below rotate by 90° left or right and flip horizontally or vertically, and Round to grid moves nodes and handles to whole units. Flipped contours keep their direction, so counters stay holes, and with nothing selected the anchors move along. The six align buttons line up the left edges, centres, right edges, top edges, middles or bottom edges of the selected contours and components; within a single contour they line up its nodes.",
+        "The Inspector's Selection section shows the box of the selected nodes and components, or of the Whole drawing when nothing is selected. Type X, Y, W or H to move or resize it; a typed value is one undo step. The buttons below rotate by 90° left or right and flip horizontally or vertically, and Round to grid moves nodes and handles to whole units. Flipped contours keep their direction, so counters stay holes, and with nothing selected the anchors move along. The six align buttons line up the left edges, centres, right edges, top edges, middles or bottom edges of the selected contours and components, each moved as a whole without changing its shape; of a partly selected contour only the selected nodes line up. A single contour, component or anchor lines up with the rune: with the left edge, middle or right edge of its width, or with the baseline, the x-height of a lowercase letter or the cap height of any other rune, or halfway up.",
     ),
     step(
         "Drawing",
@@ -242,7 +245,7 @@ const RUNES_HANDBOOK: &[HandbookStep] = &[
     step(
         "Paths and shapes",
         "Combine shapes with boolean operations",
-        "The Inspector's Path Operations and the Path menu offer Union, Subtract, Intersect and Exclude for selected closed paths. The first selected path is the base. The result consists of ordinary, fully selected paths, with counters kept as oppositely wound contours, so you can keep editing it. With fewer than two closed paths the buttons are disabled and say why. Union of separate shapes stays two shapes; a subtraction that removes everything reports an empty result instead of silently doing nothing.",
+        "The Inspector's Path Operations and the Path menu offer Union, Subtract, Intersect and Exclude for selected closed paths. The frontmost selected path, the one drawn last, acts on the others; contours it does not reach, like the dot of an i, keep their nodes and curves. Resting the pointer on an operation previews its result on the canvas and outlines the acting path with a dashed line. The result consists of ordinary, fully selected paths, with counters kept as oppositely wound contours, so you can keep editing it. With fewer than two closed paths the buttons are disabled and say why. When the frontmost path overlaps none of the others nothing changes and a note says so; a subtraction that removes everything reports an empty result instead of silently doing nothing.",
     ),
     step(
         "Paths and shapes",
@@ -289,7 +292,7 @@ const RUNES_HANDBOOK: &[HandbookStep] = &[
     step(
         "Layers and masters",
         "Set up a variable design space",
-        "Font Info → Variable activates the weight and width axes and lets you add custom axes with tag, name, minimum, default and maximum. Each master gets a position on every axis. Named instances store coordinates plus active, bold, italic and style-link flags. Tags and ranges are validated and repaired on apply, coordinates are clamped into range, and instance IDs stay unique. The variable TTF export writes fvar, gvar and HVAR directly from this data.",
+        "Font Info → Variable activates the weight and width axes and lets you add custom axes with tag, name, minimum, default and maximum. Each master gets a position on every axis. Named instances store coordinates plus active, bold, italic and style-link flags. Tags and ranges are validated and repaired on apply, and coordinates are clamped into range. The variable TTF export writes fvar, gvar and HVAR directly from this data.",
     ),
     step(
         "Layers and masters",
@@ -311,17 +314,27 @@ const RUNES_HANDBOOK: &[HandbookStep] = &[
     step(
         "Spacing",
         "Kern a pair",
-        "Ctrl+K opens the Kerning window. Pick two runes, inspect the pair at real size, and change the value with the stepper or by typing. Glyph pairs are exceptions and win over group pairs. The list is searchable, and every add, edit, group assignment and delete is undoable. The preview uses the active master, and the status line names which rule is currently in effect.",
+        "Ctrl+K opens the Kerning window on its Pairs view. The large preview on top shows the pair at the active master. Below it, click Left glyph or Right glyph and choose the replacement from the tile grid; the search finds names, characters and Unicode values such as 0041, and after the left glyph the picker moves on to the right one. Change the value with the stepper or by typing. Glyph pairs are exceptions and win over group pairs. The list on the left is searchable, every add, edit, group assignment and delete is undoable, and the status line names the rule that is in effect for the pair.",
     ),
     step(
         "Spacing",
         "Kern groups and exceptions",
-        "In group mode, a pair is edited through the kerning groups of the two runes. Assign groups in the Kerning window, then edit the group pair once instead of every combination. A glyph-pair exception always overrides the group pair. Removing an exception falls back to the group value. Groups and pairs are stored in the project and are written to UFO kerning and to the OpenType export.",
+        "The Groups view of the Kerning window arranges kerning groups visually. Left side and Right side switch between the group a glyph uses against the glyph before it and against the glyph after it. Every group is a card of glyph tiles; the shelf on the right lists all glyphs or only those without a group on this side, with a search field. Drag a tile from the shelf onto a card to add it, onto the dotted field to start a new group named after it, or from a card back to the shelf to take it out. Ctrl-click and Shift-click select several tiles, and dragging moves all of them. Auto proposes groups for glyphs without one from their base letter, so aacute and abreve join a, as one undo step. In the Pairs view, Group mode then edits the group pair once instead of every combination. A glyph-pair exception always overrides the group pair, and removing it falls back to the group value. Groups and pairs are stored in the project and written to UFO kerning and the OpenType export.",
+    ),
+    step(
+        "Spacing",
+        "Set a default kerning",
+        "The Default kerning field at the top of the Kerning window gives every pair without its own value one shared value, for example -10 to set a whole font a little tighter. Minus and plus change it by 10 units, the field takes any number, and each change is one undo step. A pair value wins over a group value, and a group value wins over the default; a pair or group value of 0 is kept and switches the default off for exactly that pair. Marks such as accents, separators such as the space and glyphs without width never take the default. The preview and the status line name the default when it is the rule in effect, and the Text Preview applies it. On export it becomes the last subtable of the kerning lookup, so it reaches every remaining pair; UFO keeps it in the lib as com.runes.defaultKerning.",
+    ),
+    step(
+        "Spacing",
+        "Build ligatures",
+        "View → Ligatures (Ctrl+L) opens the Ligatures window. Click a slot and choose each character from the tile grid; the plus button adds a third or further character, the minus button removes it again. The preview sets the parts side by side and shows the resulting name, such as f_i or f_f_i. Choose the feature: Standard (liga) is on by default in apps, Discretionary (dlig) and Historical (hlig) appear only where they are switched on, Required (rlig) always; the choice becomes the name suffix, as in f_i.dlig. Create ligature adds the rune as one undo step, built from the parts as components placed one after another with their widths added up, and opens it for drawing. The list on the left shows every rune named like a ligature with its parts and feature, and opens or deletes it. On export each ligature becomes a substitution of its feature by itself, and the Text Preview sets ligatures as soon as Ligatures is switched on.",
     ),
     step(
         "Spacing",
         "Set text in the Text Preview",
-        "Window → Text Preview (Ctrl+Shift+T) opens a window that stays open beside the drawing. Type text, or runes by name as /A.alt; the chips fill in a sentence, the alphabet, figures or, in the Edit View, the current rune between n, o, H and O. Lines wrap at the window edge, Size sets the em height and Kerning switches kerning on or off. With several masters, a slider per axis and a chip per master and instance show any place in the design space. Characters the font lacks are named in a line of their own. Ctrl+Shift+T closes the window again.",
+        "Window → Text Preview (Ctrl+Shift+T) opens a window that stays open beside the drawing. Type text, or runes by name as /A.alt; the chips fill in a sentence, the alphabet, figures or, in the Edit View, the current rune between n, o, H and O. Lines wrap at the window edge, Size sets the em height and Kerning switches kerning on or off, and Ligatures sets the ligature runes of the font for the characters they are made of, the longest first. With several masters, a slider per axis and a chip per master and instance show any place in the design space. Show switches between running Text, a Waterfall of the first line from 10 to 96 px and, with several masters, All styles: the first line once per master and instance, lightest first, to judge the family side by side. Characters the font lacks are named in a line of their own. Ctrl+Shift+T closes the window again.",
     ),
     // ------------------------------------------------------------------
     // Font Info
@@ -350,7 +363,7 @@ const RUNES_HANDBOOK: &[HandbookStep] = &[
     step(
         "Production",
         "Manual TrueType hinting",
-        "In the Inspector's Hinting section you can add horizontal and vertical stems with a position and width, edit them and delete them. Each change is undoable. The TrueType export writes MDAP instructions for these stems and records the maximum instruction length in maxp. Hinting is per layer, so each master can carry its own stems. It is optional; an unhinted export remains valid.",
+        "In the Inspector's Hinting section you can add horizontal and vertical stems with a position and width, edit them and delete them. Each change is undoable. The TrueType export writes MDAP instructions for these stems. Hinting is per layer, so each master can carry its own stems. It is optional; an unhinted export remains valid.",
     ),
     step(
         "Production",
@@ -399,10 +412,11 @@ const RUNES_HANDBOOK: &[HandbookStep] = &[
     ),
     // ------------------------------------------------------------------
     // Reference
+    step("Reference", "Search the handbook", SEARCH_STEP),
     step(
         "Reference",
         "Keyboard shortcuts",
-        "Tools: V Select, P Pen, B Pencil, R Rectangle, O Ellipse, T Rotate, S Scale, A Anchor, G Guides, M Measure, Z Zoom, H Hand. File: Ctrl+N, Ctrl+O, Ctrl+S, Ctrl+Shift+S, Ctrl+Shift+W to close the document. Edit: Ctrl+Z, Ctrl+Shift+Z or Ctrl+Y, Ctrl+A, Ctrl+X / Ctrl+C / Ctrl+V, Ctrl+D, Delete/Backspace. Rune: Ctrl+Shift+D builds from components. View: Ctrl+1, Ctrl+Tab / Ctrl+Shift+Tab, Ctrl+W, Ctrl++ / Ctrl+- / Ctrl+0, Ctrl+K, Ctrl+I, Ctrl+Shift+T for the Text Preview. Help → Keyboard Shortcuts shows the list, including the keys that change a drag.",
+        "Tools: V Select, P Pen, B Pencil, R Rectangle, O Ellipse, T Rotate, S Scale, A Anchor, G Guides, M Measure, Z Zoom, H Hand. File: Ctrl+N, Ctrl+O, Ctrl+S, Ctrl+Shift+S, Ctrl+Shift+W to close the document. Edit: Ctrl+Z, Ctrl+Shift+Z or Ctrl+Y, Ctrl+A, Ctrl+X / Ctrl+C / Ctrl+V, Ctrl+D, Delete/Backspace. Rune: Ctrl+Shift+D builds from components. View: Ctrl+1, Ctrl+Tab / Ctrl+Shift+Tab, Ctrl+W, Ctrl++ / Ctrl+- / Ctrl+0, Ctrl+K, Ctrl+L, Ctrl+I, Ctrl+Shift+T for the Text Preview. Help → Keyboard Shortcuts shows the list, including the keys that change a drag.",
     ),
     step(
         "Reference",
@@ -417,7 +431,7 @@ const RUNES_HANDBOOK: &[HandbookStep] = &[
     step(
         "Reference",
         "Known limits and where the project is heading",
-        "Runes is Windows-first; the drawing, layout and export code is platform-neutral and Debian packaging exists, but Linux is not a supported desktop target yet. There is no built-in glyph coverage beyond the supplied rune sets. Alignment zones, a pixel tool, more than one colour palette, additional script sets and a searchable handbook are planned in the documentation's roadmap rather than pretending to exist today.",
+        "Runes is Windows-first; the drawing, layout and export code is platform-neutral and Debian packaging exists, but Linux is not a supported desktop target yet. There is no built-in glyph coverage beyond the supplied rune sets. Alignment zones, a pixel tool, more than one colour palette and additional script sets are planned in the documentation's roadmap rather than pretending to exist today.",
     ),
 ];
 
@@ -460,7 +474,17 @@ const LITE_HANDBOOK: &[HandbookStep] = &[
     step(
         "Spacing",
         "Pair kerning",
-        "Ctrl+K opens Kerning with individual pairs and exceptions. Group mode is hidden in Lite, so group kerning is not editable here. The preview uses the first master. Values, search, editing and undo behave as in Runes, and the saved project keeps any group kerning that already existed.",
+        "Ctrl+K opens Kerning with individual pairs and exceptions. Pick both glyphs from the tile grid under the preview. The Groups view and group mode are hidden in Lite, so group kerning is not editable here. The preview uses the first master. Values, search, editing and undo behave as in Runes, and the saved project keeps any group kerning that already existed.",
+    ),
+    step(
+        "Spacing",
+        "Set a default kerning",
+        "The Default kerning field at the top of the Kerning window gives every pair without its own value one shared value, for example -10 to set a whole font a little tighter. Minus and plus change it by 10 units, the field takes any number, and each change is one undo step. A pair value wins over a group value, and a group value wins over the default; a pair or group value of 0 is kept and switches the default off for exactly that pair. Marks such as accents, separators such as the space and glyphs without width never take the default. The preview and the status line name the default when it is the rule in effect, and the Text Preview applies it. On export it becomes the last subtable of the kerning lookup, so it reaches every remaining pair; UFO keeps it in the lib as com.runes.defaultKerning.",
+    ),
+    step(
+        "Spacing",
+        "Build ligatures",
+        "View → Ligatures (Ctrl+L) opens the Ligatures window. Click a slot and choose each character from the tile grid; the plus button adds a third or further character, the minus button removes it again. The preview sets the parts side by side and shows the resulting name, such as f_i or f_f_i. Choose the feature: Standard (liga) is on by default in apps, Discretionary (dlig) and Historical (hlig) appear only where they are switched on, Required (rlig) always; the choice becomes the name suffix, as in f_i.dlig. Create ligature adds the rune as one undo step, built from the parts as components placed one after another with their widths added up, and opens it for drawing. The list on the left shows every rune named like a ligature with its parts and feature, and opens or deletes it. On export each ligature becomes a substitution of its feature by itself, and the Text Preview sets ligatures as soon as Ligatures is switched on.",
     ),
     step(
         "Font Info",
@@ -477,6 +501,7 @@ const LITE_HANDBOOK: &[HandbookStep] = &[
         "What Lite hides and what it keeps",
         "Hidden: multiple masters, variable fonts, layers, plug-ins and Python, feature code, custom parameters, manual hinting, colour fonts, smart components, outline filters, the layer panel, master management, group kerning, UFO import/export, Glyphs import and feature import. Kept: the full drawing and path tool set, anchors, masks, guides, background images, metrics, pair kerning, notes, the Text Preview, Check Font, SVG and a static font export. Hidden data is never deleted.",
     ),
+    step("Reference", "Search the handbook", SEARCH_STEP),
     step(
         "Reference",
         "Return to the complete editor",
@@ -488,3 +513,354 @@ const LITE_HANDBOOK: &[HandbookStep] = &[
         "An empty ghost tile means the rune is planned but undrawn. A missing outline often means the rune is drawn on a later master; switch to Runes to see it. A disabled path command is waiting for a closed path or a complete segment. If a font export fails, read the dialog: it names the rune or table that could not be written. The project file remains untouched by failed exports.",
     ),
 ];
+
+// ----------------------------------------------------------------------
+// Search
+
+/// What the handbook window shows besides the chosen guide: the search and
+/// the step a result opened. It lives only as long as the window is open.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct HandbookState {
+    pub guide: HandbookGuide,
+    pub query: String,
+    /// Search the other guide too.
+    pub both: bool,
+    /// The step of `guide` a search result opened. The full guide is shown
+    /// with the hits marked instead of the list of results.
+    pub opened: Option<usize>,
+    /// Scroll the opened step into view on the next frame.
+    pub reveal: bool,
+}
+
+impl HandbookState {
+    pub fn new(guide: HandbookGuide) -> Self {
+        Self {
+            guide,
+            query: String::new(),
+            both: false,
+            opened: None,
+            reveal: false,
+        }
+    }
+
+    pub fn is_searching(&self) -> bool {
+        !Query::parse(&self.query).is_empty()
+    }
+
+    /// Esc: forget the search, keep the guide and its scroll position.
+    pub fn clear_search(&mut self) {
+        self.query.clear();
+        self.opened = None;
+        self.reveal = false;
+    }
+
+    /// Opens the step a result points to.
+    pub fn open(&mut self, hit: &SearchHit) {
+        self.guide = hit.guide;
+        self.opened = Some(hit.index);
+        self.reveal = true;
+    }
+
+    /// The guides a search looks through, the shown one first.
+    pub fn scope(&self) -> Vec<HandbookGuide> {
+        let other = match self.guide {
+            HandbookGuide::Runes => HandbookGuide::Lite,
+            HandbookGuide::Lite => HandbookGuide::Runes,
+        };
+        if self.both {
+            vec![self.guide, other]
+        } else {
+            vec![self.guide]
+        }
+    }
+}
+
+/// A parsed search: words and quoted phrases, each of which must occur.
+/// Terms are folded like the text they are looked for in.
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct Query {
+    pub terms: Vec<String>,
+}
+
+fn is_quote(c: char) -> bool {
+    matches!(c, '"' | '„' | '“' | '”' | '«' | '»')
+}
+
+impl Query {
+    pub fn parse(input: &str) -> Self {
+        let mut terms: Vec<String> = Vec::new();
+        let mut push = |raw: &str| {
+            // A phrase matches with single spaces between its words.
+            let collapsed = raw.split_whitespace().collect::<Vec<_>>().join(" ");
+            let term = fold(&collapsed).text;
+            if !term.is_empty() && !terms.contains(&term) {
+                terms.push(term);
+            }
+        };
+        let mut current = String::new();
+        let mut quoted = false;
+        for c in input.chars() {
+            if is_quote(c) {
+                push(&current);
+                current.clear();
+                quoted = !quoted;
+            } else if c.is_whitespace() && !quoted {
+                push(&current);
+                current.clear();
+            } else {
+                current.push(c);
+            }
+        }
+        // An unclosed quote still counts as a phrase.
+        push(&current);
+        Self { terms }
+    }
+
+    pub fn is_empty(&self) -> bool {
+        self.terms.is_empty()
+    }
+
+    /// Whether every term occurs in one of `fields`.
+    pub fn matches(&self, fields: &[&str]) -> bool {
+        let folded: Vec<String> = fields.iter().map(|field| fold(field).text).collect();
+        self.terms
+            .iter()
+            .all(|term| folded.iter().any(|field| field.contains(term.as_str())))
+    }
+
+    /// Byte ranges of every hit in `text`, sorted and merged.
+    pub fn ranges(&self, text: &str) -> Vec<std::ops::Range<usize>> {
+        let folded = fold(text);
+        let mut ranges = Vec::new();
+        for term in &self.terms {
+            let mut from = 0;
+            while let Some(at) = folded.text[from..].find(term.as_str()) {
+                let start = from + at;
+                let end = start + term.len();
+                ranges.push(folded.origin[start].0..folded.origin[end - 1].1);
+                from = end;
+            }
+        }
+        ranges.sort_by_key(|range| (range.start, range.end));
+        let mut merged: Vec<std::ops::Range<usize>> = Vec::new();
+        for range in ranges {
+            match merged.last_mut() {
+                Some(last) if range.start <= last.end => last.end = last.end.max(range.end),
+                _ => merged.push(range),
+            }
+        }
+        merged
+    }
+}
+
+/// Text folded for matching, with the byte range in the original text that
+/// every folded byte came from.
+pub struct Folded {
+    pub text: String,
+    pub origin: Vec<(usize, usize)>,
+}
+
+/// Lower case without accents, so `uberlappung` finds `Überlappung` and
+/// `strasse` finds `Straße`.
+pub fn fold(text: &str) -> Folded {
+    let mut folded = Folded {
+        text: String::with_capacity(text.len()),
+        origin: Vec::with_capacity(text.len()),
+    };
+    for (at, c) in text.char_indices() {
+        let span = (at, at + c.len_utf8());
+        let before = folded.text.len();
+        for lower in c.to_lowercase() {
+            match lower {
+                'ß' => folded.text.push_str("ss"),
+                'æ' => folded.text.push_str("ae"),
+                'œ' => folded.text.push_str("oe"),
+                c if c.is_whitespace() => folded.text.push(' '),
+                c => folded.text.push(base_letter(c)),
+            }
+        }
+        folded
+            .origin
+            .extend(std::iter::repeat_n(span, folded.text.len() - before));
+    }
+    folded
+}
+
+/// The letter under an accent, for the Latin letters the handbook and
+/// its readers use; everything else stays as it is.
+fn base_letter(c: char) -> char {
+    match c {
+        'à' | 'á' | 'â' | 'ã' | 'ä' | 'å' | 'ā' | 'ă' | 'ą' => 'a',
+        'ç' | 'ć' | 'ĉ' | 'č' => 'c',
+        'ď' | 'đ' => 'd',
+        'è' | 'é' | 'ê' | 'ë' | 'ē' | 'ė' | 'ę' | 'ě' => 'e',
+        'ğ' | 'ģ' => 'g',
+        'ì' | 'í' | 'î' | 'ï' | 'ī' | 'į' | 'ı' => 'i',
+        'ľ' | 'ł' | 'ĺ' => 'l',
+        'ñ' | 'ń' | 'ň' => 'n',
+        'ò' | 'ó' | 'ô' | 'õ' | 'ö' | 'ø' | 'ō' | 'ő' => 'o',
+        'ŕ' | 'ř' => 'r',
+        'ś' | 'ş' | 'š' | 'ș' => 's',
+        'ţ' | 'ť' | 'ț' => 't',
+        'ù' | 'ú' | 'û' | 'ü' | 'ū' | 'ů' | 'ű' | 'ų' => 'u',
+        'ý' | 'ÿ' => 'y',
+        'ź' | 'ż' | 'ž' => 'z',
+        '‘' | '’' => '\'',
+        '‐' | '‑' | '‒' | '–' | '—' => '-',
+        c => c,
+    }
+}
+
+/// One step that matches a search.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct SearchHit {
+    pub guide: HandbookGuide,
+    pub index: usize,
+}
+
+impl SearchHit {
+    pub fn step(self) -> &'static HandbookStep {
+        &self.guide.steps()[self.index]
+    }
+}
+
+/// Steps of `guides` that contain every term, in the displayed language.
+/// Within a guide, steps whose title holds a term come first; otherwise the
+/// handbook's order is kept.
+pub fn search(query: &Query, guides: &[HandbookGuide]) -> Vec<SearchHit> {
+    if query.is_empty() {
+        return Vec::new();
+    }
+    let mut hits = Vec::new();
+    for &guide in guides {
+        let mut found: Vec<(bool, SearchHit)> = guide
+            .steps()
+            .iter()
+            .enumerate()
+            .filter(|(_, step)| query.matches(&[t(step.section), t(step.title), t(step.body)]))
+            .map(|(index, step)| {
+                let in_title = !query.ranges(t(step.title)).is_empty();
+                (in_title, SearchHit { guide, index })
+            })
+            .collect();
+        found.sort_by_key(|(in_title, _)| !in_title);
+        hits.extend(found.into_iter().map(|(_, hit)| hit));
+    }
+    hits
+}
+
+/// Characters a snippet shows before the first hit.
+const SNIPPET_BEFORE: usize = 48;
+/// Characters a snippet shows in all.
+const SNIPPET_LENGTH: usize = 180;
+
+/// A short excerpt of `body` around its first hit, cut at spaces, with an
+/// ellipsis where text is left out.
+pub fn snippet(query: &Query, body: &str) -> String {
+    let first = query.ranges(body).first().map_or(0, |range| range.start);
+    let chars: Vec<(usize, char)> = body.char_indices().collect();
+    let hit = chars.iter().position(|(at, _)| *at >= first).unwrap_or(0);
+    let mut start = hit.saturating_sub(SNIPPET_BEFORE);
+    if start > 0 {
+        // Begin after a space rather than inside a word.
+        while start < hit && !chars[start - 1].1.is_whitespace() {
+            start += 1;
+        }
+    }
+    let mut end = (start + SNIPPET_LENGTH).min(chars.len());
+    if end < chars.len() {
+        while end > hit + 1 && !chars[end].1.is_whitespace() {
+            end -= 1;
+        }
+    }
+    let byte = |index: usize| chars.get(index).map_or(body.len(), |(at, _)| *at);
+    let mut text = String::new();
+    if start > 0 {
+        text.push('…');
+    }
+    text.push_str(body[byte(start)..byte(end)].trim());
+    if end < chars.len() {
+        text.push('…');
+    }
+    text
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::i18n::{set_lang, Lang};
+
+    #[test]
+    fn folding_ignores_case_and_accents_and_maps_back() {
+        let folded = fold("Überlappung Straße");
+        assert_eq!(folded.text, "uberlappung strasse");
+        assert_eq!(folded.text.len(), folded.origin.len());
+        let query = Query::parse("uberlapp STRASSE");
+        assert_eq!(query.ranges("Überlappung Straße"), vec![0..9, 13..20]);
+    }
+
+    #[test]
+    fn queries_split_words_and_keep_quoted_phrases() {
+        assert_eq!(
+            Query::parse("  remove \"OVERLAP  merges\" „Fit Curve“ remove").terms,
+            ["remove", "overlap merges", "fit curve"]
+        );
+        assert!(Query::parse(" \"\" ").is_empty());
+        assert_eq!(Query::parse("\"open phrase").terms, ["open phrase"]);
+    }
+
+    #[test]
+    fn every_word_must_occur_and_phrases_match_exactly() {
+        set_lang(Lang::En);
+        let hits = search(&Query::parse("remove overlap"), &[HandbookGuide::Runes]);
+        assert!(!hits.is_empty());
+        for hit in &hits {
+            let text = format!("{} {} {}", hit.step().section, hit.step().title, hit.step().body)
+                .to_lowercase();
+            assert!(text.contains("remove") && text.contains("overlap"));
+        }
+        let phrase = search(&Query::parse("\"overlap merges\""), &[HandbookGuide::Runes]);
+        assert_eq!(phrase.len(), 1);
+        assert_eq!(phrase[0].step().title, "Remove overlap and fit curves");
+        assert!(search(&Query::parse("\"curves fit\""), &[HandbookGuide::Runes]).is_empty());
+        assert!(search(&Query::parse("overlap zzqx"), &[HandbookGuide::Runes]).is_empty());
+        set_lang(Lang::De);
+    }
+
+    #[test]
+    fn german_search_reads_the_german_text_and_both_guides() {
+        set_lang(Lang::De);
+        let hits = search(&Query::parse("uberlappungen"), &[HandbookGuide::Runes]);
+        assert_eq!(
+            hits[0].step().title,
+            "Remove overlap and fit curves",
+            "the German title holds the word, so that step comes first"
+        );
+        // English-only words do not find the German text.
+        assert!(search(&Query::parse("\"overlap merges\""), &[HandbookGuide::Runes]).is_empty());
+        let both = search(
+            &Query::parse("arbeitsumgebung"),
+            &[HandbookGuide::Lite, HandbookGuide::Runes],
+        );
+        assert!(both.iter().any(|hit| hit.guide == HandbookGuide::Lite));
+        assert!(both.iter().any(|hit| hit.guide == HandbookGuide::Runes));
+        let first_runes = both.iter().position(|hit| hit.guide == HandbookGuide::Runes).unwrap();
+        assert!(
+            both[..first_runes].iter().all(|hit| hit.guide == HandbookGuide::Lite),
+            "the shown guide's results come first"
+        );
+    }
+
+    #[test]
+    fn snippets_show_the_first_hit_with_some_context() {
+        let body = "Alpha beta gamma delta epsilon zeta eta theta iota kappa lambda my ny xi omikron pi rho sigma tau ypsilon phi chi psi omega and then a lot more words that go on and on until the snippet has to stop somewhere far away. Even more words follow here, so that the excerpt has to leave out a good part of the end of this long body text.";
+        let query = Query::parse("sigma");
+        let text = snippet(&query, body);
+        assert!(text.starts_with('…') && text.ends_with('…'), "{text}");
+        assert!(text.contains("sigma"));
+        assert!(text.chars().count() <= SNIPPET_LENGTH + 2);
+        assert!(!text.contains("Alpha"));
+        assert!(!query.ranges(&text).is_empty(), "the hit can be marked in the snippet");
+        assert_eq!(snippet(&Query::parse("alpha"), "Alpha beta"), "Alpha beta");
+    }
+}

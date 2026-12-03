@@ -113,10 +113,13 @@ pub fn recipe(font: &Font, rune: &Rune) -> Option<Result<Recipe, String>> {
     Some(Ok(Recipe::Marks(base_name, named)))
 }
 
-fn component(base: &str, offset: P) -> Shape {
+/// A component at `offset`. Automatic ones keep following the anchors and
+/// widths of their runes, see [`Font::align_components`].
+fn component(base: &str, offset: P, automatic: bool) -> Shape {
     Shape::Component {
         component: Component {
             transform: Affine::translate(offset.x.round(), offset.y.round()),
+            automatic,
             ..Component::new(base)
         },
     }
@@ -134,7 +137,7 @@ fn fill(font: &Font, recipe: &Recipe, layer: &mut Layer) -> Option<()> {
             let mut previous: Option<&str> = None;
             for name in names {
                 pen += previous.map_or(0.0, |previous| font.kerning_value(previous, name));
-                shapes.push(component(name, P::new(pen, 0.0)));
+                shapes.push(component(name, P::new(pen, 0.0), false));
                 pen += part(name)?.width;
                 previous = Some(name);
             }
@@ -145,7 +148,7 @@ fn fill(font: &Font, recipe: &Recipe, layer: &mut Layer) -> Option<()> {
             let body = font.layer_bounds(base_layer, master);
             width = base_layer.width;
             anchors = base_layer.anchors.clone();
-            shapes.push(component(base, P::ZERO));
+            shapes.push(component(base, P::ZERO, true));
             // Marks without anchors stack above and below the letter.
             let (mut top, mut bottom) = body.map_or((0.0, 0.0), |(min, max)| (max.y, min.y));
             for (name, class) in marks {
@@ -178,7 +181,7 @@ fn fill(font: &Font, recipe: &Recipe, layer: &mut Layer) -> Option<()> {
                     }
                     _ => P::ZERO,
                 };
-                shapes.push(component(name, offset));
+                shapes.push(component(name, offset, attached.is_some()));
                 // The next mark sits on this one.
                 for anchor in mark.anchors.iter().filter(|anchor| !anchor.name.starts_with('_')) {
                     let pos = anchor.pos.add(P::new(offset.x.round(), offset.y.round()));
@@ -338,6 +341,32 @@ mod tests {
         assert_eq!(top.pos, P::new(65.0, 800.0), "the next mark goes on top");
         assert_eq!(built(&doc, "ellipsis"), [part("period", 0.0, 0.0), part("period", 40.0, 0.0), part("period", 80.0, 0.0)]);
         assert!(doc.undo() && !doc.can_undo(), "everything is one step");
+    }
+
+    #[test]
+    fn built_accents_follow_later_changes_of_their_letter() {
+        let (mut doc, _) = compose(true);
+        let automatic = |doc: &Document, name: &str| -> Vec<bool> {
+            doc.font.rune_by_name(name).unwrap().layers[0]
+                .shapes
+                .iter()
+                .map(|shape| matches!(shape, Shape::Component { component } if component.automatic))
+                .collect()
+        };
+        assert_eq!(automatic(&doc, "Aacute"), [true, true]);
+        assert_eq!(automatic(&doc, "ellipsis"), [false, false, false], "sequences keep their kerning");
+
+        // Raising the top anchor of A and widening it moves Aacute along.
+        let a = doc.font.rune_by_name("A").unwrap();
+        let (rune, layer) = (a.id, a.layers[0].id);
+        assert!(doc.edit_layer(rune, layer, |layer| {
+            layer.anchors[0].pos = P::new(70.0, 740.0);
+            layer.width = 150.0;
+        }));
+        assert_eq!(built(&doc, "Aacute"), [part("A", 0.0, 0.0), part("acutecomb", 100.0, 240.0)]);
+        assert_eq!(doc.font.rune_by_name("Aacute").unwrap().layers[0].width, 150.0);
+        assert!(doc.undo());
+        assert_eq!(built(&doc, "Aacute"), [part("A", 0.0, 0.0), part("acutecomb", 90.0, 200.0)]);
     }
 
     #[test]

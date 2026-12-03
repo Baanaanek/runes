@@ -13,3 +13,4 @@ Thumbs.db
 /dist/
 
 /.tmp-install/
+/tools/icons/node_modules/

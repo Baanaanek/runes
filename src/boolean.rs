@@ -35,30 +35,68 @@ impl BooleanOp {
     }
 }
 
-/// Combines at least two closed paths. The first path is the base; every further
-/// path is applied to the accumulated result in order.
-pub fn combine(paths: &[RPath], op: BooleanOp, upem: f64) -> Vec<RPath> {
-    let contours: Vec<Contour> = paths
-        .iter()
-        .map(|path| contour(path, upem))
-        .filter(|contour| contour.len() >= 3)
-        .collect();
-    if contours.len() < 2 {
-        return Vec::new();
-    }
+/// What a boolean operation changes: the base paths it consumed and the
+/// contours that take their place. Base paths not listed stay as they are.
+#[derive(Clone, Debug, PartialEq)]
+pub struct Combined {
+    /// Indices into the base paths that were replaced by `paths`.
+    pub replaced: Vec<usize>,
+    /// The resulting contours. The operand is always consumed.
+    pub paths: Vec<RPath>,
+}
 
-    // Every selected path is one shape. Pairwise operations keep disjoint
-    // inputs separate and let unions merge only where they actually overlap.
-    let mut result: Shapes = vec![vec![contours[0].clone()]];
-    for contour in &contours[1..] {
-        let clip: Shape = vec![contour.clone()];
-        result = result.overlay(&clip, op.rule(), FillRule::NonZero);
-        if result.is_empty() {
-            break;
+/// Applies `operand` to `base` like an illustration tool does with the path
+/// on top: the base is filled as the canvas shows it (non-zero winding, so
+/// counters stay holes) and only what the operand overlaps takes part.
+/// Base contours it does not reach, such as the dot of an i next to a cut
+/// stem, keep their nodes and curves; Intersect drops them, as they lie
+/// outside the operand. Returns `None` when the operand overlaps nothing.
+pub fn combine(base: &[RPath], operand: &RPath, op: BooleanOp, upem: f64) -> Option<Combined> {
+    let tool = contour(operand, upem);
+    if tool.len() < 3 {
+        return None;
+    }
+    let contours: Vec<Contour> = base.iter().map(|path| contour(path, upem)).collect();
+    let fillable = |index: usize| contours[index].len() >= 3;
+
+    // Base contours the operand reaches, directly or through a contour they
+    // share area with, such as the counter inside a cut outline.
+    let mut reached: Vec<usize> = (0..contours.len())
+        .filter(|&index| fillable(index) && contours_interact(&contours[index], &tool))
+        .collect();
+    if reached.is_empty() {
+        return None;
+    }
+    let mut grown = true;
+    while grown {
+        grown = false;
+        for index in 0..contours.len() {
+            if reached.contains(&index) || !fillable(index) {
+                continue;
+            }
+            if reached
+                .iter()
+                .any(|&other| contours_interact(&contours[index], &contours[other]))
+            {
+                reached.push(index);
+                grown = true;
+            }
         }
     }
+    reached.sort_unstable();
 
-    shapes_to_paths(result)
+    let subject: Shapes = vec![reached.iter().map(|&index| contours[index].clone()).collect()];
+    let clip: Shape = vec![tool];
+    let result = subject.overlay(&clip, op.rule(), FillRule::NonZero);
+    let replaced = if op == BooleanOp::Intersect {
+        (0..base.len()).collect()
+    } else {
+        reached
+    };
+    Some(Combined {
+        replaced,
+        paths: shapes_to_paths(result),
+    })
 }
 
 /// Intersects one compound filled shape with another. Every contour of a side
@@ -304,38 +342,52 @@ mod tests {
         assert_eq!(result.len(), 2, "outline and counter");
     }
 
+    fn apply(base: &[RPath], operand: RPath, op: BooleanOp) -> Combined {
+        combine(base, &operand, op, 1000.0).expect("the operand overlaps the base")
+    }
+
+    fn net_area(paths: &[RPath]) -> f64 {
+        paths.iter().map(signed_area).sum::<f64>().abs()
+    }
+
     #[test]
     fn union_merges_overlapping_rectangles() {
-        let result = combine(
-            &[rect(0.0, 0.0, 100.0, 100.0), rect(50.0, 50.0, 100.0, 100.0)],
+        let result = apply(
+            &[rect(0.0, 0.0, 100.0, 100.0)],
+            rect(50.0, 50.0, 100.0, 100.0),
             BooleanOp::Union,
-            1000.0,
         );
-        assert_eq!(result.len(), 1);
-        let (min, max) = bbox(&result).unwrap();
+        assert_eq!(result.replaced, vec![0]);
+        assert_eq!(result.paths.len(), 1);
+        let (min, max) = bbox(&result.paths).unwrap();
         assert_eq!((min.x, min.y, max.x, max.y), (0.0, 0.0, 150.0, 150.0));
     }
 
     #[test]
-    fn union_keeps_disjoint_contours_separate() {
-        let result = combine(
-            &[rect(0.0, 0.0, 100.0, 100.0), rect(200.0, 0.0, 100.0, 100.0)],
+    fn an_operand_that_overlaps_nothing_changes_nothing() {
+        let base = [rect(0.0, 0.0, 100.0, 100.0)];
+        let away = rect(300.0, 0.0, 50.0, 50.0);
+        for op in [
             BooleanOp::Union,
-            1000.0,
-        );
-        assert_eq!(result.len(), 2);
+            BooleanOp::Subtract,
+            BooleanOp::Intersect,
+            BooleanOp::Exclude,
+        ] {
+            assert_eq!(combine(&base, &away, op, 1000.0), None, "{op:?}");
+        }
     }
 
     #[test]
     fn subtract_cuts_a_hole() {
-        let result = combine(
-            &[rect(0.0, 0.0, 100.0, 100.0), rect(25.0, 25.0, 50.0, 50.0)],
+        let result = apply(
+            &[rect(0.0, 0.0, 100.0, 100.0)],
+            rect(25.0, 25.0, 50.0, 50.0),
             BooleanOp::Subtract,
-            1000.0,
         );
-        assert_eq!(result.len(), 2, "outer contour plus hole");
-        let outer = signed_area(&result[0]);
-        let hole = signed_area(&result[1]);
+        let paths = result.paths;
+        assert_eq!(paths.len(), 2, "outer contour plus hole");
+        let outer = signed_area(&paths[0]);
+        let hole = signed_area(&paths[1]);
         assert!(outer.abs() > hole.abs());
         assert!(
             (outer > 0.0) != (hole > 0.0),
@@ -345,86 +397,100 @@ mod tests {
     }
 
     #[test]
-    fn subtract_uses_the_first_path_as_base() {
+    fn subtract_removes_the_operand_from_the_base() {
         let left = rect(0.0, 0.0, 100.0, 100.0);
         let right = rect(50.0, 0.0, 100.0, 100.0);
-        let forward = combine(&[left.clone(), right.clone()], BooleanOp::Subtract, 1000.0);
-        let reverse = combine(&[right, left], BooleanOp::Subtract, 1000.0);
-        let (_, forward_max) = bbox(&forward).unwrap();
+        let forward = apply(&[left.clone()], right.clone(), BooleanOp::Subtract).paths;
+        let reverse = apply(&[right], left, BooleanOp::Subtract).paths;
+        let (forward_min, forward_max) = bbox(&forward).unwrap();
         let (reverse_min, reverse_max) = bbox(&reverse).unwrap();
+        assert!((forward_min.x - 0.0).abs() < 0.01);
         assert!((forward_max.x - 50.0).abs() < 0.01);
         assert!((reverse_min.x - 100.0).abs() < 0.01);
         assert!((reverse_max.x - 150.0).abs() < 0.01);
     }
 
     #[test]
-    fn subtract_without_overlap_keeps_the_base() {
-        let result = combine(
-            &[rect(0.0, 0.0, 100.0, 100.0), rect(300.0, 0.0, 50.0, 50.0)],
+    fn subtract_leaves_base_contours_it_does_not_reach() {
+        // An i: the cut takes a notch out of the stem; the dot stays as drawn.
+        let stem = rect(0.0, 0.0, 100.0, 500.0);
+        let dot = rect(0.0, 600.0, 100.0, 100.0);
+        let result = apply(&[stem, dot], rect(50.0, 200.0, 200.0, 100.0), BooleanOp::Subtract);
+        assert_eq!(result.replaced, vec![0], "only the stem is cut");
+        assert!((net_area(&result.paths) - (50_000.0 - 5_000.0)).abs() < 1.0);
+    }
+
+    #[test]
+    fn subtract_keeps_the_counters_of_the_base() {
+        // An O cut on its right side, away from the counter.
+        let outer = rect(0.0, 0.0, 300.0, 300.0);
+        let mut counter = rect(100.0, 100.0, 100.0, 100.0);
+        counter.reverse();
+        let result = apply(
+            &[outer, counter],
+            rect(250.0, -50.0, 100.0, 400.0),
             BooleanOp::Subtract,
-            1000.0,
         );
-        assert_eq!(result.len(), 1);
-        let (min, max) = bbox(&result).unwrap();
-        assert_eq!((min.x, min.y, max.x, max.y), (0.0, 0.0, 100.0, 100.0));
+        assert_eq!(result.replaced, vec![0, 1], "the counter belongs to the outline");
+        assert_eq!(result.paths.len(), 2, "outline and counter");
+        let expected = 300.0 * 300.0 - 100.0 * 100.0 - 50.0 * 300.0;
+        let filled: f64 = result.paths.iter().map(signed_area).sum::<f64>().abs();
+        assert!((filled - expected).abs() < 1.0, "the counter stays open: {filled}");
     }
 
     #[test]
     fn subtract_everything_leaves_no_paths() {
-        let result = combine(
-            &[
-                rect(0.0, 0.0, 100.0, 100.0),
-                rect(-10.0, -10.0, 200.0, 200.0),
-            ],
+        let result = apply(
+            &[rect(0.0, 0.0, 100.0, 100.0)],
+            rect(-10.0, -10.0, 200.0, 200.0),
             BooleanOp::Subtract,
-            1000.0,
         );
-        assert!(result.is_empty());
+        assert_eq!(result.replaced, vec![0]);
+        assert!(result.paths.is_empty());
     }
 
     #[test]
     fn intersect_keeps_the_shared_area() {
-        let result = combine(
-            &[rect(0.0, 0.0, 100.0, 100.0), rect(50.0, 50.0, 100.0, 100.0)],
+        let result = apply(
+            &[rect(0.0, 0.0, 100.0, 100.0)],
+            rect(50.0, 50.0, 100.0, 100.0),
             BooleanOp::Intersect,
-            1000.0,
         );
-        assert_eq!(result.len(), 1);
-        let (min, max) = bbox(&result).unwrap();
+        assert_eq!(result.paths.len(), 1);
+        let (min, max) = bbox(&result.paths).unwrap();
         assert_eq!((min.x, min.y, max.x, max.y), (50.0, 50.0, 100.0, 100.0));
     }
 
     #[test]
-    fn intersect_without_overlap_leaves_nothing() {
-        let result = combine(
-            &[rect(0.0, 0.0, 50.0, 50.0), rect(100.0, 0.0, 50.0, 50.0)],
-            BooleanOp::Intersect,
-            1000.0,
-        );
-        assert!(result.is_empty());
+    fn intersect_drops_base_contours_outside_the_operand() {
+        let stem = rect(0.0, 0.0, 100.0, 500.0);
+        let dot = rect(0.0, 600.0, 100.0, 100.0);
+        let result = apply(&[stem, dot], rect(0.0, 0.0, 100.0, 100.0), BooleanOp::Intersect);
+        assert_eq!(result.replaced, vec![0, 1]);
+        assert!((net_area(&result.paths) - 10_000.0).abs() < 1.0);
     }
 
     #[test]
     fn exclude_splits_overlapping_rectangles() {
-        let result = combine(
-            &[rect(0.0, 0.0, 100.0, 100.0), rect(50.0, 0.0, 100.0, 100.0)],
+        let result = apply(
+            &[rect(0.0, 0.0, 100.0, 100.0)],
+            rect(50.0, 0.0, 100.0, 100.0),
             BooleanOp::Exclude,
-            1000.0,
         );
-        assert_eq!(result.len(), 2, "the overlap is removed");
-        let total: f64 = result.iter().map(|p| signed_area(p).abs()).sum();
+        assert_eq!(result.paths.len(), 2, "the overlap is removed");
+        let total: f64 = result.paths.iter().map(|p| signed_area(p).abs()).sum();
         assert!((total - 10000.0).abs() < 1.0);
     }
 
     #[test]
     fn exclude_of_nested_rectangles_creates_a_hole() {
-        let result = combine(
-            &[rect(0.0, 0.0, 100.0, 100.0), rect(25.0, 25.0, 50.0, 50.0)],
+        let result = apply(
+            &[rect(0.0, 0.0, 100.0, 100.0)],
+            rect(25.0, 25.0, 50.0, 50.0),
             BooleanOp::Exclude,
-            1000.0,
         );
-        assert_eq!(result.len(), 2);
-        let signs: Vec<bool> = result.iter().map(|p| signed_area(p) > 0.0).collect();
+        assert_eq!(result.paths.len(), 2);
+        let signs: Vec<bool> = result.paths.iter().map(|p| signed_area(p) > 0.0).collect();
         assert_ne!(signs[0], signs[1]);
     }
 

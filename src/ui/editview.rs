@@ -173,14 +173,14 @@ fn toolbar(app: &mut RunesApp, ui: &mut Ui) {
         egui::Frame::new()
             .fill(surface::field())
             .corner_radius(Radius::FULL)
-            .inner_margin(Margin::same(theme::space::XXS as i8))
+            .inner_margin(Margin::same(theme::space::XS as i8))
             .show(ui, |ui| {
                 ui.horizontal_centered(|ui| {
                     ui.spacing_mut().item_spacing.x = theme::space::XXS;
                     for tool in tools {
                         let active = app.editor.tool == tool;
                         let shortcut = tool_shortcut(tool);
-                        let response = icons::icon_button(
+                        let response = icons::round_icon_button(
                             ui,
                             tool.icon(),
                             30.0,
@@ -194,6 +194,7 @@ fn toolbar(app: &mut RunesApp, ui: &mut Ui) {
                         // professionals expect behind the same button.
                         let alternatives = tool_alternatives(tool);
                         response.context_menu(|ui| {
+                            crate::app::menu_begin(ui);
                             ui.label(
                                 egui::RichText::new(t("Alternative tools"))
                                     .font(theme::font_bold(theme::type_scale::CAPTION))
@@ -201,11 +202,12 @@ fn toolbar(app: &mut RunesApp, ui: &mut Ui) {
                             );
                             for alternative in alternatives {
                                 let shortcut = tool_shortcut(*alternative);
-                                let response = ui.button(format!(
-                                    "{}   {}",
-                                    alternative.label(),
-                                    shortcut
-                                ));
+                                let response = crate::app::menu_icon_item(
+                                    ui,
+                                    alternative.icon(),
+                                    &format!("{}\t{}", alternative.label(), shortcut),
+                                    true,
+                                );
                                 crate::ui::hits::record(
                                     ui,
                                     format!("tool.alternative.{}", alternative.label()),
@@ -479,7 +481,13 @@ fn draw_canvas(
         }
         if app.editor.tool == Tool::Select {
             if let Some(hover) = ui.ctx().pointer_hover_pos() {
-                if vertical_metric_handles(&view, m, width)
+                let on_point = app.editor.show_nodes
+                    && layer.is_some_and(|layer| {
+                        layer.visible
+                            && input::grabs_point(layer, &view, view.to_font(hover), &tab.selection)
+                    });
+                if !on_point
+                    && vertical_metric_handles(&view, m, width)
                     .iter()
                     .any(|(_, rect)| rect.contains(hover))
                 {
@@ -546,12 +554,13 @@ fn draw_canvas(
         if other.mask {
             continue;
         }
-        let contours = render::layer_contours(font, other, master);
+        let contours = render::view_contours(font, other, master, &view, clip.clip_rect());
         let masks: Vec<Vec<Vec<Pos2>>> = stack[index + 1..]
             .iter()
             .filter(|l| l.mask)
             .map(|mask| {
-                let mask_contours = render::layer_contours(font, mask, master);
+                let mask_contours =
+                    render::view_contours(font, mask, master, &view, clip.clip_rect());
                 render::screen_polygons(&view, &mask_contours)
             })
             .collect();
@@ -583,7 +592,7 @@ fn draw_canvas(
     }
     // Mask shapes stay editable: show them as a dashed accent guide.
     for mask in stack.iter().filter(|l| l.mask) {
-        let contours = render::layer_contours(font, mask, master);
+        let contours = render::view_contours(font, mask, master, &view, clip.clip_rect());
         let guide = ink::alpha(ink::accent_ink(), 26);
         render::draw_outlines_masked(&clip, &view, &contours, &[], guide, None);
         for contour in &contours {
@@ -608,6 +617,9 @@ fn draw_canvas(
         }
     }
 
+    if visible {
+        draw_boolean_guides(app, ui, &clip, &view, doc, &tab);
+    }
     if app.editor.show_metrics {
         draw_metrics(&clip, &metric_labels, &view, m, width, metric_locks);
     }
@@ -751,26 +763,8 @@ fn draw_canvas(
         chip_label(&painter, mid + Vec2::new(0.0, -14.0), &label);
     }
 
-    let name = doc
-        .rune(tab.rune_id)
-        .map(|r| format!("{}   {}", r.name, r.unicode_string()))
-        .unwrap_or_default();
-    let label_rect = Rect::from_min_size(
-        rect.left_top() + Vec2::new(14.0, 12.0),
-        Vec2::new(170.0, 22.0),
-    );
-    painter.rect_filled(
-        label_rect,
-        Radius::FULL,
-        surface::overlay(225),
-    );
-    painter.text(
-        Pos2::new(label_rect.left() + 11.0, label_rect.center().y),
-        Align2::LEFT_CENTER,
-        &name,
-        theme::font(theme::type_scale::CAPTION),
-        ink::muted(),
-    );
+    // The rune's name and code point already sit in its tab above the
+    // canvas; repeating them in a floating pill only covered the drawing.
 
     let is_drawn = layer.is_some_and(|layer| !layer.shapes.is_empty());
     let hint = if !visible {
@@ -948,7 +942,7 @@ fn draw_selected_components(
 ) {
     for (shape, _) in selection {
         for path in font.component_paths(layer, *shape, master).unwrap_or_default() {
-            let points = render::flatten_path(&path, font.units_per_em);
+            let points = render::flatten_for_view(&path, view, painter.clip_rect());
             painter.add(egui::Shape::line(
                 points.iter().map(|point| view.to_screen(*point)).collect(),
                 Stroke::new(1.8_f32, ink::accent_dark()),
@@ -1001,7 +995,7 @@ fn draw_tool_preview(
                 vec![last.clone(), crate::model::Node::corner(target.x, target.y)],
                 false,
             );
-            let points = render::flatten_path(&next, doc.font.units_per_em);
+            let points = render::flatten_for_view(&next, view, painter.clip_rect());
             painter.add(egui::Shape::line(
                 points.iter().map(|point| view.to_screen(*point)).collect(),
                 Stroke::new(1.2_f32, accent.linear_multiply(0.7)),
@@ -1124,6 +1118,99 @@ fn vertical_metric_handles(
             Rect::from_min_size(Pos2::new(right + 7.0, y - 9.0), Vec2::new(120.0, 18.0)),
         )
     })
+}
+
+/// Previews a boolean operation while the pointer rests on its button: what
+/// the operation replaces fades, the outcome shows in the accent colour on
+/// top, and the path that acts on the others, the frontmost selected one,
+/// gets a dashed accent outline.
+fn draw_boolean_guides(
+    app: &RunesApp,
+    ui: &Ui,
+    painter: &egui::Painter,
+    view: &ViewTransform,
+    doc: &crate::document::Document,
+    tab: &ViewTab,
+) {
+    let Some(op) = app.editor.boolean_preview(ui.ctx()) else {
+        return;
+    };
+    if app.editor.tool != Tool::Select {
+        return;
+    }
+    // Keep painting while the pointer rests, so the preview also leaves with
+    // it.
+    ui.ctx().request_repaint();
+    // The document is out of `app` while the canvas draws, so the closed
+    // paths of the selection are gathered from `doc` here.
+    let Some(layer) = doc.layer(tab.rune_id, tab.layer_id) else {
+        return;
+    };
+    let shapes: Vec<usize> = tab
+        .selection
+        .iter()
+        .map(|(shape, _)| *shape)
+        .filter(|shape| {
+            matches!(layer.shapes.get(*shape), Some(Shape::Path { path }) if path.is_fillable())
+        })
+        .collect();
+    let Some((base, operand)) = doc.boolean_operands(tab.rune_id, tab.layer_id, &shapes) else {
+        return;
+    };
+    let upem = doc.font.units_per_em;
+    let contour = |shape: usize, path: &RPath| render::Contour {
+        points: render::flatten_path(path, upem),
+        closed: true,
+        depth: 0,
+        shape,
+        from_component: false,
+    };
+
+    let base_paths: Vec<RPath> = base.iter().map(|(_, path)| path.clone()).collect();
+    if let Some(combined) = crate::boolean::combine(&base_paths, &operand.1, op, upem) {
+        let replaced: Vec<render::Contour> = combined
+            .replaced
+            .iter()
+            .map(|position| contour(base[*position].0, &base[*position].1))
+            .chain(std::iter::once(contour(operand.0, &operand.1)))
+            .collect();
+        render::draw_outlines(
+            painter,
+            view,
+            &replaced,
+            ink::alpha(surface::panel_raised(), 215),
+            None,
+        );
+        let result: Vec<render::Contour> = combined
+            .paths
+            .iter()
+            .map(|path| contour(operand.0, path))
+            .collect();
+        render::draw_outlines(
+            painter,
+            view,
+            &result,
+            ink::alpha(ink::accent_ink(), 150),
+            Some(Stroke::new(1.5_f32, ink::accent_ink())),
+        );
+    }
+
+    let mut points: Vec<Pos2> = render::flatten_path(&operand.1, upem)
+        .into_iter()
+        .map(|point| view.to_screen(point))
+        .collect();
+    if let Some(first) = points.first().copied() {
+        points.push(first);
+    }
+    for pair in points.windows(2) {
+        dashed_line(
+            painter,
+            pair[0],
+            pair[1],
+            Stroke::new(1.5_f32, ink::accent_ink()),
+            5.0,
+        );
+    }
 }
 
 fn vertical_value(value: f64) -> String {

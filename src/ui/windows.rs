@@ -23,10 +23,18 @@ pub struct ProofState {
     /// Height of the em square on the screen.
     pub size: f64,
     pub kerning: bool,
+    /// Set ligature runes for the characters they are made of.
+    pub ligatures: bool,
+    /// How the text is set: as running text, as a waterfall of sizes or once
+    /// per style of the family.
+    pub layout: ProofLayout,
     /// Place in the design space; empty while the active master is shown.
     pub location: Vec<f64>,
     /// The font at `location`, and what it was made from.
     instance: Option<(Font, Vec<f64>, String, Result<Font, String>)>,
+    /// Every style of the family for the comparison, and what they were
+    /// made from.
+    styles: Option<(Font, String, Vec<(String, Result<Font, String>)>)>,
 }
 
 impl Default for ProofState {
@@ -36,11 +44,27 @@ impl Default for ProofState {
             text: t("The quick brown fox jumps over the lazy dog.").to_string(),
             size: 72.0,
             kerning: true,
+            ligatures: true,
+            layout: ProofLayout::Text,
             location: Vec::new(),
             instance: None,
+            styles: None,
         }
     }
 }
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum ProofLayout {
+    /// Running text that wraps at the edge of the window.
+    Text,
+    /// The first line once per size, from text size to display size.
+    Waterfall,
+    /// The first line once per master and instance, one under the other.
+    Styles,
+}
+
+/// Sizes of the waterfall, as the height of the em square in pixels.
+const WATERFALL: [f64; 9] = [10.0, 12.0, 14.0, 18.0, 24.0, 36.0, 48.0, 72.0, 96.0];
 
 #[derive(Default)]
 pub struct CheckState {
@@ -151,8 +175,31 @@ fn proof_window(app: &mut RunesApp, ui: &mut Ui) {
         crate::ui::hits::record(ui, "proof.size", response.rect);
         let response = widgets::checkbox(ui, &mut state.kerning, t("Kerning"));
         crate::ui::hits::record(ui, "proof.kerning", response.rect);
+        let response = widgets::checkbox(ui, &mut state.ligatures, t("Ligatures"));
+        crate::ui::hits::record(ui, "proof.ligatures", response.rect);
     });
     let space = (font.masters.len() > 1).then(|| font.design_space().ok()).flatten();
+    if space.is_none() && state.layout == ProofLayout::Styles {
+        state.layout = ProofLayout::Text;
+    }
+    ui.horizontal_wrapped(|ui| {
+        ui.spacing_mut().item_spacing.x = theme::space::XS;
+        widgets::field_label(ui, t("Show"));
+        let mut layouts = vec![
+            (ProofLayout::Text, t("Text"), "text"),
+            (ProofLayout::Waterfall, t("Waterfall"), "waterfall"),
+        ];
+        if space.is_some() {
+            layouts.push((ProofLayout::Styles, t("All styles"), "styles"));
+        }
+        for (layout, label, hit) in layouts {
+            let response = widgets::chip(ui, label, state.layout == layout);
+            crate::ui::hits::record(ui, format!("proof.layout.{hit}"), response.rect);
+            if response.clicked() {
+                state.layout = layout;
+            }
+        }
+    });
     if let Some(space) = &space {
         if state.location.len() != space.axes.len() {
             state.location = space.masters.get(master).cloned().unwrap_or_else(|| space.default_location());
@@ -203,8 +250,9 @@ fn proof_window(app: &mut RunesApp, ui: &mut Ui) {
                 *location == state.location && *text == state.text && source == font
             });
             if !current {
-                let plain = set_text(font, master, &state.text, false, f64::INFINITY);
-                let runes = plain.lines.iter().flat_map(|line| &line.runes);
+                let plain = set_text(font, master, &state.text, false, false, f64::INFINITY);
+                let joined = set_text(font, master, &state.text, false, true, f64::INFINITY);
+                let runes = plain.lines.iter().chain(&joined.lines).flat_map(|line| &line.runes);
                 let names: Vec<&str> =
                     runes.map(|placed| font.runes[placed.rune].name.as_str()).collect();
                 let result = font.at_location(space, &state.location, Some(&names));
@@ -231,21 +279,154 @@ fn proof_window(app: &mut RunesApp, ui: &mut Ui) {
         caption(ui, &note, ink::accent_ink());
     }
     // Characters the font lacks are missing in every instance alike.
-    let missing = set_text(font, master, &state.text, false, f64::INFINITY).missing;
+    let missing = set_text(font, master, &state.text, false, false, f64::INFINITY).missing;
     if !missing.is_empty() {
         caption(ui, &tr!("Not in this font: {}", missing.join(" ")), ink::faint());
     }
     ui.add_space(theme::space::SM);
 
-    let scale = state.size / font.units_per_em.max(1.0);
+    let upem = font.units_per_em.max(1.0);
+    let scale = state.size / upem;
     let area = ui.available_size().max(Vec2::new(100.0, 80.0));
     let inset = theme::space::MD;
-    let room = f64::from(area.x - 2.0 * inset - theme::space::LG) / scale;
-    let proof = set_text(shown, shown_master, &state.text, state.kerning, room);
-    ScrollArea::vertical()
-        .id_salt("proof-lines")
-        .auto_shrink([false, false])
-        .show(ui, |ui| paint_proof(ui, shown, shown_master, &proof, scale, inset));
+    let first_line = state.text.lines().find(|line| !line.trim().is_empty()).unwrap_or_default().to_string();
+    match state.layout {
+        ProofLayout::Text => {
+            let room = f64::from(area.x - 2.0 * inset - theme::space::LG) / scale;
+            let proof = set_text(shown, shown_master, &state.text, state.kerning, state.ligatures, room);
+            ScrollArea::vertical()
+                .id_salt("proof-lines")
+                .auto_shrink([false, false])
+                .show(ui, |ui| paint_proof(ui, shown, shown_master, &proof, scale, inset));
+        }
+        ProofLayout::Waterfall => {
+            let proof = set_text(shown, shown_master, &first_line, state.kerning, state.ligatures, f64::INFINITY);
+            let rows: Vec<ProofRow> = WATERFALL
+                .iter()
+                .map(|size| ProofRow {
+                    label: format!("{size:.0} px"),
+                    font: shown,
+                    master: shown_master,
+                    proof: proof.clone(),
+                    scale: size / upem,
+                })
+                .collect();
+            ScrollArea::both()
+                .id_salt("proof-waterfall")
+                .auto_shrink([false, false])
+                .show(ui, |ui| paint_rows(ui, &rows, inset));
+        }
+        ProofLayout::Styles => {
+            let Some(space) = &space else { return };
+            let current = state
+                .styles
+                .as_ref()
+                .is_some_and(|(source, text, _)| source == font && *text == first_line);
+            if !current {
+                let plain = set_text(font, master, &first_line, false, false, f64::INFINITY);
+                let joined = set_text(font, master, &first_line, false, true, f64::INFINITY);
+                let runes = plain.lines.iter().chain(&joined.lines).flat_map(|line| &line.runes);
+                let names: Vec<&str> = runes.map(|placed| font.runes[placed.rune].name.as_str()).collect();
+                let masters = font.masters.iter().zip(&space.masters);
+                let masters = masters.map(|(master, location)| (master.name.clone(), location.clone()));
+                let instances = font
+                    .instances
+                    .iter()
+                    .enumerate()
+                    .map(|(index, instance)| (instance.name.clone(), font.instance_location(space, index)));
+                let mut places: Vec<(String, Vec<f64>)> = Vec::new();
+                for (name, location) in masters.chain(instances) {
+                    if !places.iter().any(|(_, known)| *known == location) {
+                        places.push((name, location));
+                    }
+                }
+                // Lightest to boldest, narrowest to widest.
+                places.sort_by(|a, b| a.1.partial_cmp(&b.1).unwrap_or(std::cmp::Ordering::Equal));
+                let styles = places
+                    .into_iter()
+                    .map(|(name, location)| (name, font.at_location(space, &location, Some(&names))))
+                    .collect();
+                state.styles = Some((font.clone(), first_line.clone(), styles));
+            }
+            let Some((_, _, styles)) = state.styles.as_ref() else { return };
+            let mut rows = Vec::new();
+            for (name, result) in styles {
+                match result {
+                    Ok(style) => rows.push(ProofRow {
+                        label: name.clone(),
+                        font: style,
+                        master: 0,
+                        proof: set_text(style, 0, &first_line, state.kerning, state.ligatures, f64::INFINITY),
+                        scale,
+                    }),
+                    Err(reason) => caption(ui, &tr!("{}: {}", name, reason), ink::accent_ink()),
+                }
+            }
+            ScrollArea::both()
+                .id_salt("proof-styles")
+                .auto_shrink([false, false])
+                .show(ui, |ui| paint_rows(ui, &rows, inset));
+        }
+    }
+}
+
+/// One line of a waterfall or of the style comparison.
+struct ProofRow<'a> {
+    label: String,
+    font: &'a Font,
+    master: usize,
+    proof: Proof,
+    scale: f64,
+}
+
+/// Sets each row's first line under a small caption, one row below the
+/// other on one sheet of paper; long lines run on and scroll sideways.
+fn paint_rows(ui: &mut Ui, rows: &[ProofRow], inset: f32) {
+    let caption_font = theme::font(theme::type_scale::CAPTION);
+    let caption_height = ui.fonts(|fonts| fonts.row_height(&caption_font));
+    let heights: Vec<f32> = rows
+        .iter()
+        .map(|row| {
+            let metrics = row.font.master_at(row.master);
+            ((metrics.ascender - metrics.descender) * 1.1 * row.scale) as f32
+        })
+        .collect();
+    let widths = rows.iter().map(|row| {
+        let width = row.proof.lines.first().map_or(0.0, |line| line.width);
+        (width * row.scale) as f32
+    });
+    let widest = widths.fold(0.0_f32, f32::max);
+    let gap = theme::space::MD;
+    let height = heights.iter().map(|line| line + caption_height + gap).sum::<f32>() + 2.0 * inset;
+    let size = Vec2::new(
+        (widest + 2.0 * inset).max(ui.available_width()),
+        height.max(ui.available_height()),
+    );
+    let (rect, _) = ui.allocate_exact_size(size, Sense::hover());
+    crate::ui::hits::record(ui, "proof.paper", rect);
+    ui.painter().rect_filled(rect, Radius::MD, surface::paper());
+    let mut top = rect.top() + inset;
+    for (row, line_height) in rows.iter().zip(&heights) {
+        ui.painter().text(
+            Pos2::new(rect.left() + inset, top),
+            Align2::LEFT_TOP,
+            &row.label,
+            caption_font.clone(),
+            ink::faint(),
+        );
+        top += caption_height;
+        let space = Rect::from_min_size(Pos2::new(rect.left(), top), Vec2::new(rect.width(), *line_height));
+        if ui.is_rect_visible(space.expand(*line_height * 0.5)) {
+            let metrics = row.font.master_at(row.master);
+            let baseline = top + (metrics.ascender * 1.05 * row.scale) as f32;
+            for placed in row.proof.lines.first().map_or(&[][..], |line| &line.runes[..]) {
+                let origin = Pos2::new(rect.left() + inset + (placed.x * row.scale) as f32, baseline);
+                let view = ViewTransform::new(origin, row.scale as f32);
+                draw_rune(ui.painter(), row.font, &row.font.runes[placed.rune], row.master, &view, ink::text_strong());
+            }
+        }
+        top += line_height + gap;
+    }
 }
 
 fn paint_proof(ui: &mut Ui, font: &Font, master: usize, proof: &Proof, scale: f64, inset: f32) {

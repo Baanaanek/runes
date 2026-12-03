@@ -6,7 +6,7 @@ use eframe::egui::{self, Align as Side, Layout, Sense, Ui, Vec2};
 use crate::app::{Tab, RunesApp};
 use crate::document::StepName;
 use crate::drawing::{around, rotation};
-use crate::edits::{around_middle, selection_box, Align, Filter, Placement};
+use crate::edits::{around_middle, can_align, selection_box, Align, Filter, Placement};
 use crate::filters::{slant, Cap};
 use crate::i18n::{t, tn};
 use crate::icons::Icon;
@@ -14,8 +14,8 @@ use crate::model::{Affine, Component, Layer, LayerKind, Shape};
 use crate::theme::{self, ink, surface, Radius};
 use crate::tr;
 use crate::ui::fields::{self, TextTarget};
-use crate::ui::inspector::tool_button;
-use crate::ui::widgets::{self, ButtonKind};
+use crate::ui::inspector::{command_button, tool_button};
+use crate::ui::widgets;
 
 /// Values of the filter section. They stay while the app runs, so the same
 /// filter can be applied to several runes.
@@ -151,14 +151,16 @@ pub fn selection_section(app: &mut RunesApp, ui: &mut Ui, tab: &Tab, layer: &Lay
                 });
             }
         }
-        let response = widgets::button_enabled(ui, t("Round to grid"), ButtonKind::Ghost, !locked);
-        crate::ui::hits::record(ui, "selection.round", response.rect);
-        if response.on_hover_text(t("Move nodes and handles to whole units")).clicked() {
+        let round = tr!("{} · {}", t("Round to grid"), t("Move nodes and handles to whole units"));
+        if tool_button(ui, Icon::RoundToGrid, &round, "round", !locked) {
             doc.edit_layer_as(StepName::new("Round to grid"), rune, id, |layer| {
                 layer.round_selection(&shown, 1.0)
             });
         }
     });
+    // A selected anchor clears the node selection, so it lines up on its own.
+    let anchor = tab.anchor.filter(|_| selection.is_empty());
+    let alignable = !locked && can_align(layer, &selection, anchor);
     ui.horizontal(|ui| {
         ui.spacing_mut().item_spacing.x = theme::space::XXS;
         for align in Align::ALL {
@@ -170,8 +172,8 @@ pub fn selection_section(app: &mut RunesApp, ui: &mut Ui, tab: &Tab, layer: &Lay
                 Align::Middle => (Icon::AlignMiddle, t("Align centers vertically"), "align_middle"),
                 Align::Bottom => (Icon::AlignBottom, t("Align bottom edges"), "align_bottom"),
             };
-            if tool_button(ui, icon, label, hit, !locked && selection.len() > 1) {
-                doc.align_selected(rune, id, &selection, align);
+            if tool_button(ui, icon, label, hit, alignable) {
+                doc.align_selected(rune, id, &selection, anchor, align);
             }
         }
     });
@@ -194,10 +196,8 @@ pub fn filter_section(app: &mut RunesApp, ui: &mut Ui, tab: &Tab, layer: &Layer)
                 widgets::field_label(ui, label);
                 let response = widgets::number_input(ui, value, unit, 70.0);
                 crate::ui::hits::record(ui, format!("filter.{hit}.value"), response.rect);
-                let button = widgets::button_enabled(ui, t("Apply"), ButtonKind::Ghost, ready);
-                crate::ui::hits::record(ui, format!("filter.{hit}"), button.rect);
-                let clicked = ready && button.clicked();
-                button.on_hover_text(tip);
+                let tip = tr!("{} · {}", t("Apply"), tip);
+                let clicked = command_button(ui, Icon::Check, &tip, &format!("filter.{hit}"), ready, 26.0);
                 ui.end_row();
                 clicked
             };
@@ -223,14 +223,16 @@ pub fn filter_section(app: &mut RunesApp, ui: &mut Ui, tab: &Tab, layer: &Layer)
             }
         });
     ui.horizontal(|ui| {
-        ui.spacing_mut().item_spacing.x = theme::space::XS;
+        ui.spacing_mut().item_spacing.x = theme::space::XXS;
         widgets::field_label(ui, t("Stroke ends"));
-        for (cap, label) in [
-            (Cap::Butt, t("Flat")),
-            (Cap::Square, t("Square")),
-            (Cap::Round, t("Round")),
+        for (cap, icon, label, hit) in [
+            (Cap::Butt, Icon::LineCapButt, t("Flat"), "flat"),
+            (Cap::Square, Icon::LineCapSquare, t("Square"), "square"),
+            (Cap::Round, Icon::LineCapRound, t("Round"), "round"),
         ] {
-            if widgets::chip(ui, label, values.cap == cap).clicked() {
+            let response = widgets::toggle_icon_button(ui, icon, 28.0, values.cap == cap, label);
+            crate::ui::hits::record(ui, format!("filter.cap.{hit}"), response.rect);
+            if response.clicked() {
                 values.cap = cap;
             }
         }

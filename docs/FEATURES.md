@@ -69,6 +69,14 @@ Anwendung (Hilfe → Handbuch).
   Einstellungen.
 
   ![Handbuch mit getrennten Anleitungen für Runes und Runes Lite](handbook-v2.png)
+- **Suche im Handbuch:** Das Suchfeld oben im Handbuch (Strg+F) findet
+  Schritte in der angezeigten Sprache über Kapitel, Titel und Text, ohne auf
+  Groß-/Kleinschreibung und Akzente zu achten („uberlappung“ findet
+  „Überlappung“). Mehrere Wörter müssen alle vorkommen, ein Ausdruck in
+  Anführungszeichen genau so. Die Treffer zeigen Kapitel, Titel und einen
+  Ausschnitt mit markierten Fundstellen; ein Klick öffnet den Schritt, die
+  Markierungen bleiben sichtbar. „Beide Handbücher durchsuchen“ nimmt die
+  andere Anleitung dazu, Esc leert die Suche.
 
 ## Font View
 - Glyphenraster mit echten Outlines (kubische Bézierkurven, Komponenten,
@@ -181,11 +189,15 @@ Anwendung (Hilfe → Handbuch).
 
 - Boolesche Operationen (Inspector „Pfadoperationen“ oder Path-Menü):
   Vereinigen, Subtrahieren, Schnittmenge und Ausschluss ausgewählter
-  geschlossener Pfade; der zuerst ausgewählte Pfad ist die Basis. Das Ergebnis
+  geschlossener Pfade. Der vorderste ausgewählte Pfad (der zuletzt gezeichnete)
+  wirkt auf die übrigen; Konturen, die er nicht erreicht – etwa der i-Punkt –,
+  behalten ihre Punkte und Kurven, Zähler bleiben Löcher. Zeigt der Mauszeiger
+  auf eine Operation, erscheint ihr Ergebnis als Vorschau auf der Zeichenfläche
+  und der wirkende Pfad wird gestrichelt umrandet. Das Ergebnis
   besteht aus normalen, voll ausgewählten Pfaden – eine Kontur je Ergebnisform,
   Löcher bleiben als gegenläufig gewundene Konturen erhalten – und lässt sich
-  wie jeder andere Pfad bearbeiten. Bei nicht überlappenden Eingaben bleibt
-  Vereinigen eine Vereinigung getrennter Formen, Subtrahieren entfernt nur die
+  wie jeder andere Pfad bearbeiten. Überlappt der vorderste Pfad nichts, bleibt
+  alles unverändert und ein Hinweis nennt den Grund; Subtrahieren entfernt nur die
   tatsächliche Überlappung; ein leeres Subtraktionsergebnis wird als Toast
   gemeldet. Ohne mindestens zwei geschlossene Pfade sind die Aktionen
   deaktiviert und nennen den Grund. Undo/Redo stellt Pfadmenge und Auswahl

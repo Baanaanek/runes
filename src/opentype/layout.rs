@@ -89,6 +89,10 @@ pub struct Context {
 #[derive(Clone, Debug, Default, PartialEq)]
 pub struct ClassPairs {
     pub pairs: Vec<(Glyphs, Glyphs, Value, Value)>,
+    /// First value of every pair no class pair names; default kerning.
+    pub fill: Value,
+    /// Second glyphs that never get `fill`.
+    pub unfilled: Glyphs,
 }
 
 #[derive(Clone, Debug, PartialEq)]
@@ -711,20 +715,32 @@ fn glyph_pairs(
 
 fn class_pairs(classes: &ClassPairs) -> Result<Vec<Vec<u8>>, String> {
     let mut lefts: Vec<&Glyphs> = Vec::new();
-    let mut rights: Vec<&Glyphs> = Vec::new();
+    let mut rights: Vec<Glyphs> = Vec::new();
     for (left, right, ..) in &classes.pairs {
         if !lefts.contains(&left) {
             lefts.push(left);
         }
-        if !rights.contains(&right) {
-            rights.push(right);
+        if !rights.contains(right) {
+            rights.push(right.clone());
         }
     }
     if lefts.is_empty() {
         return Ok(Vec::new());
     }
+    // Glyphs that must not get the fill form one more class, kept at zero.
+    let filled = classes.fill != Value::default();
+    let unfilled: Glyphs = classes
+        .unfilled
+        .iter()
+        .filter(|glyph| filled && !rights.iter().any(|right| right.contains(glyph)))
+        .copied()
+        .collect();
+    let named = rights.len();
+    if !unfilled.is_empty() {
+        rights.push(unfilled);
+    }
     let all = || classes.pairs.iter();
-    let first = all().fold(0, |format, (.., value, _)| format | value.format());
+    let first = all().fold(classes.fill.format(), |format, (.., value, _)| format | value.format());
     let second = all().fold(0, |format, (.., value)| format | value.format());
     let first = if first | second == 0 { 4 } else { first };
     let size = 2 * (first.count_ones() + second.count_ones()) as usize;
@@ -734,7 +750,7 @@ fn class_pairs(classes: &ClassPairs) -> Result<Vec<Vec<u8>>, String> {
         .rev()
         .filter_map(|(left, right, a, b)| {
             let left = lefts.iter().position(|known| *known == left)?;
-            let right = rights.iter().position(|known| *known == right)?;
+            let right = rights.iter().position(|known| known == right)?;
             Some(((left, right), (*a, *b)))
         })
         .collect();
@@ -766,11 +782,15 @@ fn class_pairs(classes: &ClassPairs) -> Result<Vec<Vec<u8>>, String> {
             out.bytes.u16(small(lefts.len())?).u16(small(rights.len() + 1)?);
             for left in 0..lefts.len() {
                 for right in 0..=rights.len() {
-                    let (a, b) = right
-                        .checked_sub(1)
-                        .and_then(|right| values.get(&(chunk * rows + left, right)))
-                        .copied()
-                        .unwrap_or_default();
+                    // Class 0 holds every glyph no class names.
+                    let (a, b) = match right.checked_sub(1) {
+                        Some(right) if right >= named => Default::default(),
+                        Some(right) => values
+                            .get(&(chunk * rows + left, right))
+                            .copied()
+                            .unwrap_or((classes.fill, Value::default())),
+                        None => (classes.fill, Value::default()),
+                    };
                     a.write(first, &mut out.bytes);
                     b.write(second, &mut out.bytes);
                 }

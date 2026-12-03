@@ -1,6 +1,6 @@
-//! Visual language of Runes: warm paper, near-black ink and a single green
-//! accent. Runes has one light appearance; every role below is part of that
-//! palette so panels, fields, controls and text stay consistent.
+//! Visual language of Runes: neutral white and grey surfaces as in Glyphs,
+//! near-black ink and a single green accent. Every role below is part of
+//! that palette so panels, fields, controls and text stay consistent.
 
 use eframe::egui::{self, Color32, CornerRadius, FontFamily, FontId, Stroke, TextStyle};
 
@@ -76,7 +76,7 @@ impl Colors {
     const fn runes() -> Self {
         Self {
             accent: color(0x1A_B84E),
-            // Small accent text and primary fills use a deeper green so warm
+            // Small accent text and primary fills use a deeper green so white
             // paper and light icon strokes keep AA contrast.
             accent_ink: color(0x0E_7A32),
             accent_dark: color(0x0D_7530),
@@ -84,16 +84,16 @@ impl Colors {
             accent_deep: color(0x0A_6E2D),
             accent_soft: color(0xDD_F3E5),
             accent_wash: color(0xF6_F6F6),
-            on_accent: color(0xEA_E9E7),
+            on_accent: color(0xF4_F4F4),
             text: color(0x01_0101),
             text_strong: color(0x01_0101),
-            muted: color(0x4F_4F4C),
-            faint: color(0x60_605D),
-            section: color(0x82_8280),
-            paper: color(0xFA_F7EF),
+            muted: color(0x4F_4F4F),
+            faint: color(0x60_6060),
+            section: color(0x82_8282),
+            paper: color(0xFF_FFFF),
             panel: color(0xF6_F6F6),
-            panel_raised: color(0xFA_F7EF),
-            canvas: color(0xF6_F6F6),
+            panel_raised: color(0xFF_FFFF),
+            canvas: color(0xFF_FFFF),
             field: color(0xE2_E2E2),
             highlight: color(0xDE_DEDE),
             border: color(0xDE_DEDE),
@@ -103,7 +103,7 @@ impl Colors {
             multi_select: color(0xCC_F0A7),
             multi_select_dot: color(0x0E_7A32),
             icon_muted: color(0x9B_9B9B),
-            icon_light: color(0xEA_E9E7),
+            icon_light: color(0xF4_F4F4),
             icon_muted_active: color(0x60_CE80),
             node_smooth: color(0x0E_7A32),
             node_corner: color(0x01_0101),
@@ -117,10 +117,10 @@ impl Colors {
             rune_blue: color(0x58_8A_C4),
             rune_purple: color(0x8E_74_BE),
             rune_pink: color(0xCD_76_9C),
-            rune_gray: color(0x96_92_8A),
-            grid_ghost: color(0xC9_C9_C5),
-            grid_tile: color(0xED_ED_EA),
-            grid_tile_hover: color(0xE4_E4_E0),
+            rune_gray: color(0x94_94_94),
+            grid_ghost: color(0xC8_C8_C8),
+            grid_tile: color(0xEE_EE_EE),
+            grid_tile_hover: color(0xE4_E4_E4),
         }
     }
 
@@ -388,6 +388,34 @@ pub mod ink {
     }
 }
 
+/// Status toasts ("Outlines copied", "Saved") float over every surface. They
+/// take the raised surface of the palette with a hairline and a soft shadow,
+/// like a popup, so they belong to the light and the dark look alike instead
+/// of standing out as a black blot.
+pub mod toast {
+    use eframe::egui::Color32;
+
+    use super::{ink, surface};
+
+    pub fn fill() -> Color32 {
+        surface::panel_raised()
+    }
+
+    pub fn text() -> Color32 {
+        ink::text_strong()
+    }
+
+    /// Edge that separates the toast from an equally light surface.
+    pub fn border() -> Color32 {
+        surface::border()
+    }
+
+    /// Small mark before the message.
+    pub fn mark() -> Color32 {
+        ink::accent()
+    }
+}
+
 pub mod surface {
     use eframe::egui::Color32;
 
@@ -628,6 +656,15 @@ pub fn font_bold(size: f32) -> FontId {
     FontId::new(size, family_bold())
 }
 
+/// The monochrome Noto Emoji face, used for emoji ghost letters and previews.
+pub fn family_emoji() -> FontFamily {
+    FontFamily::Name("emoji".into())
+}
+
+pub fn font_emoji(size: f32) -> FontId {
+    FontId::new(size, family_emoji())
+}
+
 /// Installs the bundled Inter family and the fixed light style. Inter is
 /// embedded so the same typography is available on Windows and Debian.
 pub fn install(ctx: &egui::Context) {
@@ -649,9 +686,37 @@ fn install_fonts(ctx: &egui::Context) {
     fonts
         .font_data
         .insert("runes-semibold".to_owned(), std::sync::Arc::new(semibold));
+    fonts.font_data.insert(
+        crate::icons::FAMILY.to_owned(),
+        std::sync::Arc::new(egui::FontData::from_static(crate::icons::FONT)),
+    );
+    fonts.families.insert(
+        FontFamily::Name(crate::icons::FAMILY.into()),
+        vec![crate::icons::FAMILY.to_owned()],
+    );
+    // Noto Emoji covers every emoji up to Emoji 15.1, unlike egui's small
+    // built-in subset, which stays behind it as the last fallback.
+    fonts.font_data.insert(
+        "noto-emoji".to_owned(),
+        std::sync::Arc::new(egui::FontData::from_static(include_bytes!(
+            "../assets/fonts/NotoEmoji.ttf"
+        ))),
+    );
+    fonts.families.insert(
+        family_emoji(),
+        vec![
+            "noto-emoji".to_owned(),
+            "NotoEmoji-Regular".to_owned(),
+            "runes-ui".to_owned(),
+        ],
+    );
     fonts.families.insert(
         FontFamily::Proportional,
-        vec!["runes-ui".to_owned(), "NotoEmoji-Regular".to_owned()],
+        vec![
+            "runes-ui".to_owned(),
+            "noto-emoji".to_owned(),
+            "NotoEmoji-Regular".to_owned(),
+        ],
     );
     fonts.families.insert(
         FontFamily::Name("medium".into()),
@@ -671,6 +736,29 @@ fn install_fonts(ctx: &egui::Context) {
     );
 
     ctx.set_fonts(fonts);
+}
+
+/// Scroll bars keep their own lane next to the content, so they never paint
+/// over labels or values, and draw only a slim, quiet handle without a track.
+/// The handle is the text colour at low opacity, which reads as a soft grey
+/// on both the light and the dark palette.
+pub fn scroll_style() -> egui::style::ScrollStyle {
+    egui::style::ScrollStyle {
+        floating: true,
+        bar_width: 6.0,
+        floating_width: 6.0,
+        floating_allocated_width: 10.0,
+        handle_min_length: 24.0,
+        bar_inner_margin: 4.0,
+        bar_outer_margin: 0.0,
+        foreground_color: true,
+        dormant_background_opacity: 0.0,
+        active_background_opacity: 0.0,
+        interact_background_opacity: 0.0,
+        dormant_handle_opacity: 0.18,
+        active_handle_opacity: 0.28,
+        interact_handle_opacity: 0.42,
+    }
 }
 
 /// Rebuilds the egui style without reloading fonts.
@@ -741,6 +829,7 @@ pub fn apply_style(ctx: &egui::Context) {
     style.spacing.indent = space::XL;
     style.spacing.interact_size = egui::vec2(30.0, theme_row_height());
     style.spacing.slider_width = 120.0;
+    style.spacing.scroll = scroll_style();
     style.spacing.text_edit_width = 160.0;
 
     // egui keeps one style per theme and would switch between them by itself
@@ -810,6 +899,21 @@ pub fn app_icon_rgba() -> Vec<u8> {
 mod tests {
     use super::*;
 
+    #[test]
+    fn scroll_bars_keep_their_own_lane_and_stay_quiet() {
+        let scroll = scroll_style();
+        // The reserved lane fits the widest handle, so it never covers content.
+        assert!(scroll.floating_allocated_width >= scroll.bar_width);
+        assert!(scroll.floating_allocated_width >= scroll.floating_width);
+        // No track, and a translucent handle instead of solid text colour.
+        assert_eq!(scroll.dormant_background_opacity, 0.0);
+        assert_eq!(scroll.interact_background_opacity, 0.0);
+        assert!(scroll.interact_handle_opacity < 0.5);
+        let ctx = egui::Context::default();
+        install(&ctx);
+        assert_eq!(ctx.style().spacing.scroll, scroll);
+    }
+
     fn luminance(color: Color32) -> f32 {
         let channel = |value: u8| {
             let value = value as f32 / 255.0;
@@ -840,22 +944,22 @@ mod tests {
         let c = colors();
         assert_eq!(c.accent, rgb(0x1A_B84E));
         assert_eq!(c.accent_highlight, rgb(0x0B_A04A));
-        assert_eq!(c.paper, rgb(0xFA_F7EF));
+        assert_eq!(c.paper, rgb(0xFF_FFFF));
         assert_eq!(c.text, rgb(0x01_0101));
         assert_eq!(c.panel, rgb(0xF6_F6F6));
         assert_eq!(c.field, rgb(0xE2_E2E2));
         assert_eq!(c.highlight, rgb(0xDE_DEDE));
         assert_eq!(c.selected, c.highlight);
-        assert_eq!(c.section, rgb(0x82_8280));
+        assert_eq!(c.section, rgb(0x82_8282));
         assert_eq!(c.icon_muted, rgb(0x9B_9B9B));
-        assert_eq!(c.icon_light, rgb(0xEA_E9E7));
+        assert_eq!(c.icon_light, rgb(0xF4_F4F4));
         assert_eq!(c.icon_muted_active, rgb(0x60_CE80));
         assert_eq!(c.on_accent, c.icon_light);
         assert_eq!(c.multi_select, rgb(0xCC_F0A7));
         assert_eq!(c.multi_select_dot, rgb(0x0E_7A32));
-        assert_eq!(c.grid_ghost, rgb(0xC9_C9_C5));
-        assert_eq!(c.grid_tile, rgb(0xED_ED_EA));
-        assert_eq!(c.grid_tile_hover, rgb(0xE4_E4_E0));
+        assert_eq!(c.grid_ghost, rgb(0xC8_C8_C8));
+        assert_eq!(c.grid_tile, rgb(0xEE_EE_EE));
+        assert_eq!(c.grid_tile_hover, rgb(0xE4_E4_E4));
     }
 
     #[test]
@@ -902,6 +1006,17 @@ mod tests {
         assert!(contrast(c.node_corner, c.canvas) >= 7.0);
     }
 
+    /// The status toast stays readable in both palettes, and a hairline sets
+    /// its raised surface off from the paper and panels it floats over.
+    #[test]
+    fn toast_text_reads_on_its_capsule_in_both_palettes() {
+        for c in [&LIGHT_COLORS, &DARK_COLORS] {
+            assert!(contrast(c.text_strong, c.panel_raised) >= 4.5);
+            assert_ne!(c.border, c.panel_raised);
+            assert!(contrast(c.accent, c.panel_raised) >= 1.5, "the mark shows");
+        }
+    }
+
     #[test]
     fn switching_the_palette_restyles_egui_at_once() {
         let ctx = egui::Context::default();
@@ -932,7 +1047,7 @@ mod tests {
         assert!(contrast(c.text, c.multi_select) >= 7.0);
         // Section labels and secondary icons are deliberately quiet; their
         // exact tones come from the design brief rather than the text ramp.
-        assert_eq!(c.section, rgb(0x82_8280));
+        assert_eq!(c.section, rgb(0x82_8282));
         assert_eq!(c.icon_muted, rgb(0x9B_9B9B));
     }
 

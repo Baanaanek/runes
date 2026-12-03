@@ -171,7 +171,8 @@ mod tests {
         assert!(svg.starts_with("<?xml"));
         assert!(svg.contains("fill-rule=\"nonzero\""));
         assert!(svg.contains(" C "));
-        assert!(svg.matches("M ").count() >= 2);
+        // The ring of o: one subpath for the outside, one for the counter.
+        assert_eq!(svg.matches("M ").count(), 2, "{svg}");
         assert!(svg.contains("</svg>"));
     }
 
@@ -287,14 +288,22 @@ mod tests {
                 _ => None,
             })
             .collect();
-        let result = crate::boolean::combine(&paths, crate::boolean::BooleanOp::Subtract, 1000.0);
+        let result = crate::boolean::combine(
+            &paths[..1],
+            &paths[1],
+            crate::boolean::BooleanOp::Subtract,
+            1000.0,
+        )
+        .unwrap()
+        .paths;
         layer.shapes = result
             .into_iter()
             .map(|path| Shape::Path { path })
             .collect();
         let svg = rune_svg(&font, &rune, 0);
-        assert!(
-            svg.matches("M ").count() >= 2,
+        assert_eq!(
+            svg.matches("M ").count(),
+            2,
             "outer contour and hole: {svg}"
         );
         assert!(svg.contains("fill-rule=\"nonzero\""), "{svg}");

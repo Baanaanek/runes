@@ -181,9 +181,7 @@ pub fn font_panel(app: &mut RunesApp, ui: &mut Ui) {
                 }
             });
 
-            ui.add_space(theme::space::LG);
-            widgets::hairline(ui);
-            ui.add_space(theme::space::XS);
+            section_break(ui);
             widgets::section_label_icon(ui, Icon::Layers, if lite { t("Paths") } else { t("Paths & layers") });
             let (paths, points, components) = rune
                 .master_layer(master)
@@ -259,18 +257,18 @@ pub fn edit_panel(app: &mut RunesApp, ui: &mut Ui) {
                 .color(ink::faint()),
         );
 
-        ui.add_space(theme::space::LG);
+        section_break(ui);
         if let Some(layer) = &layer {
             shaping::selection_section(app, ui, &tab, layer);
         }
 
-        ui.add_space(theme::space::LG);
+        section_break(ui);
         shaping::add_component_row(app, ui, &tab);
         if !lite {
             component_semantics_section(app, ui, tab.rune_id, tab.layer_id, layer.as_ref());
         }
 
-        ui.add_space(theme::space::LG);
+        section_break(ui);
         widgets::section_label_icon(ui, Icon::Ruler, t("Metrics"));
         metric_fields(app, ui, &rune, tab.layer_id);
 
@@ -291,24 +289,27 @@ pub fn edit_panel(app: &mut RunesApp, ui: &mut Ui) {
             shapes.len()
         };
         let boolean_ready = boolean_count >= 2;
-        ui.add_space(theme::space::LG);
-        widgets::hairline(ui);
-        ui.add_space(theme::space::XS);
+        section_break(ui);
         ui.horizontal(|ui| {
             widgets::section_label_icon(ui, Icon::Node, t("Path Operations"));
-            ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
-                widgets::badge(
-                    ui,
-                    &tr!(
-                        "{} {}",
-                        boolean_count,
-                        t(tn(boolean_count, "closed path", "closed paths"))
-                    ),
-                    ink::faint(),
-                );
-            });
+            // The count only helps once something is chosen; a standing
+            // "0 closed paths" was noise next to the heading.
+            if boolean_count > 0 {
+                ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
+                    widgets::badge(
+                        ui,
+                        &tr!(
+                            "{} {}",
+                            boolean_count,
+                            t(tn(boolean_count, "closed path", "closed paths"))
+                        ),
+                        ink::faint(),
+                    );
+                });
+            }
         });
         let mut chosen = None;
+        let mut hovered = None;
         let mut overlap_chosen = false;
         let mut fit_chosen = false;
         let mut direction_chosen = false;
@@ -323,32 +324,32 @@ pub fn edit_panel(app: &mut RunesApp, ui: &mut Ui) {
                     BooleanOp::Union,
                     Icon::BooleanUnion,
                     t("Union"),
-                    t("Merge the selected paths into one shape"),
+                    t("Merge the frontmost selected path with the paths it overlaps"),
                     "union",
                 ),
                 (
                     BooleanOp::Subtract,
                     Icon::BooleanSubtract,
                     t("Subtract"),
-                    t("Remove the other selected paths from the first one"),
+                    t("Cut the frontmost selected path out of the paths beneath it"),
                     "subtract",
                 ),
                 (
                     BooleanOp::Intersect,
                     Icon::BooleanIntersect,
                     t("Intersect"),
-                    t("Keep only the area shared by the selected paths"),
+                    t("Keep only what the frontmost selected path covers of the others"),
                     "intersect",
                 ),
                 (
                     BooleanOp::Exclude,
                     Icon::BooleanExclude,
                     t("Exclude"),
-                    t("Keep only the areas that do not overlap"),
+                    t("Keep only where the frontmost path and the others do not overlap"),
                     "exclude",
                 ),
             ] {
-                if boolean_button(
+                let button = boolean_button_response(
                     ui,
                     icon,
                     label,
@@ -356,7 +357,14 @@ pub fn edit_panel(app: &mut RunesApp, ui: &mut Ui) {
                     boolean_ready,
                     hit,
                     t("Select at least two closed paths."),
-                ) {
+                );
+                // The tooltip can take the hover from the button for a pass;
+                // the pointer still rests on it.
+                let resting = button.hovered() || ui.rect_contains_pointer(button.rect);
+                if boolean_ready && resting {
+                    hovered = Some(op);
+                }
+                if boolean_ready && button.clicked() {
                     chosen = Some(op);
                 }
             }
@@ -397,6 +405,9 @@ pub fn edit_panel(app: &mut RunesApp, ui: &mut Ui) {
                 direction_chosen = true;
             }
         });
+        if let Some(op) = hovered {
+            app.editor.hover_boolean(op, ui.ctx());
+        }
         if let Some(op) = chosen {
             app.actions.push(Action::Boolean(op));
         }
@@ -410,7 +421,7 @@ pub fn edit_panel(app: &mut RunesApp, ui: &mut Ui) {
             app.actions.push(Action::ReverseDirection);
         }
         let (hint, hint_accent): (String, bool) = if boolean_ready {
-            (t("The first selected path is the base.").to_string(), false)
+            (t("The path drawn last acts on the others. Rest on a button to preview the result.").to_string(), false)
         } else if fit_ready {
             (
                 t("Selected segments get smooth Bézier handles.").to_string(),
@@ -462,15 +473,11 @@ pub fn edit_panel(app: &mut RunesApp, ui: &mut Ui) {
         );
 
         if let (false, Some(layer)) = (lite, &layer) {
-            ui.add_space(theme::space::LG);
-            widgets::hairline(ui);
-            ui.add_space(theme::space::XS);
+            section_break(ui);
             shaping::filter_section(app, ui, &tab, layer);
         }
 
-        ui.add_space(theme::space::LG);
-        widgets::hairline(ui);
-        ui.add_space(theme::space::XS);
+        section_break(ui);
         ui.horizontal(|ui| {
             widgets::section_label_icon(ui, Icon::Anchor, t("Anchors"));
             ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
@@ -581,9 +588,7 @@ pub fn edit_panel(app: &mut RunesApp, ui: &mut Ui) {
         }
 
         if !lite {
-            ui.add_space(theme::space::LG);
-            widgets::hairline(ui);
-            ui.add_space(theme::space::XS);
+            section_break(ui);
             ui.horizontal(|ui| {
                 widgets::section_label_icon(ui, Icon::Layers, t("Layers"));
                 ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
@@ -602,6 +607,8 @@ pub fn edit_panel(app: &mut RunesApp, ui: &mut Ui) {
             let mut toggle_visible: Option<(u64, bool)> = None;
             // The JSON layer list runs bottom to top; the inspector shows the
             // topmost layer first so masks sit above the rows they clip.
+            // Names leave room for a kind mark only when some layer has one.
+            let marked = rune.layers.iter().any(|layer| layer_kind_icon(layer.kind).is_some());
             for layer in rune.layers.iter().rev() {
                 let is_master_layer = layer.kind == LayerKind::Master;
                 let active = layer.id == active_layer;
@@ -707,20 +714,16 @@ pub fn edit_panel(app: &mut RunesApp, ui: &mut Ui) {
                     Pos2::new(rect.left() + 29.0, rect.center().y),
                     Vec2::splat(12.0),
                 );
-                icons::paint(
-                    ui.painter(),
-                    kind_rect,
-                    kind_icon,
-                    kind_color,
-                    1.5,
-                );
-                ui.interact(
-                    kind_rect.expand(2.0),
-                    egui::Id::new(("layer-kind", layer.id)),
-                    Sense::hover(),
-                )
-                .on_hover_text(layer.kind.label());
-                let indent = 44.0;
+                if let Some(kind_icon) = kind_icon {
+                    icons::paint(ui.painter(), kind_rect, kind_icon, kind_color, 1.5);
+                    ui.interact(
+                        kind_rect.expand(2.0),
+                        egui::Id::new(("layer-kind", layer.id)),
+                        Sense::hover(),
+                    )
+                    .on_hover_text(layer.kind.label());
+                }
+                let indent = if marked { 44.0 } else { 30.0 };
                 ui.painter().text(
                     Pos2::new(rect.left() + indent, rect.center().y),
                     Align2::LEFT_CENTER,
@@ -855,8 +858,19 @@ pub fn edit_panel(app: &mut RunesApp, ui: &mut Ui) {
             }
         }
 
-        ui.add_space(theme::space::LG);
-        widgets::section_label_icon(ui, Icon::Node, t("Contours"));
+        section_break(ui);
+        ui.horizontal(|ui| {
+            widgets::section_label_icon(ui, Icon::Node, t("Contours"));
+            ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
+                let ready = layer.as_ref().is_some_and(|layer| !layer.shapes.is_empty());
+                if command_button(ui, Icon::CorrectDirection, t("Correct direction"), "inspector.correct_direction", ready, 24.0) {
+                    app.actions.push(Action::CorrectDirection);
+                }
+                if command_button(ui, Icon::Tidy, t("Tidy up"), "inspector.tidy", ready, 24.0) {
+                    app.actions.push(Action::TidyPaths);
+                }
+            });
+        });
         if let Some(layer) = &layer {
             let selected_shapes: Vec<usize> = {
                 let mut shapes: Vec<usize> =
@@ -904,8 +918,26 @@ pub fn edit_panel(app: &mut RunesApp, ui: &mut Ui) {
 
         if !lite {
             if let Some(active) = &layer {
-                ui.add_space(theme::space::LG);
-                widgets::section_label_icon(ui, Icon::Hinting, t("Hinting"));
+                section_break(ui);
+                let (x, y) = active
+                    .bbox()
+                    .map(|(min, max)| ((min.x + max.x) * 0.5, (min.y + max.y) * 0.5))
+                    .unwrap_or((0.0, 0.0));
+                let mut add = None;
+                ui.horizontal(|ui| {
+                    widgets::section_label_icon(ui, Icon::Hinting, t("Hinting"));
+                    ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
+                        if command_button(ui, Icon::StemVertical, t("Add V stem"), "inspector.hint.add_v", true, 24.0) {
+                            add = Some(Hint::new(HintAxis::Vertical, x, 50.0));
+                        }
+                        if command_button(ui, Icon::StemHorizontal, t("Add H stem"), "inspector.hint.add_h", true, 24.0) {
+                            add = Some(Hint::new(HintAxis::Horizontal, y, 50.0));
+                        }
+                    });
+                });
+                if let (Some(hint), Some(doc)) = (add, app.doc.as_mut()) {
+                    doc.add_hint(tab.rune_id, active.id, hint);
+                }
                 let mut remove = None;
                 if active.hints.is_empty() {
                     ui.label(
@@ -962,39 +994,10 @@ pub fn edit_panel(app: &mut RunesApp, ui: &mut Ui) {
                         doc.remove_hint(tab.rune_id, active.id, index);
                     }
                 }
-                let (x, y) = active
-                    .bbox()
-                    .map(|(min, max)| ((min.x + max.x) * 0.5, (min.y + max.y) * 0.5))
-                    .unwrap_or((0.0, 0.0));
-                ui.horizontal(|ui| {
-                    let horizontal =
-                        widgets::button(ui, t("Add H stem"), widgets::ButtonKind::Secondary);
-                    crate::ui::hits::record(ui, "inspector.hint.add_h", horizontal.rect);
-                    if horizontal.clicked() {
-                        if let Some(doc) = app.doc.as_mut() {
-                            doc.add_hint(
-                                tab.rune_id,
-                                active.id,
-                                Hint::new(HintAxis::Horizontal, y, 50.0),
-                            );
-                        }
-                    }
-                    let vertical = widgets::button(ui, t("Add V stem"), widgets::ButtonKind::Secondary);
-                    crate::ui::hits::record(ui, "inspector.hint.add_v", vertical.rect);
-                    if vertical.clicked() {
-                        if let Some(doc) = app.doc.as_mut() {
-                            doc.add_hint(
-                                tab.rune_id,
-                                active.id,
-                                Hint::new(HintAxis::Vertical, x, 50.0),
-                            );
-                        }
-                    }
-                });
             }
         }
 
-        ui.add_space(theme::space::LG);
+        section_break(ui);
         background_section(
             app,
             ui,
@@ -1005,7 +1008,7 @@ pub fn edit_panel(app: &mut RunesApp, ui: &mut Ui) {
             master,
         );
 
-        ui.add_space(theme::space::LG);
+        section_break(ui);
         guides_section(
             app,
             ui,
@@ -1016,15 +1019,6 @@ pub fn edit_panel(app: &mut RunesApp, ui: &mut Ui) {
             master,
         );
 
-        ui.add_space(theme::space::MD);
-        ui.horizontal(|ui| {
-            if widgets::button(ui, t("Tidy up"), widgets::ButtonKind::Ghost).clicked() {
-                app.actions.push(Action::TidyPaths);
-            }
-            if widgets::button(ui, t("Correct direction"), widgets::ButtonKind::Ghost).clicked() {
-                app.actions.push(Action::CorrectDirection);
-            }
-        });
         ui.add_space(theme::space::XL);
     });
 }
@@ -1447,23 +1441,28 @@ fn vertical_metrics_section(
         return;
     };
     ui.add_space(theme::space::MD);
-            widgets::section_label_icon(ui, Icon::VerticalMetrics, t("Vertical metrics"));
+    widgets::section_label_icon(ui, Icon::VerticalMetrics, t("Vertical metrics"));
     let mut values = VerticalMetric::ALL.map(|metric| metric.value(master_data));
     let mut changed = None;
-    for row in [[0usize, 1usize], [2usize, 3usize]] {
-        ui.horizontal(|ui| {
-            for index in row {
-                let metric = VerticalMetric::ALL[index];
-                widgets::field_label(ui, metric.label());
-                let response = widgets::number_input(ui, &mut values[index], "", 66.0);
-                if response.changed() {
-                    changed = Some((metric, values[index]));
+    // A grid keeps both field columns aligned whatever the label lengths.
+    egui::Grid::new("vertical-metrics")
+        .num_columns(4)
+        .min_col_width(0.0)
+        .spacing(Vec2::new(theme::space::SM, theme::space::XS))
+        .show(ui, |ui| {
+            for row in [[0usize, 1usize], [2usize, 3usize]] {
+                for index in row {
+                    let metric = VerticalMetric::ALL[index];
+                    widgets::field_label(ui, metric.label());
+                    let response = widgets::number_input(ui, &mut values[index], "", 62.0);
+                    if response.changed() {
+                        changed = Some((metric, values[index]));
+                    }
+                    crate::ui::hits::record(ui, format!("vertical.{}", metric.key()), response.rect);
                 }
-                crate::ui::hits::record(ui, format!("vertical.{}", metric.key()), response.rect);
-                ui.add_space(theme::space::SM);
+                ui.end_row();
             }
         });
-    }
     ui.label(
         egui::RichText::new(t("Drag a label on the canvas to adjust it."))
             .font(theme::font(theme::type_scale::MICRO))
@@ -1508,6 +1507,7 @@ fn guides_section(
     }
     let selected = app.editor.current().and_then(|tab| tab.guide);
     let mut remove = false;
+    let mut add = None;
     ui.horizontal(|ui| {
         widgets::section_label_icon(ui, Icon::Guides, t("Guides"));
         ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
@@ -1516,8 +1516,17 @@ fn guides_section(
             {
                 remove = true;
             }
+            if command_button(ui, Icon::GuideVertical, t("Add vertical guide"), "inspector.guide.add_v", true, 24.0) {
+                add = Some(Guide::vertical(layer.width * 0.5));
+            }
+            if command_button(ui, Icon::GuideHorizontal, t("Add horizontal guide"), "inspector.guide.add_h", true, 24.0) {
+                add = Some(Guide::horizontal(font.master_at(master).ascender));
+            }
         });
     });
+    if let Some(guide) = add {
+        add_guide_at(app, rune_id, layer_id, guide);
+    }
     if remove {
         if let Some(index) = selected {
             if let Some(doc) = app.doc.as_mut() {
@@ -1529,32 +1538,6 @@ fn guides_section(
         }
         return;
     }
-
-    ui.horizontal(|ui| {
-        let hint = t("Click: horizontal guide · Shift-click: vertical guide");
-        if widgets::button(ui, t("Horizontal"), widgets::ButtonKind::Secondary)
-            .on_hover_text(hint)
-            .clicked()
-        {
-            add_guide_at(
-                app,
-                rune_id,
-                layer_id,
-                Guide::horizontal(font.master_at(master).ascender),
-            );
-        }
-        if widgets::button(ui, t("Vertical"), widgets::ButtonKind::Secondary)
-            .on_hover_text(hint)
-            .clicked()
-        {
-            add_guide_at(
-                app,
-                rune_id,
-                layer_id,
-                Guide::vertical(layer.width * 0.5),
-            );
-        }
-    });
 
     let guides = layer.guides.clone();
     if guides.is_empty() {
@@ -1673,6 +1656,7 @@ fn component_semantics_section(
 
     ui.add_space(theme::space::XS);
     let mut updates = Vec::new();
+    let mut toggled = Vec::new();
     for (index, component) in components {
         let mut semantic = component.semantic;
         let mut anchor = component.anchor.clone();
@@ -1700,7 +1684,23 @@ fn component_semantics_section(
                     });
                 });
 
-                shaping::placement_fields(app, ui, (rune_id, layer_id), index, &component);
+                let mut automatic = component.automatic;
+                let response = widgets::checkbox(ui, &mut automatic, t("Align automatically"))
+                    .on_hover_text(t(
+                        "Follows the anchors and width of the runes before it. Switch off to place it by hand.",
+                    ));
+                crate::ui::hits::record(
+                    ui,
+                    format!("inspector.component.{index}.automatic"),
+                    response.rect,
+                );
+                if automatic != component.automatic {
+                    toggled.push((index, automatic));
+                }
+                // Automatic components sit where their anchors put them.
+                ui.add_enabled_ui(!component.automatic, |ui| {
+                    shaping::placement_fields(app, ui, (rune_id, layer_id), index, &component);
+                });
                 ui.horizontal_wrapped(|ui| {
                     ui.spacing_mut().item_spacing.x = theme::space::XXS;
                     widgets::field_label(ui, t("Semantic"));
@@ -1777,6 +1777,9 @@ fn component_semantics_section(
         }
     }
     if let Some(doc) = app.doc.as_mut() {
+        for (index, automatic) in toggled {
+            doc.set_component_automatic(rune_id, layer_id, index, automatic);
+        }
         for (index, semantic, anchor, parent_anchor) in updates {
             doc.set_component_semantics(
                 rune_id,
@@ -1938,7 +1941,7 @@ pub fn tool_button(ui: &mut Ui, icon: Icon, label: &str, hit: &str, enabled: boo
     command_button(ui, icon, label, &format!("selection.{hit}"), enabled, 28.0)
 }
 
-fn command_button(
+pub(crate) fn command_button(
     ui: &mut Ui,
     icon: Icon,
     tooltip: &str,
@@ -1946,6 +1949,18 @@ fn command_button(
     enabled: bool,
     size: f32,
 ) -> bool {
+    let response = command_button_response(ui, icon, tooltip, hit, enabled, size);
+    enabled && response.clicked()
+}
+
+fn command_button_response(
+    ui: &mut Ui,
+    icon: Icon,
+    tooltip: &str,
+    hit: &str,
+    enabled: bool,
+    size: f32,
+) -> egui::Response {
     let (rect, response) = ui.allocate_exact_size(Vec2::splat(size), Sense::click());
     crate::ui::hits::record(ui, hit, rect);
     let active = enabled && (response.hovered() || response.has_focus());
@@ -1960,11 +1975,20 @@ fn command_button(
     let color = match (enabled, active) {
         (false, _) => ink::faint(),
         (true, true) => ink::text_strong(),
-        (true, false) => ink::text(),
+        (true, false) => ink::muted(),
     };
-    icons::paint(ui.painter(), rect.shrink(size * 0.125), icon, color, 1.6);
-    let response = response.on_hover_text(tooltip);
-    enabled && response.clicked()
+    // Lucide icons fill their whole grid; at about two thirds of the button
+    // they match the weight of the labels and headings around them.
+    icons::paint(ui.painter(), rect.shrink(size * 0.18), icon, color, 1.6);
+    response.on_hover_text(tooltip)
+}
+
+/// The same break before every main section: a little air, a hairline, and
+/// the label close below it, so the sections read as one calm list.
+fn section_break(ui: &mut Ui) {
+    ui.add_space(theme::space::MD);
+    widgets::hairline(ui);
+    ui.add_space(theme::space::XXS);
 }
 
 fn boolean_button(
@@ -1976,24 +2000,37 @@ fn boolean_button(
     hit: &str,
     disabled_hint: &str,
 ) -> bool {
+    let response = boolean_button_response(ui, icon, label, tooltip, enabled, hit, disabled_hint);
+    enabled && response.clicked()
+}
+
+fn boolean_button_response(
+    ui: &mut Ui,
+    icon: Icon,
+    label: &str,
+    tooltip: &str,
+    enabled: bool,
+    hit: &str,
+    disabled_hint: &str,
+) -> egui::Response {
     let text = if enabled {
         format!("{label} — {tooltip}")
     } else {
         format!("{label} — {disabled_hint}")
     };
-    command_button(ui, icon, &text, &format!("boolean.{hit}"), enabled, 32.0)
+    command_button_response(ui, icon, &text, &format!("boolean.{hit}"), enabled, 32.0)
 }
 
-/// One icon per layer kind, so the `paths & layers` list reads without the
-/// kind word competing with the layer name.
-fn layer_kind_icon(kind: LayerKind) -> Icon {
+/// Icon that marks a layer kind in the layer list. Master layers are the
+/// normal case and carry no mark; the row names the kind on the right anyway.
+fn layer_kind_icon(kind: LayerKind) -> Option<Icon> {
     match kind {
-        LayerKind::Master => Icon::Master,
-        LayerKind::Backup => Icon::Layers,
-        LayerKind::Intermediate => Icon::Interpolate,
-        LayerKind::Alternate => Icon::Component,
-        LayerKind::Color => Icon::Palette,
-        LayerKind::Background => Icon::Image,
+        LayerKind::Master => None,
+        LayerKind::Backup => Some(Icon::Layers),
+        LayerKind::Intermediate => Some(Icon::Interpolate),
+        LayerKind::Alternate => Some(Icon::Component),
+        LayerKind::Color => Some(Icon::Palette),
+        LayerKind::Background => Some(Icon::Image),
     }
 }
 
@@ -2146,44 +2183,14 @@ mod tests {
             LayerKind::Background,
         ];
         let mut icons = std::collections::HashSet::new();
-        for kind in kinds {
-            assert!(icons.insert(layer_kind_icon(kind)), "{kind:?} reuses an icon");
+        for kind in kinds.into_iter().filter(|kind| *kind != LayerKind::Master) {
+            let icon = layer_kind_icon(kind).expect("special layers carry a mark");
+            assert!(icons.insert(icon), "{kind:?} reuses an icon");
         }
-        assert_eq!(icons.len(), kinds.len());
-        assert_eq!(layer_kind_icon(LayerKind::Master), Icon::Master);
-        assert_eq!(layer_kind_icon(LayerKind::Color), Icon::Palette);
-        assert_eq!(layer_kind_icon(LayerKind::Background), Icon::Image);
-    }
-
-    #[test]
-    fn inspector_sections_pair_their_labels_with_icons() {
-        let source = concat!(include_str!("inspector.rs"), include_str!("shaping.rs"));
-        assert!(source.contains(
-            "section_label_icon(ui, Icon::Layers, if lite { t(\"Paths\") } else { t(\"Paths & layers\") })"
-        ));
-        for (icon, label) in [
-            ("Document", "Note"),
-            ("Ruler", "Metrics"),
-            ("Cursor", "Selection"),
-            ("Node", "Path Operations"),
-            ("Anchor", "Anchors"),
-            ("Layers", "Layers"),
-            ("Node", "Contours"),
-            ("Hinting", "Hinting"),
-            ("Width", "Batch metrics"),
-            ("Grid", "Glyphs"),
-            ("Image", "Background image"),
-            ("MetricKey", "Metric keys"),
-            ("VerticalMetrics", "Vertical metrics"),
-            ("Guides", "Guides"),
-        ] {
-            let needle = format!("section_label_icon(ui, Icon::{icon}, t(\"{label}\"))");
-            assert!(source.contains(&needle), "inspector mapping missing: {needle}");
-        }
-        assert!(source.contains("layer_kind_icon(layer.kind)"));
-        assert!(source.contains("labelled_icon(ui, Icon::Tag, t(\"Category\")"));
-        assert!(source.contains("info_row_icon(ui, Icon::Component, t(\"Components\")"));
-        assert!(source.contains("field_label_icon(ui, Icon::Palette, t(\"Fill\")"));
-        assert!(source.matches("Icon::Node").count() >= 2);
+        assert_eq!(icons.len(), kinds.len() - 1);
+        // Master layers are the normal case: no diamond or other mark.
+        assert_eq!(layer_kind_icon(LayerKind::Master), None);
+        assert_eq!(layer_kind_icon(LayerKind::Color), Some(Icon::Palette));
+        assert_eq!(layer_kind_icon(LayerKind::Background), Some(Icon::Image));
     }
 }

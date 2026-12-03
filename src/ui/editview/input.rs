@@ -489,6 +489,20 @@ fn is_locked(app: &mut RunesApp, tab: &ViewTab) -> bool {
 // Hit testing
 // ---------------------------------------------------------------------------
 
+/// Whether a press at `pos` would take a node, handle or anchor: these lie
+/// on top of the metric labels and win over them.
+pub(super) fn grabs_point(
+    layer: &Layer,
+    view: &ViewTransform,
+    pos: P,
+    selection: &[(usize, usize)],
+) -> bool {
+    let reach = 9.0 / f64::from(view.scale.max(0.001));
+    hit_handle(layer, view, pos, selection).is_some()
+        || hit_node(layer, view, pos).is_some()
+        || hit_anchor(layer, reach, pos).is_some()
+}
+
 fn hit_node(layer: &Layer, view: &ViewTransform, pos: P) -> Option<(usize, usize)> {
     let reach = NODE_REACH / f64::from(view.scale.max(0.001));
     let mut best: Option<((usize, usize), f64)> = None;
@@ -498,7 +512,11 @@ fn hit_node(layer: &Layer, view: &ViewTransform, pos: P) -> Option<(usize, usize
         };
         for (node_index, node) in path.nodes.iter().enumerate() {
             let distance = node.pos.dist(pos);
-            if distance <= reach && best.is_none_or(|(_, best)| distance < best) {
+            // On a tie the contour drawn last wins, like the outline does.
+            let closer = |((shape, _), best): ((usize, usize), f64)| {
+                distance < best || (distance == best && shape_index > shape)
+            };
+            if distance <= reach && best.is_none_or(closer) {
                 best = Some(((shape_index, node_index), distance));
             }
         }
@@ -717,17 +735,6 @@ fn press_select(
     let additive = pointer.modifiers.shift || pointer.modifiers.command;
     let master = scene.font.master_at(scene.master);
 
-    let vertical = scene
-        .show_metrics
-        .then(|| vertical_metric_handles(view, master, layer.width))
-        .into_iter()
-        .flatten()
-        .find(|(_, rect)| rect.contains(pointer.screen));
-    if let Some((metric, _)) = vertical {
-        let value = metric.value(master);
-        return Some((Kind::VerticalMetric { metric, value }, false));
-    }
-
     if scene.show_nodes {
         if let Some((shape, node, outgoing)) = hit_handle(layer, view, pos, &tab.selection) {
             let kind = Kind::Handle {
@@ -750,6 +757,19 @@ fn press_select(
             app.editor.current_mut()?.anchor = Some(index);
             return (!is_locked(app, tab)).then_some((Kind::Anchor { index }, false));
         }
+    }
+
+    // A metric label lies beside the outline and under its nodes: a node,
+    // handle or anchor on top of it is what the click is meant for.
+    let vertical = scene
+        .show_metrics
+        .then(|| vertical_metric_handles(view, master, layer.width))
+        .into_iter()
+        .flatten()
+        .find(|(_, rect)| rect.contains(pointer.screen));
+    if let Some((metric, _)) = vertical {
+        let value = metric.value(master);
+        return Some((Kind::VerticalMetric { metric, value }, false));
     }
 
     let locks = metric_key_locks(scene.font, tab.rune_id);
@@ -1068,6 +1088,45 @@ fn constrain(vector: P) -> P {
 // ---------------------------------------------------------------------------
 
 /// Writes the changed layer into the document, with one undo step per gesture.
+/// Handles of the other selected nodes while one handle is dragged from
+/// `before` to `after`: each handle on the same side (outgoing or incoming)
+/// is scaled by the same factor and turned by the same angle. Nodes without
+/// a handle on that side keep it that way; a handle pulled out of its node
+/// has no length to compare, so the others stay.
+fn follower_handles(
+    base: &Layer,
+    selection: &[(usize, usize)],
+    grabbed: (usize, usize),
+    outgoing: bool,
+    before: P,
+    after: P,
+) -> Vec<(usize, usize, P)> {
+    let length = before.len();
+    if length < 1e-9 {
+        return Vec::new();
+    }
+    let factor = after.len() / length;
+    let turn = after.angle() - before.angle();
+    let mut followers = Vec::new();
+    for &(shape, node) in selection {
+        if (shape, node) == grabbed {
+            continue;
+        }
+        let Some(Shape::Path { path }) = base.shapes.get(shape) else {
+            continue;
+        };
+        let Some(other) = path.nodes.get(node) else {
+            continue;
+        };
+        let handle = if outgoing { other.hout } else { other.hin };
+        if handle.is_zero() {
+            continue;
+        }
+        followers.push((shape, node, handle.rotate(turn).mul(factor).round_to(UNIT)));
+    }
+    followers
+}
+
 fn apply(app: &mut RunesApp, drag: &mut Drag, change: impl FnOnce(&mut Layer)) {
     let (Some(doc), Some(mut layer)) = (app.doc.as_mut(), drag.base.clone()) else {
         return;
@@ -1170,7 +1229,9 @@ fn update(
             let Some(Shape::Path { path }) = drag.base.as_ref()?.shapes.get(shape) else {
                 return None;
             };
-            let origin = path.nodes.get(node)?.pos;
+            let grabbed = path.nodes.get(node)?;
+            let origin = grabbed.pos;
+            let before = if outgoing { grabbed.hout } else { grabbed.hin };
             let mut handle = pos.round_to(UNIT).sub(origin);
             if modifiers.shift {
                 handle = constrain(handle).round_to(UNIT);
@@ -1180,9 +1241,23 @@ fn update(
             } else {
                 HandleMode::Keep
             };
+            // The other selected nodes follow evenly: their handle on the
+            // same side grows by the same factor and turns by the same angle,
+            // so the sides of an O or a zero stay alike.
+            let others = match (app.editor.current(), drag.base.as_ref()) {
+                (Some(tab), Some(base)) => {
+                    follower_handles(base, &tab.selection, (shape, node), outgoing, before, handle)
+                }
+                _ => Vec::new(),
+            };
             apply(app, drag, |layer| {
                 if let Some(Shape::Path { path }) = layer.shapes.get_mut(shape) {
                     path.set_handle(node, outgoing, handle, mode);
+                }
+                for (other_shape, other_node, other_handle) in others {
+                    if let Some(Shape::Path { path }) = layer.shapes.get_mut(other_shape) {
+                        path.set_handle(other_node, outgoing, other_handle, mode);
+                    }
                 }
             });
             readout(format!("{:.0} · {:.1}°", handle.len(), handle.angle().to_degrees()))
@@ -1545,6 +1620,12 @@ mod tests {
         let handle = hit_handle(&layer, &view, P::new(40.0, 0.0), &[(0, 0)]);
         assert_eq!(handle, Some((0, 0, true)));
         assert_eq!(hit_handle(&layer, &view, P::new(40.0, 0.0), &[(0, 1)]), None);
+        // A copy lying exactly on its original is the one under the pointer.
+        let copy = layer.shapes[0].clone();
+        layer.shapes.push(copy);
+        assert_eq!(hit_node(&layer, &view, P::new(100.0, 100.0)), Some((1, 2)));
+        let hit = closest_on_outline(&layer, P::new(50.0, 102.0), 5.0).unwrap();
+        assert_eq!(hit.shape, 1);
     }
 
     #[test]

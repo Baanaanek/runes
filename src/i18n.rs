@@ -1,5 +1,6 @@
 //! Small localization layer. English phrases are the stable resource keys;
 //! German is the default and the table below provides the display text.
+//! Dutch has its own tables in `nl` and `handbook_nl`.
 
 use std::collections::HashMap;
 use std::sync::atomic::{AtomicU8, Ordering};
@@ -13,14 +14,25 @@ pub enum Lang {
     #[default]
     De,
     En,
+    Nl,
 }
 
 impl Lang {
+    /// Every interface language, in the order the preferences offer them.
+    pub const ALL: [Lang; 3] = [Lang::De, Lang::En, Lang::Nl];
+
     pub fn native_name(self) -> &'static str {
         match self {
             Lang::De => "Deutsch",
             Lang::En => "English",
+            Lang::Nl => "Nederlands",
         }
+    }
+
+    /// German and Dutch need the accented letters of Latin-1 (ä, ß, é, ë, ï …)
+    /// in a new font.
+    pub fn wants_latin1(self) -> bool {
+        matches!(self, Lang::De | Lang::Nl)
     }
 }
 
@@ -42,10 +54,10 @@ fn with_lang<R>(read: impl FnOnce(&AtomicU8) -> R) -> R {
 }
 
 pub fn lang() -> Lang {
-    if with_lang(|lang| lang.load(Ordering::Relaxed)) == 0 {
-        Lang::De
-    } else {
-        Lang::En
+    match with_lang(|lang| lang.load(Ordering::Relaxed)) {
+        0 => Lang::De,
+        2 => Lang::Nl,
+        _ => Lang::En,
     }
 }
 
@@ -53,23 +65,68 @@ pub fn set_lang(lang: Lang) {
     let value = match lang {
         Lang::De => 0,
         Lang::En => 1,
+        Lang::Nl => 2,
     };
     with_lang(|lang| lang.store(value, Ordering::Relaxed));
 }
 
 mod handbook_de;
+mod handbook_nl;
+mod nl;
+mod rune_names;
+
+pub use rune_names::localized_rune_name;
+
+#[cfg(not(test))]
+static RUNE_NAMES: AtomicU8 = AtomicU8::new(1);
+
+#[cfg(test)]
+thread_local!(static RUNE_NAMES: AtomicU8 = const { AtomicU8::new(1) });
+
+fn with_rune_names<R>(read: impl FnOnce(&AtomicU8) -> R) -> R {
+    #[cfg(not(test))]
+    return read(&RUNE_NAMES);
+    #[cfg(test)]
+    return RUNE_NAMES.with(read);
+}
+
+/// Whether the Font View shows rune names in the interface language.
+pub fn set_localized_rune_names(on: bool) {
+    with_rune_names(|flag| flag.store(on as u8, Ordering::Relaxed));
+}
+
+pub fn localized_rune_names() -> bool {
+    with_rune_names(|flag| flag.load(Ordering::Relaxed)) != 0
+}
+
+/// The label of a rune in the Font View: a readable name such as "a Trema"
+/// in German or Dutch, otherwise the real glyph name.
+pub fn rune_label(name: &str) -> std::borrow::Cow<'_, str> {
+    if !localized_rune_names() {
+        return name.into();
+    }
+    match localized_rune_name(name, lang()) {
+        Some(label) => label.into(),
+        None => name.into(),
+    }
+}
 
 /// Returns the display text for a stable English key.
 pub fn t(key: &'static str) -> &'static str {
-    if lang() == Lang::En {
-        return key;
-    }
+    type Table = HashMap<&'static str, &'static str>;
     // Every label of every frame comes through here.
-    static TABLE: OnceLock<HashMap<&'static str, &'static str>> = OnceLock::new();
-    let table = TABLE.get_or_init(|| {
-        // The first entry of a key counts.
-        handbook_de::DE.iter().rev().chain(DE.iter().rev()).copied().collect()
-    });
+    static GERMAN: OnceLock<Table> = OnceLock::new();
+    static DUTCH: OnceLock<Table> = OnceLock::new();
+    // The first entry of a key counts.
+    let table = match lang() {
+        Lang::En => return key,
+        Lang::De => GERMAN.get_or_init(|| {
+            handbook_de::DE.iter().rev().chain(DE.iter().rev()).copied().collect()
+        }),
+        Lang::Nl => DUTCH.get_or_init(|| {
+            handbook_nl::NL.iter().rev().chain(nl::NL.iter().rev()).copied().collect()
+        }),
+    };
     table.get(key).copied().unwrap_or(key)
 }
 
@@ -77,6 +134,12 @@ pub fn t(key: &'static str) -> &'static str {
 #[cfg(test)]
 pub(crate) fn has_german(key: &str) -> bool {
     DE.iter().any(|(english, _)| *english == key)
+}
+
+/// Whether the tables have a Dutch text for `key`.
+#[cfg(test)]
+pub(crate) fn has_dutch(key: &str) -> bool {
+    nl::NL.iter().chain(handbook_nl::NL).any(|(english, _)| *english == key)
 }
 
 /// Singular/plural helper for short nouns.
@@ -105,34 +168,53 @@ pub fn script_label(script: &str) -> String {
 /// Display name for a Glyphs subcategory. Unknown values pass through
 /// unchanged so new reference data never disappears from the sidebar.
 pub fn sub_category_label(sub_category: &str) -> String {
-    if lang() == Lang::En {
-        return sub_category.to_string();
-    }
-    let german = match sub_category {
-        "Nonspacing" => "Nicht raumgreifend",
-        "Spacing" => "Mit Vorbreite",
-        "Modifier" => "Modifikator",
-        "Superscript" => "Hochgestellt",
-        "Spacing Combining" => "Kombinierend mit Vorbreite",
-        "Decimal Digit" => "Dezimalziffer",
-        "Currency" => "Währung",
-        "Math" => "Mathematisch",
-        "Arrow" => "Pfeil",
-        "Parenthesis" => "Klammer",
-        "Dash" => "Strich",
-        "Quote" => "Anführungszeichen",
-        "Space" => "Leerraum",
-        "Format" => "Formatzeichen",
-        "Geometry" => "Geometrisch",
-        "Enclosing" => "Umschließend",
-        "Fraction" => "Bruch",
-        "Ligature" => "Ligatur",
-        "Small" => "Klein",
-        "Syllable" => "Silbe",
-        "Halfform" => "Halbform",
-        other => return other.to_string(),
+    let label = match (lang(), sub_category) {
+        (Lang::En, _) => return sub_category.to_string(),
+        (Lang::De, "Nonspacing") => "Nicht raumgreifend",
+        (Lang::De, "Spacing") => "Mit Vorbreite",
+        (Lang::De, "Modifier") => "Modifikator",
+        (Lang::De, "Superscript") => "Hochgestellt",
+        (Lang::De, "Spacing Combining") => "Kombinierend mit Vorbreite",
+        (Lang::De, "Decimal Digit") => "Dezimalziffer",
+        (Lang::De, "Currency") => "Währung",
+        (Lang::De, "Math") => "Mathematisch",
+        (Lang::De, "Arrow") => "Pfeil",
+        (Lang::De, "Parenthesis") => "Klammer",
+        (Lang::De, "Dash") => "Strich",
+        (Lang::De, "Quote") => "Anführungszeichen",
+        (Lang::De, "Space") => "Leerraum",
+        (Lang::De, "Format") => "Formatzeichen",
+        (Lang::De, "Geometry") => "Geometrisch",
+        (Lang::De, "Enclosing") => "Umschließend",
+        (Lang::De, "Fraction") => "Bruch",
+        (Lang::De, "Ligature") => "Ligatur",
+        (Lang::De, "Small") => "Klein",
+        (Lang::De, "Syllable") => "Silbe",
+        (Lang::De, "Halfform") => "Halbform",
+        (Lang::Nl, "Nonspacing") => "Zonder breedte",
+        (Lang::Nl, "Spacing") => "Met breedte",
+        (Lang::Nl, "Modifier") => "Modificator",
+        (Lang::Nl, "Superscript") => "Superscript",
+        (Lang::Nl, "Spacing Combining") => "Combinerend met breedte",
+        (Lang::Nl, "Decimal Digit") => "Decimaal cijfer",
+        (Lang::Nl, "Currency") => "Valuta",
+        (Lang::Nl, "Math") => "Wiskundig",
+        (Lang::Nl, "Arrow") => "Pijl",
+        (Lang::Nl, "Parenthesis") => "Haakje",
+        (Lang::Nl, "Dash") => "Streepje",
+        (Lang::Nl, "Quote") => "Aanhalingsteken",
+        (Lang::Nl, "Space") => "Spatie",
+        (Lang::Nl, "Format") => "Opmaakteken",
+        (Lang::Nl, "Geometry") => "Geometrisch",
+        (Lang::Nl, "Enclosing") => "Omsluitend",
+        (Lang::Nl, "Fraction") => "Breuk",
+        (Lang::Nl, "Ligature") => "Ligatuur",
+        (Lang::Nl, "Small") => "Klein",
+        (Lang::Nl, "Syllable") => "Lettergreep",
+        (Lang::Nl, "Halfform") => "Halve vorm",
+        (_, other) => return other.to_string(),
     };
-    german.to_string()
+    label.to_string()
 }
 
 /// Fills a translated template with positional `{}` arguments.
@@ -220,6 +302,19 @@ const DE: &[(&str, &str)] = &[
         "Ein Master, dieselben Zeichenwerkzeuge und nur die Bedienelemente für eine statische Schrift.",
     ),
     ("{} steps", "{} Schritte"),
+    ("Search the handbook…", "Handbuch durchsuchen…"),
+    ("Search both handbooks", "Beide Handbücher durchsuchen"),
+    ("Back to results", "Zurück zu den Treffern"),
+    ("1 result", "1 Treffer"),
+    ("No step matches your search.", "Kein Schritt passt zu deiner Suche."),
+    (
+        "Try fewer or shorter words, or check the spelling.",
+        "Versuche es mit weniger oder kürzeren Wörtern oder prüfe die Schreibweise.",
+    ),
+    (
+        "Try fewer or shorter words, check the spelling, or search both handbooks.",
+        "Versuche es mit weniger oder kürzeren Wörtern, prüfe die Schreibweise oder durchsuche beide Handbücher.",
+    ),
     ("Open or create a project", "Projekt anlegen oder öffnen"),
     (
         "Use New, New from Rune Sets…, or Open. Projects are saved as .runes files. Ctrl+S saves to the current path; Ctrl+Shift+S chooses a new one.",
@@ -295,7 +390,7 @@ const DE: &[(&str, &str)] = &[
     ("Quit Runes", "Runes beenden"),
     ("New", "Neu"),
     ("New from Rune Sets…", "Neu aus Runensätzen…"),
-    ("Open Sample Font", "Beispielschrift öffnen"),
+    ("Offer the sample font on the start window", "Beispielschrift im Startfenster anbieten"),
     ("Open…", "Öffnen…"),
     ("Open", "Öffnen"),
     ("Save", "Speichern"),
@@ -326,6 +421,8 @@ const DE: &[(&str, &str)] = &[
         "Masken werden vor dem Export aufgelöst; Feature-Code und Farbglyphen sind enthalten. CFF behält die ursprünglichen kubischen Kurven.",
     ),
     ("Import", "Importieren"),
+    ("Open Recent", "Zuletzt geöffnet"),
+    ("Clear Menu", "Liste leeren"),
     ("OpenType Font…", "OpenType-Schrift…"),
     ("UFO Package…", "UFO-Paket…"),
     ("Export UFO…", "Als UFO exportieren…"),
@@ -421,6 +518,14 @@ const DE: &[(&str, &str)] = &[
     ("Kerning pairs", "Kerning-Paare"),
     ("No kerning entries yet. Choose two glyphs and set a value.", "Noch keine Kerning-Einträge. Wähle zwei Glyphen und setze einen Wert."),
     ("Increase kerning", "Kerning erhöhen"),
+    ("Default kerning", "Standard-Kerning"),
+    ("Default Kerning", "Standard-Kerning"),
+    ("Decrease default kerning", "Standard-Kerning verringern"),
+    ("Increase default kerning", "Standard-Kerning erhöhen"),
+    (
+        "Applies to every pair without a pair or group value. Marks such as accents, spaces and glyphs without width keep 0.",
+        "Gilt für jedes Paar ohne eigenen Paar- oder Gruppenwert. Markierungen wie Akzente, Leerzeichen und Glyphen ohne Breite bleiben bei 0.",
+    ),
     ("Decrease kerning", "Kerning verringern"),
     ("Delete entry", "Eintrag löschen"),
     ("Exception", "Ausnahme"),
@@ -457,6 +562,84 @@ const DE: &[(&str, &str)] = &[
     ("units", "Einheiten"),
     ("Back to Font View", "Zurück zur Font-Ansicht"),
     ("Kerning value", "Kerning-Wert"),
+    ("Pairs", "Paare"),
+    ("Left side", "Linke Seite"),
+    ("Right side", "Rechte Seite"),
+    ("How a glyph kerns against the glyph before it.", "Wie ein Glyph zum Glyphen davor kernt."),
+    ("How a glyph kerns against the glyph after it.", "Wie ein Glyph zum Glyphen danach kernt."),
+    (
+        "No groups on this side yet. Drag glyphs from the shelf or press Auto.",
+        "Auf dieser Seite gibt es noch keine Gruppen. Ziehe Glyphen aus dem Regal oder drücke Auto.",
+    ),
+    ("Drag glyphs here to make a new group", "Glyphen hierher ziehen, um eine neue Gruppe anzulegen"),
+    ("Unassigned", "Ohne Gruppe"),
+    ("Auto", "Auto"),
+    (
+        "Propose groups for glyphs without one, from their base letter: aacute and abreve join a.",
+        "Schlägt Gruppen für Glyphen ohne Gruppe vor, nach ihrem Grundbuchstaben: aacute und abreve kommen zu a.",
+    ),
+    ("Search glyphs", "Glyphen suchen"),
+    ("Every glyph has a group on this side.", "Jeder Glyph hat auf dieser Seite eine Gruppe."),
+    (
+        "No groups to propose: every glyph built on a letter has a group.",
+        "Keine Gruppen vorzuschlagen: Jeder Glyph, der auf einem Buchstaben aufbaut, hat eine Gruppe.",
+    ),
+    ("{} glyphs grouped by their base letter", "{} Glyphen nach ihrem Grundbuchstaben gruppiert"),
+    (
+        "Drag glyphs onto a group. Ctrl- or Shift-click selects several.",
+        "Ziehe Glyphen auf eine Gruppe. Strg- oder Umschalt-Klick wählt mehrere.",
+    ),
+    ("Click, then choose a glyph below", "Anklicken, dann unten einen Glyphen wählen"),
+    ("Ligatures", "Ligaturen"),
+    ("Ligatures\tCtrl+L", "Ligaturen\tStrg+L"),
+    ("Ctrl+L", "Strg+L"),
+    ("Add Ligature", "Ligatur hinzufügen"),
+    ("Ligatures in this font", "Ligaturen dieser Schrift"),
+    (
+        "No ligatures yet. Pick the characters on the right and press Create.",
+        "Noch keine Ligaturen. Wähle rechts die Zeichen und drücke „Ligatur erstellen“.",
+    ),
+    ("Missing: {}", "Fehlt: {}"),
+    ("Edit ligature", "Ligatur bearbeiten"),
+    ("Delete ligature", "Ligatur löschen"),
+    ("Add runes to build ligatures from them.", "Füge Runen hinzu, um Ligaturen daraus zu bauen."),
+    ("New ligature", "Neue Ligatur"),
+    ("Add a character", "Zeichen hinzufügen"),
+    ("Remove the last character", "Letztes Zeichen entfernen"),
+    ("Standard", "Standard"),
+    ("Discretionary", "Bedingt"),
+    ("Historical", "Historisch"),
+    ("Required", "Erforderlich"),
+    (
+        "Standard ligatures (liga) are on by default in apps and browsers.",
+        "Standardligaturen (liga) sind in Programmen und Browsern von Haus aus eingeschaltet.",
+    ),
+    (
+        "Discretionary ligatures (dlig) appear only where the user switches them on.",
+        "Bedingte Ligaturen (dlig) erscheinen nur, wo sie eingeschaltet werden.",
+    ),
+    (
+        "Historical ligatures (hlig) appear only where the user switches them on.",
+        "Historische Ligaturen (hlig) erscheinen nur, wo sie eingeschaltet werden.",
+    ),
+    (
+        "Required ligatures (rlig) are always applied and cannot be switched off.",
+        "Erforderliche Ligaturen (rlig) werden immer gesetzt und lassen sich nicht abschalten.",
+    ),
+    ("Create ligature", "Ligatur erstellen"),
+    ("Ligature {} created", "Ligatur {} erstellt"),
+    ("Choose a glyph for every character.", "Wähle für jedes Zeichen einen Glyphen."),
+    (
+        "Parts with a suffix such as .ss01 cannot be named in a ligature.",
+        "Teile mit einer Endung wie .ss01 lassen sich nicht in einem Ligaturnamen nennen.",
+    ),
+    ("{} exists already.", "{} gibt es schon."),
+    (
+        "Creates {} from components placed one after another.",
+        "Erstellt {} aus nebeneinander gesetzten Komponenten.",
+    ),
+    ("Choose characters", "Zeichen wählen"),
+    ("Choose the characters of the ligature.", "Wähle die Zeichen der Ligatur."),
     ("Guides", "Hilfslinien"),
     ("Horizontal", "Waagerecht"),
     ("Vertical", "Senkrecht"),
@@ -650,20 +833,20 @@ const DE: &[(&str, &str)] = &[
     ("Intersect", "Schnittmenge"),
     ("Exclude", "Ausschluss"),
     (
-        "Merge the selected paths into one shape",
-        "Vereinigt die ausgewählten Pfade zu einer Form",
+        "Merge the frontmost selected path with the paths it overlaps",
+        "Vereinigt den vordersten ausgewählten Pfad mit den Pfaden, die er überlappt",
     ),
     (
-        "Remove the other selected paths from the first one",
-        "Zieht die übrigen ausgewählten Pfade vom ersten ab",
+        "Cut the frontmost selected path out of the paths beneath it",
+        "Schneidet den vordersten ausgewählten Pfad aus den Pfaden darunter aus",
     ),
     (
-        "Keep only the area shared by the selected paths",
-        "Behält nur die gemeinsame Fläche der ausgewählten Pfade",
+        "Keep only what the frontmost selected path covers of the others",
+        "Behält nur, was der vorderste ausgewählte Pfad von den übrigen bedeckt",
     ),
     (
-        "Keep only the areas that do not overlap",
-        "Behält nur die Flächen, die sich nicht überlappen",
+        "Keep only where the frontmost path and the others do not overlap",
+        "Behält nur, wo sich der vorderste Pfad und die übrigen nicht überlappen",
     ),
     (
         "Select at least two closed paths.",
@@ -721,8 +904,12 @@ const DE: &[(&str, &str)] = &[
     ("segments fitted", "Segmente angepasst"),
     ("The result is empty", "Das Ergebnis ist leer"),
     (
-        "The first selected path is the base.",
-        "Der zuerst ausgewählte Pfad ist die Basis.",
+        "The frontmost path does not overlap the other selected paths.",
+        "Der vorderste Pfad überlappt keinen der übrigen ausgewählten Pfade.",
+    ),
+    (
+        "The path drawn last acts on the others. Rest on a button to preview the result.",
+        "Der zuletzt gezeichnete Pfad wirkt auf die übrigen. Zeige auf eine Schaltfläche, um das Ergebnis vorab zu sehen.",
     ),
     ("closed path", "geschlossener Pfad"),
     ("closed paths", "geschlossene Pfade"),
@@ -772,10 +959,6 @@ const DE: &[(&str, &str)] = &[
     ("Recent documents", "Zuletzt verwendete Dokumente"),
     ("No recent documents", "Keine zuletzt verwendeten Dokumente"),
     ("Remove", "Entfernen"),
-    (
-        "Runes stores preferences in your user profile. Documents are plain JSON inside a .runes file.",
-        "Runes speichert Einstellungen im Benutzerprofil. Dokumente sind reines JSON in einer .runes-Datei.",
-    ),
     ("New document", "Neues Dokument"),
     ("Save / Save as", "Speichern / Speichern unter"),
     ("Close document", "Dokument schließen"),
@@ -803,8 +986,8 @@ const DE: &[(&str, &str)] = &[
     ("Discard", "Verwerfen"),
     ("Cancel", "Abbrechen"),
     (
-        "A font editor for drawing, spacing and exporting type.\nBuilt in Rust with egui.",
-        "Ein Font-Editor zum Zeichnen, Spationieren und Exportieren von Schrift.\nGebaut in Rust mit egui.",
+        "A font editor for drawing, spacing and exporting type.",
+        "Ein Font-Editor zum Zeichnen, Spationieren\nund Exportieren von Schrift.",
     ),
     ("Choose rune sets", "Runensätze wählen"),
     ("Search sets", "Sätze suchen"),
@@ -837,7 +1020,7 @@ const DE: &[(&str, &str)] = &[
     ("Cap height", "Versalhöhe"),
     ("Weight", "Gewicht"),
     ("Notes are stored in the document and never exported.", "Notizen werden im Dokument gespeichert und nie exportiert."),
-    ("{} runes · {} masters · .runes format", "{} Runen · {} Master · .runes-Format"),
+    ("{} runes · {} masters", "{} Runen · {} Master"),
     ("Done", "Fertig"),
     ("Exports", "Exporte"),
     ("Interpolation", "Interpolation"),
@@ -1043,7 +1226,6 @@ const DE: &[(&str, &str)] = &[
     ("Font", "Schrift"),
     ("document", "Dokument"),
     ("documents", "Dokumente"),
-    ("Version {} · Phase 13", "Version {} · Phase 13"),
     ("{} {} · {} sets", "{} {} · {} Sätze"),
     ("Ctrl+N", "Strg+N"),
     ("Ctrl+O", "Strg+O"),
@@ -1124,8 +1306,8 @@ const DE: &[(&str, &str)] = &[
     ("Add Color Layer", "Farbebene hinzufügen"),
     ("Color layer added", "Farbebene hinzugefügt"),
     ("Fill", "Füllung"),
-    ("Add H stem", "H-Stem"),
-    ("Add V stem", "V-Stem"),
+    ("Add H stem", "Waagerechten Stamm-Hint hinzufügen"),
+    ("Add V stem", "Senkrechten Stamm-Hint hinzufügen"),
     ("Remove hint", "Hinweis entfernen"),
     ("Plugins…", "Plug-ins…"),
     ("Plug-ins", "Plug-ins"),
@@ -1176,11 +1358,11 @@ const DE: &[(&str, &str)] = &[
     ("Export variable TTF…", "Variable TTF exportieren …"),
     ("Design space position", "Position im Designraum"),
     ("Coordinates of this master on the custom axes.", "Koordinaten dieses Masters auf den eigenen Achsen."),
-    ("Define the design space and named instances, then export fvar and gvar from File → Export as OpenType.", "Designraum und benannte Instanzen festlegen, dann über Datei → Als OpenType exportieren eine variable Schrift schreiben."),
+    ("Define the design space and named instances, then export a variable font from File → Export as OpenType.", "Designraum und benannte Instanzen festlegen, dann über Datei → Als OpenType exportieren eine variable Schrift schreiben."),
     ("Axes", "Achsen"),
     ("{} axes · {} named instances", "{} Achsen · {} benannte Instanzen"),
     ("{} glyphs · {} units per em", "{} Glyphen · {} Einheiten pro Geviert"),
-    ("{} runes · {} · .runes format", "{} Runen · {} · .runes-Format"),
+    ("{} runes · {}", "{} Runen · {}"),
     ("{} Kerning pairs", "{} Kerning-Paare"),
     ("Version {}", "Version {}"),
     ("Imported font", "Importierte Schrift"),
@@ -1420,6 +1602,11 @@ const DE: &[(&str, &str)] = &[
     ("Nothing is drawn yet", "Noch nichts gezeichnet"),
     ("The quick brown fox jumps over the lazy dog.", "Zwölf Boxkämpfer jagen Viktor quer über den großen Sylter Deich."),
     ("Text, or runes by name: /A.alt", "Text oder Runen nach Name: /A.alt"),
+    ("Show", "Zeigen"),
+    ("Text", "Text"),
+    ("Waterfall", "Wasserfall"),
+    ("All styles", "Alle Schnitte"),
+    ("{}: {}", "{}: {}"),
     ("Sentence", "Satz"),
     ("Alphabet", "Alphabet"),
     ("Figures", "Ziffern"),
@@ -1472,6 +1659,12 @@ const DE: &[(&str, &str)] = &[
     ("Rename Rune", "Rune umbenennen"),
     ("Create Component", "Komponente erstellen"),
     ("Component Settings", "Komponenten-Einstellungen"),
+    ("Automatic Alignment", "Automatische Ausrichtung"),
+    ("Align automatically", "Automatisch ausrichten"),
+    (
+        "Follows the anchors and width of the runes before it. Switch off to place it by hand.",
+        "Folgt den Ankern und der Breite der Runen davor. Ausschalten, um sie von Hand zu platzieren.",
+    ),
     ("Add Guide", "Hilfslinie hinzufügen"),
     ("Remove Guide", "Hilfslinie entfernen"),
     ("Layer Visibility", "Ebenen-Sichtbarkeit"),
@@ -1501,6 +1694,12 @@ const DE: &[(&str, &str)] = &[
     ("Export Setting", "Export-Einstellung"),
     ("Lock", "Sperren"),
     ("Flip", "Spiegeln"),
+    // Readable rune names
+    ("Show localized rune names", "Runennamen übersetzt anzeigen"),
+    (
+        "Shows names such as a Trema in the Font View instead of production names such as adieresis.",
+        "Zeigt in der Font-Ansicht Namen wie „a Trema“ statt Produktionsnamen wie adieresis.",
+    ),
 ];
 
 #[cfg(test)]
@@ -1547,7 +1746,78 @@ mod tests {
                         "missing German shortcut translation for {shortcut:?}"
                     );
                 }
+                for key in [step.section, step.title, step.body].into_iter().chain(step.shortcut) {
+                    assert!(has_dutch(key), "missing Dutch handbook translation for {key:?}");
+                }
             }
+        }
+    }
+
+    #[test]
+    fn dutch_is_available() {
+        set_lang(Lang::Nl);
+        assert_eq!(lang(), Lang::Nl);
+        assert_eq!(t("File"), "Bestand");
+        assert_eq!(t("Edit"), "Bewerken");
+        assert_eq!(t("Save"), "Opslaan");
+        assert_eq!(t("Undo"), "Ongedaan maken");
+        assert_eq!(tn(2, "rune", "runes"), "runen");
+        assert_eq!(crate::tr!("{} of {} glyphs", 3, 7), "3 van 7 glyphs");
+        assert_eq!(sub_category_label("Currency"), "Valuta");
+        assert_eq!(script_label("Greek"), "Grieks");
+        // Keys without a translation stay English rather than turning German.
+        assert_eq!(t("No such key"), "No such key");
+        set_lang(Lang::De);
+        assert_eq!(t("File"), "Datei");
+        assert_eq!(Lang::ALL.map(Lang::native_name), ["Deutsch", "English", "Nederlands"]);
+        assert!(Lang::Nl.wants_latin1() && !Lang::En.wants_latin1());
+        let json = serde_json::to_string(&Lang::Nl).unwrap();
+        assert_eq!(json, "\"nl\"");
+        assert_eq!(serde_json::from_str::<Lang>(&json).unwrap(), Lang::Nl);
+    }
+
+    /// The `{…}` placeholders of a text, in order.
+    fn placeholders(text: &str) -> Vec<&str> {
+        let mut found = Vec::new();
+        let mut rest = text;
+        while let Some(open) = rest.find('{') {
+            let Some(close) = rest[open..].find('}') else { break };
+            found.push(&rest[open..open + close + 1]);
+            rest = &rest[open + close + 1..];
+        }
+        found
+    }
+
+    #[test]
+    fn every_german_text_has_a_dutch_text_with_the_same_placeholders() {
+        let german: Vec<_> = DE.iter().chain(handbook_de::DE).collect();
+        let dutch: HashMap<_, _> = nl::NL.iter().chain(handbook_nl::NL).copied().collect();
+        let mut missing = Vec::new();
+        for (key, de) in &german {
+            match dutch.get(key) {
+                None => missing.push(*key),
+                Some(nl) => {
+                    assert!(!nl.trim().is_empty(), "empty Dutch text for {key:?}");
+                    assert_eq!(
+                        placeholders(de),
+                        placeholders(nl),
+                        "placeholders differ between German and Dutch for {key:?}"
+                    );
+                    assert_eq!(
+                        de.matches('\t').count(),
+                        nl.matches('\t').count(),
+                        "shortcut tab differs for {key:?}"
+                    );
+                }
+            }
+        }
+        assert!(missing.is_empty(), "no Dutch text for {missing:#?}");
+        // And no Dutch text for a key that no longer exists.
+        for (key, _) in nl::NL.iter().chain(handbook_nl::NL) {
+            assert!(
+                german.iter().any(|(english, _)| english == key),
+                "stale Dutch text for {key:?}"
+            );
         }
     }
 }

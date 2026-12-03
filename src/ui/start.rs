@@ -89,7 +89,7 @@ fn main_column(app: &mut RunesApp, ui: &mut Ui) {
     let columns = ((width + GAP) / (CARD_MIN_WIDTH + GAP)).floor().clamp(1.0, 3.0) as usize;
     let card_width = (width - GAP * (columns as f32 - 1.0)) / columns as f32;
     let size = Vec2::new(card_width, CARD_HEIGHT);
-    let cards: [(&str, Preview, &str, &str, Action); 3] = [
+    let mut cards: Vec<(&str, Preview, &str, &str, Action)> = vec![
         (
             "start.new",
             Preview::Icon(Icon::Plus),
@@ -112,6 +112,12 @@ fn main_column(app: &mut RunesApp, ui: &mut Ui) {
             Action::NewSample,
         ),
     ];
+    // The sample font is an offer, not a fixture: its card can be removed
+    // and comes back through the preferences.
+    if !app.prefs.show_sample {
+        cards.retain(|(hit, ..)| *hit != "start.sample");
+    }
+    let mut hide_sample = false;
     egui::Grid::new("start_cards")
         .num_columns(columns)
         .spacing(Vec2::splat(GAP))
@@ -120,11 +126,19 @@ fn main_column(app: &mut RunesApp, ui: &mut Ui) {
                 if index > 0 && index % columns == 0 {
                     ui.end_row();
                 }
-                if start_card(ui, hit, size, preview, title, subtitle).clicked() {
+                let removable = matches!(preview, Preview::Sample);
+                let response = start_card(ui, hit, size, preview, title, subtitle);
+                if removable && remove_button(ui, &response, hit) {
+                    hide_sample = true;
+                } else if response.clicked() {
                     app.actions.push(action);
                 }
             }
         });
+    if hide_sample {
+        app.prefs.show_sample = false;
+        app.prefs.save();
+    }
 
     ui.add_space(space::XXXL);
     let recent = app.prefs.recent.clone();
@@ -444,11 +458,7 @@ fn recent_tile(app: &mut RunesApp, ui: &mut Ui, entry: &crate::store::RecentDoc,
     let font = app
         .recent_fonts
         .entry(entry.path.clone())
-        .or_insert_with(|| {
-            crate::document::Document::open(&entry.path)
-                .ok()
-                .map(|d| d.font)
-        })
+        .or_insert_with(|| preview_font(&entry.path))
         .clone();
     if let Some(font) = &font {
         draw_font_preview(ui, font, well.shrink2(Vec2::new(space::XL, space::LG)));
@@ -462,39 +472,7 @@ fn recent_tile(app: &mut RunesApp, ui: &mut Ui, entry: &crate::store::RecentDoc,
         );
     }
 
-    // Remove button on hover, inside the preview well.
-    let close_rect = Rect::from_center_size(
-        Pos2::new(well.right() - space::LG, well.top() + space::LG),
-        Vec2::splat(space::XL + space::XS),
-    );
-    let mut remove = false;
-    if response.hovered() {
-        let close_response = ui.interact(
-            close_rect,
-            egui::Id::new(("recent-close", &entry.path)),
-            Sense::click(),
-        );
-        let hovered = close_response.hovered();
-        ui.painter().circle_filled(
-            close_rect.center(),
-            close_rect.width() * 0.5,
-            if hovered {
-                surface::hover()
-            } else {
-                surface::panel_raised()
-            },
-        );
-        icons::paint(
-            ui.painter(),
-            close_rect.shrink(space::SM),
-            Icon::Close,
-            if hovered { ink::text() } else { ink::muted() },
-            1.6,
-        );
-        if close_response.clicked() {
-            remove = true;
-        }
-    }
+    let remove = remove_button(ui, &response, &entry.path.to_string_lossy());
 
     let text_left = inner.left() + space::XS;
     let title_y = well.bottom() + space::XL + space::XS;
@@ -536,6 +514,60 @@ fn recent_tile(app: &mut RunesApp, ui: &mut Ui, entry: &crate::store::RecentDoc,
         app.prefs.forget(&entry.path);
     }
     response.on_hover_cursor(egui::CursorIcon::PointingHand);
+}
+
+/// Remove button in the top right corner of a card's preview well, shown
+/// while the pointer is over the card. Returns whether it was clicked.
+fn remove_button(ui: &mut Ui, card: &egui::Response, key: &str) -> bool {
+    let well = card.rect.shrink(space::MD);
+    let close_rect = Rect::from_center_size(
+        Pos2::new(well.right() - space::LG, well.top() + space::LG),
+        Vec2::splat(space::XL + space::XS),
+    );
+    crate::ui::hits::record(ui, format!("{key}.remove"), close_rect);
+    if !ui.rect_contains_pointer(card.rect) {
+        return false;
+    }
+    let close_response = ui
+        .interact(close_rect, egui::Id::new(("card-remove", key)), Sense::click())
+        .on_hover_text(t("Remove"));
+    let hovered = close_response.hovered();
+    ui.painter().circle_filled(
+        close_rect.center(),
+        close_rect.width() * 0.5,
+        if hovered {
+            surface::hover()
+        } else {
+            surface::panel_raised()
+        },
+    );
+    icons::paint(
+        ui.painter(),
+        close_rect.shrink(space::SM),
+        Icon::Close,
+        if hovered { ink::text() } else { ink::muted() },
+        1.6,
+    );
+    close_response.clicked()
+}
+
+/// The font behind a recent entry: a Runes file or one of the sources that
+/// `open_path` imports. `None` when it is missing or unreadable.
+fn preview_font(path: &std::path::Path) -> Option<Font> {
+    if !path.exists() {
+        return None;
+    }
+    let extension = path
+        .extension()
+        .map(|extension| extension.to_string_lossy().to_lowercase())
+        .unwrap_or_default();
+    match extension.as_str() {
+        "otf" | "ttf" | "ttc" => crate::fontimport::import_font(path).ok(),
+        "ufo" | "designspace" => crate::ufo::import(path).ok(),
+        "glyphs" | "glyphspackage" => crate::glyphs::import(path).ok(),
+        _ if path.is_dir() => crate::ufo::import(path).ok(),
+        _ => crate::document::Document::open(path).ok().map(|doc| doc.font),
+    }
 }
 
 fn draw_font_preview(ui: &Ui, font: &Font, rect: Rect) {

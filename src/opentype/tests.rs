@@ -542,6 +542,69 @@ fn kerning_prefers_the_more_specific_pair() {
 }
 
 #[test]
+fn default_kerning_reaches_every_pair_without_a_rule() {
+    let mut font = stem_font(&[
+        ("A", Some(0x41), 600.0),
+        ("T", Some(0x54), 500.0),
+        ("V", Some(0x56), 550.0),
+        ("o", Some(0x6F), 400.0),
+        ("e", Some(0x65), 400.0),
+        ("n", Some(0x6E), 400.0),
+        ("space", Some(0x20), 250.0),
+        // Private-use code points keep the shaper from treating these two
+        // by their Unicode properties; only the document decides.
+        ("acutecomb", Some(0xE001), 200.0),
+        ("zero", Some(0xE000), 0.0),
+    ]);
+    rune(&mut font, "space").category = Category::Separator;
+    rune(&mut font, "acutecomb").category = Category::Mark;
+    layer(&mut font, "zero", 0).shapes.clear();
+    for name in ["T", "V"] {
+        rune(&mut font, name).left_group = "T".to_string();
+    }
+    for name in ["o", "e"] {
+        rune(&mut font, name).right_group = "o".to_string();
+    }
+    for entry in [
+        pair("T", "o", -80.0, true, true),
+        pair("V", "o", -50.0, false, true),
+        pair("V", "e", 0.0, false, false),
+        pair("A", "V", -30.0, false, false),
+        pair("n", "n", 0.0, false, false),
+    ] {
+        font.kerning.push(entry);
+    }
+    font.default_kerning = -15.0;
+
+    assert_eq!(font.kerning_value("o", "A"), -15.0, "no rule: the default");
+    assert_eq!(font.kerning_value("V", "e"), 0.0, "an explicit zero wins");
+    assert_eq!(font.kerning_value("n", "n"), 0.0, "an explicit zero wins");
+    assert_eq!(font.kerning_value("T", "o"), -80.0, "the group wins");
+    let names = ["A", "T", "V", "o", "e", "n", "space", "acutecomb", "zero"];
+    let text = |name: &str| match name {
+        "space" => " ".to_string(),
+        "acutecomb" => "\u{E001}".to_string(),
+        "zero" => "\u{E000}".to_string(),
+        other => other.to_string(),
+    };
+    for bytes in [build_ttf(&font, 0).unwrap(), build_otf(&font, 0).unwrap()] {
+        for left in names {
+            for right in names {
+                let wanted = font.kerning_value(left, right);
+                let width = font.rune_by_name(left).unwrap().base_width(0);
+                let advance = f64::from(advances(&bytes, &format!("{}{}", text(left), text(right)))[0]);
+                assert_eq!(advance, width + wanted, "{left} {right}");
+            }
+        }
+    }
+
+    // Without a default the export is unchanged.
+    font.default_kerning = 0.0;
+    let bytes = build_ttf(&font, 0).unwrap();
+    assert_eq!(advances(&bytes, "oA")[0], 400);
+}
+
+#[test]
 fn marks_attach_to_letters_ligatures_and_other_marks() {
     let mut font = stem_font(&[
         ("a", Some(0x61), 400.0),
