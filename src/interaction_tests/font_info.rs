@@ -1,0 +1,593 @@
+//! Font-wide settings: font info, masters, interpolation, axes,
+//! kerning and the text preview.
+
+use super::*;
+
+#[test]
+fn the_text_preview_follows_the_drawing_and_the_design_space() {
+    let mut ui = Ui::new();
+    ui.open_demo();
+    {
+        let font = &mut ui.app.doc.as_mut().unwrap().font;
+        font.axes.weight = true;
+        font.masters[0].weight = 400.0;
+        let bold = font.duplicate_master(0).unwrap();
+        font.masters[bold].weight = 800.0;
+        font.masters[bold].name = "Heavy".to_string();
+    }
+    ui.key(Key::T, command_shift());
+    ui.frame();
+    assert!(ui.app.proof.open && ui.app.mode == Mode::Font);
+    ui.click("proof.text");
+    ui.key(Key::A, command());
+    ui.type_text("HoH/A q");
+    assert_eq!(ui.app.proof.text, "HoH/A q");
+    assert_eq!(ui.app.proof.location, [400.0]);
+    ui.click("proof.place.Heavy");
+    assert_eq!(ui.app.proof.location, [800.0]);
+    let axis = ui.hit("proof.axis.wght");
+    ui.click_at(Pos2::new(axis.left() + 3.0, axis.center().y), Modifiers::default());
+    assert!(ui.app.proof.location[0] < 500.0, "{:?}", ui.app.proof.location);
+
+    // A master that does not fit is named, and the preview goes on.
+    let font = &mut ui.app.doc.as_mut().unwrap().font;
+    let rune = font.runes.iter_mut().find(|rune| rune.name == "o").unwrap();
+    rune.master_layer_mut(1).unwrap().shapes.pop();
+    ui.frame();
+    ui.frame();
+    assert!(hits::get("proof.paper").is_some());
+
+    // The window belongs to the document and makes room for dialogs.
+    ui.app.actions.push(Action::FontInfo);
+    ui.frame();
+    ui.frame();
+    assert!(hits::get("proof.paper").is_none());
+    ui.key(Key::Escape, Modifiers::default());
+    ui.frame();
+    assert!(hits::get("proof.paper").is_some());
+}
+
+#[test]
+fn a_new_em_square_scales_the_drawings_when_wanted() {
+    for scale in [true, false] {
+        let mut ui = Ui::new();
+        ui.open_demo();
+        let before = font(&ui).clone();
+        ui.app.actions.push(Action::FontInfo);
+        ui.frame();
+        ui.frame();
+        assert!(hits::get("fontinfo.scale").is_none());
+        type_number(&mut ui, "fontinfo.units", &["2", "0", "0", "0"]);
+        if !scale {
+            ui.click("fontinfo.scale");
+        }
+        ui.click("Fertig");
+        let factor = if scale { 2.0 } else { 1.0 };
+        assert_eq!(font(&ui).units_per_em, 2000.0);
+        let width = |font: &crate::model::Font| font.rune_by_name("H").unwrap().layers[0].width;
+        assert_eq!(width(font(&ui)), width(&before) * factor);
+        ui.key(Key::Z, command());
+        assert_eq!(*font(&ui), before);
+    }
+}
+
+#[test]
+fn kerning_window_edits_groups_exceptions_and_persists() {
+    let mut ui = Ui::new();
+    ui.open_demo();
+    let t_id = ui.app.doc.as_ref().unwrap().font.rune_by_name("T").unwrap().id;
+    let o_id = ui.app.doc.as_ref().unwrap().font.rune_by_name("o").unwrap().id;
+    {
+        let doc = ui.app.doc.as_mut().unwrap();
+        doc.font
+            .runes
+            .iter_mut()
+            .find(|rune| rune.id == t_id)
+            .unwrap()
+            .left_group = "Round".to_string();
+        doc.font
+            .runes
+            .iter_mut()
+            .find(|rune| rune.id == o_id)
+            .unwrap()
+            .right_group = "Round".to_string();
+        doc.dirty = false;
+    }
+    ui.frame();
+
+    ui.click(crate::i18n::t("Kerning"));
+    assert_eq!(ui.app.mode, Mode::Kerning);
+    let index = ui
+        .app
+        .doc
+        .as_ref()
+        .unwrap()
+        .font
+        .kerning
+        .iter()
+        .position(|pair| pair.left == "T" && pair.right == "o" && !pair.is_group())
+        .unwrap();
+    ui.click(&format!("kerning.entry.{index}"));
+    assert_eq!(ui.app.kerning.left, Some(t_id));
+    assert_eq!(ui.app.kerning.right, Some(o_id));
+
+    let before = ui.app.doc.as_ref().unwrap().font.kerning_value("T", "o");
+    assert_eq!(before, -60.0);
+    ui.click(crate::i18n::t("Increase kerning"));
+    assert_eq!(
+        ui.app.doc.as_ref().unwrap().font.kerning_value("T", "o"),
+        before + 10.0
+    );
+    ui.key(Key::Z, command());
+    assert_eq!(
+        ui.app.doc.as_ref().unwrap().font.kerning_value("T", "o"),
+        before
+    );
+
+    // Group mode creates a group pair; the glyph exception still wins.
+    ui.click(crate::i18n::t("Group"));
+    assert!(ui.app.kerning.group_mode);
+    ui.click(crate::i18n::t("Increase kerning"));
+    let group = ui
+        .app
+        .doc
+        .as_ref()
+        .unwrap()
+        .font
+        .kerning_entry("Round", "Round", true, true)
+        .cloned()
+        .expect("group pair created");
+    assert_eq!(group.value, 10.0);
+    assert_eq!(
+        ui.app.doc.as_ref().unwrap().font.kerning_value("T", "o"),
+        -60.0,
+        "the exception still overrides the group pair"
+    );
+
+    // Group names are editable in the window and undoable.
+    ui.click("kerning.left_group");
+    for _ in 0..5 {
+        ui.key(Key::Backspace, Modifiers::default());
+    }
+    ui.type_text("Top");
+    ui.key(Key::Tab, Modifiers::default());
+    let left_group = ui
+        .app
+        .doc
+        .as_ref()
+        .unwrap()
+        .font
+        .runes
+        .iter()
+        .find(|rune| rune.id == t_id)
+        .unwrap()
+        .left_group
+        .clone();
+    assert_eq!(left_group, "Top");
+    // Leave the text field so Ctrl+Z targets the document, not the field.
+    ui.click(&format!("kerning.entry.{index}"));
+    ui.key(Key::Z, command());
+    assert_eq!(
+        ui.app
+            .doc
+            .as_ref()
+            .unwrap()
+            .font
+            .runes
+            .iter()
+            .find(|rune| rune.id == t_id)
+            .unwrap()
+            .left_group,
+        "Round"
+    );
+
+    // Removing the exception falls back to the group pair; undo restores it.
+    ui.click(crate::i18n::t("Pair"));
+    ui.click(crate::i18n::t("Delete entry"));
+    assert_eq!(
+        ui.app.doc.as_ref().unwrap().font.kerning_value("T", "o"),
+        10.0
+    );
+    ui.key(Key::Z, command());
+    assert_eq!(
+        ui.app.doc.as_ref().unwrap().font.kerning_value("T", "o"),
+        -60.0
+    );
+
+    // Both the exception and the group pair survive save and reopen.
+    let path = sample_path("kerning.runes");
+    ui.app
+        .doc
+        .as_mut()
+        .unwrap()
+        .save_as(&path)
+        .expect("save kerning");
+    let reopened = Document::open(&path).expect("reopen kerning");
+    assert_eq!(
+        reopened
+            .font
+            .kerning_entry("T", "o", false, false)
+            .unwrap()
+            .value,
+        -60.0
+    );
+    assert_eq!(
+        reopened
+            .font
+            .kerning_entry("Round", "Round", true, true)
+            .unwrap()
+            .value,
+        10.0
+    );
+    assert_eq!(
+        reopened.font.rune_by_name("T").unwrap().left_group,
+        "Round"
+    );
+    let _ = std::fs::remove_file(&path);
+}
+
+#[test]
+fn font_info_features_are_transactional_undoable_and_persist() {
+    let mut ui = Ui::new();
+    ui.open_demo();
+    ui.key(Key::I, command());
+    assert!(matches!(ui.app.modal, Modal::FontInfo(_)));
+
+    ui.click("fontinfo.tab.features");
+    ui.click("fontinfo.feature.add");
+    assert!(
+        ui.app.doc.as_ref().unwrap().font.features.is_empty(),
+        "the draft is not written before Done"
+    );
+    ui.click("fontinfo.feature.0.code");
+    ui.type_text("sub f i by fi;");
+    ui.click(crate::i18n::t("Done"));
+
+    let font = &ui.app.doc.as_ref().unwrap().font;
+    assert_eq!(font.features.len(), 1);
+    assert_eq!(font.features[0].tag, "liga");
+    assert_eq!(font.features[0].code, "sub f i by fi;");
+    assert!(ui.app.doc.as_ref().unwrap().dirty);
+
+    ui.key(Key::Z, command());
+    assert!(ui.app.doc.as_ref().unwrap().font.features.is_empty());
+    ui.key(Key::Z, command_shift());
+    assert_eq!(
+        ui.app.doc.as_ref().unwrap().font.features[0].code,
+        "sub f i by fi;"
+    );
+
+    let path = sample_path("font-info-features.runes");
+    ui.app
+        .doc
+        .as_mut()
+        .unwrap()
+        .save_as(&path)
+        .expect("save font info features");
+    let reopened = Document::open(&path).expect("reopen font info features");
+    assert_eq!(reopened.font.features.len(), 1);
+    assert_eq!(reopened.font.features[0].tag, "liga");
+    assert_eq!(reopened.font.features[0].code, "sub f i by fi;");
+
+    let _ = std::fs::remove_file(&path);
+}
+
+#[test]
+fn font_info_exports_and_parameters_commit_as_one_undo_step() {
+    let mut ui = Ui::new();
+    ui.open_demo();
+    ui.key(Key::I, command());
+
+    ui.click("fontinfo.tab.exports");
+    ui.click("fontinfo.export.metadata");
+    ui.click("fontinfo.tab.parameters");
+    ui.click("fontinfo.parameter.add");
+    ui.click("fontinfo.parameter.0.name");
+    ui.type_text("vendorID");
+    ui.click("fontinfo.parameter.0.value");
+    ui.type_text("RNES");
+    ui.click(crate::i18n::t("Done"));
+
+    let font = &ui.app.doc.as_ref().unwrap().font;
+    assert!(!font.export_settings.include_metadata);
+    assert_eq!(font.custom_parameters.len(), 1);
+    assert_eq!(font.custom_parameters[0].name, "vendorID");
+    assert_eq!(font.custom_parameters[0].value, "RNES");
+
+    ui.key(Key::Z, command());
+    assert!(ui.app.doc.as_ref().unwrap().font.export_settings.include_metadata);
+    assert!(ui.app.doc.as_ref().unwrap().font.custom_parameters.is_empty());
+    ui.key(Key::Z, command_shift());
+    assert!(!ui.app.doc.as_ref().unwrap().font.export_settings.include_metadata);
+    assert_eq!(ui.app.doc.as_ref().unwrap().font.custom_parameters[0].name, "vendorID");
+
+    let path = sample_path("font-info-parameters.runes");
+    ui.app
+        .doc
+        .as_mut()
+        .unwrap()
+        .save_as(&path)
+        .expect("save font info parameters");
+    let reopened = Document::open(&path).expect("reopen font info parameters");
+    assert!(!reopened.font.export_settings.include_metadata);
+    assert_eq!(reopened.font.custom_parameters[0].value, "RNES");
+
+    let _ = std::fs::remove_file(&path);
+}
+
+#[test]
+fn master_management_adds_a_master_with_layers_and_persists() {
+    let mut ui = Ui::new();
+    ui.open_demo();
+    ui.key(Key::I, command());
+    assert!(matches!(ui.app.modal, Modal::FontInfo(_)));
+
+    ui.click("fontinfo.tab.masters");
+    ui.click("fontinfo.master.add");
+    // The dialog rebuilds its layout after the master list grows; let it settle
+    // before pressing the new master's name field.
+    ui.frame();
+    ui.frame();
+    assert_eq!(
+        ui.app.doc.as_ref().unwrap().font.masters.len(),
+        1,
+        "the master stays in the dialog draft until Done"
+    );
+
+    ui.click("fontinfo.master.name");
+    for _ in 0..6 {
+        ui.key(Key::Backspace, Modifiers::default());
+    }
+    ui.type_text("Bold");
+    ui.click(crate::i18n::t("Done"));
+
+    {
+        let doc = ui.app.doc.as_ref().unwrap();
+        assert_eq!(doc.font.masters.len(), 2);
+        assert_eq!(doc.font.masters[1].name, "Bold");
+        assert_eq!(doc.font.master_order.len(), 2);
+        for rune in &doc.font.runes {
+            let layer = rune
+                .master_layer(1)
+                .unwrap_or_else(|| panic!("missing master layer for {}", rune.name));
+            assert_eq!(layer.name, "Bold");
+        }
+        assert!(doc.dirty);
+    }
+
+    ui.key(Key::Z, command());
+    {
+        let doc = ui.app.doc.as_ref().unwrap();
+        assert_eq!(doc.font.masters.len(), 1);
+        assert!(doc.font.runes.iter().all(|rune| {
+            rune.layers
+                .iter()
+                .filter(|layer| layer.kind == crate::model::LayerKind::Master)
+                .count()
+                == 1
+        }));
+    }
+    ui.key(Key::Z, command_shift());
+    assert_eq!(ui.app.doc.as_ref().unwrap().font.masters.len(), 2);
+
+    let path = sample_path("master-management.runes");
+    ui.app
+        .doc
+        .as_mut()
+        .unwrap()
+        .save_as(&path)
+        .expect("save master management");
+    let reopened = Document::open(&path).expect("reopen master management");
+    assert_eq!(reopened.font.masters.len(), 2);
+    assert_eq!(reopened.font.masters[1].name, "Bold");
+    assert!(reopened
+        .font
+        .runes
+        .iter()
+        .all(|rune| rune.master_layer(1).is_some()));
+
+    let _ = std::fs::remove_file(&path);
+}
+
+#[test]
+fn interpolation_creates_a_master_with_preview_and_persists_through_undo_redo() {
+    let mut ui = Ui::new();
+    ui.open_demo();
+
+    // Create the second master through the real Font Info controls.
+    ui.key(Key::I, command());
+    ui.click("fontinfo.tab.masters");
+    ui.click("fontinfo.master.duplicate");
+    ui.frame();
+    ui.click(crate::i18n::t("Done"));
+    assert_eq!(ui.app.doc.as_ref().unwrap().font.masters.len(), 2);
+
+    // Give the copy a different shape and metrics so interpolation is visible.
+    let (source_x, source_width, source_ascender) = {
+        let doc = ui.app.doc.as_ref().unwrap();
+        let layer = doc
+            .font
+            .rune_by_name("A")
+            .unwrap()
+            .master_layer(0)
+            .unwrap();
+        let x = match &layer.shapes[0] {
+            crate::model::Shape::Path { path } => path.nodes[0].pos.x,
+            crate::model::Shape::Component { .. } => panic!("demo A starts with a path"),
+        };
+        (x, layer.width, doc.font.masters[0].ascender)
+    };
+    {
+        let doc = ui.app.doc.as_mut().unwrap();
+        doc.font.masters[1].weight = 700.0;
+        doc.font.masters[1].ascender = 800.0;
+        let layer = doc
+            .font
+            .runes
+            .iter_mut()
+            .find(|rune| rune.name == "A")
+            .and_then(|rune| rune.master_layer_mut(1))
+            .expect("duplicated A layer");
+        layer.width = source_width + 40.0;
+        if let Some(crate::model::Shape::Path { path }) = layer.shapes.first_mut() {
+            for node in &mut path.nodes {
+                node.pos.x += 100.0;
+            }
+        }
+        doc.dirty = true;
+    }
+
+    ui.key(Key::I, command());
+    ui.click("fontinfo.tab.interpolation");
+    ui.frame();
+    if matches!(&ui.app.modal, Modal::FontInfo(state) if state.tab != 2) {
+        // The window settles its height after the first hover frame.
+        ui.click("fontinfo.tab.interpolation");
+        ui.frame();
+    }
+    if let Modal::FontInfo(state) = &ui.app.modal {
+        assert_eq!(state.tab, 2, "interpolation tab must be selected");
+    } else {
+        panic!("font info closed unexpectedly");
+    }
+    ui.click("fontinfo.interpolate.name");
+    for _ in 0..20 {
+        ui.key(Key::Backspace, Modifiers::default());
+    }
+    ui.type_text("Semi Bold");
+    ui.click("fontinfo.interpolate.create");
+    ui.frame();
+    assert_eq!(
+        ui.app.doc.as_ref().unwrap().font.masters.len(),
+        2,
+        "the interpolated master stays in the dialog draft until Done"
+    );
+    ui.click(crate::i18n::t("Done"));
+
+    {
+        let doc = ui.app.doc.as_ref().unwrap();
+        assert_eq!(doc.font.masters.len(), 3);
+        assert_eq!(doc.font.masters[2].name, "Semi Bold");
+        assert_eq!(doc.font.masters[2].weight, 550.0);
+        assert_eq!(
+            doc.font.masters[2].ascender,
+            (source_ascender + 800.0) * 0.5
+        );
+        let layer = doc
+            .font
+            .rune_by_name("A")
+            .unwrap()
+            .master_layer(2)
+            .expect("interpolated A layer");
+        assert_eq!(layer.width, source_width + 20.0);
+        match &layer.shapes[0] {
+            crate::model::Shape::Path { path } => {
+                assert_eq!(path.nodes[0].pos.x, source_x + 50.0)
+            }
+            crate::model::Shape::Component { .. } => panic!("expected path"),
+        }
+        assert!(doc.dirty);
+    }
+
+    ui.key(Key::Z, command());
+    assert_eq!(ui.app.doc.as_ref().unwrap().font.masters.len(), 2);
+    ui.key(Key::Z, command_shift());
+    assert_eq!(ui.app.doc.as_ref().unwrap().font.masters.len(), 3);
+
+    let path = sample_path("interpolation.runes");
+    ui.app
+        .doc
+        .as_mut()
+        .unwrap()
+        .save_as(&path)
+        .expect("save interpolation");
+    let reopened = Document::open(&path).expect("reopen interpolation");
+    assert_eq!(reopened.font.masters.len(), 3);
+    let layer = reopened
+        .font
+        .rune_by_name("A")
+        .unwrap()
+        .master_layer(2)
+        .expect("reopened interpolated A layer");
+    assert_eq!(layer.width, source_width + 20.0);
+    assert_eq!(layer.name, "Semi Bold");
+
+    let _ = std::fs::remove_file(&path);
+}
+
+#[test]
+fn variable_axes_and_instances_are_editable_undoable_and_persist() {
+    let mut ui = Ui::new();
+    ui.open_demo();
+    ui.key(Key::I, command());
+    ui.click("fontinfo.tab.variable");
+    ui.frame();
+    if matches!(&ui.app.modal, Modal::FontInfo(state) if state.tab != 3) {
+        // The dialog settles its height after the first hover frame.
+        ui.click("fontinfo.tab.variable");
+        ui.frame();
+    }
+    if let Modal::FontInfo(state) = &ui.app.modal {
+        assert_eq!(state.tab, 3, "variable tab must be selected");
+    } else {
+        panic!("font info closed unexpectedly");
+    }
+
+    ui.click("fontinfo.variable.instance.add");
+    ui.frame();
+    ui.click("fontinfo.variable.instance.name.0");
+    for _ in 0..20 {
+        ui.key(Key::Backspace, Modifiers::default());
+    }
+    ui.type_text("Display");
+
+    ui.click("fontinfo.variable.axis.add");
+    ui.frame();
+    ui.click("fontinfo.variable.axis.tag.0");
+    for _ in 0..8 {
+        ui.key(Key::Backspace, Modifiers::default());
+    }
+    ui.type_text("opsz");
+    ui.click("fontinfo.variable.axis.name.0");
+    for _ in 0..20 {
+        ui.key(Key::Backspace, Modifiers::default());
+    }
+    ui.type_text("Optical size");
+    ui.click(crate::i18n::t("Done"));
+
+    {
+        let doc = ui.app.doc.as_ref().unwrap();
+        assert_eq!(doc.font.axes.custom.len(), 1);
+        assert_eq!(doc.font.axes.custom[0].tag, "opsz");
+        assert_eq!(doc.font.axes.custom[0].name, "Optical size");
+        assert_eq!(doc.font.instances.len(), 1);
+        assert_eq!(doc.font.instances[0].name, "Display");
+        assert_eq!(doc.font.instances[0].axes, vec![0.0]);
+        assert!(doc.dirty);
+    }
+
+    ui.key(Key::Z, command());
+    {
+        let doc = ui.app.doc.as_ref().unwrap();
+        assert!(doc.font.axes.custom.is_empty());
+        assert!(doc.font.instances.is_empty());
+    }
+    ui.key(Key::Z, command_shift());
+    assert_eq!(ui.app.doc.as_ref().unwrap().font.instances.len(), 1);
+
+    let path = sample_path("variable.runes");
+    ui.app
+        .doc
+        .as_mut()
+        .unwrap()
+        .save_as(&path)
+        .expect("save variable space");
+    let reopened = Document::open(&path).expect("reopen variable space");
+    assert_eq!(reopened.font.axes.custom.len(), 1);
+    assert_eq!(reopened.font.axes.custom[0].tag, "opsz");
+    assert_eq!(reopened.font.instances.len(), 1);
+    assert_eq!(reopened.font.instances[0].name, "Display");
+    assert_eq!(reopened.font.instances[0].axes, vec![0.0]);
+
+    let _ = std::fs::remove_file(&path);
+}

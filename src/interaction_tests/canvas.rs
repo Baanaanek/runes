@@ -1,0 +1,741 @@
+//! Edit view canvas: drawing tools, nodes, handles, metrics and guides.
+
+use super::*;
+
+#[test]
+fn right_click_on_a_tool_opens_and_applies_its_alternatives() {
+    let mut ui = Ui::new();
+    ui.open_demo();
+    ui.open_edit("A");
+
+    ui.click("Stift (P)");
+    assert_eq!(ui.app.editor.tool, Tool::Pen);
+    ui.secondary_click("Stift (P)");
+    let pencil = format!(
+        "tool.alternative.{}",
+        crate::i18n::t("Pencil")
+    );
+    assert!(
+        hits::get(&pencil).is_some(),
+        "the pen's secondary click offers the pencil: {:?}",
+        hits::keys()
+    );
+    // The row shows the tool's own icon, like the toolbar does.
+    ui.settle();
+    assert_eq!(ui.icons_before(Tool::Pencil.label()), [Tool::Pencil.icon().glyph()]);
+    ui.click(&pencil);
+    assert_eq!(
+        ui.app.editor.tool,
+        Tool::Pencil,
+        "choosing the alternative switches the active tool"
+    );
+
+    // The same path works for a shape tool.
+    ui.secondary_click("Ellipse (O)");
+    let rectangle = format!(
+        "tool.alternative.{}",
+        crate::i18n::t("Rectangle")
+    );
+    assert!(
+        hits::get(&rectangle).is_some(),
+        "the ellipse's secondary click offers the rectangle"
+    );
+    ui.settle();
+    assert_eq!(ui.icons_before(Tool::Rectangle.label()), [Tool::Rectangle.icon().glyph()]);
+    ui.click(&rectangle);
+    assert_eq!(ui.app.editor.tool, Tool::Rectangle);
+}
+
+#[test]
+fn pencil_draws_a_live_preview_and_commits_on_release() {
+    let mut ui = Ui::new();
+    ui.open_demo();
+    ui.open_edit("A");
+    ui.click("Bleistift (B)");
+    let (_, view) = ui.canvas_view();
+    let before = ui.layer().shapes.len();
+    let start = view.to_screen(P::new(250.0, 250.0));
+    ui.pointer_moved(start);
+    ui.pointer_button(start, true, Modifiers::default());
+    ui.pointer_moved(start + Vec2::new(24.0, 6.0));
+    ui.pointer_moved(start + Vec2::new(48.0, 18.0));
+
+    let preview = ui.app.editor.pencil.clone().expect("live pencil stroke");
+    assert!(
+        preview.len() >= 3,
+        "the stroke collects nodes while the pointer is down"
+    );
+    assert_eq!(
+        ui.layer().shapes.len(),
+        before,
+        "the live stroke must not commit a path before release"
+    );
+
+    ui.pointer_button(
+        start + Vec2::new(48.0, 18.0),
+        false,
+        Modifiers::default(),
+    );
+    ui.frame();
+    assert!(ui.app.editor.pencil.is_none());
+    assert_eq!(
+        ui.layer().shapes.len(),
+        before + 1,
+        "release turns the preview into one editable path"
+    );
+}
+
+#[test]
+fn edit_view_tools_react_to_toolbar_and_letter_shortcuts() {
+    let mut ui = Ui::new();
+    ui.open_demo();
+    ui.double_click("rune.A");
+    assert_eq!(ui.app.mode, Mode::Edit);
+    assert_eq!(ui.app.editor.tabs.len(), 1);
+
+    ui.click("Bleistift (B)");
+    assert_eq!(ui.app.editor.tool, Tool::Pencil);
+
+    ui.key(Key::P, Modifiers::default());
+    assert_eq!(ui.app.editor.tool, Tool::Pen);
+
+    ui.key(Key::V, Modifiers::default());
+    assert_eq!(ui.app.editor.tool, Tool::Select);
+
+    ui.key(Key::H, Modifiers::default());
+    assert_eq!(ui.app.editor.tool, Tool::Hand);
+
+    // Ctrl+S must save, not switch to the Scale tool.
+    let save_path = sample_path("shortcut-save.runes");
+    ui.app.dialogs.set_save(&save_path);
+    ui.key(Key::S, command_shift());
+    assert_eq!(ui.app.editor.tool, Tool::Hand);
+    assert!(save_path.exists(), "Ctrl+S should write the document");
+    assert_eq!(
+        ui.app.doc.as_ref().unwrap().path.as_deref(),
+        Some(save_path.as_path())
+    );
+
+    ui.key(Key::Z, command());
+    // Nothing to undo yet; the point is only that Ctrl+Z does not pick Zoom.
+    assert_ne!(ui.app.editor.tool, Tool::Zoom);
+}
+
+#[test]
+fn pen_tool_creates_a_closed_contour_with_clicks() {
+    let mut ui = Ui::new();
+    ui.open_demo();
+    ui.double_click("rune.space");
+    assert_eq!(ui.app.mode, Mode::Edit);
+
+    ui.key(Key::P, Modifiers::default());
+    let before = ui.layer().shapes.len();
+    let (_, view) = ui.canvas_view();
+
+    let points = [
+        P::new(80.0, 120.0),
+        P::new(220.0, 120.0),
+        P::new(150.0, 260.0),
+    ];
+    for point in points {
+        let screen = view.to_screen(point);
+        ui.click_at(screen, Modifiers::default());
+    }
+    let first = view.to_screen(points[0]);
+    ui.click_at(first, Modifiers::default());
+
+    let layer = ui.layer();
+    assert_eq!(layer.shapes.len(), before + 1, "pen must add one path");
+    let crate::model::Shape::Path { path } = &layer.shapes[before] else {
+        panic!("pen created a component");
+    };
+    assert_eq!(path.nodes.len(), 3);
+    assert!(path.closed, "clicking the first node closes the contour");
+    assert!(!ui.app.editor.pen_path.is_some());
+}
+
+#[test]
+fn node_drag_moves_geometry_and_undo_redo_restore_it() {
+    let mut ui = Ui::new();
+    ui.open_demo();
+    ui.open_edit("A");
+    ui.app.editor.snap = false;
+    ui.key(Key::V, Modifiers::default());
+
+    let start = ui.node_pos(0, 0);
+    let (_, view) = ui.canvas_view();
+    let screen = view.to_screen(start);
+    let target = Pos2::new(screen.x + 70.0, screen.y + 40.0);
+
+    ui.click_at(screen, Modifiers::default());
+    assert_eq!(ui.app.editor.current().unwrap().selection, vec![(0, 0)]);
+
+    let json_before = DocumentFile::wrap(ui.app.doc.as_ref().unwrap().font.clone())
+        .to_json()
+        .unwrap();
+    ui.drag(screen, target, Modifiers::default());
+
+    let moved = ui.node_pos(0, 0);
+    let scale = view.scale as f64;
+    assert!(
+        (moved.x - (start.x + 70.0 / scale)).abs() < 1.5,
+        "{moved:?} vs {start:?}"
+    );
+    assert!(
+        (moved.y - (start.y - 40.0 / scale)).abs() < 1.5,
+        "{moved:?} vs {start:?}"
+    );
+    assert!(ui.app.doc.as_ref().unwrap().dirty);
+    let json_after = DocumentFile::wrap(ui.app.doc.as_ref().unwrap().font.clone())
+        .to_json()
+        .unwrap();
+    assert_ne!(json_before, json_after);
+
+    ui.key(Key::Z, command());
+    assert_eq!(ui.node_pos(0, 0), start, "undo restores the exact node");
+    assert_eq!(
+        DocumentFile::wrap(ui.app.doc.as_ref().unwrap().font.clone())
+            .to_json()
+            .unwrap(),
+        json_before
+    );
+
+    ui.key(Key::Z, command_shift());
+    assert_eq!(
+        DocumentFile::wrap(ui.app.doc.as_ref().unwrap().font.clone())
+            .to_json()
+            .unwrap(),
+        json_after,
+        "redo restores the moved geometry"
+    );
+}
+
+#[test]
+fn marquee_selects_all_nodes_inside_the_box() {
+    let mut ui = Ui::new();
+    ui.open_demo();
+    ui.open_edit("A");
+    ui.key(Key::V, Modifiers::default());
+
+    let mut every_node = ui.layer().full_selection();
+    every_node.sort_unstable();
+
+    let (canvas, _) = ui.canvas_view();
+    let start = Pos2::new(canvas.left() + 20.0, canvas.top() + 20.0);
+    let end = Pos2::new(canvas.right() - 20.0, canvas.bottom() - 20.0);
+    ui.drag(start, end, Modifiers::default());
+
+    let mut selected = ui.app.editor.current().unwrap().selection.clone();
+    selected.sort_unstable();
+    assert_eq!(selected, every_node, "marquee must select every node, each once");
+}
+
+#[test]
+fn metric_handles_change_width_and_left_sidebearing() {
+    let mut ui = Ui::new();
+    ui.open_demo();
+    ui.open_edit("period");
+    ui.key(Key::V, Modifiers::default());
+
+    let (_, view) = ui.canvas_view();
+    let width = ui.layer().width;
+    let right = view.to_screen(P::new(width, 0.0));
+    ui.drag(
+        right,
+        Pos2::new(right.x + 80.0, right.y),
+        Modifiers::default(),
+    );
+    let new_width = ui.layer().width;
+    assert!(
+        (new_width - (width + 80.0 / view.scale as f64)).abs() < 1.5,
+        "width {} -> {}",
+        width,
+        new_width
+    );
+
+    // Pulling the left edge outwards adds space. The drawing stays where it is
+    // on screen and the right sidebearing keeps its value.
+    let left = view.to_screen(P::new(0.0, 0.0));
+    let (old_lsb, old_width) = (ui.layer().lsb, ui.layer().width);
+    let on_screen = view.to_screen(ui.node_pos(0, 0));
+    ui.drag(left, Pos2::new(left.x - 40.0, left.y), Modifiers::default());
+    let added = ui.layer().lsb - old_lsb;
+    assert!((added - 40.0 / view.scale as f64).abs() < 1.5, "added {added}");
+    assert!((ui.layer().width - old_width - added).abs() < 1e-9);
+    let (_, view) = ui.canvas_view();
+    assert!(view.to_screen(ui.node_pos(0, 0)).distance(on_screen) < 0.1);
+    ui.key(Key::Z, command());
+    assert_eq!((ui.layer().lsb, ui.layer().width), (old_lsb, old_width));
+}
+
+fn path_of(ui: &Ui, shape: usize) -> crate::model::RPath {
+    match &ui.layer().shapes[shape] {
+        crate::model::Shape::Path { path } => path.clone(),
+        crate::model::Shape::Component { .. } => panic!("component instead of a path"),
+    }
+}
+
+#[test]
+fn every_pen_click_is_one_undo_step_and_escape_ends_the_contour() {
+    let mut ui = Ui::new();
+    ui.open_demo();
+    ui.double_click("rune.space");
+    ui.key(Key::P, Modifiers::default());
+    let (_, view) = ui.canvas_view();
+    let at = |x: f64, y: f64| view.to_screen(P::new(x, y));
+    ui.click_at(at(80.0, 120.0), Modifiers::default());
+    // Pressing and dragging sets a smooth node with both handles.
+    ui.drag(at(220.0, 120.0), at(260.0, 180.0), Modifiers::default());
+    let path = path_of(&ui, 0);
+    assert_eq!(path.nodes.len(), 2);
+    assert!(path.nodes[1].smooth);
+    assert_eq!(path.nodes[1].hout, path.nodes[1].hin.mul(-1.0));
+    assert!(path.nodes[1].hout.dist(P::new(40.0, 60.0)) < 2.0);
+    // Shift keeps the next node on a multiple of 45 degrees.
+    ui.click_at(at(120.0, 124.0), shifted());
+    assert_eq!(path_of(&ui, 0).nodes[2].pos.y, path.nodes[1].pos.y);
+
+    ui.key(Key::Z, command());
+    assert_eq!(path_of(&ui, 0), path, "one step back");
+    ui.click_at(at(150.0, 300.0), Modifiers::default());
+    assert_eq!(path_of(&ui, 0).nodes.len(), 3, "the pen continues after undo");
+
+    ui.key(Key::Escape, Modifiers::default());
+    ui.click_at(at(400.0, 300.0), Modifiers::default());
+    assert_eq!(ui.layer().shapes.len(), 2, "Escape ends the contour");
+    ui.key(Key::Escape, Modifiers::default());
+    // Clicking the end of an open contour continues it.
+    let end = path_of(&ui, 0).nodes[2].pos;
+    ui.click_at(view.to_screen(end), Modifiers::default());
+    ui.click_at(at(60.0, 300.0), Modifiers::default());
+    assert_eq!(path_of(&ui, 0).nodes.len(), 4);
+    // Every step can be undone down to the empty layer.
+    for _ in 0..5 {
+        ui.key(Key::Z, command());
+    }
+    assert!(ui.layer().shapes.is_empty());
+    assert!(!ui.app.doc.as_ref().unwrap().can_undo());
+}
+
+#[test]
+fn the_pen_inserts_nodes_into_an_outline_without_changing_it() {
+    let mut ui = Ui::new();
+    ui.open_demo();
+    ui.open_edit("o");
+    let before = path_of(&ui, 0);
+    let middle = before.point_at(0, 1, 0.5);
+    ui.key(Key::P, Modifiers::default());
+    let (_, view) = ui.canvas_view();
+    ui.click_at(view.to_screen(middle), Modifiers::default());
+    let after = path_of(&ui, 0);
+    assert_eq!(after.nodes.len(), before.nodes.len() + 1);
+    assert_eq!(selection(&ui), [(0, 1)]);
+    assert!(after.nodes[1].pos.dist(middle) < 2.0 && after.nodes[1].smooth);
+    ui.key(Key::Z, command());
+    assert_eq!(path_of(&ui, 0), before);
+}
+
+#[test]
+fn rotating_and_scaling_take_the_handles_along() {
+    let mut ui = Ui::new();
+    ui.open_demo();
+    ui.open_edit("o");
+    let before = ui.layer().clone();
+    let (min, max) = font(&ui).layer_bounds(&before, 0).unwrap();
+    let middle = min.lerp(max, 0.5);
+    let (_, view) = ui.canvas_view();
+
+    // Nothing is selected, so the whole drawing turns. Shift gives 90 degrees.
+    ui.key(Key::T, Modifiers::default());
+    let from = view.to_screen(middle.add(P::new(150.0, 0.0)));
+    let to = view.to_screen(middle.add(P::new(4.0, 150.0)));
+    ui.drag(from, to, shifted());
+    let turned = path_of(&ui, 0);
+    let crate::model::Shape::Path { path } = &before.shapes[0] else { panic!() };
+    assert!(turned.nodes[0].hout.dist(path.nodes[0].hout.rotate(std::f64::consts::FRAC_PI_2)) < 1e-6);
+    let box_after = font(&ui).layer_bounds(ui.layer(), 0).unwrap();
+    assert!((box_after.1.x - box_after.0.x - (max.y - min.y)).abs() < 1e-6);
+    ui.key(Key::Z, command());
+    assert_eq!(*ui.layer(), before);
+
+    // Pulling a side of the box scales one direction only.
+    ui.key(Key::S, Modifiers::default());
+    let side = view.to_screen(P::new(max.x, middle.y));
+    ui.drag(side, side + Vec2::new(50.0, 0.0), Modifiers::default());
+    let (low, high) = font(&ui).layer_bounds(ui.layer(), 0).unwrap();
+    assert!((low.x - min.x).abs() < 1e-6 && (high.y - max.y).abs() < 1e-6);
+    assert!((high.x - max.x - 50.0 / view.scale as f64).abs() < 1.5);
+    ui.key(Key::Z, command());
+    assert_eq!(*ui.layer(), before, "a drag is one undo step");
+}
+
+#[test]
+fn escape_takes_a_running_drag_back() {
+    let mut ui = Ui::new();
+    ui.open_demo();
+    ui.open_edit("A");
+    let before = ui.layer().clone();
+    let (_, view) = ui.canvas_view();
+    let node = view.to_screen(ui.node_pos(0, 0));
+    ui.pointer_moved(node);
+    ui.pointer_button(node, true, Modifiers::default());
+    ui.pointer_moved(node + Vec2::new(30.0, 30.0));
+    assert_ne!(*ui.layer(), before);
+    ui.key(Key::Escape, Modifiers::default());
+    assert_eq!(*ui.layer(), before);
+    ui.pointer_moved(node + Vec2::new(60.0, 60.0));
+    ui.pointer_button(node + Vec2::new(60.0, 60.0), false, Modifiers::default());
+    ui.frame();
+    assert_eq!(*ui.layer(), before, "the cancelled drag does not continue");
+    let doc = ui.app.doc.as_ref().unwrap();
+    assert!(!doc.can_undo() && !doc.dirty);
+}
+
+#[test]
+fn clicking_an_outline_selects_its_segment_and_a_double_click_the_contour() {
+    let mut ui = Ui::new();
+    ui.open_demo();
+    ui.open_edit("o");
+    let path = path_of(&ui, 0);
+    let place = path.point_at(0, 1, 0.5);
+    let (_, view) = ui.canvas_view();
+    ui.click_at(view.to_screen(place), Modifiers::default());
+    assert_eq!(selection(&ui), [(0, 0), (0, 1)]);
+    for _ in 0..40 {
+        ui.frame();
+    }
+    ui.click_at(view.to_screen(place), Modifiers::default());
+    ui.click_at(view.to_screen(place), Modifiers::default());
+    assert_eq!(selection(&ui).len(), path.nodes.len());
+    // Alt turns the curve into a line and back into a curve.
+    for _ in 0..40 {
+        ui.frame();
+    }
+    ui.click_at(view.to_screen(place), Modifiers::ALT);
+    assert!(path_of(&ui, 0).is_line_segment(0, 1));
+    let place = path_of(&ui, 0).point_at(0, 1, 0.4);
+    for _ in 0..40 {
+        ui.frame();
+    }
+    ui.click_at(view.to_screen(place), Modifiers::ALT);
+    assert!(!path_of(&ui, 0).is_line_segment(0, 1));
+    // A double click on a node changes its type.
+    for _ in 0..40 {
+        ui.frame();
+    }
+    let smooth = path.nodes[2].smooth;
+    let node = view.to_screen(path.nodes[2].pos);
+    ui.click_at(node, Modifiers::default());
+    ui.click_at(node, Modifiers::default());
+    assert_eq!(path_of(&ui, 0).nodes[2].smooth, !smooth);
+}
+
+#[test]
+fn components_can_be_selected_moved_and_opened() {
+    let mut ui = Ui::new();
+    ui.open_demo();
+    ui.open_edit("period");
+    let (rune, layer) = {
+        let tab = ui.app.editor.current().unwrap();
+        (tab.rune_id, tab.layer_id)
+    };
+    let doc = ui.app.doc.as_mut().unwrap();
+    doc.edit_layer(rune, layer, |layer| {
+        layer.shapes = vec![crate::model::Shape::Component {
+            component: crate::model::Component::new("o"),
+        }];
+    });
+    ui.frame();
+    let (min, max) = font(&ui).layer_bounds(ui.layer(), 0).unwrap();
+    let stem = P::new(min.x + 30.0, (min.y + max.y) * 0.5);
+    let (_, view) = ui.canvas_view();
+    let grip = view.to_screen(stem);
+    ui.click_at(grip, Modifiers::default());
+    assert_eq!(selection(&ui), [(0, 0)]);
+    ui.drag(grip, grip + Vec2::new(40.0, -20.0), Modifiers::default());
+    let moved = font(&ui).layer_bounds(ui.layer(), 0).unwrap().0;
+    assert!((moved.x - min.x - 40.0 / view.scale as f64).abs() <= 1.0);
+    ui.key(Key::ArrowLeft, shifted());
+    let nudged = font(&ui).layer_bounds(ui.layer(), 0).unwrap().0;
+    assert!((moved.x - nudged.x - 10.0).abs() < 1e-9);
+    for _ in 0..40 {
+        ui.frame();
+    }
+    let grip = view.to_screen(P::new(nudged.x + 30.0, (min.y + max.y) * 0.5 + nudged.y - min.y));
+    ui.click_at(grip, Modifiers::default());
+    ui.click_at(grip, Modifiers::default());
+    assert_eq!(ui.app.active_rune_name(), "o", "a double click opens the base");
+}
+
+#[test]
+fn arrow_keys_nudge_wherever_the_pointer_is_but_not_while_typing() {
+    let mut ui = Ui::new();
+    ui.open_demo();
+    ui.open_edit("A");
+    let start = ui.node_pos(0, 0);
+    ui.app.editor.current_mut().unwrap().selection = vec![(0, 0)];
+    ui.pointer_moved(Pos2::new(5.0, 5.0));
+    ui.key(Key::ArrowRight, Modifiers::default());
+    ui.key(Key::ArrowUp, shifted());
+    assert_eq!(ui.node_pos(0, 0), start.add(P::new(1.0, 10.0)));
+    ui.key(Key::Z, command());
+    assert_eq!(ui.node_pos(0, 0), start.add(P::new(1.0, 0.0)), "each press is a step");
+    ui.click("metric.width_key");
+    ui.key(Key::ArrowRight, Modifiers::default());
+    assert_eq!(ui.node_pos(0, 0), start.add(P::new(1.0, 0.0)));
+}
+
+#[test]
+fn the_hand_follows_the_pointer_for_the_whole_drag() {
+    let mut ui = Ui::new();
+    ui.open_demo();
+    ui.open_edit("A");
+    ui.key(Key::H, Modifiers::default());
+    let (canvas, view) = ui.canvas_view();
+    let grip = view.to_font(canvas.center());
+    ui.drag(canvas.center(), canvas.center() + Vec2::new(150.0, 90.0), Modifiers::default());
+    let (_, view) = ui.canvas_view();
+    let now = view.to_screen(grip);
+    assert!(now.distance(canvas.center() + Vec2::new(150.0, 90.0)) < 1.0, "{now:?}");
+}
+
+#[test]
+fn locked_and_hidden_layers_cannot_be_drawn_on() {
+    let mut ui = Ui::new();
+    ui.open_demo();
+    ui.open_edit("A");
+    let (rune, layer) = {
+        let tab = ui.app.editor.current().unwrap();
+        (tab.rune_id, tab.layer_id)
+    };
+    let (_, view) = ui.canvas_view();
+    let node = view.to_screen(ui.node_pos(0, 0));
+    for hide in [false, true] {
+        let target = ui.app.doc.as_mut().unwrap().layer_mut(rune, layer).unwrap();
+        target.locked = !hide;
+        target.visible = !hide;
+        let before = ui.layer().clone();
+        ui.key(Key::V, Modifiers::default());
+        ui.drag(node, node + Vec2::new(40.0, 40.0), Modifiers::default());
+        ui.app.editor.current_mut().unwrap().selection = if hide { vec![] } else { vec![(0, 0)] };
+        ui.key(Key::ArrowUp, Modifiers::default());
+        ui.key(Key::R, Modifiers::default());
+        ui.drag(node, node + Vec2::new(40.0, 40.0), Modifiers::default());
+        ui.key(Key::P, Modifiers::default());
+        ui.click_at(node + Vec2::new(70.0, 0.0), Modifiers::default());
+        assert_eq!(*ui.layer(), before, "hidden: {hide}");
+        assert!(!ui.app.doc.as_ref().unwrap().can_undo());
+    }
+}
+
+#[test]
+fn select_tool_clears_the_anchor_selection_before_deleting() {
+    let mut ui = Ui::new();
+    ui.open_demo();
+    ui.open_edit("A");
+    ui.click("Anker (A)");
+    let (_, view) = ui.canvas_view();
+    ui.click_at(view.to_screen(P::new(300.0, 300.0)), Modifiers::default());
+    ui.frame();
+    assert_eq!(ui.app.editor.current().unwrap().anchor, Some(0));
+
+    ui.click("Auswahl (V)");
+    ui.click_at(view.to_screen(P::new(10.0, 10.0)), Modifiers::default());
+    ui.frame();
+    assert!(ui.app.editor.current().unwrap().anchor.is_none());
+    ui.key(Key::Delete, Modifiers::default());
+    assert_eq!(
+        ui.layer().anchors.len(),
+        1,
+        "Delete with the select tool must not remove anchors"
+    );
+}
+
+#[test]
+fn measurement_guides_create_drag_delete_and_persist() {
+    let mut ui = Ui::new();
+    ui.open_demo();
+    ui.open_edit("A");
+    ui.click(&format!("{} (G)", crate::i18n::t("Guides")));
+    assert_eq!(ui.app.editor.tool, Tool::Guides);
+
+    let (_, view) = ui.canvas_view();
+    ui.click_at(view.to_screen(P::new(280.0, 260.0)), Modifiers::default());
+    ui.frame();
+    assert_eq!(ui.layer().guides.len(), 1);
+    let guide = ui.layer().guides[0].clone();
+    assert_eq!(guide.axis, crate::model::GuideAxis::Horizontal);
+    assert!((guide.pos.y - 260.0).abs() <= 1.0, "created at the click");
+    assert_eq!(ui.app.editor.current().unwrap().guide, Some(0));
+
+    // Dragging the line moves it without creating another guide or history step.
+    let from = view.to_screen(P::new(120.0, guide.pos.y));
+    let to = view.to_screen(P::new(120.0, guide.pos.y + 90.0));
+    ui.drag(from, to, Modifiers::default());
+    let dragged = ui.layer().guides[0].pos.y;
+    assert!(
+        (dragged - (guide.pos.y + 90.0)).abs() <= 2.0,
+        "dragged to {dragged}"
+    );
+    assert_eq!(
+        ui.layer().guides.len(),
+        1,
+        "dragging an existing guide creates no duplicate"
+    );
+    ui.key(Key::Z, command());
+    assert_eq!(ui.layer().guides[0].pos.y, guide.pos.y);
+    assert_eq!(
+        ui.layer().guides.len(),
+        1,
+        "one undo keeps the newly created guide"
+    );
+
+    // Shift-click creates a vertical guide at the click position.
+    ui.click_at(view.to_screen(P::new(320.0, 220.0)), shifted());
+    ui.frame();
+    assert_eq!(ui.layer().guides.len(), 2);
+    let vertical = ui.layer().guides[1].clone();
+    assert_eq!(vertical.axis, crate::model::GuideAxis::Vertical);
+    assert!((vertical.pos.x - 320.0).abs() <= 1.0);
+
+    // The inspector row selects a guide; Delete removes it as one step.
+    ui.app.screenshot_scroll_inspector = Some(560.0);
+    ui.frame();
+    ui.click("guide.0");
+    assert_eq!(ui.app.editor.current().unwrap().guide, Some(0));
+    ui.key(Key::Delete, Modifiers::default());
+    assert_eq!(ui.layer().guides.len(), 1);
+    ui.key(Key::Z, command());
+    assert_eq!(ui.layer().guides.len(), 2, "undo restores the guide");
+
+    // Both guides survive saving and reopening.
+    let path = sample_path("guides.runes");
+    ui.app
+        .doc
+        .as_mut()
+        .unwrap()
+        .save_as(&path)
+        .expect("save guides");
+    let reopened = Document::open(&path).expect("reopen guides");
+    let tab = ui.app.editor.current().unwrap().clone();
+    let layer = reopened.layer(tab.rune_id, tab.layer_id).expect("layer");
+    assert_eq!(layer.guides.len(), 2);
+    assert_eq!(layer.guides[0].axis, crate::model::GuideAxis::Horizontal);
+    assert_eq!(layer.guides[1].axis, crate::model::GuideAxis::Vertical);
+
+    // Delete with another tool must leave guides untouched.
+    ui.click(&format!("{} (V)", crate::i18n::t("Select")));
+    ui.key(Key::Delete, Modifiers::default());
+    assert_eq!(ui.layer().guides.len(), 2);
+
+    let _ = std::fs::remove_file(&path);
+}
+
+#[test]
+fn vertical_metrics_drag_undo_redo_and_persist() {
+    let mut ui = Ui::new();
+    ui.open_demo();
+    ui.open_edit("A");
+
+    let (_, view) = ui.canvas_view();
+    let before = ui.app.doc.as_ref().unwrap().font.masters[0].ascender;
+    let descender_before = ui.app.doc.as_ref().unwrap().font.masters[0].descender;
+    let handle = ui.hit("vmetric.ascender").center();
+    ui.drag(
+        handle,
+        Pos2::new(handle.x, handle.y - 40.0),
+        Modifiers::default(),
+    );
+    let after = ui.app.doc.as_ref().unwrap().font.masters[0].ascender;
+    assert!(
+        (after - (before + 40.0 / view.scale as f64)).abs() < 2.0,
+        "dragging the ascender label updates the master metric: {before} -> {after}"
+    );
+    assert_eq!(
+        ui.app.doc.as_ref().unwrap().font.masters[0].descender,
+        descender_before,
+        "other vertical metrics stay untouched"
+    );
+
+    ui.key(Key::Z, command());
+    assert_eq!(
+        ui.app.doc.as_ref().unwrap().font.masters[0].ascender,
+        before
+    );
+    ui.key(Key::Z, command_shift());
+    assert_eq!(
+        ui.app.doc.as_ref().unwrap().font.masters[0].ascender,
+        after
+    );
+
+    let path = sample_path("vertical-metrics.runes");
+    ui.app
+        .doc
+        .as_mut()
+        .unwrap()
+        .save_as(&path)
+        .expect("save vertical metrics");
+    let reopened = Document::open(&path).expect("reopen vertical metrics");
+    assert_eq!(reopened.font.masters[0].ascender, after);
+
+    let _ = std::fs::remove_file(&path);
+}
+
+#[test]
+fn node_on_a_metric_label_moves_instead_of_the_metric() {
+    let mut ui = Ui::new();
+    ui.open_demo();
+    ui.open_edit("A");
+    let (rune, layer) = {
+        let tab = ui.app.editor.current().unwrap();
+        (tab.rune_id, tab.layer_id)
+    };
+    let label = ui.hit("vmetric.ascender").center();
+    let (_, view) = ui.canvas_view();
+    let spot = view.to_font(label);
+    let target = ui.app.doc.as_mut().unwrap().layer_mut(rune, layer).unwrap();
+    let crate::model::Shape::Path { path } = &mut target.shapes[0] else {
+        panic!("first shape is a path");
+    };
+    path.nodes[0].pos = spot;
+    ui.frame();
+
+    let ascender = ui.app.doc.as_ref().unwrap().font.masters[0].ascender;
+    ui.key(Key::V, Modifiers::default());
+    ui.drag(label, label + Vec2::new(0.0, -40.0), Modifiers::default());
+    assert_eq!(
+        ui.app.doc.as_ref().unwrap().font.masters[0].ascender,
+        ascender,
+        "the metric under the node stays put"
+    );
+    let moved = ui.node_pos(0, 0);
+    assert!(
+        (moved.y - (spot.y + 40.0 / view.scale as f64)).abs() < 2.0,
+        "the node follows the drag: {spot:?} -> {moved:?}"
+    );
+}
+
+#[test]
+fn a_duplicate_on_top_of_its_original_is_dragged_as_a_whole() {
+    let mut ui = Ui::new();
+    ui.open_demo();
+    ui.open_edit("o");
+    let original = ui.layer().shapes.clone();
+    ui.app.editor.select(vec![(0, 0), (0, 1), (0, 2), (0, 3)]);
+    ui.key(Key::D, command());
+    assert_eq!(selection(&ui), [(2, 0), (2, 1), (2, 2), (2, 3)]);
+    let corners = |ui: &Ui| -> Vec<P> { (0..4).map(|node| ui.node_pos(2, node)).collect() };
+    let before = corners(&ui);
+    // The copy covers its original exactly; grabbing a node takes the copy.
+    let (_, view) = ui.canvas_view();
+    let start = view.to_screen(before[0]);
+    ui.drag(start, Pos2::new(start.x + 60.0, start.y), Modifiers::default());
+    assert_eq!(&ui.layer().shapes[..2], &original[..], "the original stays");
+    let shift = ui.node_pos(2, 0).sub(before[0]);
+    assert!(shift.x > 0.0 && shift.y == 0.0, "{shift:?}");
+    let moved: Vec<P> = before.iter().map(|pos| pos.add(shift)).collect();
+    assert_eq!(corners(&ui), moved, "the copy moves as a whole");
+    assert_eq!(selection(&ui), [(2, 0), (2, 1), (2, 2), (2, 3)]);
+    ui.key(Key::ArrowRight, Modifiers::default());
+    assert_eq!(ui.node_pos(2, 3), moved[3].add(P::new(1.0, 0.0)));
+}
