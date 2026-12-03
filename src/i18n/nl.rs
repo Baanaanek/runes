@@ -1482,4 +1482,9 @@ pub const NL: &[(&str, &str)] = &[
     ("Export Setting", "Exportinstelling"),
     ("Lock", "Vergrendelen"),
     ("Flip", "Spiegelen"),
+    ("Show localized rune names", "Runenamen vertaald tonen"),
+    (
+        "Shows names such as a Trema in the Font View instead of production names such as adieresis.",
+        "Toont in de fontweergave namen zoals a trema in plaats van productienamen zoals adieresis.",
+    ),
 ];

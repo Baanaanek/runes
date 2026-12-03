@@ -73,6 +73,43 @@ pub fn set_lang(lang: Lang) {
 mod handbook_de;
 mod handbook_nl;
 mod nl;
+mod rune_names;
+
+pub use rune_names::localized_rune_name;
+
+#[cfg(not(test))]
+static RUNE_NAMES: AtomicU8 = AtomicU8::new(1);
+
+#[cfg(test)]
+thread_local!(static RUNE_NAMES: AtomicU8 = const { AtomicU8::new(1) });
+
+fn with_rune_names<R>(read: impl FnOnce(&AtomicU8) -> R) -> R {
+    #[cfg(not(test))]
+    return read(&RUNE_NAMES);
+    #[cfg(test)]
+    return RUNE_NAMES.with(read);
+}
+
+/// Whether the Font View shows rune names in the interface language.
+pub fn set_localized_rune_names(on: bool) {
+    with_rune_names(|flag| flag.store(on as u8, Ordering::Relaxed));
+}
+
+pub fn localized_rune_names() -> bool {
+    with_rune_names(|flag| flag.load(Ordering::Relaxed)) != 0
+}
+
+/// The label of a rune in the Font View: a readable name such as "a Trema"
+/// in German or Dutch, otherwise the real glyph name.
+pub fn rune_label(name: &str) -> std::borrow::Cow<'_, str> {
+    if !localized_rune_names() {
+        return name.into();
+    }
+    match localized_rune_name(name, lang()) {
+        Some(label) => label.into(),
+        None => name.into(),
+    }
+}
 
 /// Returns the display text for a stable English key.
 pub fn t(key: &'static str) -> &'static str {
@@ -1558,6 +1595,12 @@ const DE: &[(&str, &str)] = &[
     ("Export Setting", "Export-Einstellung"),
     ("Lock", "Sperren"),
     ("Flip", "Spiegeln"),
+    // Readable rune names
+    ("Show localized rune names", "Runennamen übersetzt anzeigen"),
+    (
+        "Shows names such as a Trema in the Font View instead of production names such as adieresis.",
+        "Zeigt in der Font-Ansicht Namen wie „a Trema“ statt Produktionsnamen wie adieresis.",
+    ),
 ];
 
 #[cfg(test)]

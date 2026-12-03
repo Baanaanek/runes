@@ -974,6 +974,8 @@ pub fn visible_runes(font: &Font, view: &FontViewState) -> Vec<u64> {
             }
             let hex = query.trim_start_matches("0x");
             rune.name.to_lowercase().contains(&query)
+                // The readable name the grid shows finds the rune, too.
+                || crate::i18n::rune_label(&rune.name).to_lowercase().contains(&query)
                 || rune.codepoints().any(|code| format!("{code:04x}").contains(hex))
                 || rune.tags.iter().any(|t| t.to_lowercase().contains(&query))
         })
@@ -1253,7 +1255,10 @@ fn cell_widget(
 
     // Long names, such as most emoji, end in an ellipsis inside the tile
     // instead of running into the neighbours; the tooltip shows them whole.
-    let name = name_galley(ui, &rune.name, rect.width() - 2.0 * theme::space::XS, if selected { on_fill } else { ink::muted() });
+    // A German or Dutch interface shows readable names such as "a Trema";
+    // the tooltip keeps the real glyph name.
+    let label = crate::i18n::rune_label(&rune.name);
+    let name = name_galley(ui, &label, rect.width() - 2.0 * theme::space::XS, if selected { on_fill } else { ink::muted() });
     ui.painter().galley(
         Pos2::new(rect.center().x, rect.bottom() - theme::space::MD) - name.size() * 0.5,
         name,
@@ -1263,6 +1268,9 @@ fn cell_widget(
     response
         .on_hover_cursor(egui::CursorIcon::PointingHand)
         .on_hover_ui(|ui| {
+            if label != rune.name {
+                ui.label(widgets::tooltip_text(&label));
+            }
             ui.label(widgets::tooltip_text(&format!(
                 "{} · {}",
                 rune.name,
@@ -1297,11 +1305,18 @@ fn cell_widget(
 /// A rune name on one line, cut with an ellipsis where it would be wider
 /// than `width`.
 fn name_galley(ui: &Ui, name: &str, width: f32, color: Color32) -> std::sync::Arc<egui::Galley> {
-    let mut job = egui::text::LayoutJob::simple_singleline(
-        name.to_owned(),
-        theme::font_medium(theme::type_scale::CAPTION),
-        color,
-    );
+    truncated_galley(ui, name, theme::font_medium(theme::type_scale::CAPTION), width, color)
+}
+
+/// One line of text in `font`, cut with an ellipsis beyond `width`.
+fn truncated_galley(
+    ui: &Ui,
+    text: &str,
+    font: egui::FontId,
+    width: f32,
+    color: Color32,
+) -> std::sync::Arc<egui::Galley> {
+    let mut job = egui::text::LayoutJob::simple_singleline(text.to_owned(), font, color);
     job.wrap = egui::text::TextWrapping::truncate_at_width(width.max(0.0));
     ui.fonts(|fonts| fonts.layout_job(job))
 }
@@ -1406,14 +1421,27 @@ fn list(app: &mut RunesApp, ui: &mut Ui) {
                         render::draw_rune(ui.painter(), &font, rune, master, &view, muted);
                     }
                 }
-                let painter = ui.painter();
-                painter.text(
-                    Pos2::new(rect.left() + rect.width() * 0.10, rect.center().y),
-                    Align2::LEFT_CENTER,
-                    &rune.name,
+                // The readable name in German or Dutch; the real one shows
+                // on hover. Long names end before the Unicode column.
+                let label = crate::i18n::rune_label(&rune.name);
+                let name = truncated_galley(
+                    ui,
+                    &label,
                     theme::font_medium(theme::type_scale::LABEL),
+                    rect.width() * 0.34,
                     if is_selected { muted } else { ink::text() },
                 );
+                let painter = ui.painter();
+                painter.galley(
+                    Pos2::new(rect.left() + rect.width() * 0.10, rect.center().y - name.size().y * 0.5),
+                    name,
+                    ink::text(),
+                );
+                let response = if label != rune.name {
+                    response.on_hover_text(rune.name.as_str())
+                } else {
+                    response
+                };
                 painter.text(
                     Pos2::new(rect.left() + rect.width() * 0.46, rect.center().y),
                     Align2::LEFT_CENTER,
@@ -1686,6 +1714,42 @@ mod tests {
         assert_eq!(Status::Uppercase.icon(), Icon::CategoryUppercase);
         assert_eq!(Status::Lowercase.icon(), Icon::CategoryLowercase);
         assert_ne!(Status::Uppercase.icon().glyph(), Status::Lowercase.icon().glyph());
+    }
+
+    #[test]
+    fn search_finds_runes_by_their_readable_name() {
+        use crate::glyphsets::apply_sets;
+        use crate::i18n::{rune_label, set_lang, set_localized_rune_names, Lang};
+
+        let mut font = Font::new("Names");
+        apply_sets(&mut font, &["basic-latin".to_string(), "latin-1".to_string()]);
+        let id = |name: &str| font.rune_by_name(name).unwrap().id;
+        let mut view = FontViewState::default();
+        let search = |view: &mut FontViewState, query: &str| {
+            view.search = query.to_string();
+            visible_runes(&font, view)
+        };
+
+        set_lang(Lang::De);
+        assert_eq!(rune_label("adieresis"), "a Trema");
+        assert!(search(&mut view, "a trema").contains(&id("adieresis")));
+        assert!(search(&mut view, "Eszett").contains(&id("germandbls")));
+        // The real name still finds it.
+        assert!(search(&mut view, "adieresis").contains(&id("adieresis")));
+
+        set_lang(Lang::Nl);
+        assert_eq!(rune_label("comma"), "komma");
+        assert!(search(&mut view, "ringel-s").contains(&id("germandbls")));
+
+        // Production names only, when the preference says so.
+        set_localized_rune_names(false);
+        assert_eq!(rune_label("comma"), "comma");
+        assert!(!search(&mut view, "ringel-s").contains(&id("germandbls")));
+        set_localized_rune_names(true);
+
+        set_lang(Lang::En);
+        assert_eq!(rune_label("adieresis"), "adieresis");
+        set_lang(Lang::De);
     }
 
     #[test]

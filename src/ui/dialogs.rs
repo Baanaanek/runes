@@ -378,6 +378,18 @@ pub fn show(app: &mut RunesApp, ctx: &egui::Context) {
                             }
                         }
                     });
+                    ui.add_space(theme::space::SM);
+                    let mut names = app.prefs.localized_rune_names;
+                    let names_box = widgets::checkbox(ui, &mut names, t("Show localized rune names"));
+                    crate::ui::hits::record(ui, "prefs.localized_rune_names", names_box.rect);
+                    if names_box
+                        .on_hover_text(t("Shows names such as a Trema in the Font View instead of production names such as adieresis."))
+                        .changed()
+                    {
+                        app.prefs.localized_rune_names = names;
+                        crate::i18n::set_localized_rune_names(names);
+                        changed = true;
+                    }
 
                     ui.add_space(theme::space::LG);
                     widgets::hairline(ui);

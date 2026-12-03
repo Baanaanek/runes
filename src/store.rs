@@ -50,6 +50,10 @@ pub struct Preferences {
     /// Interface language. German is the default.
     #[serde(default)]
     pub language: crate::i18n::Lang,
+    /// Whether the Font View shows rune names in the interface language
+    /// ("a Trema") instead of production names ("adieresis").
+    #[serde(default = "default_true")]
+    pub localized_rune_names: bool,
     #[serde(default)]
     pub appearance: crate::theme::Appearance,
     /// Full editor or the reduced Runes Lite workspace.
@@ -85,6 +89,7 @@ impl Default for Preferences {
             show_sample: true,
             node_size: 1.0,
             language: crate::i18n::Lang::De,
+            localized_rune_names: true,
             appearance: crate::theme::Appearance::Light,
             workspace: WorkspaceMode::Runes,
             show_sidebar: true,
@@ -278,6 +283,10 @@ mod tests {
         let old = r#"{"recent":[],"show_start_window":true,"node_size":1.0}"#;
         let parsed: Preferences = serde_json::from_str(old).unwrap();
         assert_eq!(parsed.language, crate::i18n::Lang::De);
+        // Readable rune names are on unless switched off.
+        assert!(parsed.localized_rune_names);
+        let off: Preferences = serde_json::from_str(r#"{"localized_rune_names":false}"#).unwrap();
+        assert!(!off.localized_rune_names);
 
         // Files from the palette era still load; their obsolete palette keys
         // are ignored now that Runes has one fixed appearance.

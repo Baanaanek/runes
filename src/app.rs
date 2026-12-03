@@ -587,6 +587,7 @@ impl RunesApp {
 
     fn build(prefs: Preferences, screenshot_path: Option<PathBuf>) -> Self {
         crate::i18n::set_lang(prefs.language);
+        crate::i18n::set_localized_rune_names(prefs.localized_rune_names);
         let (show_sidebar, show_inspector) = (prefs.show_sidebar, prefs.show_inspector);
         Self {
             prefs,
