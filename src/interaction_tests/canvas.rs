@@ -739,3 +739,45 @@ fn a_duplicate_on_top_of_its_original_is_dragged_as_a_whole() {
     ui.key(Key::ArrowRight, Modifiers::default());
     assert_eq!(ui.node_pos(2, 3), moved[3].add(P::new(1.0, 0.0)));
 }
+
+#[test]
+fn dragging_a_handle_changes_the_handles_of_all_selected_nodes_alike() {
+    let mut ui = Ui::new();
+    ui.open_demo();
+    ui.open_edit("o");
+    let before = path_of(&ui, 0);
+    let count = before.nodes.len();
+    assert!(count >= 4, "the o has a round outer contour");
+    let opposite = count / 2;
+    assert!(!before.nodes[0].hout.is_zero() && !before.nodes[opposite].hout.is_zero());
+    ui.app.editor.current_mut().unwrap().selection = vec![(0, 0), (0, opposite)];
+    ui.frame();
+    let (_, view) = ui.canvas_view();
+
+    // Pull the outgoing handle of the first node to one and a half times
+    // its length.
+    let node = before.nodes[0].clone();
+    let from = view.to_screen(node.pos.add(node.hout));
+    let to = view.to_screen(node.pos.add(node.hout.mul(1.5)));
+    ui.drag(from, to, Modifiers::default());
+
+    let after = path_of(&ui, 0);
+    let grown = after.nodes[0].hout.len() / node.hout.len();
+    assert!((grown - 1.5).abs() < 0.05, "the dragged handle grew: {grown}");
+    let other = before.nodes[opposite].hout;
+    let followed = after.nodes[opposite].hout;
+    assert!(
+        (followed.len() / other.len() - grown).abs() < 0.05,
+        "the other selected node's handle grew alike"
+    );
+    assert!((followed.angle() - other.angle()).abs() < 0.02, "its direction stays");
+    // Smooth nodes keep their opposite handle in line.
+    let incoming = after.nodes[opposite].hin;
+    assert!((incoming.angle() - followed.mul(-1.0).angle()).abs() < 0.02 || incoming.is_zero());
+    // Nodes outside the selection keep their handles.
+    for index in (1..count).filter(|index| *index != opposite) {
+        assert_eq!(after.nodes[index].hout, before.nodes[index].hout);
+    }
+    ui.key(Key::Z, command());
+    assert_eq!(path_of(&ui, 0), before, "one undo step");
+}

@@ -150,7 +150,7 @@ const RUNES_HANDBOOK: &[HandbookStep] = &[
     step(
         "Drawing",
         "Select and move nodes",
-        "Choose the Select tool (V). Click a node to select it, Shift-click to add nodes, and drag on empty canvas to draw a marquee around several nodes. Drag a selected node to move it. Arrow keys nudge by one unit, Shift+arrow by ten and Ctrl+arrow by one hundred. Dragging a handle reshapes the curve; dragging a segment moves the whole segment. Double-click a rune tile in the Font View to jump straight into its outline.",
+        "Choose the Select tool (V). Click a node to select it, Shift-click to add nodes, and drag on empty canvas to draw a marquee around several nodes. Drag a selected node to move it. Arrow keys nudge by one unit, Shift+arrow by ten and Ctrl+arrow by one hundred. Dragging a handle reshapes the curve; with several nodes selected, their handles on the same side grow and turn alike, so the sides of an O stay even. Dragging a segment moves the whole segment. Double-click a rune tile in the Font View to jump straight into its outline.",
     ),
     step(
         "Drawing",
