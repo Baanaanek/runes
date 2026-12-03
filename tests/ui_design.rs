@@ -32,6 +32,7 @@ fn redesigned_views_use_central_spacing_and_type_tokens() {
     let views = [
         "src/ui/editview.rs",
         "src/ui/kerning.rs",
+        "src/ui/ligatures.rs",
         "src/ui/dialogs.rs",
         "src/ui/fontview.rs",
         "src/ui/inspector.rs",

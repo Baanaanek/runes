@@ -91,6 +91,9 @@ impl RunesApp {
             if input.consume_key(Modifiers::COMMAND, Key::K) {
                 actions.push(Action::ShowKerning);
             }
+            if input.consume_key(Modifiers::COMMAND, Key::L) {
+                actions.push(Action::ShowLigatures);
+            }
             if input.consume_key(Modifiers::COMMAND, Key::Plus)
                 || input.consume_key(Modifiers::COMMAND, Key::Equals)
             {
@@ -351,6 +354,11 @@ impl RunesApp {
                 }
             }
             Action::ShowFontView => self.mode = Mode::Font,
+            Action::ShowLigatures => {
+                if self.doc.is_some() {
+                    self.mode = Mode::Ligatures;
+                }
+            }
             Action::ShowKerning => {
                 self.ensure_kerning_selection();
                 if self.doc.is_some() {

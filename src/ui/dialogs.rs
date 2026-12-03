@@ -616,6 +616,8 @@ pub fn show(app: &mut RunesApp, ctx: &egui::Context) {
                         ("Build from Components", "Ctrl+Shift+D"),
                         ("Delete", "Del"),
                         ("Font View", "Ctrl+1"),
+                        ("Kerning", "Ctrl+K"),
+                        ("Ligatures", "Ctrl+L"),
                         ("Text Preview", "Ctrl+Shift+T"),
                         ("Next tab", "Ctrl+Tab"),
                         ("Close tab", "Ctrl+W"),

@@ -678,6 +678,72 @@ fn kerning_auto_groups_accented_letters_with_their_base() {
 }
 
 #[test]
+fn ligatures_are_built_from_picked_characters_listed_and_undone() {
+    let mut ui = Ui::new();
+    ui.open_demo();
+    {
+        let doc = ui.app.doc.as_mut().unwrap();
+        doc.add_rune("f", Some(0x66));
+        doc.add_rune("i", Some(0x69));
+    }
+    ui.key(Key::L, command());
+    assert_eq!(ui.app.mode, Mode::Ligatures);
+    assert!(hits::get("ligatures.empty").is_some(), "no ligatures yet");
+
+    // The picker fills one slot after the other.
+    ui.click("ligature.pick.f");
+    ui.click("ligature.pick.i");
+    ui.click("ligature.create");
+    let (ligature, width) = {
+        let font = font(&ui);
+        let width = |name: &str| font.rune_by_name(name).unwrap().base_width(0);
+        (font.rune_by_name("f_i").cloned().expect("f_i created"), width("f") + width("i"))
+    };
+    let layer = ligature.master_layer(0).unwrap();
+    let bases: Vec<&str> = layer
+        .shapes
+        .iter()
+        .filter_map(|shape| match shape {
+            crate::model::Shape::Component { component } => Some(component.base.as_str()),
+            _ => None,
+        })
+        .collect();
+    assert_eq!(bases, ["f", "i"]);
+    assert_eq!(layer.width, width, "the advance is the sum of the parts");
+    assert_eq!(ui.app.mode, Mode::Edit, "the new ligature opens for drawing");
+
+    // Three characters and another feature give f_f_i.dlig.
+    ui.key(Key::L, command());
+    assert!(hits::get("ligature.row.f_i").is_some(), "the list shows f_i");
+    ui.click("ligature.add_part");
+    ui.click("ligature.slot.0");
+    for name in ["f", "f", "i"] {
+        ui.click(&format!("ligature.pick.{name}"));
+    }
+    ui.click("ligature.tag.dlig");
+    ui.click("ligature.create");
+    assert!(font(&ui).rune_by_name("f_f_i.dlig").is_some());
+    ui.key(Key::Z, command());
+    assert!(font(&ui).rune_by_name("f_f_i.dlig").is_none(), "creating is one undo step");
+
+    // Delete from the list, and undo.
+    ui.key(Key::L, command());
+    ui.click("ligature.delete.f_i");
+    assert!(font(&ui).rune_by_name("f_i").is_none());
+    ui.key(Key::Z, command());
+    assert!(font(&ui).rune_by_name("f_i").is_some());
+
+    // The Text Preview sets the ligature, unless it is switched off.
+    ui.key(Key::T, command_shift());
+    assert!(ui.app.proof.ligatures, "ligatures are on by default");
+    assert!(hits::get("proof.ligatures").is_some());
+    let doc = ui.app.doc.as_ref().unwrap();
+    let ligature = doc.font.runes.iter().position(|rune| rune.name == "f_i").unwrap();
+    let set = crate::proof::set_text(&doc.font, 0, "fi", false, true, 1e9);
+    assert_eq!(set.lines[0].runes.iter().map(|placed| placed.rune).collect::<Vec<_>>(), [ligature]);
+}
+
+#[test]
 fn kerning_pair_glyphs_are_chosen_from_the_tile_picker() {
     let mut ui = Ui::new();
     ui.open_demo();

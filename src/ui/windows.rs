@@ -23,6 +23,8 @@ pub struct ProofState {
     /// Height of the em square on the screen.
     pub size: f64,
     pub kerning: bool,
+    /// Set ligature runes for the characters they are made of.
+    pub ligatures: bool,
     /// How the text is set: as running text, as a waterfall of sizes or once
     /// per style of the family.
     pub layout: ProofLayout,
@@ -42,6 +44,7 @@ impl Default for ProofState {
             text: t("The quick brown fox jumps over the lazy dog.").to_string(),
             size: 72.0,
             kerning: true,
+            ligatures: true,
             layout: ProofLayout::Text,
             location: Vec::new(),
             instance: None,
@@ -172,6 +175,8 @@ fn proof_window(app: &mut RunesApp, ui: &mut Ui) {
         crate::ui::hits::record(ui, "proof.size", response.rect);
         let response = widgets::checkbox(ui, &mut state.kerning, t("Kerning"));
         crate::ui::hits::record(ui, "proof.kerning", response.rect);
+        let response = widgets::checkbox(ui, &mut state.ligatures, t("Ligatures"));
+        crate::ui::hits::record(ui, "proof.ligatures", response.rect);
     });
     let space = (font.masters.len() > 1).then(|| font.design_space().ok()).flatten();
     if space.is_none() && state.layout == ProofLayout::Styles {
@@ -245,8 +250,9 @@ fn proof_window(app: &mut RunesApp, ui: &mut Ui) {
                 *location == state.location && *text == state.text && source == font
             });
             if !current {
-                let plain = set_text(font, master, &state.text, false, f64::INFINITY);
-                let runes = plain.lines.iter().flat_map(|line| &line.runes);
+                let plain = set_text(font, master, &state.text, false, false, f64::INFINITY);
+                let joined = set_text(font, master, &state.text, false, true, f64::INFINITY);
+                let runes = plain.lines.iter().chain(&joined.lines).flat_map(|line| &line.runes);
                 let names: Vec<&str> =
                     runes.map(|placed| font.runes[placed.rune].name.as_str()).collect();
                 let result = font.at_location(space, &state.location, Some(&names));
@@ -273,7 +279,7 @@ fn proof_window(app: &mut RunesApp, ui: &mut Ui) {
         caption(ui, &note, ink::accent_ink());
     }
     // Characters the font lacks are missing in every instance alike.
-    let missing = set_text(font, master, &state.text, false, f64::INFINITY).missing;
+    let missing = set_text(font, master, &state.text, false, false, f64::INFINITY).missing;
     if !missing.is_empty() {
         caption(ui, &tr!("Not in this font: {}", missing.join(" ")), ink::faint());
     }
@@ -287,14 +293,14 @@ fn proof_window(app: &mut RunesApp, ui: &mut Ui) {
     match state.layout {
         ProofLayout::Text => {
             let room = f64::from(area.x - 2.0 * inset - theme::space::LG) / scale;
-            let proof = set_text(shown, shown_master, &state.text, state.kerning, room);
+            let proof = set_text(shown, shown_master, &state.text, state.kerning, state.ligatures, room);
             ScrollArea::vertical()
                 .id_salt("proof-lines")
                 .auto_shrink([false, false])
                 .show(ui, |ui| paint_proof(ui, shown, shown_master, &proof, scale, inset));
         }
         ProofLayout::Waterfall => {
-            let proof = set_text(shown, shown_master, &first_line, state.kerning, f64::INFINITY);
+            let proof = set_text(shown, shown_master, &first_line, state.kerning, state.ligatures, f64::INFINITY);
             let rows: Vec<ProofRow> = WATERFALL
                 .iter()
                 .map(|size| ProofRow {
@@ -317,8 +323,9 @@ fn proof_window(app: &mut RunesApp, ui: &mut Ui) {
                 .as_ref()
                 .is_some_and(|(source, text, _)| source == font && *text == first_line);
             if !current {
-                let plain = set_text(font, master, &first_line, false, f64::INFINITY);
-                let runes = plain.lines.iter().flat_map(|line| &line.runes);
+                let plain = set_text(font, master, &first_line, false, false, f64::INFINITY);
+                let joined = set_text(font, master, &first_line, false, true, f64::INFINITY);
+                let runes = plain.lines.iter().chain(&joined.lines).flat_map(|line| &line.runes);
                 let names: Vec<&str> = runes.map(|placed| font.runes[placed.rune].name.as_str()).collect();
                 let masters = font.masters.iter().zip(&space.masters);
                 let masters = masters.map(|(master, location)| (master.name.clone(), location.clone()));
@@ -349,7 +356,7 @@ fn proof_window(app: &mut RunesApp, ui: &mut Ui) {
                         label: name.clone(),
                         font: style,
                         master: 0,
-                        proof: set_text(style, 0, &first_line, state.kerning, f64::INFINITY),
+                        proof: set_text(style, 0, &first_line, state.kerning, state.ligatures, f64::INFINITY),
                         scale,
                     }),
                     Err(reason) => caption(ui, &tr!("{}: {}", name, reason), ink::accent_ink()),

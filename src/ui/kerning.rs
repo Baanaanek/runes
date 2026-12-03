@@ -183,7 +183,7 @@ fn toolbar(app: &mut RunesApp, ui: &mut Ui, title: &str, master: &str) {
 }
 
 /// A capsule of text segments; returns the clicked one.
-fn segment(ui: &mut Ui, options: &[(&str, &str, bool)]) -> Option<usize> {
+pub(crate) fn segment(ui: &mut Ui, options: &[(&str, &str, bool)]) -> Option<usize> {
     let mut clicked = None;
     egui::Frame::new()
         .fill(surface::panel())
@@ -225,7 +225,7 @@ fn segment(ui: &mut Ui, options: &[(&str, &str, bool)]) -> Option<usize> {
     clicked
 }
 
-fn caption(ui: &mut Ui, text: &str) -> egui::Response {
+pub(crate) fn caption(ui: &mut Ui, text: &str) -> egui::Response {
     ui.label(
         egui::RichText::new(text)
             .font(theme::font(theme::type_scale::CAPTION))
@@ -1451,7 +1451,7 @@ fn auto_group(app: &mut RunesApp, font: &Font, master: usize, side: GroupSide) {
 // Tiles
 
 #[derive(Clone, Copy, PartialEq, Eq)]
-enum Look {
+pub(crate) enum Look {
     Plain,
     Selected,
     /// Part of a selection of several, or the other glyph of the pair.
@@ -1459,7 +1459,7 @@ enum Look {
 }
 
 /// Rectangles for `count` tiles that wrap at the available width.
-fn tile_rects(ui: &mut Ui, count: usize, tile: Vec2) -> Vec<Rect> {
+pub(crate) fn tile_rects(ui: &mut Ui, count: usize, tile: Vec2) -> Vec<Rect> {
     let width = ui.available_width().max(tile.x);
     let columns = (((width + GAP) / (tile.x + GAP)).floor() as usize).max(1);
     let rows = count.div_ceil(columns);
@@ -1477,7 +1477,7 @@ fn tile_rects(ui: &mut Ui, count: usize, tile: Vec2) -> Vec<Rect> {
 }
 
 #[allow(clippy::too_many_arguments)]
-fn paint_tile(
+pub(crate) fn paint_tile(
     ui: &Ui,
     rect: Rect,
     response: &egui::Response,
@@ -1523,7 +1523,7 @@ fn paint_tile(
 }
 
 /// The drawing of a rune, or its character as a light ghost while it has none.
-fn paint_glyph(ui: &Ui, rect: Rect, font: &Font, rune: &Rune, master: usize, color: Color32, lite: bool) {
+pub(crate) fn paint_glyph(ui: &Ui, rect: Rect, font: &Font, rune: &Rune, master: usize, color: Color32, lite: bool) {
     let drawn = rune
         .master_layer(master)
         .is_some_and(|layer| !layer.shapes.is_empty());
@@ -1603,7 +1603,7 @@ fn rounded_outline(rect: Rect, radius: f32) -> Vec<Pos2> {
 }
 
 /// Name, character or Unicode value (`0041`, `U+0041`).
-fn matches_search(rune: &Rune, query: &str) -> bool {
+pub(crate) fn matches_search(rune: &Rune, query: &str) -> bool {
     let query = query.trim();
     if query.is_empty() {
         return true;

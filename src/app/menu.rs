@@ -250,6 +250,10 @@ impl RunesApp {
                     actions.push(Action::ShowKerning);
                     ui.close();
                 }
+                if menu_icon_item(ui, Icon::Component, t("Ligatures\tCtrl+L"), true).clicked() {
+                    actions.push(Action::ShowLigatures);
+                    ui.close();
+                }
                 ui.separator();
                 if menu_icon_item(ui, Icon::ZoomIn, t("Zoom In\tCtrl++"), true).clicked() {
                     actions.push(Action::ZoomIn);

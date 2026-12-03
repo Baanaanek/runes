@@ -323,8 +323,13 @@ const RUNES_HANDBOOK: &[HandbookStep] = &[
     ),
     step(
         "Spacing",
+        "Build ligatures",
+        "View → Ligatures (Ctrl+L) opens the Ligatures window. Click a slot and choose each character from the tile grid; the plus button adds a third or further character, the minus button removes it again. The preview sets the parts side by side and shows the resulting name, such as f_i or f_f_i. Choose the feature: Standard (liga) is on by default in apps, Discretionary (dlig) and Historical (hlig) appear only where they are switched on, Required (rlig) always; the choice becomes the name suffix, as in f_i.dlig. Create ligature adds the rune as one undo step, built from the parts as components placed one after another with their widths added up, and opens it for drawing. The list on the left shows every rune named like a ligature with its parts and feature, and opens or deletes it. On export each ligature becomes a substitution of its feature by itself, and the Text Preview sets ligatures as soon as Ligatures is switched on.",
+    ),
+    step(
+        "Spacing",
         "Set text in the Text Preview",
-        "Window → Text Preview (Ctrl+Shift+T) opens a window that stays open beside the drawing. Type text, or runes by name as /A.alt; the chips fill in a sentence, the alphabet, figures or, in the Edit View, the current rune between n, o, H and O. Lines wrap at the window edge, Size sets the em height and Kerning switches kerning on or off. With several masters, a slider per axis and a chip per master and instance show any place in the design space. Show switches between running Text, a Waterfall of the first line from 10 to 96 px and, with several masters, All styles: the first line once per master and instance, lightest first, to judge the family side by side. Characters the font lacks are named in a line of their own. Ctrl+Shift+T closes the window again.",
+        "Window → Text Preview (Ctrl+Shift+T) opens a window that stays open beside the drawing. Type text, or runes by name as /A.alt; the chips fill in a sentence, the alphabet, figures or, in the Edit View, the current rune between n, o, H and O. Lines wrap at the window edge, Size sets the em height and Kerning switches kerning on or off, and Ligatures sets the ligature runes of the font for the characters they are made of, the longest first. With several masters, a slider per axis and a chip per master and instance show any place in the design space. Show switches between running Text, a Waterfall of the first line from 10 to 96 px and, with several masters, All styles: the first line once per master and instance, lightest first, to judge the family side by side. Characters the font lacks are named in a line of their own. Ctrl+Shift+T closes the window again.",
     ),
     // ------------------------------------------------------------------
     // Font Info
@@ -406,7 +411,7 @@ const RUNES_HANDBOOK: &[HandbookStep] = &[
     step(
         "Reference",
         "Keyboard shortcuts",
-        "Tools: V Select, P Pen, B Pencil, R Rectangle, O Ellipse, T Rotate, S Scale, A Anchor, G Guides, M Measure, Z Zoom, H Hand. File: Ctrl+N, Ctrl+O, Ctrl+S, Ctrl+Shift+S, Ctrl+Shift+W to close the document. Edit: Ctrl+Z, Ctrl+Shift+Z or Ctrl+Y, Ctrl+A, Ctrl+X / Ctrl+C / Ctrl+V, Ctrl+D, Delete/Backspace. Rune: Ctrl+Shift+D builds from components. View: Ctrl+1, Ctrl+Tab / Ctrl+Shift+Tab, Ctrl+W, Ctrl++ / Ctrl+- / Ctrl+0, Ctrl+K, Ctrl+I, Ctrl+Shift+T for the Text Preview. Help → Keyboard Shortcuts shows the list, including the keys that change a drag.",
+        "Tools: V Select, P Pen, B Pencil, R Rectangle, O Ellipse, T Rotate, S Scale, A Anchor, G Guides, M Measure, Z Zoom, H Hand. File: Ctrl+N, Ctrl+O, Ctrl+S, Ctrl+Shift+S, Ctrl+Shift+W to close the document. Edit: Ctrl+Z, Ctrl+Shift+Z or Ctrl+Y, Ctrl+A, Ctrl+X / Ctrl+C / Ctrl+V, Ctrl+D, Delete/Backspace. Rune: Ctrl+Shift+D builds from components. View: Ctrl+1, Ctrl+Tab / Ctrl+Shift+Tab, Ctrl+W, Ctrl++ / Ctrl+- / Ctrl+0, Ctrl+K, Ctrl+L, Ctrl+I, Ctrl+Shift+T for the Text Preview. Help → Keyboard Shortcuts shows the list, including the keys that change a drag.",
     ),
     step(
         "Reference",
@@ -465,6 +470,11 @@ const LITE_HANDBOOK: &[HandbookStep] = &[
         "Spacing",
         "Pair kerning",
         "Ctrl+K opens Kerning with individual pairs and exceptions. Pick both glyphs from the tile grid under the preview. The Groups view and group mode are hidden in Lite, so group kerning is not editable here. The preview uses the first master. Values, search, editing and undo behave as in Runes, and the saved project keeps any group kerning that already existed.",
+    ),
+    step(
+        "Spacing",
+        "Build ligatures",
+        "View → Ligatures (Ctrl+L) opens the Ligatures window. Click a slot and choose each character from the tile grid; the plus button adds a third or further character, the minus button removes it again. The preview sets the parts side by side and shows the resulting name, such as f_i or f_f_i. Choose the feature: Standard (liga) is on by default in apps, Discretionary (dlig) and Historical (hlig) appear only where they are switched on, Required (rlig) always; the choice becomes the name suffix, as in f_i.dlig. Create ligature adds the rune as one undo step, built from the parts as components placed one after another with their widths added up, and opens it for drawing. The list on the left shows every rune named like a ligature with its parts and feature, and opens or deletes it. On export each ligature becomes a substitution of its feature by itself, and the Text Preview sets ligatures as soon as Ligatures is switched on.",
     ),
     step(
         "Font Info",

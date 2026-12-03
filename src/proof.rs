@@ -76,14 +76,77 @@ fn read(font: &Font, text: &str) -> (Vec<Item>, Vec<String>) {
     (items, missing.into_iter().collect())
 }
 
+/// Replaces runs of runes by a ligature rune of the font, the longest first:
+/// with `f_f_i` and `f_i`, "ffi" becomes `f_f_i`. Every ligature feature
+/// counts, so discretionary ligatures can be tried out too.
+fn substitute_ligatures(font: &Font, items: Vec<Item>) -> Vec<Item> {
+    let by_name: HashMap<&str, usize> = font
+        .runes
+        .iter()
+        .enumerate()
+        .map(|(index, rune)| (rune.name.as_str(), index))
+        .collect();
+    let mut ligatures: HashMap<Vec<usize>, usize> = HashMap::new();
+    for (index, rune) in font.runes.iter().enumerate() {
+        if rune.category == crate::model::Category::Mark {
+            continue;
+        }
+        let Some((_, parts)) = crate::opentype::ligature_rule(&rune.name, |part| by_name.contains_key(part)) else {
+            continue;
+        };
+        let parts: Vec<usize> = parts.iter().filter_map(|part| by_name.get(part).copied()).collect();
+        // A plain ligature wins over a variant with a suffix.
+        let plain = !rune.name.contains('.');
+        if plain || !ligatures.contains_key(&parts) {
+            ligatures.insert(parts, index);
+        }
+    }
+    let longest = ligatures.keys().map(Vec::len).max().unwrap_or(0);
+    if longest < 2 {
+        return items;
+    }
+    let mut out = Vec::with_capacity(items.len());
+    let mut at = 0;
+    'items: while at < items.len() {
+        for length in (2..=longest.min(items.len() - at)).rev() {
+            let run: Option<Vec<usize>> = items[at..at + length]
+                .iter()
+                .map(|item| match item {
+                    Item::Rune(index) => Some(*index),
+                    Item::Break => None,
+                })
+                .collect();
+            if let Some(ligature) = run.and_then(|run| ligatures.get(&run)) {
+                out.push(Item::Rune(*ligature));
+                at += length;
+                continue 'items;
+            }
+        }
+        out.push(match items[at] {
+            Item::Rune(index) => Item::Rune(index),
+            Item::Break => Item::Break,
+        });
+        at += 1;
+    }
+    out
+}
+
 fn is_space(rune: &Rune) -> bool {
     rune.codepoints().filter_map(char::from_u32).any(char::is_whitespace)
 }
 
 /// Breaks text into lines that are at most `width` units long. A single rune
 /// that is wider still gets its line.
-pub fn set_text(font: &Font, master: usize, text: &str, kerning: bool, width: f64) -> Proof {
+pub fn set_text(
+    font: &Font,
+    master: usize,
+    text: &str,
+    kerning: bool,
+    ligatures: bool,
+    width: f64,
+) -> Proof {
     let (items, missing) = read(font, text);
+    let items = if ligatures { substitute_ligatures(font, items) } else { items };
     let mut lines = Vec::new();
     let mut line = Line::default();
     for item in items {
@@ -168,32 +231,45 @@ mod tests {
     #[test]
     fn names_slashes_and_missing_characters_are_read() {
         let font = font();
-        let proof = set_text(&font, 0, "/b.alt a//b/b.alt\n\nx/none b", true, 1e9);
+        let proof = set_text(&font, 0, "/b.alt a//b/b.alt\n\nx/none b", true, false, 1e9);
         assert_eq!(names(&font, &proof), ["b.alt a slash b b.alt", "", "b"]);
         assert_eq!(proof.missing, ["/none", "x"]);
-        assert_eq!(set_text(&font, 0, "a/", true, 1e9).lines[0].runes.len(), 2);
-        assert_eq!(set_text(&font, 0, "", true, 1e9).lines, [Line::default()]);
+        assert_eq!(set_text(&font, 0, "a/", true, false, 1e9).lines[0].runes.len(), 2);
+        assert_eq!(set_text(&font, 0, "", true, false, 1e9).lines, [Line::default()]);
     }
 
     #[test]
     fn kerning_moves_everything_after_it() {
         let font = font();
-        let line = &set_text(&font, 0, "aba", true, 1e9).lines[0];
+        let line = &set_text(&font, 0, "aba", true, false, 1e9).lines[0];
         assert_eq!(line.runes.iter().map(|placed| placed.x).collect::<Vec<_>>(), [0.0, 80.0, 180.0]);
         assert_eq!(line.width, 280.0);
-        assert_eq!(set_text(&font, 0, "aba", false, 1e9).lines[0].width, 300.0);
+        assert_eq!(set_text(&font, 0, "aba", false, false, 1e9).lines[0].width, 300.0);
     }
 
     #[test]
     fn long_lines_break_at_spaces_first() {
         let font = font();
-        let proof = set_text(&font, 0, "aa aa bb", true, 520.0);
+        let proof = set_text(&font, 0, "aa aa bb", true, false, 520.0);
         assert_eq!(names(&font, &proof), ["a a space a a space", "b b"]);
         assert_eq!(proof.lines[1].runes[0].x, 0.0);
-        let proof = set_text(&font, 0, "a aab", true, 310.0);
+        let proof = set_text(&font, 0, "a aab", true, false, 310.0);
         assert_eq!(names(&font, &proof), ["a space", "a a b"], "the word moves as a whole");
         assert_eq!(proof.lines[1].width, 280.0);
-        let proof = set_text(&font, 0, "aaa", true, 50.0);
+        let proof = set_text(&font, 0, "aaa", true, false, 50.0);
         assert_eq!(proof.lines.len(), 3, "every rune gets a line of its own");
+    }
+
+    #[test]
+    fn ligatures_replace_the_longest_run_first() {
+        let mut font = font();
+        for name in ["a_b", "a_a_b", "b_a.dlig"] {
+            let id = font.take_id();
+            font.add_rune(Rune::new(id, name, None));
+        }
+        let proof = set_text(&font, 0, "aab ab ba b\na\nb", false, true, 1e9);
+        assert_eq!(names(&font, &proof), ["a_a_b space a_b space b_a.dlig space b", "a", "b"]);
+        let plain = set_text(&font, 0, "aab", false, false, 1e9);
+        assert_eq!(names(&font, &plain), ["a a b"], "switched off, the parts stay");
     }
 }

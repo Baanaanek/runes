@@ -8,6 +8,7 @@ pub mod handbook;
 pub mod hits;
 pub mod inspector;
 pub mod kerning;
+pub mod ligatures;
 pub mod shaping;
 pub mod start;
 pub mod widgets;

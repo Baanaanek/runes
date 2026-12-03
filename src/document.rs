@@ -1677,6 +1677,48 @@ impl Document {
         changes.len()
     }
 
+    /// Adds a ligature rune made of its parts as components, placed one after
+    /// another in every master, as one undo step. Its width is the sum of the
+    /// parts. Returns `None` when the name is taken or a part is missing.
+    pub fn add_ligature(&mut self, name: &str, parts: &[String]) -> Option<u64> {
+        if parts.len() < 2
+            || self.font.rune_by_name(name).is_some()
+            || parts.iter().any(|part| self.font.rune_by_name(part).is_none())
+        {
+            return None;
+        }
+        self.snapshot_as(StepName::new("Add Ligature"));
+        let id = self.font.take_id();
+        let mut rune = Rune::new(id, name, None);
+        rune.category = crate::model::Category::Letter;
+        rune.sub_category = "Ligature".to_string();
+        rune.script = self
+            .font
+            .rune_by_name(&parts[0])
+            .map(|first| first.script.clone())
+            .unwrap_or_default();
+        for (index, master) in self.font.masters.clone().iter().enumerate() {
+            let mut x = 0.0;
+            let mut shapes = Vec::new();
+            for part in parts {
+                shapes.push(Shape::Component {
+                    component: Component {
+                        transform: crate::model::Affine::translate(x, 0.0),
+                        ..Component::new(part.as_str())
+                    },
+                });
+                x += self.font.rune_by_name(part).map_or(0.0, |rune| rune.base_width(index));
+            }
+            let layer_id = self.font.take_id();
+            let mut layer = Layer::new_master(layer_id, &master.name, index, x);
+            layer.shapes = shapes;
+            rune.layers.push(layer);
+        }
+        self.font.runes.push(rune);
+        self.refresh_dirty();
+        Some(id)
+    }
+
     pub fn remove_guide(&mut self, rune_id: u64, layer_id: u64, index: usize) -> bool {
         let present = self
             .layer(rune_id, layer_id)

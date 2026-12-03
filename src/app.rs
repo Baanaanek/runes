@@ -37,6 +37,7 @@ pub enum Mode {
     Font,
     Edit,
     Kerning,
+    Ligatures,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -439,6 +440,7 @@ pub enum Action {
     ShowFontView,
     ShowEditView,
     ShowKerning,
+    ShowLigatures,
     FontInfo,
     Preferences,
     Plugins,
@@ -498,6 +500,7 @@ pub struct RunesApp {
     /// Width, left and right sidebearing for the whole selection.
     pub batch_metrics: [f64; 3],
     pub kerning: KerningState,
+    pub ligatures: crate::ui::ligatures::LigatureState,
     pub editor: EditorState,
     pub modal: Modal,
     pub toast: Option<(String, f64)>,
@@ -642,6 +645,7 @@ impl RunesApp {
             text_edit: None,
             batch_metrics: [500.0, 50.0, 50.0],
             kerning: KerningState::default(),
+            ligatures: crate::ui::ligatures::LigatureState::default(),
             editor: EditorState::default(),
             modal: Modal::None,
             toast: None,
@@ -964,6 +968,7 @@ impl RunesApp {
                 Mode::Font => ui::fontview::show(self, ui),
                 Mode::Edit => ui::editview::show(self, ui),
                 Mode::Kerning => ui::kerning::show(self, ui),
+                Mode::Ligatures => ui::ligatures::show(self, ui),
             });
 
         ui::windows::show(self, ctx);

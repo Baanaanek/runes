@@ -293,17 +293,27 @@ fn is_numbered(suffix: &str, prefix: &str, highest: u32) -> bool {
         .is_some_and(|number| (1..=highest).contains(&number))
 }
 
+/// The features a ligature can belong to; the name suffix picks one, and a
+/// name without a suffix is a standard ligature (`f_i`, `f_i.dlig`).
+pub const LIGATURE_TAGS: [&str; 4] = ["liga", "dlig", "hlig", "rlig"];
+
 /// The feature of a ligature and the glyphs it is made of.
 fn ligature<'a>(
     name: &'a str,
     names: &BTreeMap<&str, &Glyph>,
 ) -> Option<(&'static str, Vec<&'a str>)> {
+    ligature_rule(name, |part| names.contains_key(part))
+}
+
+/// The feature of a rune named like a ligature and the runes it stands for,
+/// when `has` knows all of them.
+pub fn ligature_rule<'a>(
+    name: &'a str,
+    has: impl Fn(&str) -> bool,
+) -> Option<(&'static str, Vec<&'a str>)> {
     let tag = match name.split_once('.').map(|(_, suffix)| suffix) {
-        None | Some("liga") => "liga",
-        Some("dlig") => "dlig",
-        Some("hlig") => "hlig",
-        Some("rlig") => "rlig",
-        Some(_) => return None,
+        None => "liga",
+        Some(suffix) => *LIGATURE_TAGS.iter().find(|tag| **tag == suffix)?,
     };
     let stem = name.split('.').next().unwrap_or(name);
     let parts = match stem {
@@ -314,7 +324,7 @@ fn ligature<'a>(
         "ffl" => vec!["f", "f", "l"],
         stem => ligature_parts(stem)?,
     };
-    parts.iter().all(|part| names.contains_key(part)).then_some((tag, parts))
+    parts.iter().all(|part| has(part)).then_some((tag, parts))
 }
 
 /// `1/2` becomes a fraction when all figures exist as numerator and

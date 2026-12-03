@@ -586,6 +586,19 @@ impl RunesApp {
             self.kerning.tab = KerningTab::Groups;
             self.mode = Mode::Kerning;
         }
+        if view == "ligatures" {
+            if let Some(doc) = self.doc.as_mut() {
+                let parts: Vec<String> = ["T", "o"].iter().map(|name| name.to_string()).collect();
+                doc.add_ligature("T_o", &parts);
+                let ids: Vec<Option<u64>> = ["L", "o"]
+                    .iter()
+                    .map(|name| doc.font.rune_by_name(name).map(|rune| rune.id))
+                    .collect();
+                self.ligatures.parts = ids;
+                self.ligatures.slot = 1;
+            }
+            self.mode = Mode::Ligatures;
+        }
         if view == "anchors" {
             if let Some(id) = self
                 .doc
