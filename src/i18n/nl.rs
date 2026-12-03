@@ -547,8 +547,8 @@ pub const NL: &[(&str, &str)] = &[
         "Het voorste pad overlapt geen van de andere geselecteerde paden.",
     ),
     (
-        "The frontmost selected path, drawn last, acts on the others.",
-        "Het voorste geselecteerde pad, het laatst getekende, werkt in op de andere.",
+        "The path drawn last acts on the others. Rest on a button to preview the result.",
+        "Het laatst getekende pad werkt in op de andere. Wijs een knop aan om het resultaat vooraf te zien.",
     ),
     ("closed path", "gesloten pad"),
     ("closed paths", "gesloten paden"),
