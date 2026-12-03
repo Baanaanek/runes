@@ -1549,6 +1549,12 @@ impl RunesApp {
             .extension()
             .map(|extension| extension.to_string_lossy().to_lowercase())
             .unwrap_or_default();
+        if !path.exists() {
+            // A recent document that was moved or deleted leaves the list;
+            // the error below still says what happened.
+            self.prefs.forget(&path);
+            self.recent_fonts.remove(&path);
+        }
         match extension.as_str() {
             "otf" | "ttf" | "ttc" => self.import_open_type_from(&path),
             "ufo" | "designspace" => self.import_ufo_from(&path),
@@ -1565,6 +1571,13 @@ impl RunesApp {
                 Err(error) => self.show_file_error(error),
             },
         }
+    }
+
+    /// Lists an imported source among the recent documents, so it can be
+    /// opened again from the start window.
+    fn remember_import(&mut self, path: &std::path::Path, font: &Font) {
+        self.prefs.touch(path, &font.family_name);
+        self.recent_fonts.insert(path.to_path_buf(), Some(font.clone()));
     }
 
     /// Makes a document the open one and forgets the state of the last one.
@@ -1812,6 +1825,7 @@ impl RunesApp {
         match crate::fontimport::import_font(path) {
             Ok(font) => {
                 let name = font.family_name.clone();
+                self.remember_import(path, &font);
                 let mut doc = Document::new(font);
                 doc.mark_dirty();
                 self.adopt(doc);
@@ -1840,6 +1854,7 @@ impl RunesApp {
         match crate::ufo::import(path) {
             Ok(font) => {
                 let name = font.family_name.clone();
+                self.remember_import(path, &font);
                 let mut doc = Document::new(font);
                 doc.mark_dirty();
                 self.adopt(doc);
@@ -1871,6 +1886,7 @@ impl RunesApp {
         match crate::glyphs::import(path) {
             Ok(font) => {
                 let name = font.family_name.clone();
+                self.remember_import(path, &font);
                 let mut doc = Document::new(font);
                 doc.mark_dirty();
                 self.adopt(doc);

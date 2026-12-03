@@ -444,11 +444,7 @@ fn recent_tile(app: &mut RunesApp, ui: &mut Ui, entry: &crate::store::RecentDoc,
     let font = app
         .recent_fonts
         .entry(entry.path.clone())
-        .or_insert_with(|| {
-            crate::document::Document::open(&entry.path)
-                .ok()
-                .map(|d| d.font)
-        })
+        .or_insert_with(|| preview_font(&entry.path))
         .clone();
     if let Some(font) = &font {
         draw_font_preview(ui, font, well.shrink2(Vec2::new(space::XL, space::LG)));
@@ -536,6 +532,25 @@ fn recent_tile(app: &mut RunesApp, ui: &mut Ui, entry: &crate::store::RecentDoc,
         app.prefs.forget(&entry.path);
     }
     response.on_hover_cursor(egui::CursorIcon::PointingHand);
+}
+
+/// The font behind a recent entry: a Runes file or one of the sources that
+/// `open_path` imports. `None` when it is missing or unreadable.
+fn preview_font(path: &std::path::Path) -> Option<Font> {
+    if !path.exists() {
+        return None;
+    }
+    let extension = path
+        .extension()
+        .map(|extension| extension.to_string_lossy().to_lowercase())
+        .unwrap_or_default();
+    match extension.as_str() {
+        "otf" | "ttf" | "ttc" => crate::fontimport::import_font(path).ok(),
+        "ufo" | "designspace" => crate::ufo::import(path).ok(),
+        "glyphs" | "glyphspackage" => crate::glyphs::import(path).ok(),
+        _ if path.is_dir() => crate::ufo::import(path).ok(),
+        _ => crate::document::Document::open(path).ok().map(|doc| doc.font),
+    }
 }
 
 fn draw_font_preview(ui: &Ui, font: &Font, rect: Rect) {

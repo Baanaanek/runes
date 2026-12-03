@@ -134,8 +134,10 @@ impl Preferences {
     }
 
     pub fn touch(&mut self, path: &Path, name: &str) {
-        let path = path.to_path_buf();
-        self.recent.retain(|entry| entry.path != path);
+        // An absolute path still opens after the working folder changed, e.g.
+        // for a file that was passed on the command line.
+        let path = std::path::absolute(path).unwrap_or_else(|_| path.to_path_buf());
+        self.recent.retain(|entry| !same_path(&entry.path, &path));
         self.recent.insert(
             0,
             RecentDoc {
@@ -149,8 +151,19 @@ impl Preferences {
     }
 
     pub fn forget(&mut self, path: &Path) {
-        self.recent.retain(|entry| entry.path != path);
+        let path = std::path::absolute(path).unwrap_or_else(|_| path.to_path_buf());
+        self.recent.retain(|entry| !same_path(&entry.path, &path));
         self.save();
+    }
+}
+
+/// Windows paths name the same file regardless of letter case and slashes.
+fn same_path(a: &Path, b: &Path) -> bool {
+    if cfg!(windows) {
+        let key = |path: &Path| path.to_string_lossy().replace('/', "\\").to_lowercase();
+        key(a) == key(b)
+    } else {
+        a == b
     }
 }
 
@@ -331,6 +344,39 @@ mod tests {
         prefs.save();
         let prefs = Preferences::load_from(&dir);
         assert_eq!(prefs.appearance, crate::theme::Appearance::System);
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn recent_documents_are_saved_deduplicated_capped_and_reloaded() {
+        let dir = scratch_dir("recent");
+        let mut prefs = Preferences::load_from(&dir);
+        let first = dir.join("First.runes");
+        prefs.touch(&first, "First");
+        prefs.touch(&dir.join("Second.glyphs"), "Second");
+        // The same file again, spelled differently on Windows, moves to the top.
+        let again = if cfg!(windows) {
+            PathBuf::from(first.to_string_lossy().to_uppercase())
+        } else {
+            first.clone()
+        };
+        prefs.touch(&again, "First");
+        let names: Vec<&str> = prefs.recent.iter().map(|entry| entry.name.as_str()).collect();
+        assert_eq!(names, ["First", "Second"]);
+
+        let restarted = Preferences::load_from(&dir);
+        let names: Vec<&str> = restarted.recent.iter().map(|entry| entry.name.as_str()).collect();
+        assert_eq!(names, ["First", "Second"], "recent documents survive a restart");
+        assert!(restarted.recent.iter().all(|entry| entry.path.is_absolute()));
+
+        let mut prefs = restarted;
+        for index in 0..20 {
+            prefs.touch(&dir.join(format!("Font {index}.runes")), &format!("Font {index}"));
+        }
+        assert_eq!(prefs.recent.len(), 12);
+        assert_eq!(prefs.recent[0].name, "Font 19");
+        prefs.forget(&dir.join("Font 19.runes"));
+        assert_eq!(Preferences::load_from(&dir).recent[0].name, "Font 18");
         let _ = std::fs::remove_dir_all(&dir);
     }
 

@@ -5950,8 +5950,8 @@ fn the_active_tool_chip_stays_inside_the_capsule() {
             );
         }
     }
-
 }
+
 #[test]
 fn appearance_and_workspace_chosen_in_the_preferences_survive_a_restart() {
     let dir = std::env::temp_dir().join(format!(
@@ -5979,5 +5979,60 @@ fn appearance_and_workspace_chosen_in_the_preferences_survive_a_restart() {
     let mut ui = Ui { ctx, app, time: 1.0, shapes: Vec::new() };
     ui.frame();
     assert!(crate::theme::is_dark() && ui.ctx.style().visuals.dark_mode);
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
+#[test]
+fn recent_documents_survive_a_restart_open_from_the_start_window_and_drop_missing_files() {
+    let dir = std::env::temp_dir().join(format!(
+        "runes-recent-ui-{}-{}",
+        std::process::id(),
+        crate::store::now_secs()
+    ));
+    let _ = std::fs::remove_dir_all(&dir);
+    let profile = dir.join("profile");
+    let file = dir.join("Recent Probe.runes");
+    let mut font = crate::demo::build_demo_font();
+    font.family_name = "Recent Probe".to_string();
+    Document::new(font.clone()).save_as(&file).unwrap();
+    font.family_name = "Recent Source".to_string();
+    let ufo = crate::ufo::export(&font, &dir).unwrap();
+
+    // First session: open a Runes file and import a UFO.
+    let mut ui = Ui::new();
+    ui.app.prefs = Preferences::load_from(&profile);
+    ui.app.open_path(file.clone());
+    ui.app.open_path(ufo.clone());
+    let names: Vec<String> = ui.app.prefs.recent.iter().map(|entry| entry.name.clone()).collect();
+    assert_eq!(names, ["Recent Source", "Recent Probe"], "imports are recent documents too");
+
+    // Second session: both tiles are on the start window and open on click.
+    let ctx = egui::Context::default();
+    let app = RunesApp::headless(&ctx, Preferences::load_from(&profile));
+    let mut ui = Ui { ctx, app, time: 1.0, shapes: Vec::new() };
+    ui.app.prefs.persist = true;
+    ui.frame();
+    assert!(hits::get("start.recent.Recent Source").is_some());
+    ui.click("start.recent.Recent Probe");
+    ui.frame();
+    let doc = ui.app.doc.as_ref().expect("the recent document opened");
+    assert_eq!(doc.path.as_deref(), Some(file.as_path()));
+    assert_eq!(doc.font.family_name, "Recent Probe");
+
+    // A file that was deleted in the meantime leaves the list when clicked.
+    ui.app.doc = None;
+    ui.app.mode = Mode::Start;
+    std::fs::remove_file(&file).unwrap();
+    ui.app.recent_fonts.clear();
+    ui.frame();
+    ui.click("start.recent.Recent Probe");
+    ui.frame();
+    assert!(matches!(ui.app.modal, Modal::FileError(_)), "the missing file is explained");
+    let names: Vec<String> = Preferences::load_from(&profile)
+        .recent
+        .iter()
+        .map(|entry| entry.name.clone())
+        .collect();
+    assert_eq!(names, ["Recent Source"]);
     let _ = std::fs::remove_dir_all(&dir);
 }
