@@ -371,19 +371,29 @@ fn greek() -> Vec<Entry> {
 }
 
 fn cyrillic() -> Vec<Entry> {
+    // Glyphs names: the "-cy" suffix keeps them apart from the Latin and
+    // Greek letters that look the same (A, O, E ...).
     const NAMES: [&str; 32] = [
-        "A", "Be", "Ve", "Ghe", "De", "Ie", "Zhe", "Ze", "I", "ShortI", "Ka", "El", "Em", "En",
-        "O", "Pe", "Er", "Es", "Te", "U", "Ef", "Ha", "Tse", "Che", "Sha", "Shcha", "Hardsign",
-        "Yeru", "Softsign", "E", "Yu", "Ya",
+        "A-cy", "Be-cy", "Ve-cy", "Ge-cy", "De-cy", "Ie-cy", "Zhe-cy", "Ze-cy", "Ii-cy",
+        "Iishort-cy", "Ka-cy", "El-cy", "Em-cy", "En-cy", "O-cy", "Pe-cy", "Er-cy", "Es-cy",
+        "Te-cy", "U-cy", "Ef-cy", "Ha-cy", "Tse-cy", "Che-cy", "Sha-cy", "Shcha-cy",
+        "Hardsign-cy", "Yeru-cy", "Softsign-cy", "Ereversed-cy", "Iu-cy", "Ia-cy",
+    ];
+    // Ё and the letters of Ukrainian, Belarusian, Serbian and Macedonian.
+    const EXTRA: [&str; 16] = [
+        "Iegrave-cy", "Io-cy", "Dje-cy", "Gje-cy", "E-cy", "Dze-cy", "I-cy", "Yi-cy", "Je-cy",
+        "Lje-cy", "Nje-cy", "Tshe-cy", "Kje-cy", "Iigrave-cy", "Ushort-cy", "Dzhe-cy",
     ];
     let mut v = Vec::new();
-    for (i, name) in NAMES.iter().enumerate() {
-        v.push(es(0x410 + i as u32, name, Category::Letter, "Cyrillic"));
+    let runs: [(u32, u32, &[&str]); 2] = [(0x400, 0x450, &EXTRA), (0x410, 0x430, &NAMES)];
+    for (upper, lower, names) in runs {
+        for (i, name) in names.iter().enumerate() {
+            v.push(es(upper + i as u32, name, Category::Letter, "Cyrillic"));
+            v.push(es(lower + i as u32, &name.to_lowercase(), Category::Letter, "Cyrillic"));
+        }
     }
-    for (i, name) in NAMES.iter().enumerate() {
-        let lower = name.to_lowercase();
-        v.push(es(0x430 + i as u32, &lower, Category::Letter, "Cyrillic"));
-    }
+    v.push(es(0x490, "Gheupturn-cy", Category::Letter, "Cyrillic"));
+    v.push(es(0x491, "gheupturn-cy", Category::Letter, "Cyrillic"));
     v.sort_by_key(|x| x.cp);
     v
 }
@@ -893,6 +903,22 @@ mod tests {
             .into_iter()
             .find(|entry| entry.cp == cp)
             .unwrap_or_else(|| panic!("missing U+{cp:04X} in {id}"))
+    }
+
+    #[test]
+    fn cyrillic_covers_the_slavic_alphabets_with_names_apart_from_latin() {
+        assert_eq!(entry("cyrillic", 0x410).name, "A-cy");
+        assert_eq!(entry("cyrillic", 0x44F).name, "ia-cy");
+        assert_eq!(entry("cyrillic", 0x401).name, "Io-cy");
+        assert_eq!(entry("cyrillic", 0x451).name, "io-cy");
+        assert_eq!(entry("cyrillic", 0x457).name, "yi-cy");
+        assert_eq!(entry("cyrillic", 0x491).name, "gheupturn-cy");
+        let mut font = Font::new("Both");
+        apply_sets(&mut font, &["basic-latin".to_string(), "cyrillic".to_string()]);
+        assert!(
+            font.runes.iter().all(|rune| !rune.name.contains('.')),
+            "no rune needed a numbered name"
+        );
     }
 
     #[test]
