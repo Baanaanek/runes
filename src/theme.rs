@@ -388,6 +388,27 @@ pub mod ink {
     }
 }
 
+/// Status toasts ("Outlines copied", "Rotated") float over every surface,
+/// light or dark, so they keep one dark capsule in both palettes instead of
+/// inverting the text colour (which left light text on a light capsule in
+/// the dark palette).
+pub mod toast {
+    use eframe::egui::Color32;
+
+    pub fn fill() -> Color32 {
+        Color32::from_rgb(0x26, 0x26, 0x25)
+    }
+
+    pub fn text() -> Color32 {
+        Color32::from_rgb(0xF4, 0xF3, 0xF0)
+    }
+
+    /// Edge that separates the capsule from equally dark surfaces.
+    pub fn border() -> Color32 {
+        Color32::from_white_alpha(28)
+    }
+}
+
 pub mod surface {
     use eframe::egui::Color32;
 
@@ -947,6 +968,20 @@ mod tests {
         }
         assert!(contrast(c.on_accent, c.accent_dark) >= 4.5);
         assert!(contrast(c.node_corner, c.canvas) >= 7.0);
+    }
+
+    /// The status toast stays readable in both palettes, and its capsule
+    /// stands out from the light surfaces it floats over.
+    #[test]
+    fn toast_text_reads_on_its_capsule_in_both_palettes() {
+        assert!(contrast(toast::text(), toast::fill()) >= 4.5);
+        for c in [&LIGHT_COLORS, &DARK_COLORS] {
+            for surface in [c.paper, c.panel, c.canvas] {
+                if surface.r() > 128 {
+                    assert!(contrast(toast::fill(), surface) >= 4.5, "{surface:?}");
+                }
+            }
+        }
     }
 
     #[test]

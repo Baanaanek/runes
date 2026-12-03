@@ -522,6 +522,10 @@ impl RunesApp {
                 _ => theme::Appearance::Light,
             };
             app.prepare_screenshot_scene();
+            // Documentation captures can show one status toast (RUNES_TOAST).
+            if let Ok(text) = std::env::var("RUNES_TOAST") {
+                app.notify(text);
+            }
             return app;
         }
         let recovery = crate::recovery::Recovery::new(crate::store::app_data_dir().join("recovery"));
@@ -3704,7 +3708,8 @@ impl RunesApp {
             .order(egui::Order::Tooltip)
             .show(ctx, |ui| {
                 egui::Frame::new()
-                    .fill(ink::text())
+                    .fill(theme::toast::fill())
+                    .stroke(egui::Stroke::new(1.0_f32, theme::toast::border()))
                     .corner_radius(theme::Radius::FULL)
                     .shadow(theme::shadow::popup())
                     .inner_margin(egui::Margin::symmetric(theme::space::XL as i8, theme::space::MD as i8))
@@ -3712,7 +3717,7 @@ impl RunesApp {
                         ui.label(
                             egui::RichText::new(text)
                                 .font(theme::font_medium(theme::type_scale::LABEL))
-                                .color(ink::on_accent()),
+                                .color(theme::toast::text()),
                         );
                     });
             });
