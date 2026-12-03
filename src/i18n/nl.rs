@@ -1492,4 +1492,14 @@ pub const NL: &[(&str, &str)] = &[
         "Shows names such as a Trema in the Font View instead of production names such as adieresis.",
         "Toont in de fontweergave namen zoals a trema in plaats van productienamen zoals adieresis.",
     ),
+    ("Search the handbook…", "Handboek doorzoeken…"),
+    ("Search both handbooks", "Beide handboeken doorzoeken"),
+    ("Back to results", "Terug naar resultaten"),
+    ("1 result", "1 resultaat"),
+    ("No step matches your search.", "Geen stap past bij je zoekopdracht."),
+    ("Try fewer or shorter words, or check the spelling.", "Probeer minder of kortere woorden, of controleer de spelling."),
+    (
+        "Try fewer or shorter words, check the spelling, or search both handbooks.",
+        "Probeer minder of kortere woorden, controleer de spelling of doorzoek beide handboeken.",
+    ),
 ];

@@ -364,8 +364,8 @@ pub const NL: &[(&str, &str)] = &[
         "Bekende grenzen en waar het project heen gaat",
     ),
     (
-        "Runes is Windows-first; the drawing, layout and export code is platform-neutral and Debian packaging exists, but Linux is not a supported desktop target yet. There is no built-in glyph coverage beyond the supplied rune sets. Alignment zones, a pixel tool, more than one colour palette, additional script sets and a searchable handbook are planned in the documentation's roadmap rather than pretending to exist today.",
-        "Runes is in de eerste plaats voor Windows; de code voor tekenen, opmaak en export is platformonafhankelijk en er bestaat een Debian-pakket, maar Linux is nog geen ondersteund desktopdoel. Er is geen ingebouwde glyphdekking buiten de meegeleverde runensets. Alignment zones, een pixelgereedschap, meer dan één kleurenpalet, extra schriftsets en een doorzoekbaar handboek staan op de roadmap in de documentatie, in plaats van te doen alsof ze vandaag al bestaan.",
+        "Runes is Windows-first; the drawing, layout and export code is platform-neutral and Debian packaging exists, but Linux is not a supported desktop target yet. There is no built-in glyph coverage beyond the supplied rune sets. Alignment zones, a pixel tool, more than one colour palette and additional script sets are planned in the documentation's roadmap rather than pretending to exist today.",
+        "Runes is in de eerste plaats voor Windows; de code voor tekenen, opmaak en export is platformonafhankelijk en er bestaat een Debian-pakket, maar Linux is nog geen ondersteund desktopdoel. Er is geen ingebouwde glyphdekking buiten de meegeleverde runensets. Alignment zones, een pixelgereedschap, meer dan één kleurenpalet en extra schriftsets staan op de roadmap in de documentatie, in plaats van te doen alsof ze vandaag al bestaan.",
     ),
     ("The complete editor", "De volledige editor"),
     (
@@ -440,5 +440,10 @@ pub const NL: &[(&str, &str)] = &[
     (
         "An empty ghost tile means the rune is planned but undrawn. A missing outline often means the rune is drawn on a later master; switch to Runes to see it. A disabled path command is waiting for a closed path or a complete segment. If a font export fails, read the dialog: it names the rune or table that could not be written. The project file remains untouched by failed exports.",
         "Een leeg spookvak betekent dat de rune gepland maar nog niet getekend is. Een ontbrekende omtrek betekent vaak dat de rune op een latere master is getekend; schakel over naar Runes om haar te zien. Een uitgeschakelde padopdracht wacht op een gesloten pad of een volledig segment. Mislukt een fontexport, lees dan het dialoogvenster: het noemt de rune of tabel die niet kon worden geschreven. Mislukte exports laten het projectbestand onaangeroerd.",
+    ),
+    ("Search the handbook", "Het handboek doorzoeken"),
+    (
+        "The search field at the top of this window finds steps by keyword; Ctrl+F puts the cursor in it while the handbook is open. Several words must all occur in a step, in any order, and part of a word is enough. Put words in quotation marks, such as \"remove overlap\", to find them as an exact phrase. Upper and lower case and accents do not matter, so uberlappung finds Überlappung. Search both handbooks also looks in the other guide and names the handbook of each result. Click a result to open its step with the hits marked; Back to results returns to the list, and Esc clears the search.",
+        "Het zoekveld bovenaan dit venster vindt stappen op trefwoord; Ctrl+F zet de cursor erin zolang het handboek open is. Meerdere woorden moeten allemaal in een stap voorkomen, in willekeurige volgorde, en een deel van een woord is genoeg. Zet woorden tussen aanhalingstekens, zoals \"overlap verwijderen\", om ze als exacte zin te vinden. Hoofd- en kleine letters en accenten maken niet uit, dus uberlappung vindt Überlappung. Beide handboeken doorzoeken kijkt ook in de andere gids en noemt bij elk resultaat het handboek. Klik op een resultaat om de stap te openen met de treffers gemarkeerd; Terug naar resultaten keert terug naar de lijst en Esc wist de zoekopdracht.",
     ),
 ];
