@@ -1,6 +1,6 @@
-//! Visual language of Runes: warm paper, near-black ink and a single green
-//! accent. Runes has one light appearance; every role below is part of that
-//! palette so panels, fields, controls and text stay consistent.
+//! Visual language of Runes: neutral white and grey surfaces as in Glyphs,
+//! near-black ink and a single green accent. Every role below is part of
+//! that palette so panels, fields, controls and text stay consistent.
 
 use eframe::egui::{self, Color32, CornerRadius, FontFamily, FontId, Stroke, TextStyle};
 
@@ -76,7 +76,7 @@ impl Colors {
     const fn runes() -> Self {
         Self {
             accent: color(0x1A_B84E),
-            // Small accent text and primary fills use a deeper green so warm
+            // Small accent text and primary fills use a deeper green so white
             // paper and light icon strokes keep AA contrast.
             accent_ink: color(0x0E_7A32),
             accent_dark: color(0x0D_7530),
@@ -84,16 +84,16 @@ impl Colors {
             accent_deep: color(0x0A_6E2D),
             accent_soft: color(0xDD_F3E5),
             accent_wash: color(0xF6_F6F6),
-            on_accent: color(0xEA_E9E7),
+            on_accent: color(0xF4_F4F4),
             text: color(0x01_0101),
             text_strong: color(0x01_0101),
-            muted: color(0x4F_4F4C),
-            faint: color(0x60_605D),
-            section: color(0x82_8280),
-            paper: color(0xFA_F7EF),
+            muted: color(0x4F_4F4F),
+            faint: color(0x60_6060),
+            section: color(0x82_8282),
+            paper: color(0xFF_FFFF),
             panel: color(0xF6_F6F6),
-            panel_raised: color(0xFA_F7EF),
-            canvas: color(0xF6_F6F6),
+            panel_raised: color(0xFF_FFFF),
+            canvas: color(0xFF_FFFF),
             field: color(0xE2_E2E2),
             highlight: color(0xDE_DEDE),
             border: color(0xDE_DEDE),
@@ -103,7 +103,7 @@ impl Colors {
             multi_select: color(0xCC_F0A7),
             multi_select_dot: color(0x0E_7A32),
             icon_muted: color(0x9B_9B9B),
-            icon_light: color(0xEA_E9E7),
+            icon_light: color(0xF4_F4F4),
             icon_muted_active: color(0x60_CE80),
             node_smooth: color(0x0E_7A32),
             node_corner: color(0x01_0101),
@@ -117,10 +117,10 @@ impl Colors {
             rune_blue: color(0x58_8A_C4),
             rune_purple: color(0x8E_74_BE),
             rune_pink: color(0xCD_76_9C),
-            rune_gray: color(0x96_92_8A),
-            grid_ghost: color(0xC9_C9_C5),
-            grid_tile: color(0xED_ED_EA),
-            grid_tile_hover: color(0xE4_E4_E0),
+            rune_gray: color(0x94_94_94),
+            grid_ghost: color(0xC8_C8_C8),
+            grid_tile: color(0xEE_EE_EE),
+            grid_tile_hover: color(0xE4_E4_E4),
         }
     }
 
@@ -937,22 +937,22 @@ mod tests {
         let c = colors();
         assert_eq!(c.accent, rgb(0x1A_B84E));
         assert_eq!(c.accent_highlight, rgb(0x0B_A04A));
-        assert_eq!(c.paper, rgb(0xFA_F7EF));
+        assert_eq!(c.paper, rgb(0xFF_FFFF));
         assert_eq!(c.text, rgb(0x01_0101));
         assert_eq!(c.panel, rgb(0xF6_F6F6));
         assert_eq!(c.field, rgb(0xE2_E2E2));
         assert_eq!(c.highlight, rgb(0xDE_DEDE));
         assert_eq!(c.selected, c.highlight);
-        assert_eq!(c.section, rgb(0x82_8280));
+        assert_eq!(c.section, rgb(0x82_8282));
         assert_eq!(c.icon_muted, rgb(0x9B_9B9B));
-        assert_eq!(c.icon_light, rgb(0xEA_E9E7));
+        assert_eq!(c.icon_light, rgb(0xF4_F4F4));
         assert_eq!(c.icon_muted_active, rgb(0x60_CE80));
         assert_eq!(c.on_accent, c.icon_light);
         assert_eq!(c.multi_select, rgb(0xCC_F0A7));
         assert_eq!(c.multi_select_dot, rgb(0x0E_7A32));
-        assert_eq!(c.grid_ghost, rgb(0xC9_C9_C5));
-        assert_eq!(c.grid_tile, rgb(0xED_ED_EA));
-        assert_eq!(c.grid_tile_hover, rgb(0xE4_E4_E0));
+        assert_eq!(c.grid_ghost, rgb(0xC8_C8_C8));
+        assert_eq!(c.grid_tile, rgb(0xEE_EE_EE));
+        assert_eq!(c.grid_tile_hover, rgb(0xE4_E4_E4));
     }
 
     #[test]
@@ -1043,7 +1043,7 @@ mod tests {
         assert!(contrast(c.text, c.multi_select) >= 7.0);
         // Section labels and secondary icons are deliberately quiet; their
         // exact tones come from the design brief rather than the text ramp.
-        assert_eq!(c.section, rgb(0x82_8280));
+        assert_eq!(c.section, rgb(0x82_8282));
         assert_eq!(c.icon_muted, rgb(0x9B_9B9B));
     }
 

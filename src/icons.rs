@@ -415,7 +415,7 @@ mod tests {
         );
         assert_eq!(
             Icon::Cursor.on_accent(),
-            Color32::from_rgb(0xEA, 0xE9, 0xE7)
+            Color32::from_rgb(0xF4, 0xF4, 0xF4)
         );
     }
 }
