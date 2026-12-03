@@ -314,12 +314,12 @@ const RUNES_HANDBOOK: &[HandbookStep] = &[
     step(
         "Spacing",
         "Kern a pair",
-        "Ctrl+K opens the Kerning window. Pick two runes, inspect the pair at real size, and change the value with the stepper or by typing. Glyph pairs are exceptions and win over group pairs. The list is searchable, and every add, edit, group assignment and delete is undoable. The preview uses the active master, and the status line names which rule is currently in effect.",
+        "Ctrl+K opens the Kerning window on its Pairs view. The large preview on top shows the pair at the active master. Below it, click Left glyph or Right glyph and choose the replacement from the tile grid; the search finds names, characters and Unicode values such as 0041, and after the left glyph the picker moves on to the right one. Change the value with the stepper or by typing. Glyph pairs are exceptions and win over group pairs. The list on the left is searchable, every add, edit, group assignment and delete is undoable, and the status line names the rule that is in effect for the pair.",
     ),
     step(
         "Spacing",
         "Kern groups and exceptions",
-        "In group mode, a pair is edited through the kerning groups of the two runes. Assign groups in the Kerning window, then edit the group pair once instead of every combination. A glyph-pair exception always overrides the group pair. Removing an exception falls back to the group value. Groups and pairs are stored in the project and are written to UFO kerning and to the OpenType export.",
+        "The Groups view of the Kerning window arranges kerning groups visually. Left side and Right side switch between the group a glyph uses against the glyph before it and against the glyph after it. Every group is a card of glyph tiles; the shelf on the right lists all glyphs or only those without a group on this side, with a search field. Drag a tile from the shelf onto a card to add it, onto the dotted field to start a new group named after it, or from a card back to the shelf to take it out. Ctrl-click and Shift-click select several tiles, and dragging moves all of them. Auto proposes groups for glyphs without one from their base letter, so aacute and abreve join a, as one undo step. In the Pairs view, Group mode then edits the group pair once instead of every combination. A glyph-pair exception always overrides the group pair, and removing it falls back to the group value. Groups and pairs are stored in the project and written to UFO kerning and the OpenType export.",
     ),
     step(
         "Spacing",
@@ -464,7 +464,7 @@ const LITE_HANDBOOK: &[HandbookStep] = &[
     step(
         "Spacing",
         "Pair kerning",
-        "Ctrl+K opens Kerning with individual pairs and exceptions. Group mode is hidden in Lite, so group kerning is not editable here. The preview uses the first master. Values, search, editing and undo behave as in Runes, and the saved project keeps any group kerning that already existed.",
+        "Ctrl+K opens Kerning with individual pairs and exceptions. Pick both glyphs from the tile grid under the preview. The Groups view and group mode are hidden in Lite, so group kerning is not editable here. The preview uses the first master. Values, search, editing and undo behave as in Runes, and the saved project keeps any group kerning that already existed.",
     ),
     step(
         "Font Info",

@@ -154,6 +154,29 @@ impl FontViewState {
     }
 }
 
+/// The two views of the kerning window.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum KerningTab {
+    Pairs,
+    Groups,
+}
+
+/// Which edge of a glyph the group view arranges. The left edge is what a
+/// glyph shows to the glyph before it, so its group is the one the glyph uses
+/// on the right of a pair (`Rune::right_group`), and the other way round.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum GroupSide {
+    Left,
+    Right,
+}
+
+/// Which glyph of the pair a click in the glyph picker replaces.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum PairSlot {
+    Left,
+    Right,
+}
+
 #[derive(Clone, Debug)]
 pub struct KerningState {
     pub left: Option<u64>,
@@ -166,6 +189,18 @@ pub struct KerningState {
     pub group_key: Option<(u64, u64)>,
     pub group_left: String,
     pub group_right: String,
+    pub tab: KerningTab,
+    /// The glyph of the pair a click in the picker replaces.
+    pub slot: PairSlot,
+    pub pick_search: String,
+    pub side: GroupSide,
+    /// The shelf shows only glyphs without a group on the current side.
+    pub unassigned_only: bool,
+    pub shelf_search: String,
+    /// Glyph tiles selected in the group view.
+    pub picked: Vec<u64>,
+    /// Glyphs being dragged in the group view.
+    pub dragging: Vec<u64>,
 }
 
 impl Default for KerningState {
@@ -179,6 +214,14 @@ impl Default for KerningState {
             group_key: None,
             group_left: String::new(),
             group_right: String::new(),
+            tab: KerningTab::Pairs,
+            slot: PairSlot::Left,
+            pick_search: String::new(),
+            side: GroupSide::Left,
+            unassigned_only: false,
+            shelf_search: String::new(),
+            picked: Vec::new(),
+            dragging: Vec::new(),
         }
     }
 }
@@ -523,6 +566,8 @@ impl RunesApp {
                 }
             }
             self.kerning.group_mode = false;
+            self.kerning.tab = KerningTab::Pairs;
+            self.kerning.dragging.clear();
             if matches!(self.modal, Modal::Plugins(_)) {
                 self.modal = Modal::None;
             }

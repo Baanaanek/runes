@@ -591,3 +591,119 @@ fn variable_axes_and_instances_are_editable_undoable_and_persist() {
 
     let _ = std::fs::remove_file(&path);
 }
+
+/// The group of a rune on the left side of the group view, which is the
+/// group it uses on the right of a pair.
+fn left_side_group(ui: &Ui, name: &str) -> String {
+    font(ui).rune_by_name(name).unwrap().right_group.clone()
+}
+
+#[test]
+fn kerning_groups_are_built_by_dragging_tiles_and_undo_in_one_step() {
+    let mut ui = Ui::new();
+    ui.open_demo();
+    ui.key(Key::K, command());
+    assert_eq!(ui.app.mode, Mode::Kerning);
+    ui.click("kerning.tab.groups");
+    assert!(hits::get("kerning.groups.empty").is_some(), "no groups yet");
+    ui.click("kerning.filter.all");
+
+    // A tile dropped on the dotted field starts a group named after it.
+    let from = ui.hit("kerning.shelf.H").center();
+    let to = ui.hit("kerning.newgroup").center();
+    ui.drag(from, to, Modifiers::default());
+    assert_eq!(left_side_group(&ui, "H"), "H");
+    assert!(hits::get("kerning.tile.H").is_some(), "H is shown in its group card");
+
+    // Ctrl-click selects several; dragging one moves all selected.
+    ui.click("kerning.shelf.I");
+    ui.click_mod("kerning.shelf.L", command());
+    assert_eq!(ui.app.kerning.picked.len(), 2);
+    let from = ui.hit("kerning.shelf.I").center();
+    let to = ui.hit("kerning.group.H").center();
+    ui.drag(from, to, Modifiers::default());
+    assert_eq!(left_side_group(&ui, "I"), "H");
+    assert_eq!(left_side_group(&ui, "L"), "H");
+    ui.key(Key::Z, command());
+    assert_eq!(left_side_group(&ui, "I"), "", "one undo takes both back");
+    assert_eq!(left_side_group(&ui, "L"), "");
+    assert_eq!(left_side_group(&ui, "H"), "H");
+    ui.key(Key::Z, command_shift());
+    assert_eq!(left_side_group(&ui, "L"), "H");
+
+    // Out of a card and back onto the shelf leaves the group.
+    ui.click("kerning.tile.L");
+    let from = ui.hit("kerning.tile.L").center();
+    let to = ui.hit("kerning.shelf.A").center();
+    ui.drag(from, to, Modifiers::default());
+    assert_eq!(left_side_group(&ui, "L"), "");
+    assert_eq!(left_side_group(&ui, "I"), "H");
+
+    // "Unassigned" hides glyphs that have a group on this side.
+    ui.click("kerning.filter.unassigned");
+    assert!(hits::get("kerning.shelf.I").is_none());
+    assert!(hits::get("kerning.shelf.L").is_some());
+
+    // The right side is the group a glyph uses on the left of a pair.
+    ui.click("kerning.side.right");
+    let from = ui.hit("kerning.shelf.o").center();
+    let to = ui.hit("kerning.newgroup").center();
+    ui.drag(from, to, Modifiers::default());
+    assert_eq!(font(&ui).rune_by_name("o").unwrap().left_group, "o");
+    assert_eq!(left_side_group(&ui, "o"), "");
+}
+
+#[test]
+fn kerning_auto_groups_accented_letters_with_their_base() {
+    let mut ui = Ui::new();
+    ui.open_demo();
+    {
+        let doc = ui.app.doc.as_mut().unwrap();
+        for (name, code) in [("a", 0x61), ("acutecomb", 0x301), ("aacute", 0xE1)] {
+            doc.add_rune(name, Some(code));
+        }
+        doc.font.runes.iter_mut().find(|rune| rune.name == "acutecomb").unwrap().category =
+            crate::model::Category::Mark;
+    }
+    ui.key(Key::K, command());
+    ui.click("kerning.tab.groups");
+    ui.click("kerning.auto");
+    assert_eq!(left_side_group(&ui, "aacute"), "a");
+    assert_eq!(left_side_group(&ui, "a"), "a");
+    assert_eq!(left_side_group(&ui, "H"), "", "letters without a base stay as they are");
+    assert!(hits::get("kerning.group.a").is_some());
+    ui.key(Key::Z, command());
+    assert_eq!(left_side_group(&ui, "aacute"), "");
+    assert_eq!(left_side_group(&ui, "a"), "", "Auto is a single undo step");
+}
+
+#[test]
+fn kerning_pair_glyphs_are_chosen_from_the_tile_picker() {
+    let mut ui = Ui::new();
+    ui.open_demo();
+    ui.key(Key::K, command());
+    let id = |ui: &Ui, name: &str| font(ui).rune_by_name(name).unwrap().id;
+    ui.click("kerning.slot.left");
+    ui.click("kerning.pick.T");
+    assert_eq!(ui.app.kerning.left, Some(id(&ui, "T")));
+    assert_eq!(
+        ui.app.kerning.slot,
+        crate::app::PairSlot::Right,
+        "after the left glyph the picker fills the right one"
+    );
+    ui.click("kerning.pick.o");
+    assert_eq!(ui.app.kerning.right, Some(id(&ui, "o")));
+    let rule = ui
+        .texts()
+        .into_iter()
+        .find(|text| text.text.starts_with("T o · "))
+        .expect("the status line names the rule of the pair");
+    assert!(rule.text.contains(crate::i18n::t("Exception")), "{}", rule.text);
+
+    // The search finds characters and Unicode values.
+    ui.app.kerning.pick_search = "0041".to_string();
+    ui.frame();
+    assert!(hits::get("kerning.pick.A").is_some());
+    assert!(hits::get("kerning.pick.T").is_none());
+}
+

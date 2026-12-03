@@ -1645,6 +1645,38 @@ impl Document {
         true
     }
 
+    /// Puts runes into kerning groups of one pair side as one undo step: the
+    /// left group (`pair_left`, used where the rune stands on the left of a
+    /// pair) or the right group. An empty name takes the rune out of its
+    /// group. Returns how many runes changed.
+    pub fn set_kerning_groups(&mut self, pair_left: bool, groups: &[(u64, String)]) -> usize {
+        let changes: Vec<(u64, String)> = groups
+            .iter()
+            .filter(|(id, name)| {
+                self.rune(*id).is_some_and(|rune| {
+                    let own = if pair_left { &rune.left_group } else { &rune.right_group };
+                    own != name.trim()
+                })
+            })
+            .map(|(id, name)| (*id, name.trim().to_string()))
+            .collect();
+        if changes.is_empty() {
+            return 0;
+        }
+        self.snapshot_as(StepName::new("Kerning Groups"));
+        for (id, name) in &changes {
+            if let Some(rune) = self.rune_mut(*id) {
+                if pair_left {
+                    rune.left_group = name.clone();
+                } else {
+                    rune.right_group = name.clone();
+                }
+            }
+        }
+        self.refresh_dirty();
+        changes.len()
+    }
+
     pub fn remove_guide(&mut self, rune_id: u64, layer_id: u64, index: usize) -> bool {
         let present = self
             .layer(rune_id, layer_id)

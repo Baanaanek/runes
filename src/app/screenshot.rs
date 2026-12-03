@@ -568,6 +568,24 @@ impl RunesApp {
             }
             self.mode = Mode::Kerning;
         }
+        if view == "kerning-groups" {
+            if let Some(doc) = self.doc.as_mut() {
+                for rune in doc.font.runes.iter_mut() {
+                    match rune.name.as_str() {
+                        "H" | "I" | "L" | "E" => rune.right_group = "H".to_string(),
+                        "o" => rune.right_group = "o".to_string(),
+                        _ => {}
+                    }
+                }
+                self.kerning.picked = doc
+                    .font
+                    .rune_by_name("T")
+                    .map(|rune| vec![rune.id])
+                    .unwrap_or_default();
+            }
+            self.kerning.tab = KerningTab::Groups;
+            self.mode = Mode::Kerning;
+        }
         if view == "anchors" {
             if let Some(id) = self
                 .doc

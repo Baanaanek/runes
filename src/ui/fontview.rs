@@ -838,7 +838,7 @@ pub fn is_emoji_rune(rune: &Rune) -> bool {
 /// The face for a ghost letter: Noto Emoji for emoji runes, the interface
 /// face for everything else. Emoji newer than the bundled face get no ghost
 /// instead of a replacement box.
-fn ghost_font(ui: &Ui, rune: &Rune, ghost: char, size: f32) -> Option<egui::FontId> {
+pub(crate) fn ghost_font(ui: &Ui, rune: &Rune, ghost: char, size: f32) -> Option<egui::FontId> {
     if !is_emoji_rune(rune) {
         return Some(theme::font(size));
     }

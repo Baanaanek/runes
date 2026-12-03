@@ -124,6 +124,7 @@ fn runes_lite_switches_the_workspace_and_preserves_every_hidden_document_field()
     ui.key(Key::K, command());
     ui.frame();
     assert!(hits::get("kerning.mode.group").is_none());
+    assert!(hits::get("kerning.tab.groups").is_none(), "Lite has no group view");
     assert!(hits::get("kerning.mode.pair").is_some());
     ui.key(Key::Num1, command());
 
