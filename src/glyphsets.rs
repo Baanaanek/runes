@@ -148,7 +148,14 @@ fn latin_basic() -> Vec<Entry> {
         (0x7E, "asciitilde"),
     ];
     for (cp, name) in punct {
-        v.push(e(cp, name, Category::Punctuation));
+        let (category, sub_category) = match cp {
+            0x24 => (Category::Symbol, "Currency"),
+            0x2B | 0x3C..=0x3E | 0x7C | 0x7E => (Category::Symbol, "Math"),
+            0x5E => (Category::Symbol, ""),
+            0x60 => (Category::Mark, "Spacing"),
+            _ => (Category::Punctuation, ""),
+        };
+        v.push(Entry { sub_category, ..e(cp, name, category) });
     }
     for cp in 0x30..=0x39u32 {
         let name: &str = [
@@ -276,18 +283,20 @@ fn latin1() -> Vec<Entry> {
     let mut v = Vec::new();
     for (i, name) in NAMES.iter().enumerate() {
         let cp = 0xA0 + i as u32;
-        let category = match cp {
-            0xB2 | 0xB3 | 0xB9 | 0xBC..=0xBE => Category::Number,
-            0xA9 | 0xAE | 0xB0 | 0xB1 | 0xB5 | 0xB6 | 0xB7 | 0xD7 | 0xF7 => Category::Symbol,
-            0xA0 | 0xAD => Category::Separator,
-            0xA1 | 0xA7 | 0xAB | 0xBB | 0xBF | 0xB4 | 0xA8 | 0xB8 => Category::Punctuation,
-            _ => Category::Letter,
+        let (category, sub_category) = match cp {
+            0xB2 | 0xB3 | 0xB9 | 0xBC..=0xBE => (Category::Number, ""),
+            0xA2..=0xA5 => (Category::Symbol, "Currency"),
+            0xAC | 0xB1 | 0xD7 | 0xF7 => (Category::Symbol, "Math"),
+            0xA6 | 0xA9 | 0xAE | 0xB0 => (Category::Symbol, ""),
+            // Spacing accents are marks that take their own width, as in Glyphs.
+            0xA8 | 0xAF | 0xB4 | 0xB8 => (Category::Mark, "Spacing"),
+            0xA0 | 0xAD => (Category::Separator, ""),
+            0xA1 | 0xA7 | 0xAB | 0xB6 | 0xB7 | 0xBB | 0xBF => (Category::Punctuation, ""),
+            _ => (Category::Letter, ""),
         };
-        v.push(if category == Category::Letter {
-            es(cp, name, category, "Latin")
-        } else {
-            e(cp, name, category)
-        });
+        // ª, º and the letters are Latin; µ is shared with Greek.
+        let script = if category == Category::Letter && cp != 0xB5 { "Latin" } else { "" };
+        v.push(Entry { sub_category, ..es(cp, name, category, script) });
     }
     v
 }
@@ -922,6 +931,28 @@ mod tests {
     }
 
     #[test]
+    fn latin_signs_are_sorted_into_symbols_and_spacing_marks() {
+        let kind = |id: &str, cp: u32| {
+            let entry = entry(id, cp);
+            (entry.category, entry.sub_category)
+        };
+        assert_eq!(kind("basic-latin", 0x24), (Category::Symbol, "Currency"));
+        assert_eq!(kind("basic-latin", 0x2B), (Category::Symbol, "Math"));
+        assert_eq!(kind("basic-latin", 0x60), (Category::Mark, "Spacing"));
+        assert_eq!(kind("basic-latin", 0x21), (Category::Punctuation, ""));
+        for cp in 0xA2..=0xA5 {
+            assert_eq!(kind("latin-1", cp), (Category::Symbol, "Currency"), "U+{cp:04X}");
+        }
+        assert_eq!(kind("latin-1", 0xAC), (Category::Symbol, "Math"));
+        for cp in [0xA8, 0xAF, 0xB4, 0xB8] {
+            assert_eq!(kind("latin-1", cp), (Category::Mark, "Spacing"), "U+{cp:04X}");
+        }
+        assert_eq!(kind("latin-1", 0xB5), (Category::Letter, ""));
+        assert_eq!(kind("latin-1", 0xB6), (Category::Punctuation, ""));
+        assert_eq!(entry("latin-1", 0xE9).script, "Latin");
+    }
+
+    #[test]
     fn greek_letters_sit_on_their_own_code_points() {
         let greek = set("greek");
         assert!(greek.entries.iter().all(|entry| entry.cp != 0x3A2), "U+03A2 is unassigned");
@@ -1239,7 +1270,7 @@ mod tests {
             .find(|rune| rune.unicode == Some(0x30))
             .unwrap();
         assert!(digit.script.is_empty(), "digits are shared between scripts");
-        assert_eq!(font.count_category(Category::Mark), 112);
+        assert_eq!(font.count_category(Category::Mark), 113, "the combining marks and the spacing grave");
     }
 
     #[test]
