@@ -5195,6 +5195,34 @@ fn edit_menu_cut_copies_then_removes_the_selected_rune() {
 }
 
 #[test]
+fn sample_font_card_can_be_removed_and_brought_back() {
+    let mut ui = Ui::new();
+    assert!(hits::get("start.sample").is_some());
+    ui.click("start.sample.remove");
+    assert!(ui.app.doc.is_none(), "removing the card opens nothing");
+    assert!(!ui.app.prefs.show_sample);
+    ui.frame();
+    assert!(hits::get("start.sample").is_none(), "the card is gone");
+    assert!(hits::get("start.new").is_some());
+
+    ui.click("menu.file");
+    assert!(
+        ui.texts().iter().all(|painted| !painted.text.contains("Beispielschrift")),
+        "the File menu does not offer the sample font"
+    );
+    ui.key(Key::Escape, Modifiers::default());
+
+    ui.app.modal = Modal::Preferences;
+    ui.frame();
+    ui.click("prefs.show_sample");
+    assert!(ui.app.prefs.show_sample);
+    ui.app.modal = Modal::None;
+    ui.frame();
+    ui.click("start.sample");
+    assert!(ui.app.doc.is_some(), "the card opens the sample font again");
+}
+
+#[test]
 fn empty_states_have_explicit_copy_in_each_redesigned_view() {
     let mut ui = Ui::new();
     assert!(hits::get("start.empty").is_some(), "empty recent documents");

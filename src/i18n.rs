@@ -295,7 +295,7 @@ const DE: &[(&str, &str)] = &[
     ("Quit Runes", "Runes beenden"),
     ("New", "Neu"),
     ("New from Rune Sets…", "Neu aus Runensätzen…"),
-    ("Open Sample Font", "Beispielschrift öffnen"),
+    ("Offer the sample font on the start window", "Beispielschrift im Startfenster anbieten"),
     ("Open…", "Öffnen…"),
     ("Open", "Öffnen"),
     ("Save", "Speichern"),

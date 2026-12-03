@@ -3158,10 +3158,6 @@ impl RunesApp {
                     actions.push(Action::NewFromSets);
                     ui.close();
                 }
-                if menu_icon_item(ui, Icon::FontFile, t("Open Sample Font"), true).clicked() {
-                    actions.push(Action::NewSample);
-                    ui.close();
-                }
                 ui.separator();
                 if menu_icon_item(ui, Icon::Folder, t("Open…\tCtrl+O"), true).clicked() {
                     actions.push(Action::OpenDialog);

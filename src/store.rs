@@ -41,6 +41,10 @@ pub struct Preferences {
     pub recent: Vec<RecentDoc>,
     #[serde(default = "default_true")]
     pub show_start_window: bool,
+    /// Whether the start window offers the sample font. The user can remove
+    /// its card and bring it back in the preferences.
+    #[serde(default = "default_true")]
+    pub show_sample: bool,
     #[serde(default = "default_node_size")]
     pub node_size: f32,
     /// Interface language. German is the default.
@@ -78,6 +82,7 @@ impl Default for Preferences {
         Self {
             recent: Vec::new(),
             show_start_window: true,
+            show_sample: true,
             node_size: 1.0,
             language: crate::i18n::Lang::De,
             appearance: crate::theme::Appearance::Light,

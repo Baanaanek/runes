@@ -338,6 +338,14 @@ pub fn show(app: &mut RunesApp, ctx: &egui::Context) {
                         app.prefs.show_start_window = show;
                         changed = true;
                     }
+                    let mut sample = app.prefs.show_sample;
+                    let sample_box =
+                        widgets::checkbox(ui, &mut sample, t("Offer the sample font on the start window"));
+                    crate::ui::hits::record(ui, "prefs.show_sample", sample_box.rect);
+                    if sample_box.changed() {
+                        app.prefs.show_sample = sample;
+                        changed = true;
+                    }
                     ui.add_space(theme::space::LG);
                     ui.horizontal(|ui| {
                         widgets::field_label(ui, t("Node size"));
