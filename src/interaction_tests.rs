@@ -623,6 +623,7 @@ impl Ui {
             Tool::Pencil,
             Tool::Rectangle,
             Tool::Ellipse,
+            Tool::Corner,
             Tool::Rotate,
             Tool::Scale,
             Tool::Anchor,

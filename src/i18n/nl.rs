@@ -481,8 +481,8 @@ pub const NL: &[(&str, &str)] = &[
     ("Intersect", "Doorsnede"),
     ("Exclude", "Uitsluiten"),
     (
-        "Merge the frontmost selected path with the paths it overlaps",
-        "Voegt het voorste geselecteerde pad samen met de paden die het overlapt",
+        "Merge all selected paths into one shape",
+        "Voegt alle geselecteerde paden samen tot één vorm, ook paden die elkaar niet raken",
     ),
     (
         "Cut the frontmost selected path out of the paths beneath it",
@@ -1323,6 +1323,9 @@ pub const NL: &[(&str, &str)] = &[
         "Rondt de geselecteerde hoeken af, of alle hoeken",
     ),
     ("Round corners", "Hoeken afronden"),
+    ("Round Corners", "Hoeken afronden"),
+    ("Drag from a corner node to round it.", "Sleep vanaf een hoekpunt om het af te ronden."),
+    ("Only corner nodes can be rounded.", "Alleen hoekpunten kunnen worden afgerond."),
     (
         "Removes nodes; the outline may move by this distance",
         "Verwijdert knooppunten; de omtrek mag maximaal deze afstand verschuiven",

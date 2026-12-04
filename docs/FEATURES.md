@@ -102,10 +102,15 @@ Anwendung (Hilfe → Handbuch).
 - Metrik-Canvas mit Grundlinie, Ascender, Cap Height, x-Height, Descender,
   Seitenabständen, Raster, Hilfslinien und Zoom/Pan.
 - Werkzeuge: Auswahl (Knoten, Griffe, Rahmenauswahl), Stift, Bleistift,
-  Rechteck/Ellipse, Drehen, Skalieren, Messen, Zoom, Hand. Ein Rechtsklick
+  Rechteck/Ellipse, Ecken runden, Drehen, Skalieren, Messen, Zoom, Hand. Ein Rechtsklick
   auf ein Werkzeug öffnet verwandte Alternativen (Stift ↔ Bleistift,
   Rechteck ↔ Ellipse, Auswahl ↔ Messen, Drehen ↔ Skalieren, Zoom ↔ Hand);
   die Auswahl wird gegen das angeklickte Werkzeug geprüft.
+- Ecken runden (Werkzeug in der Werkzeugleiste, Taste C): auf einen Eckpunkt
+  drücken und wegziehen; die gezogene Strecke ist der Radius und wird am
+  Zeiger angezeigt. Ist der Punkt ausgewählt, werden alle ausgewählten Ecken
+  gleich gerundet. Jede Ecke wird zu zwei glatten Punkten mit Bogen, der Zug
+  ist ein Undo-Schritt; glatte Punkte bleiben unverändert.
 - Knoten- und Griffbearbeitung, glatte und eckige Knoten, Richtungspfeil,
   Anker, Nudge per Pfeiltasten (Shift ×10, Ctrl ×100).
 - Ebenen: Masterebenen, Backup-Ebenen anlegen/entfernen, Ebenenwechsel.
@@ -196,7 +201,13 @@ Anwendung (Hilfe → Handbuch).
   und der wirkende Pfad wird gestrichelt umrandet. Das Ergebnis
   besteht aus normalen, voll ausgewählten Pfaden – eine Kontur je Ergebnisform,
   Löcher bleiben als gegenläufig gewundene Konturen erhalten – und lässt sich
-  wie jeder andere Pfad bearbeiten. Überlappt der vorderste Pfad nichts, bleibt
+  wie jeder andere Pfad bearbeiten. Das Ergebnis behält die Kurven der
+  ursprünglichen Konturen: Bögen bleiben Bézierkurven mit ihren glatten
+  Punkten, neue Eckpunkte entstehen nur dort, wo sich Konturen kreuzen.
+  Vereinigen fasst alle ausgewählten Pfade zusammen, auch solche, die sich
+  nicht berühren: überlappende werden zu einer Kontur, die übrigen bleiben, wie
+  sie gezeichnet sind, und alles ist danach ausgewählt. Überlappt bei den
+  anderen Operationen der vorderste Pfad nichts, bleibt
   alles unverändert und ein Hinweis nennt den Grund; Subtrahieren entfernt nur die
   tatsächliche Überlappung; ein leeres Subtraktionsergebnis wird als Toast
   gemeldet. Ohne mindestens zwei geschlossene Pfade sind die Aktionen

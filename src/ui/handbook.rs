@@ -172,6 +172,11 @@ const RUNES_HANDBOOK: &[HandbookStep] = &[
     ),
     step(
         "Drawing",
+        "Round corners on the canvas",
+        "The Round Corners tool (C) rounds a corner on the canvas: press on a corner node and drag away from it; the distance you drag is the radius, shown next to the pointer while you drag. If the node is selected, every selected corner is rounded with the same radius. Each corner becomes two smooth nodes joined by an arc, and the whole drag is one undo step. Smooth nodes and the end nodes of open paths stay as they are. The Round corners filter in the Inspector does the same with a typed radius, for many runes at once.",
+    ),
+    step(
+        "Drawing",
         "Rotate and scale",
         "Rotate (T) and Scale (S) transform the selected outlines around the canvas pivot. Drag to rotate or scale; the Inspector shows the live values. With nothing selected the tool affects the whole active layer, anchors included. Transformations are one undo step per drag, and components keep their link to the base rune.",
     ),
@@ -245,7 +250,7 @@ const RUNES_HANDBOOK: &[HandbookStep] = &[
     step(
         "Paths and shapes",
         "Combine shapes with boolean operations",
-        "The Inspector's Path Operations and the Path menu offer Union, Subtract, Intersect and Exclude for selected closed paths. The frontmost selected path, the one drawn last, acts on the others; contours it does not reach, like the dot of an i, keep their nodes and curves. Resting the pointer on an operation previews its result on the canvas and outlines the acting path with a dashed line. The result consists of ordinary, fully selected paths, with counters kept as oppositely wound contours, so you can keep editing it. With fewer than two closed paths the buttons are disabled and say why. When the frontmost path overlaps none of the others nothing changes and a note says so; a subtraction that removes everything reports an empty result instead of silently doing nothing.",
+        "The Inspector's Path Operations and the Path menu offer Union, Subtract, Intersect and Exclude for selected closed paths. The frontmost selected path, the one drawn last, acts on the others; contours it does not reach, like the dot of an i, keep their nodes and curves. Resting the pointer on an operation previews its result on the canvas and outlines the acting path with a dashed line. The result keeps the curves of the original outlines, with a corner node only where outlines cross, and consists of ordinary, fully selected paths, with counters kept as oppositely wound contours, so you can keep editing it. With fewer than two closed paths the buttons are disabled and say why. Union merges all selected paths, also paths that do not touch: overlapping ones become one outline, the others stay as drawn. For the other operations, when the frontmost path overlaps none of the others nothing changes and a note says so; a subtraction that removes everything reports an empty result instead of silently doing nothing.",
     ),
     step(
         "Paths and shapes",
@@ -416,7 +421,7 @@ const RUNES_HANDBOOK: &[HandbookStep] = &[
     step(
         "Reference",
         "Keyboard shortcuts",
-        "Tools: V Select, P Pen, B Pencil, R Rectangle, O Ellipse, T Rotate, S Scale, A Anchor, G Guides, M Measure, Z Zoom, H Hand. File: Ctrl+N, Ctrl+O, Ctrl+S, Ctrl+Shift+S, Ctrl+Shift+W to close the document. Edit: Ctrl+Z, Ctrl+Shift+Z or Ctrl+Y, Ctrl+A, Ctrl+X / Ctrl+C / Ctrl+V, Ctrl+D, Delete/Backspace. Rune: Ctrl+Shift+D builds from components. View: Ctrl+1, Ctrl+Tab / Ctrl+Shift+Tab, Ctrl+W, Ctrl++ / Ctrl+- / Ctrl+0, Ctrl+K, Ctrl+L, Ctrl+I, Ctrl+Shift+T for the Text Preview. Help → Keyboard Shortcuts shows the list, including the keys that change a drag.",
+        "Tools: V Select, P Pen, B Pencil, R Rectangle, O Ellipse, C Round Corners, T Rotate, S Scale, A Anchor, G Guides, M Measure, Z Zoom, H Hand. File: Ctrl+N, Ctrl+O, Ctrl+S, Ctrl+Shift+S, Ctrl+Shift+W to close the document. Edit: Ctrl+Z, Ctrl+Shift+Z or Ctrl+Y, Ctrl+A, Ctrl+X / Ctrl+C / Ctrl+V, Ctrl+D, Delete/Backspace. Rune: Ctrl+Shift+D builds from components. View: Ctrl+1, Ctrl+Tab / Ctrl+Shift+Tab, Ctrl+W, Ctrl++ / Ctrl+- / Ctrl+0, Ctrl+K, Ctrl+L, Ctrl+I, Ctrl+Shift+T for the Text Preview. Help → Keyboard Shortcuts shows the list, including the keys that change a drag.",
     ),
     step(
         "Reference",
@@ -459,7 +464,7 @@ const LITE_HANDBOOK: &[HandbookStep] = &[
     step(
         "Drawing",
         "Draw, select and delete",
-        "All drawing tools are available: Select, Pen, Pencil, Rectangle, Ellipse, Rotate, Scale, Anchor, Guides, Measure, Zoom and Hand. Select nodes with a click or marquee, move them by dragging or with the arrow keys, and delete them with Delete, Backspace or Ctrl+X. Deleting a selected anchor uses the same keys. The pencil shows its nodes and connecting line live while you draw.",
+        "All drawing tools are available: Select, Pen, Pencil, Rectangle, Ellipse, Round Corners, Rotate, Scale, Anchor, Guides, Measure, Zoom and Hand. Select nodes with a click or marquee, move them by dragging or with the arrow keys, and delete them with Delete, Backspace or Ctrl+X. Deleting a selected anchor uses the same keys. The pencil shows its nodes and connecting line live while you draw.",
     ),
     step(
         "Drawing",

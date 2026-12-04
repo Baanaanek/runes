@@ -11,11 +11,13 @@ Version 0.12.0 · MIT-Lizenz · Oberfläche auf Deutsch, Englisch und Niederlän
 ## Funktionen
 
 **Zeichnen**
-- Stift, Bleistift, Rechteck, Ellipse, Drehen, Skalieren, Anker, Hilfslinien,
+- Stift, Bleistift, Rechteck, Ellipse, Ecken runden, Drehen, Skalieren, Anker, Hilfslinien,
   Messen, Zoom und Hand; glatte und eckige Knoten, Nudge per Pfeiltasten.
 - Pfadoperationen: Vereinigen, Subtrahieren, Schnittmenge, Ausschluss,
   Überlappungen entfernen, Kurve anpassen, Extrempunkte, Startpunkt setzen,
-  Richtung umkehren und korrigieren.
+  Richtung umkehren und korrigieren. Die Ergebnisse behalten ihre Kurven,
+  neue Eckpunkte entstehen nur an Schnittstellen; Vereinigen fasst auch Pfade
+  zusammen, die sich nicht berühren.
 - Umrissfilter im Inspector: Versatz, Ecken runden, Vereinfachen, Neigen und
   Strich. Dazu Position, Größe, Drehen, Spiegeln, Ausrichten und Runden der
   Auswahl.

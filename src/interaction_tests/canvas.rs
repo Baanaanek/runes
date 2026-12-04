@@ -873,3 +873,54 @@ fn parallel_handles_of_selected_nodes_turn_the_same_way() {
     );
     assert!(same_direction(now, after.nodes[0].hout), "the handles stay parallel");
 }
+
+#[test]
+fn the_corner_tool_rounds_the_corner_it_is_dragged_from() {
+    let mut ui = Ui::new();
+    ui.open_demo();
+    ui.open_edit("A");
+    ui.app.editor.snap = false;
+    ui.click("Ecken runden (C)");
+    assert_eq!(ui.app.editor.tool, Tool::Corner);
+    ui.key(Key::V, Modifiers::default());
+    ui.key(Key::C, Modifiers::default());
+    assert_eq!(ui.app.editor.tool, Tool::Corner, "C picks the corner tool");
+
+    let before = path_of(&ui, 0);
+    assert!(!before.nodes[0].smooth, "the demo A starts with a corner");
+    let corner = before.nodes[0].pos;
+    let (_, view) = ui.canvas_view();
+    let screen = view.to_screen(corner);
+    ui.drag(screen, screen + Vec2::new(30.0, 0.0), Modifiers::default());
+
+    let after = path_of(&ui, 0);
+    assert_eq!(after.nodes.len(), before.nodes.len() + 1, "one corner became two nodes");
+    assert!(after.nodes[0].smooth && after.nodes[1].smooth);
+    assert!(
+        after.nodes.iter().all(|node| node.pos != corner),
+        "the sharp corner is gone"
+    );
+    let radius = 30.0 / view.scale as f64;
+    assert!(
+        (after.nodes[1].pos.dist(corner) - radius).abs() < 2.0,
+        "the drag sets the radius"
+    );
+    assert!(ui.app.editor.current().unwrap().selection.is_empty());
+
+    ui.key(Key::Z, command());
+    assert_eq!(path_of(&ui, 0), before, "one undo step");
+}
+
+#[test]
+fn the_corner_tool_does_nothing_away_from_nodes() {
+    let mut ui = Ui::new();
+    ui.open_demo();
+    ui.open_edit("A");
+    ui.key(Key::C, Modifiers::default());
+    let before = ui.layer().clone();
+    let (_, view) = ui.canvas_view();
+    // Empty canvas: nothing to round.
+    let empty = view.to_screen(crate::model::P::new(-400.0, -400.0));
+    ui.drag(empty, empty + Vec2::new(30.0, 0.0), Modifiers::default());
+    assert_eq!(ui.layer(), &before);
+}

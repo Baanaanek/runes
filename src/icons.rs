@@ -66,6 +66,7 @@ icon_table! {
     Hand => "hand", '\u{e1d7}';
     Zoom => "zoom-in", '\u{e1b6}';
     Ruler => "ruler", '\u{e14b}';
+    RoundCorner => "square-round-corner", '\u{e648}';
     Undo => "undo-2", '\u{e2a1}';
     Redo => "redo-2", '\u{e2a0}';
     Grid => "layout-grid", '\u{e0ff}';
@@ -378,12 +379,13 @@ mod tests {
             Tool::Scale,
             Tool::Anchor,
             Tool::Guides,
+            Tool::Corner,
         ];
         let mut glyphs = std::collections::HashSet::new();
         for tool in tools {
             assert!(glyphs.insert(tool.icon().glyph()), "{tool:?} reuses an icon");
         }
-        assert_eq!(glyphs.len(), 12);
+        assert_eq!(glyphs.len(), 13);
         assert_eq!(Tool::Select.icon(), Icon::Cursor);
         assert_eq!(Tool::Hand.icon(), Icon::Hand);
         assert_eq!(Tool::Measure.icon(), Icon::Ruler);
