@@ -82,6 +82,14 @@ pub(super) fn show(app: &mut RunesApp, ctx: &egui::Context) {
                 app.prefs.show_sample = sample;
                 changed = true;
             }
+            let mut updates = app.prefs.check_for_updates;
+            let updates_box =
+                widgets::checkbox(ui, &mut updates, t("Check for updates when Runes starts"));
+            crate::ui::hits::record(ui, "prefs.check_for_updates", updates_box.rect);
+            if updates_box.changed() {
+                app.prefs.check_for_updates = updates;
+                changed = true;
+            }
             ui.add_space(theme::space::LG);
             ui.horizontal(|ui| {
                 widgets::field_label(ui, t("Node size"));

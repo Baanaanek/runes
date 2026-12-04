@@ -398,6 +398,22 @@ impl RunesApp {
                 }));
             }
             Action::About => self.modal = Modal::About,
+            Action::CheckForUpdates => {
+                self.updater.check(ctx, false);
+                self.modal = Modal::Updates;
+            }
+            Action::DownloadUpdate => {
+                if let crate::update::Status::Available(release) = self.updater.status() {
+                    if crate::update::installs_itself() && release.installer.is_some() {
+                        self.updater.download(ctx, release);
+                    } else {
+                        ctx.open_url(egui::OpenUrl::new_tab(release.page));
+                    }
+                }
+            }
+            Action::InstallUpdate(path) => {
+                self.request_pending(PendingAction::InstallUpdate(path), ctx)
+            }
             Action::Shortcuts => self.modal = Modal::Shortcuts,
             Action::NextTab => {
                 if !self.editor.tabs.is_empty() {

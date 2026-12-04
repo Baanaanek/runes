@@ -34,6 +34,7 @@ pub mod theme;
 pub mod ufo;
 pub mod ui;
 pub mod units;
+pub mod update;
 
 #[cfg(test)]
 mod interaction_tests;

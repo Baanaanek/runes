@@ -6,7 +6,10 @@ use super::*;
 /// Asks what to do with unsaved changes before they would be lost.
 pub(super) fn unsaved_changes(app: &mut RunesApp, ctx: &egui::Context) {
     let opening = matches!(app.pending_action, Some(PendingAction::Open(_)));
-    let quitting = matches!(app.pending_action, Some(PendingAction::Quit));
+    let quitting = matches!(
+        app.pending_action,
+        Some(PendingAction::Quit | PendingAction::InstallUpdate(_))
+    );
     let mut window_open = true;
     let mut save_first = false;
     let mut discard = false;

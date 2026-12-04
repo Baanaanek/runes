@@ -34,6 +34,10 @@ impl RunesApp {
                     actions.push(Action::About);
                     ui.close();
                 }
+                if menu_icon_item(ui, Icon::Import, t("Check for Updates…"), true).clicked() {
+                    actions.push(Action::CheckForUpdates);
+                    ui.close();
+                }
                 if menu_icon_item(ui, Icon::Settings, t("Preferences…"), true).clicked() {
                     actions.push(Action::Preferences);
                     ui.close();
@@ -553,6 +557,10 @@ impl RunesApp {
                 }
                 if menu_icon_item(ui, Icon::Keyboard, t("Keyboard Shortcuts"), true).clicked() {
                     actions.push(Action::Shortcuts);
+                    ui.close();
+                }
+                if menu_icon_item(ui, Icon::Import, t("Check for Updates…"), true).clicked() {
+                    actions.push(Action::CheckForUpdates);
                     ui.close();
                 }
                 if menu_icon_item(ui, Icon::Info, t("About Runes"), true).clicked() {

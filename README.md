@@ -1,225 +1,241 @@
 # Runes
 
-Runes ist ein Font-Editor für Windows, geschrieben in Rust: Runen (Glyphen)
-zeichnen, sperren und kernen, Master und variable Schriften aufbauen und als
-TrueType, OpenType CFF, WOFF2, WOFF, UFO oder SVG exportieren.
+[![build](https://github.com/Baanaanek/runes/actions/workflows/build.yml/badge.svg)](https://github.com/Baanaanek/runes/actions/workflows/build.yml)
+[![release](https://img.shields.io/github/v/release/Baanaanek/runes)](https://github.com/Baanaanek/runes/releases/latest)
+[![license: MIT](https://img.shields.io/badge/license-MIT-green.svg)](LICENSE)
 
-![Font-Ansicht von Runes mit der Beispielschrift Runes Grotesk](docs/screenshot-font-view.png)
+**Runes is a free, open-source font editor written in Rust.** Draw glyphs
+(Runes calls them *runes*), space and kern them, build masters and variable
+fonts, and export TrueType, OpenType CFF, WOFF2, WOFF, UFO or SVG.
 
-Version 0.13.0 · MIT-Lizenz · Oberfläche auf Deutsch, Englisch und Niederländisch
+[Deutsch](README.de.md) · [Download](https://github.com/Baanaanek/runes/releases/latest) · [All features](docs/FEATURES.md)
 
-## Funktionen
+![The font view of Runes with the sample typeface Runes Grotesk](docs/screenshots/font-view.png)
 
-**Zeichnen**
-- Stift, Bleistift, Rechteck, Ellipse, Ecken runden, Drehen, Skalieren, Anker, Hilfslinien,
-  Messen, Zoom und Hand; glatte und eckige Knoten, Nudge per Pfeiltasten.
-- Pfadoperationen: Vereinigen, Subtrahieren, Schnittmenge, Ausschluss,
-  Überlappungen entfernen, Kurve anpassen, Extrempunkte, Startpunkt setzen,
-  Richtung umkehren und korrigieren. Die Ergebnisse behalten ihre Kurven,
-  neue Eckpunkte entstehen nur an Schnittstellen; Vereinigen fasst auch Pfade
-  zusammen, die sich nicht berühren.
-- Umrissfilter im Inspector: Versatz, Ecken runden, Vereinfachen, Neigen und
-  Strich. Dazu Position, Größe, Drehen, Spiegeln, Ausrichten und Runden der
-  Auswahl.
-- Masken, Hintergrundbilder, Kontextmenü per Rechtsklick und eine
-  Zwischenablage für Umrisse und ganze Runen, auch zwischen zwei Fenstern.
+Version 1.0.0 · Windows (Linux builds, not yet officially supported) ·
+Interface in German, English and Dutch
 
-**Komponenten**
-- Komponenten aus einer Auswahl anlegen, im Inspector suchen und platzieren,
-  auflösen; Smart-, Kappen- und Ecken-Komponenten, die an Ankern hängen.
-- „Aus Komponenten bauen“ (Strg+Umschalt+D) setzt Buchstaben mit Akzenten,
-  Auslassungspunkte, Anführungszeichen und Guillemets aus ihren Teilen
-  zusammen.
+## Features
 
-**Metriken & Kerning**
-- Breite, Seitenabstände und vertikale Metriken direkt auf der Zeichenfläche
-  ziehen; Metrik-Schlüssel wie `=H+20`.
-- Kerning-Fenster mit Gruppen, Ausnahmen und Vorschau in echter Größe.
-- Einheiten pro Em ändern skaliert die ganze Schrift mit.
+**Drawing**
+- Pen, pencil, rectangle, ellipse, round corners, rotate, scale, anchors,
+  guides, measure, zoom and hand tools; smooth and corner nodes, arrow-key
+  nudging.
+- Path operations: union, subtract, intersect, exclude, remove overlap, fit
+  curve, add extremes, set start point, reverse and correct direction.
+  Results keep their curves.
+- Outline filters: offset, round corners, simplify, slant and stroke; plus
+  position, size, rotate, flip, align and round for any selection.
+- Masks, background images, a right-click context menu and a clipboard for
+  outlines and whole glyphs, also between windows.
 
-**Master & variable Schriften**
-- Master anlegen, duplizieren, sortieren und interpolieren; eigene Achsen und
-  benannte Instanzen.
-- Zwischen- und Alternativebenen (Brace/Bracket) für einzelne Runen.
-- Export als variable TrueType-Schrift, als einzelner Schnitt oder als ganze
-  Familie.
+**Components**
+- Create components from a selection, search and place them, decompose them;
+  smart, cap and corner components that attach to anchors.
+- *Build from Components* (Ctrl+Shift+D) assembles accented letters,
+  ellipses, quotes and guillemets from their parts.
 
-**Prüfen & Vorschau**
-- Textvorschau (Strg+Umschalt+T) mit Umbruch, Kerning und jeder Stelle im
-  Designraum.
-- „Schrift prüfen“ findet offene, doppelte und falsch laufende Konturen,
-  fehlende Extrempunkte, unpassende Master, kaputte Komponenten, Fehler im
-  Feature-Code und mehr; vieles lässt sich mit einem Klick beheben.
-- Font-Ansicht mit Suche nach Name, Unicode oder Zeichen und Filtern nach
-  Kategorie, Schriftsystem, Status und Tag.
+**Metrics & kerning**
+- Drag width, sidebearings and vertical metrics right on the canvas; metric
+  keys such as `=H+20`.
+- Kerning window with groups, exceptions, a font-wide default value and a
+  real-size preview; a ligature builder (Ctrl+L).
+- Changing units per em scales the whole font.
 
-**Import & Export**
-- Feature-Code für `GSUB` und `GPOS`; Kerning, Marken-Anker, Ligaturen und
-  Features aus Namen wie `a.ss01` erzeugt der Export selbst.
-- Manuelles TrueType-Hinting und Farbschriften mit `COLR`/`CPAL`.
-- Import von OpenType (samt Kerning), UFO, Designspace und Glyphs-Quelldateien
-  (`.glyphs`, `.glyphspackage`, Glyphs 2 und 3); Python-Plug-ins.
+**Masters & variable fonts**
+- Add, duplicate, reorder and interpolate masters; custom axes and named
+  instances.
+- Intermediate and alternate (brace/bracket) layers for single glyphs.
+- Export a variable TrueType font, a single style or a whole family.
 
-**Oberfläche**
-- Helle und dunkle Darstellung oder „Wie das System“; Deutsch, Englisch und Niederländisch.
-- **Runes Lite**: dieselbe Anwendung mit ausgeblendeten Produktionsfunktionen,
-  für den täglichen Zeichen- und Metrik-Ablauf.
-- Eingebautes Handbuch (Hilfe → Handbuch) mit getrennten Anleitungen für
-  Runes und Runes Lite.
-- „Fenster → Verlauf“ listet jeden Schritt mit Namen; ein Klick springt zu
-  jedem früheren Stand.
-- Wiederherstellung ungespeicherter Arbeit nach einem Absturz.
+**Proofing**
+- Text preview (Ctrl+Shift+T) with line wrapping, kerning, ligatures, a
+  waterfall and any location in the design space.
+- *Check Font* finds open, duplicate and wrongly oriented contours, missing
+  extremes, incompatible masters, broken components, feature-code errors and
+  more; many issues are fixed with one click.
+- Search the font view by name, Unicode value or character, and filter by
+  category, script, status and tag.
 
-![Edit-Ansicht in dunkler Darstellung mit Knoten, Metriken und Inspector](docs/screenshot-edit-view-dark.png)
+**Import & export**
+- Feature code for `GSUB` and `GPOS`; kerning, mark anchors, ligatures and
+  features from names like `a.ss01` are generated on export.
+- Manual TrueType hinting and color fonts with `COLR`/`CPAL`.
+- Import OpenType (including kerning), UFO, designspace and Glyphs sources
+  (`.glyphs`, `.glyphspackage`, versions 2 and 3); Python plug-ins.
 
-Alle Funktionen im Detail: [docs/FEATURES.md](docs/FEATURES.md).
+**Interface**
+- Follows the light or dark mode of your system by default, or stays light
+  or dark.
+- **Runes Lite**: the same app with production features hidden, for everyday
+  drawing and spacing.
+- Built-in, searchable handbook (Help → Handbook) with separate guides for
+  Runes and Runes Lite.
+- A history window lists every step by name; click to jump back to any
+  earlier state.
+- Recovery of unsaved work after a crash.
+- Built-in updates: *Check for Updates…* downloads and installs new releases.
 
-## Installation
+## Screenshots
+
+| | |
+|---|---|
+| ![Edit view with nodes, metric lines and the inspector](docs/screenshots/edit-view.png) | ![Start screen with the sample font](docs/screenshots/start.png) |
+| Edit view | Start screen |
+| ![Kerning pairs with a large preview](docs/screenshots/kerning.png) | ![Kerning groups built by drag and drop](docs/screenshots/kerning-groups.png) |
+| Kerning pairs | Kerning groups |
+| ![Ligature builder](docs/screenshots/ligatures.png) | ![Interpolating a new master between Regular and Bold](docs/screenshots/interpolation.png) |
+| Ligatures | Interpolation |
+| ![Axes and named instances of a variable font](docs/screenshots/variable.png) | ![The built-in, searchable handbook](docs/screenshots/handbook.png) |
+| Variable fonts | Handbook |
+
+The same font view in the light appearance:
+[docs/screenshots/font-view-light.png](docs/screenshots/font-view-light.png).
+
+## Install
 
 ### Windows
 
-Installationsdateien liegen unter
-[Releases](https://github.com/Baanaanek/runes/releases). Der Installer
-`Runes-Setup-<Version>.exe` richtet Runes pro Benutzer ein; eine neuere
-Version aktualisiert eine bestehende Installation an derselben Stelle.
+Download `Runes-Setup-<version>.exe` from the
+[releases page](https://github.com/Baanaanek/runes/releases/latest). The
+installer runs per user and needs no administrator rights; a newer version
+updates an existing installation in place.
 
-### Aus dem Quelltext bauen
+The interface starts in German. Switch to English or Dutch in the
+preferences.
 
-Voraussetzung ist Rust 1.82 oder neuer (`rust-version` in `Cargo.toml`).
+**Updates.** Runes looks for a new release when it starts and says so when
+one is out. *Runes → Check for Updates…* downloads the new installer, closes
+Runes (asking about unsaved changes first), updates the installation in place
+and starts Runes again. The check at launch can be turned off in the
+preferences. On other systems the release page opens instead.
 
-```bash
-cargo build --release   # target/release/runes(.exe)
+### Build from source
+
+You need Rust 1.82 or newer.
+
+```
+cargo build --release
 ```
 
-Der Windows-Installer ist für x64 und entsteht mit Inno Setup 6. Das Ziel
-steht ausdrücklich dabei, damit auch ein ARM64-Rechner eine x64-Datei baut:
+The binary is `target/release/runes` (`runes.exe` on Windows). Run
+`runes <file>` to open a project, font, UFO or Glyphs file directly; files can
+also be dropped on the window. A sample project lives in
+[docs/examples/specimen.runes](docs/examples/specimen.runes).
 
-```bat
+**Windows installer.** Requires [Inno Setup 6](https://jrsoftware.org/isinfo.php).
+The target is given explicitly so that an ARM64 machine still builds the x64
+binary the installer expects:
+
+```
 cargo build --release --target x86_64-pc-windows-msvc
 "%LOCALAPPDATA%\Programs\Inno Setup 6\ISCC.exe" installer\runes.iss
 ```
 
-Das erzeugt `dist/Runes-Setup-<Version>.exe`.
+This writes `dist/Runes-Setup-<version>.exe`.
 
-### Debian/Ubuntu
+**Linux (Debian/Ubuntu).** Runes builds and runs on Linux, but Linux is not
+yet an officially supported desktop target.
 
-Runes baut unter Linux, Linux ist aber noch kein offiziell unterstütztes
-Desktop-Ziel.
-
-```bash
+```
 sudo apt install build-essential pkg-config libgtk-3-dev libxkbcommon-dev \
   libxcb-render0-dev libxcb-shape0-dev libxcb-xfixes0-dev libx11-dev \
   libxrandr-dev libxi-dev libwayland-dev libgl1-mesa-dev
 bash installer/build-debian.sh
 ```
 
-Das Skript packt Binärdatei, `installer/runes.desktop`, README und Lizenz als
-`dist/runes-<Version>-linux-x86_64.tar.gz`.
+This packs the binary, a `.desktop` file, the README and the licenses into
+`dist/runes-<version>-linux-x86_64.tar.gz`.
 
-## Erste Schritte
+## Getting started
 
-1. Runes starten. Im Startfenster legt „Neues Dokument“ eine Schrift mit
-   Basic Latin an; „Neu aus Runensätzen…“ lässt die Zeichen vorher wählen.
-   „Erste Schritte“ öffnet das Handbuch.
-2. Ein Doppelklick auf eine Rune öffnet sie in der Edit-Ansicht. Mit dem
-   Stift (P) zeichnen, mit der Auswahl (V) Knoten verschieben.
-3. Breite und Seitenabstände im Inspector oder an den Metrikkanten ändern;
-   Strg+K öffnet das Kerning.
-4. Text in der Textvorschau (Strg+Umschalt+T) prüfen und unter „Fenster →
-   Schrift prüfen“ nach Problemen suchen.
-5. Mit Strg+S als `.runes`-Projekt speichern, mit „Datei → Als OpenType
-   exportieren…“ eine Schrift schreiben.
+1. Start Runes. On the start screen, *New Document* creates a font with Basic
+   Latin; *New from Rune Sets…* lets you pick the characters first.
+   *Getting Started* opens the handbook.
+2. Double-click a glyph to open it in the edit view. Draw with the pen (P),
+   move nodes with the select tool (V).
+3. Change width and sidebearings in the inspector or by dragging the metric
+   lines; Ctrl+K opens kerning.
+4. Test your text in the text preview (Ctrl+Shift+T) and look for problems
+   under Window → Check Font.
+5. Save as a `.runes` project with Ctrl+S, and write a font with
+   File → Export as OpenType….
 
-`runes <Datei>` öffnet ein Projekt, eine Schrift, ein UFO oder eine
-Glyphs-Datei direkt beim Start; Dateien lassen sich auch auf das Fenster ziehen. Ein Beispielprojekt
-liegt unter [docs/examples/specimen.runes](docs/examples/specimen.runes).
+The full shortcut list is under Help → Keyboard Shortcuts.
 
-## Tastenkürzel
+## File formats
 
-| Aktion | Kürzel |
-|---|---|
-| Neu / Öffnen / Speichern / Speichern unter | Strg+N / Strg+O / Strg+S / Strg+Umschalt+S |
-| Rückgängig / Wiederholen | Strg+Z / Strg+Umschalt+Z oder Strg+Y |
-| Ausschneiden / Kopieren / Einfügen / Duplizieren | Strg+X / Strg+C / Strg+V / Strg+D |
-| Alles auswählen / Löschen | Strg+A / Entf |
-| Aus Komponenten bauen | Strg+Umschalt+D |
-| Font-Info / Kerning / Textvorschau | Strg+I / Strg+K / Strg+Umschalt+T |
-| Font-Ansicht / nächster Tab / Tab schließen | Strg+1 / Strg+Tab / Strg+W |
-| Zoom / Einpassen | Strg++ / Strg+- / Strg+0 |
-| Werkzeuge | V · P · B · R · O · T · S · A · G · M · Z · H |
-| Knoten verschieben | Pfeiltasten (Umschalt ×10, Strg ×100) |
-
-Die vollständige Liste steht unter Hilfe → Tastenkürzel.
-
-## Dateiformate
-
-| Format | Öffnen / Import | Export |
+| Format | Open / import | Export |
 |---|---|---|
-| `.runes` (Projekt, JSON) | ja | Speichern |
-| OpenType `.otf` / `.ttf` | als neues Dokument, samt Kerning | statisch (CFF oder TrueType), variabel (TrueType) |
-| TrueType Collection `.ttc` | als neues Dokument | – |
-| WOFF2 / WOFF | – | ja |
-| UFO 3 | ja | ein Paket pro Master |
-| `.designspace` | ja | mit dem UFO-Export mehrerer Master |
-| Glyphs `.glyphs` / `.glyphspackage` (2 und 3) | als neues Dokument | – |
-| SVG | – | einzelne Rune |
+| `.runes` (project, JSON) | yes | save |
+| OpenType `.otf` / `.ttf` | as a new document, with kerning | static (CFF or TrueType), variable (TrueType) |
+| TrueType Collection `.ttc` | as a new document | – |
+| WOFF2 / WOFF | – | yes |
+| UFO 3 | yes | one package per master |
+| `.designspace` | yes | with the UFO export of several masters |
+| Glyphs `.glyphs` / `.glyphspackage` (2 and 3) | as a new document | – |
+| SVG | – | single glyph |
 
-Runes Lite exportiert OpenType CFF und blendet UFO und den Glyphs-Import aus.
-Das Projektformat beschreibt [docs/RUNES-FORMAT.md](docs/RUNES-FORMAT.md).
+Imported files always open as unsaved documents, so saving never overwrites
+the source. The project format is documented in
+[docs/RUNES-FORMAT.md](docs/RUNES-FORMAT.md).
 
-## Projektstruktur
+## Project layout
 
 ```
-src/model.rs        Datenmodell: Schrift, Master, Rune, Ebene, Pfad
-src/document.rs     Offenes Dokument, Rückgängig/Wiederholen, Datei-I/O
-src/designspace.rs  Designraum, Interpolation, Zwischen- und Alternativebenen
-src/edits.rs        Bearbeitungen des Inspectors
-src/filters.rs      Umrissfilter
-src/check.rs        Schriftprüfung und Reparaturen
-src/opentype/       OpenType-Export: Tabellen, CFF, Variationen, Features
-src/fontimport.rs   OpenType-Import
-src/ufo/            UFO- und Designspace-Austausch
-src/glyphs/         Import von Glyphs-Quelldateien
-src/ui/             Startfenster, Font-Ansicht, Edit-Ansicht, Inspector,
-                    Dialoge, Handbuch
-src/i18n.rs         Übersetzungen (Deutsch ist Standard)
-crates/webfont/     WOFF- und WOFF2-Verpackung
+src/model/          data model: font, master, glyph, layer, path
+src/document/       open document, undo/redo, file I/O
+src/designspace.rs  design space, interpolation, intermediate/alternate layers
+src/check.rs        font checks and fixes
+src/opentype/       OpenType export: tables, CFF, variations, features
+src/fontimport.rs   OpenType import
+src/ufo/            UFO and designspace exchange
+src/glyphs/         import of Glyphs source files
+src/ui/             start screen, font view, edit view, inspector, dialogs,
+                    handbook
+src/i18n/           translations (English strings are the keys)
+crates/webfont/     WOFF and WOFF2 wrapping
+tools/icons/        builds the embedded Lucide icon subset
 ```
 
-## Mitwirken und Tests
+## Contributing
 
-```bash
+Bug reports, ideas and pull requests are welcome. Please open an
+[issue](https://github.com/Baanaanek/runes/issues) first for larger changes so
+we can agree on the approach.
+
+```
 cargo test
 ```
 
-Die Suite enthält Unit-Tests und Interaktionstests, die die echte
-Oberfläche über synthetische egui-Eingaben bedienen. Die CI
-(`.github/workflows/build.yml`) testet auf Windows und Ubuntu 24.04 und baut
-dort Installer und Tarball. Was die Tests im Einzelnen abdecken, steht in
-[docs/CHANGELOG-PHASES.md](docs/CHANGELOG-PHASES.md#automatisierte-interaktionstests).
+The suite contains unit tests and interaction tests that drive the real
+interface through synthetic egui input. CI (`.github/workflows/build.yml`)
+runs it on Windows and Ubuntu 24.04 and builds the installer and the tarball.
+Interface strings are English keys with German and Dutch translations in
+`src/i18n.rs` and `src/i18n/nl.rs`; a test checks that every German text has
+a Dutch one.
 
-## Dokumentation
+Further reading: [docs/FEATURES.md](docs/FEATURES.md) (every feature in
+detail) and [docs/UI-DESIGN.md](docs/UI-DESIGN.md) (the interface design
+system). Most project documentation is written in German.
 
-- [docs/FEATURES.md](docs/FEATURES.md) – alle Funktionen im Detail
-- [docs/RUNES-FORMAT.md](docs/RUNES-FORMAT.md) – das `.runes`-Dateiformat
-- [docs/UI-DESIGN.md](docs/UI-DESIGN.md) – Designsystem der Oberfläche
-- [docs/PHASE-14-PLAN.md](docs/PHASE-14-PLAN.md) – aktuelle Phase und offene Punkte
-- [docs/CHANGELOG-PHASES.md](docs/CHANGELOG-PHASES.md) – bisherige Phasen und Testabdeckung
-- [docs/PHASE-12-GLYPHS-UI.md](docs/PHASE-12-GLYPHS-UI.md),
-  [docs/PHASE-13-ICONS.md](docs/PHASE-13-ICONS.md) – frühere Phasenpläne
-- Release-Audits:
-  [0.6.1](docs/RELEASE-AUDIT-0.6.1.md),
-  [0.7.0](docs/RELEASE-AUDIT-0.7.0.md),
-  [0.8.0](docs/RELEASE-AUDIT-0.8.0.md),
-  [0.9.0](docs/RELEASE-AUDIT-0.9.0.md)
+## License
 
-## Lizenz
+Runes is released under the [MIT License](LICENSE).
 
-MIT – siehe [LICENSE](LICENSE). Die gebündelte UI-Schrift Inter steht unter
-der SIL Open Font License 1.1 (`assets/fonts/Inter-OFL.txt`).
-Die Icons stammen aus [Lucide](https://lucide.dev) (ISC-Lizenz,
-`assets/fonts/Lucide-LICENSE.txt`); `tools/icons` baut daraus die
-eingebettete Teilmenge `assets/fonts/Lucide-Runes.ttf`.
-Die Geisterbuchstaben der Emoji zeichnet die monochrome Schrift
-[Noto Emoji](https://github.com/google/fonts/tree/main/ofl/notoemoji)
-(SIL Open Font License 1.1, `assets/fonts/NotoEmoji-OFL.txt`).
+Bundled third-party material:
+
+- [Inter](https://rsms.me/inter/) — interface font, SIL Open Font License 1.1
+  ([assets/fonts/Inter-OFL.txt](assets/fonts/Inter-OFL.txt))
+- [Lucide](https://lucide.dev) — icons, ISC License, partly MIT via Feather
+  ([assets/fonts/Lucide-LICENSE.txt](assets/fonts/Lucide-LICENSE.txt));
+  `tools/icons` builds the embedded subset `assets/fonts/Lucide-Runes.ttf`
+- [Noto Emoji](https://github.com/google/fonts/tree/main/ofl/notoemoji) —
+  monochrome emoji used for placeholder glyphs, SIL Open Font License 1.1
+  ([assets/fonts/NotoEmoji-OFL.txt](assets/fonts/NotoEmoji-OFL.txt))
+- Test fonts in `tests/data/glyphs` from
+  [glyphsLib](https://github.com/googlefonts/glyphsLib), Apache License 2.0
+  ([tests/data/glyphs/LICENSE-APACHE](tests/data/glyphs/LICENSE-APACHE))
+
+Glyphs is a trademark of its respective owner. Runes is an independent
+project and is not affiliated with or endorsed by the makers of Glyphs.

@@ -378,6 +378,8 @@ pub enum Modal {
     Handbook(ui::dialogs::HandbookState),
     Shortcuts,
     About,
+    /// Looking for, downloading and installing a newer release.
+    Updates,
     UnsavedChanges,
     FileError(FileError),
     /// Work that a window left behind when it ended unexpectedly.
@@ -396,6 +398,8 @@ pub enum PendingAction {
     ImportUfo,
     ImportGlyphs,
     Quit,
+    /// Quit and start this downloaded installer.
+    InstallUpdate(PathBuf),
 }
 
 #[derive(Clone, Debug)]
@@ -450,6 +454,9 @@ pub enum Action {
     Plugins,
     Handbook,
     About,
+    CheckForUpdates,
+    DownloadUpdate,
+    InstallUpdate(PathBuf),
     Shortcuts,
     NextTab,
     PrevTab,
@@ -508,6 +515,7 @@ pub struct RunesApp {
     pub editor: EditorState,
     pub modal: Modal,
     pub toast: Option<(String, f64)>,
+    pub updater: crate::update::Updater,
     pub recent_fonts: HashMap<PathBuf, Option<Font>>,
     pub background_images: crate::background::ImageCache,
     pub actions: Vec<Action>,
@@ -593,9 +601,13 @@ impl RunesApp {
         let screenshot_path = std::env::var("RUNES_SCREENSHOT").ok().map(PathBuf::from);
         let mut app = Self::build(prefs, screenshot_path);
         if app.screenshot_path.is_some() {
-            // Documentation captures use the German UI regardless of local
-            // preferences, so labels in docs stay consistent.
-            crate::i18n::set_lang(crate::i18n::Lang::De);
+            // Documentation captures ignore local preferences so labels in docs
+            // stay consistent: German unless RUNES_LANG asks for en or nl.
+            crate::i18n::set_lang(match std::env::var("RUNES_LANG").as_deref() {
+                Ok("en") => crate::i18n::Lang::En,
+                Ok("nl") => crate::i18n::Lang::Nl,
+                _ => crate::i18n::Lang::De,
+            });
             // The capture overrides appearance and workspace; none of that
             // may end up in the user's preferences.
             app.prefs.persist = false;
@@ -623,6 +635,9 @@ impl RunesApp {
         }
         if !abandoned.is_empty() && matches!(app.modal, Modal::None) {
             app.modal = Modal::Recovery(abandoned);
+        }
+        if app.prefs.check_for_updates {
+            app.updater.check(&cc.egui_ctx, true);
         }
         app
     }
@@ -653,6 +668,7 @@ impl RunesApp {
             editor: EditorState::default(),
             modal: Modal::None,
             toast: None,
+            updater: crate::update::Updater::default(),
             recent_fonts: HashMap::new(),
             background_images: crate::background::ImageCache::default(),
             actions: Vec::new(),
@@ -691,6 +707,22 @@ impl RunesApp {
 
     pub fn notify(&mut self, text: impl Into<String>) {
         self.toast = Some((text.into(), crate::store::now_secs() as f64));
+    }
+
+    /// The check at launch only speaks up when there is a newer release.
+    fn announce_update(&mut self) {
+        if !self.updater.quiet {
+            return;
+        }
+        if let crate::update::Status::Available(release) = self.updater.status() {
+            if self.updater.announced != Some(release.version) {
+                self.updater.announced = Some(release.version);
+                self.notify(tr!(
+                    "Runes {} is available: Runes → Check for Updates…",
+                    release.version
+                ));
+            }
+        }
     }
 
     pub fn set_language(&mut self, language: crate::i18n::Lang) {
@@ -977,6 +1009,7 @@ impl RunesApp {
 
         ui::windows::show(self, ctx);
         ui::dialogs::show(self, ctx);
+        self.announce_update();
         self.show_status_toast(ctx);
 
         pending.append(&mut self.actions);
