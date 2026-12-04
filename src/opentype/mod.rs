@@ -20,7 +20,10 @@ mod tables;
 mod variation;
 mod write;
 
-pub use automatic::{ligature_rule, LIGATURE_TAGS, MARKER as AUTOMATIC_CODE_MARKER};
+pub use automatic::{
+    generates as generates_code, ligature_rule, EARLY_FEATURES, LIGATURE_TAGS,
+    MARKER as AUTOMATIC_CODE_MARKER,
+};
 pub use glyphs::{is_masked, resolved_rune_paths};
 pub use tables::{postscript_name, version_text, Style};
 

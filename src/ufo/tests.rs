@@ -271,6 +271,37 @@ fn features_are_split_into_entries_and_generated_ones_left_out() {
     );
 }
 
+/// The UFO gets the same generated rules as a font Runes builds itself: an
+/// empty feature does not hold them back, and manual code that asks for the
+/// automatic code keeps it.
+#[test]
+fn generated_ligatures_reach_the_ufo_like_the_font() {
+    let mut font = build_demo_font();
+    for name in ["H_I", "H_O", "o.ss01"] {
+        let id = font.take_id();
+        font.add_rune(Rune::new(id, name, None));
+    }
+    for code in [
+        String::new(),
+        format!("sub H H by H_O;\n{}", crate::opentype::AUTOMATIC_CODE_MARKER),
+    ] {
+        font.features = vec![FontFeature {
+            tag: "liga".to_string(),
+            code,
+        }];
+        let folder = Folder::new();
+        let target = export(&font, &folder.0.join("Features.ufo")).unwrap();
+        let text = std::fs::read_to_string(target.join("features.fea")).unwrap();
+        assert!(text.contains("sub H I by H_I;"), "{text}");
+        let copy = import(&target).unwrap();
+        assert_eq!(
+            crate::opentype::feature_report(&copy).unwrap(),
+            crate::opentype::feature_report(&font).unwrap(),
+            "{text}"
+        );
+    }
+}
+
 #[test]
 fn families_become_a_designspace_and_come_back() {
     let mut font = build_demo_font();
@@ -392,4 +423,54 @@ fn exports_go_into_a_package_inside_a_used_folder() {
     assert!(import(&target).is_ok());
     assert!(export(&font, &folder.0).is_err(), "the package already exists");
     assert_eq!(std::fs::read_to_string(folder.0.join("keep.txt")).unwrap(), "keep");
+}
+
+/// Random groups, exceptions and default kerning come back from a UFO with
+/// the same value for every pair.
+#[test]
+fn random_kerning_survives_a_ufo() {
+    let names = ["H", "I", "O", "n", "o", "space"];
+    let mut seed = 0x51_7cc1_b727_220au64;
+    let mut random = move |below: usize| {
+        seed ^= seed << 13;
+        seed ^= seed >> 7;
+        seed ^= seed << 17;
+        (seed % below as u64) as usize
+    };
+    for round in 0..12 {
+        let mut font = build_demo_font();
+        font.kerning.clear();
+        for rune in font.runes.iter_mut() {
+            let group = |pick: usize| ["", "a", "b"][pick].to_string();
+            rune.left_group = if names.contains(&rune.name.as_str()) { group(random(3)) } else { String::new() };
+            rune.right_group = if names.contains(&rune.name.as_str()) { group(random(3)) } else { String::new() };
+        }
+        for _ in 0..random(10) {
+            let (left_is_group, right_is_group) = (random(2) == 0, random(2) == 0);
+            let side = |is_group: bool, pick: usize| {
+                if is_group { ["a", "b"][pick % 2] } else { names[pick % names.len()] }.to_string()
+            };
+            let entry = crate::model::KerningPair {
+                left: side(left_is_group, random(names.len())),
+                right: side(right_is_group, random(names.len())),
+                value: [0.0, -40.0, 25.0][random(3)],
+                left_is_group,
+                right_is_group,
+            };
+            if !font.kerning.iter().any(|pair| pair.same_key(&entry)) {
+                font.kerning.push(entry);
+            }
+        }
+        font.default_kerning = [0.0, -15.0][random(2)];
+        let copy = round_trip(&font);
+        for left in names {
+            for right in names {
+                assert_eq!(
+                    copy.kerning_value(left, right),
+                    font.kerning_value(left, right),
+                    "round {round}: {left} {right}"
+                );
+            }
+        }
+    }
 }

@@ -217,7 +217,18 @@ fn features(font: &Font) -> String {
         let lines: Vec<String> = code.lines().map(|line| format!("    {line}")).collect();
         format!("feature {tag} {{\n{}\n}} {tag};\n\n", lines.join("\n"))
     };
+    // The same features in the same order as in a font Runes builds itself.
+    let (early, late): (Vec<_>, Vec<_>) = crate::opentype::automatic_code(font)
+        .into_iter()
+        .filter(|(tag, _)| crate::opentype::generates_code(font, tag))
+        .partition(|(tag, _)| crate::opentype::EARLY_FEATURES.contains(&tag.as_str()));
+    let generated = |out: &mut String, features: Vec<(String, String)>| {
+        for (tag, code) in features {
+            out.push_str(&block(&tag, &format!("{GENERATED}\n{code}")));
+        }
+    };
     let mut out = String::new();
+    generated(&mut out, early);
     for feature in &font.features {
         let (tag, code) = (feature.tag.trim(), feature.code.trim());
         if code.is_empty() {
@@ -229,12 +240,7 @@ fn features(font: &Font) -> String {
             out.push_str(&block(tag, code));
         }
     }
-    let manual: HashSet<&str> = font.features.iter().map(|feature| feature.tag.trim()).collect();
-    for (tag, code) in crate::opentype::automatic_code(font) {
-        if !manual.contains(tag.as_str()) {
-            out.push_str(&block(&tag, &format!("{GENERATED}\n{code}")));
-        }
-    }
+    generated(&mut out, late);
     out
 }
 

@@ -20,6 +20,21 @@ use super::write::to_i16;
 /// A comment with this text keeps the generated rules next to manual ones.
 pub const MARKER: &str = "# Automatic Code";
 
+/// Generated features that come before the manual ones, because a shaper
+/// must see their replacements first.
+pub const EARLY_FEATURES: [&str; 6] = ["ccmp", "locl", "init", "medi", "fina", "isol"];
+
+/// Whether the generated code of `tag` is used: when the document has no code
+/// for the feature, or code that asks for the automatic code as well.
+pub fn generates(font: &Font, tag: &str) -> bool {
+    let manual = font
+        .features
+        .iter()
+        .filter(|feature| feature.tag.trim() == tag && !feature.code.trim().is_empty());
+    let mut manual = manual.peekable();
+    manual.peek().is_none() || manual.any(|feature| feature.code.contains(MARKER))
+}
+
 pub struct LayoutTables {
     pub gsub: Option<Vec<u8>>,
     pub gpos: Option<Vec<u8>>,
@@ -39,24 +54,13 @@ pub struct Compiled {
 pub fn compile(font: &Font, set: &GlyphSet, store: &mut Store) -> Result<Compiled, String> {
     let ids = set.ids();
     let mut compiler = Compiler::new(&ids);
-    let manual: BTreeSet<&str> = font
-        .features
-        .iter()
-        .filter(|feature| !feature.code.trim().is_empty())
-        .map(|feature| feature.tag.trim())
-        .collect();
-    let mixed = |tag: &str| {
-        font.features
-            .iter()
-            .any(|feature| feature.tag.trim() == tag && feature.code.contains(MARKER))
-    };
     let generated = substitutions(&set.glyphs);
     let mut automatic = Vec::new();
     // The order of features decides which replacement a shaper sees first.
     let (early, late): (Vec<_>, Vec<_>) = generated
         .iter()
-        .filter(|(tag, _)| !manual.contains(tag.as_str()) || mixed(tag))
-        .partition(|(tag, _)| ["ccmp", "locl", "init", "medi", "fina", "isol"].contains(&tag.as_str()));
+        .filter(|(tag, _)| generates(font, tag))
+        .partition(|(tag, _)| EARLY_FEATURES.contains(&tag.as_str()));
     for (tag, code) in early {
         compiler.compile(tag, code)?;
         automatic.push(tag.clone());
@@ -72,7 +76,7 @@ pub fn compile(font: &Font, set: &GlyphSet, store: &mut Store) -> Result<Compile
     let substitutions = std::mem::take(&mut compiler.substitutions);
     let set_names = std::mem::take(&mut compiler.set_names);
 
-    let wanted = |tag: &str| !manual.contains(tag) || mixed(tag);
+    let wanted = |tag: &str| generates(font, tag);
     let mut add = |tag: &[u8; 4], lookups: Vec<Lookup>| {
         if lookups.is_empty() {
             return;
@@ -427,19 +431,25 @@ fn kerning(font: &Font, glyphs: &[Glyph], ids: &BTreeMap<&str, u16>) -> Vec<Look
                 if value.advance == 0 && !filled {
                     continue;
                 }
-                // A class subtable hands the default to every first glyph it
-                // covers, so glyphs without it are listed one by one instead.
-                let (alone, left): (Glyphs, Glyphs) = if filled {
-                    left.into_iter().partition(|glyph| excluded.contains(glyph))
-                } else {
-                    (Glyphs::new(), left)
-                };
-                for a in &alone {
-                    for b in &right {
-                        single.insert((*a, *b), (value, Value::default()));
+                // A class subtable hands the default to every glyph its
+                // classes name, on either side, so glyphs without it are
+                // listed one by one instead.
+                let split = |glyphs: Glyphs| -> (Glyphs, Glyphs) {
+                    if filled {
+                        glyphs.into_iter().partition(|glyph| excluded.contains(glyph))
+                    } else {
+                        (Glyphs::new(), glyphs)
                     }
+                };
+                let ((alone, left), (apart, right)) = (split(left), split(right));
+                let one_by_one = alone
+                    .iter()
+                    .flat_map(|a| apart.iter().chain(&right).map(move |b| (*a, *b)))
+                    .chain(left.iter().flat_map(|a| apart.iter().map(move |b| (*a, *b))));
+                for key in one_by_one {
+                    single.insert(key, (value, Value::default()));
                 }
-                if !left.is_empty() {
+                if !left.is_empty() && !right.is_empty() {
                     add_class_pair(&mut classes, left, right, value, Value::default());
                 }
                 continue;
