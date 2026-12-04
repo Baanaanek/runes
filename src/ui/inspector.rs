@@ -324,7 +324,7 @@ pub fn edit_panel(app: &mut RunesApp, ui: &mut Ui) {
                     BooleanOp::Union,
                     Icon::BooleanUnion,
                     t("Union"),
-                    t("Merge the frontmost selected path with the paths it overlaps"),
+                    t("Merge all selected paths into one shape"),
                     "union",
                 ),
                 (

@@ -81,6 +81,10 @@ enum Kind {
         grip: Option<P>,
     },
     Measure,
+    /// Rounds the corner nodes of each path; the drag sets the radius.
+    Corner {
+        targets: Vec<(usize, Vec<usize>)>,
+    },
     Anchor {
         index: usize,
     },
@@ -109,6 +113,7 @@ impl Kind {
             Kind::Shape(_) => StepName::new("Draw Rectangle"),
             Kind::Rotate { .. } => StepName::new("Rotate"),
             Kind::Scale { .. } => StepName::new("Scale"),
+            Kind::Corner { .. } => StepName::new("Round Corners"),
             Kind::Anchor { .. } => StepName::new("Move Anchor"),
             Kind::Guide { .. } => StepName::new("Move Guide"),
             Kind::Metric { .. } => StepName::new("Metrics"),
@@ -709,6 +714,39 @@ fn press(
             let axis = doc.layer(tab.rune_id, tab.layer_id)?.guides.get(index)?.axis;
             app.editor.current_mut()?.guide = Some(index);
             Some((Kind::Guide { index, axis }, created))
+        }
+        Tool::Corner => {
+            let Some(grabbed) = hit_node(scene.layer, view, pointer.font) else {
+                app.notify(t("Drag from a corner node to round it."));
+                return None;
+            };
+            // A selected node rounds every selected corner with it.
+            let keys = if scene.tab.selection.contains(&grabbed) {
+                scene.tab.selection.clone()
+            } else {
+                vec![grabbed]
+            };
+            let mut targets: Vec<(usize, Vec<usize>)> = Vec::new();
+            for (shape, node) in keys {
+                let Some(Shape::Path { path }) = scene.layer.shapes.get(shape) else {
+                    continue;
+                };
+                let end = !path.closed && (node == 0 || node + 1 == path.nodes.len());
+                if end || path.nodes.get(node).is_none_or(|node| node.smooth) {
+                    continue;
+                }
+                match targets.iter_mut().find(|(index, _)| *index == shape) {
+                    Some((_, nodes)) => nodes.push(node),
+                    None => targets.push((shape, vec![node])),
+                }
+            }
+            if targets.is_empty() {
+                app.notify(t("Only corner nodes can be rounded."));
+                return None;
+            }
+            // The rounded corners become new nodes, so the old keys go.
+            app.editor.select(Vec::new());
+            Some((Kind::Corner { targets }, false))
         }
         _ => None,
     }
@@ -1383,6 +1421,17 @@ fn update(
             } else {
                 format!("{:.1} % × {:.1} %", x * 100.0, y * 100.0)
             })
+        }
+        Kind::Corner { targets } => {
+            let radius = pos.dist(drag.start).round();
+            apply(app, drag, |layer| {
+                for (shape, nodes) in &targets {
+                    if let Some(Shape::Path { path }) = layer.shapes.get_mut(*shape) {
+                        *path = crate::filters::round_corners(path, radius, nodes);
+                    }
+                }
+            });
+            readout(format!("r {radius:.0}"))
         }
         Kind::Measure => {
             let end = if modifiers.shift {

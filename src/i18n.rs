@@ -833,8 +833,8 @@ const DE: &[(&str, &str)] = &[
     ("Intersect", "Schnittmenge"),
     ("Exclude", "Ausschluss"),
     (
-        "Merge the frontmost selected path with the paths it overlaps",
-        "Vereinigt den vordersten ausgewählten Pfad mit den Pfaden, die er überlappt",
+        "Merge all selected paths into one shape",
+        "Vereinigt alle ausgewählten Pfade zu einer Form, auch solche, die sich nicht berühren",
     ),
     (
         "Cut the frontmost selected path out of the paths beneath it",
@@ -1562,6 +1562,9 @@ const DE: &[(&str, &str)] = &[
     ("Offset", "Versatz"),
     ("Rounds the selected corners, or all of them", "Rundet die ausgewählten Ecken oder alle"),
     ("Round corners", "Ecken runden"),
+    ("Round Corners", "Ecken runden"),
+    ("Drag from a corner node to round it.", "Zieh von einem Eckpunkt, um ihn abzurunden."),
+    ("Only corner nodes can be rounded.", "Nur Eckpunkte lassen sich abrunden."),
     ("Removes nodes; the outline may move by this distance", "Entfernt Punkte; der Umriss darf sich um diesen Abstand verschieben"),
     ("Simplify", "Vereinfachen"),
     ("Leans the drawing to the right around the baseline", "Neigt die Zeichnung um die Grundlinie nach rechts"),

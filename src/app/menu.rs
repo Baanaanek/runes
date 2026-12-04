@@ -425,7 +425,7 @@ impl RunesApp {
                     (
                         BooleanOp::Union,
                         t("Union"),
-                        t("Merge the frontmost selected path with the paths it overlaps"),
+                        t("Merge all selected paths into one shape"),
                         "union",
                     ),
                     (

@@ -124,6 +124,7 @@ impl RunesApp {
                     (Key::B, Pencil),
                     (Key::R, Rectangle),
                     (Key::O, Ellipse),
+                    (Key::C, Corner),
                     (Key::T, Rotate),
                     (Key::S, Scale),
                     (Key::M, Measure),

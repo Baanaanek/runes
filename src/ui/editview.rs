@@ -107,6 +107,7 @@ fn tool_shortcut(tool: Tool) -> &'static str {
         Tool::Pencil => "B",
         Tool::Rectangle => "R",
         Tool::Ellipse => "O",
+        Tool::Corner => "C",
         Tool::Rotate => "T",
         Tool::Scale => "S",
         Tool::Anchor => "A",
@@ -125,6 +126,7 @@ fn tool_alternatives(tool: Tool) -> &'static [Tool] {
         Tool::Pencil => &[Tool::Pen, Tool::Select],
         Tool::Rectangle => &[Tool::Ellipse, Tool::Pen],
         Tool::Ellipse => &[Tool::Rectangle, Tool::Pen],
+        Tool::Corner => &[Tool::Select, Tool::Pen],
         Tool::Rotate => &[Tool::Scale, Tool::Select],
         Tool::Scale => &[Tool::Rotate, Tool::Select],
         Tool::Anchor => &[Tool::Guides, Tool::Measure],
@@ -156,12 +158,13 @@ fn toolbar(app: &mut RunesApp, ui: &mut Ui) {
         });
         ui.add_space(theme::space::LG);
 
-        let tools: [Tool; 12] = [
+        let tools: [Tool; 13] = [
             Tool::Select,
             Tool::Pen,
             Tool::Pencil,
             Tool::Rectangle,
             Tool::Ellipse,
+            Tool::Corner,
             Tool::Rotate,
             Tool::Scale,
             Tool::Anchor,
@@ -795,7 +798,8 @@ fn draw_canvas(
             | Tool::Ellipse
             | Tool::Measure
             | Tool::Anchor
-            | Tool::Guides => CursorIcon::Crosshair,
+            | Tool::Guides
+            | Tool::Corner => CursorIcon::Crosshair,
             Tool::Zoom => CursorIcon::ZoomIn,
             Tool::Hand => CursorIcon::Grab,
             Tool::Rotate => CursorIcon::Alias,
@@ -1479,6 +1483,7 @@ mod tests {
             Tool::Pencil,
             Tool::Rectangle,
             Tool::Ellipse,
+            Tool::Corner,
             Tool::Rotate,
             Tool::Scale,
             Tool::Anchor,
