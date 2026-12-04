@@ -272,7 +272,7 @@ Visualisierung und wird nicht in die Anwendung übernommen.
 
 **Abgeschlossen:** Phase 13. **Aktuell:** Phase 14. Alle Phasen 1–13 sind
 abgeschlossen; die verbleibenden Produktionslücken stehen in
-`docs/PHASE-14-PLAN.md`. Version 0.12.0 ist als Windows-Release mit Installer
+`docs/PHASE-14-PLAN.md`. Version 0.13.0 ist als Windows-Release mit Installer
 veröffentlicht.
 
 ## Leitentscheidungen
