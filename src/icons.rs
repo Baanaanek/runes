@@ -171,6 +171,8 @@ icon_table! {
     Tidy => "brush-cleaning", '\u{e666}';
     Emoji => "smile", '\u{e164}';
     Script => "languages", '\u{e0fe}';
+    NodeCorner => "square-dot", '\u{e16e}';
+    NodeSmooth => "circle-dot", '\u{e345}';
 }
 
 impl Icon {

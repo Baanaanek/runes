@@ -288,7 +288,9 @@ fn import_kerning(face: &Face, names: &[Option<String>], font: &mut Font) {
             }
         }
     }
-    if reader.pairs.is_empty() {
+    // Zeros alone are no kerning: the old table may still have some.
+    if reader.pairs.values().all(|value| *value == 0) {
+        reader.pairs.clear();
         for subtable in face.tables().kern.into_iter().flat_map(|kern| kern.subtables) {
             if !subtable.horizontal || subtable.variable || subtable.has_cross_stream {
                 continue;
@@ -331,10 +333,10 @@ impl<'a> KerningReader<'a> {
         self.names.get(usize::from(gid)).and_then(Option::as_ref)
     }
 
+    /// A zero is kept for now: it is an exception that keeps a later group
+    /// value from the pair. `finish` drops the zeros that override nothing.
     fn add(&mut self, left: Side, right: Side, value: i16) {
-        if value != 0 {
-            self.pairs.entry((left, right)).or_insert(value);
-        }
+        self.pairs.entry((left, right)).or_insert(value);
     }
 
     fn glyph_pair(&mut self, first: u16, second: u16, value: i16) {
@@ -402,7 +404,7 @@ impl<'a> KerningReader<'a> {
                 rune.right_group = group;
             }
         }
-        font.kerning = self
+        let (zeros, values): (Vec<KerningPair>, Vec<KerningPair>) = self
             .pairs
             .into_iter()
             .map(|(((left, left_is_group), (right, right_is_group)), value)| KerningPair {
@@ -412,7 +414,12 @@ impl<'a> KerningReader<'a> {
                 left_is_group,
                 right_is_group,
             })
-            .collect();
+            .partition(|pair| pair.value == 0.0);
+        font.kerning = values.into();
+        // Only a zero that overrides a group value is an exception.
+        for pair in zeros {
+            font.set_kerning_entry(pair);
+        }
     }
 }
 
@@ -601,6 +608,63 @@ mod tests {
             assert_eq!((group("H"), group("I")), (group("L"), group("L")));
             assert!(imported.kerning.iter().any(|pair| pair.left_is_group && pair.right_is_group));
             assert!(imported.kerning.len() < 20, "{}", imported.kerning.len());
+        }
+    }
+
+    /// Exceptions of zero, glyph pairs against groups and group pairs come
+    /// back from an exported font with the values they had.
+    #[test]
+    fn random_kerning_survives_export_and_import() {
+        let names = ["H", "I", "L", "T", "n", "o"];
+        let mut seed = 0x9e37_79b9_7f4a_7c15u64;
+        let mut random = move |below: usize| {
+            seed ^= seed << 13;
+            seed ^= seed >> 7;
+            seed ^= seed << 17;
+            (seed % below as u64) as usize
+        };
+        for round in 0..200 {
+            let mut font = build_demo_font();
+            font.kerning.clear();
+            for rune in font.runes.iter_mut() {
+                rune.left_group.clear();
+                rune.right_group.clear();
+            }
+            let groups = ["", "a", "b"];
+            for name in names {
+                let rune = font.runes.iter_mut().find(|rune| rune.name == name).unwrap();
+                rune.left_group = groups[random(3)].to_string();
+                rune.right_group = groups[random(3)].to_string();
+            }
+            for _ in 0..random(10) {
+                let (left_is_group, right_is_group) = (random(2) == 0, random(2) == 0);
+                let side = |is_group: bool, pick: usize| {
+                    if is_group { ["a", "b"][pick % 2] } else { names[pick % names.len()] }.to_string()
+                };
+                let entry = KerningPair {
+                    left: side(left_is_group, random(names.len())),
+                    right: side(right_is_group, random(names.len())),
+                    value: [0.0, -40.0, 25.0][random(3)],
+                    left_is_group,
+                    right_is_group,
+                };
+                if !font.kerning.iter().any(|pair| pair.same_key(&entry)) {
+                    font.kerning.push(entry);
+                }
+            }
+            let bytes = crate::opentype::build_otf(&font, 0).unwrap();
+            let imported = import_bytes(&bytes, "Kerning").unwrap();
+            for left in names {
+                for right in names {
+                    assert_eq!(
+                        imported.kerning_value(left, right),
+                        font.kerning_value(left, right),
+                        "round {round}: {left} {right}\n{:?}\n{:?}",
+                        font.kerning,
+                        imported.kerning,
+                    );
+                }
+            }
         }
     }
 

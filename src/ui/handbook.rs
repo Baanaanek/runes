@@ -153,7 +153,7 @@ const RUNES_HANDBOOK: &[HandbookStep] = &[
     step(
         "Drawing",
         "Select and move nodes",
-        "Choose the Select tool (V). Click a node to select it, Shift-click to add nodes, and drag on empty canvas to draw a marquee around several nodes. Drag a selected node to move it. Arrow keys nudge by one unit, Shift+arrow by ten and Ctrl+arrow by one hundred. Dragging a handle reshapes the curve; with several nodes selected, their handles on the same side grow and turn alike, so the sides of an O stay even. Dragging a segment moves the whole segment. Double-click a rune tile in the Font View to jump straight into its outline.",
+        "Choose the Select tool (V). Click a node to select it, Shift-click to add nodes, and drag on empty canvas to draw a marquee around several nodes. Drag a selected node to move it. Arrow keys nudge by one unit, Shift+arrow by ten and Ctrl+arrow by one hundred. Dragging a handle reshapes the curve; with several nodes selected, their handles on the same side grow and turn alike, so the sides of an O stay even. Hold Ctrl while dragging a handle to scale the handle on the other side of each selected node by the same factor. Dragging a segment moves the whole segment. Double-click a rune tile in the Font View to jump straight into its outline.",
     ),
     step(
         "Drawing",
@@ -208,7 +208,7 @@ const RUNES_HANDBOOK: &[HandbookStep] = &[
     step(
         "Drawing",
         "Smooth and corner nodes",
-        "A smooth node keeps its two handles collinear and produces a flowing curve; a corner node lets each side turn independently. Select nodes and use the Inspector's node controls to switch the type. The direction arrow at a node shows which way the contour travels. Handles can be pulled out of a node and retracted again; deleting a handle shortens the curve without deleting the node.",
+        "A smooth node keeps its two handles collinear and produces a flowing curve; a corner node lets each side turn independently. Select one or more nodes and click the corner or smooth button under Node Type in the Inspector to switch them all at once; double-clicking a node switches it alone. The direction arrow at a node shows which way the contour travels. Handles can be pulled out of a node and retracted again; deleting a handle shortens the curve without deleting the node.",
     ),
     // ------------------------------------------------------------------
     // Paths and shapes

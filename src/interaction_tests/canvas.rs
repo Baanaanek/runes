@@ -785,6 +785,42 @@ fn dragging_a_handle_changes_the_handles_of_all_selected_nodes_alike() {
     assert_eq!(path_of(&ui, 0), before, "one undo step");
 }
 
+#[test]
+fn ctrl_drag_scales_both_handles_of_every_selected_node() {
+    let mut ui = Ui::new();
+    ui.open_demo();
+    ui.open_edit("o");
+    let before = path_of(&ui, 0);
+    let opposite = before.nodes.len() / 2;
+    for index in [0, opposite] {
+        let node = &before.nodes[index];
+        assert!(!node.hin.is_zero() && !node.hout.is_zero(), "node {index} has two handles");
+    }
+    ui.app.editor.current_mut().unwrap().selection = vec![(0, 0), (0, opposite)];
+    ui.frame();
+    let (_, view) = ui.canvas_view();
+
+    let node = before.nodes[0].clone();
+    let from = view.to_screen(node.pos.add(node.hout));
+    let to = view.to_screen(node.pos.add(node.hout.mul(1.5)));
+    ui.drag(from, to, command());
+
+    let after = path_of(&ui, 0);
+    let grown = after.nodes[0].hout.len() / node.hout.len();
+    assert!((grown - 1.5).abs() < 0.05, "the dragged handle grew: {grown}");
+    for index in [0, opposite] {
+        let (was, now) = (&before.nodes[index], &after.nodes[index]);
+        for (side, old, new) in [("in", was.hin, now.hin), ("out", was.hout, now.hout)] {
+            let factor = new.len() / old.len();
+            assert!((factor - grown).abs() < 0.05, "node {index} {side}: {factor} vs {grown}");
+            assert!(same_direction(new, old), "node {index} {side} keeps its direction");
+        }
+        assert_eq!(now.smooth, was.smooth, "the node type stays");
+    }
+    ui.key(Key::Z, command());
+    assert_eq!(path_of(&ui, 0), before, "one undo step");
+}
+
 fn same_direction(a: P, b: P) -> bool {
     a.dot(b) / (a.len() * b.len()) > 0.999
 }

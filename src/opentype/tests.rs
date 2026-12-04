@@ -604,6 +604,85 @@ fn default_kerning_reaches_every_pair_without_a_rule() {
     assert_eq!(advances(&bytes, "oA")[0], 400);
 }
 
+/// Random kerning, groups and default kerning: the exported font kerns every
+/// pair exactly as the document does.
+#[test]
+fn exported_kerning_matches_the_document_for_random_setups() {
+    // Private-use code points keep the shaper from treating the glyphs by
+    // their Unicode properties.
+    let names = ["A", "B", "C", "D", "E", "F", "space", "mark", "empty"];
+    let code = |index: usize| 0xE000 + index as u32;
+    let mut seed = 0x2545_f491_4f6c_dd1du64;
+    let mut random = move |below: usize| {
+        seed ^= seed << 13;
+        seed ^= seed >> 7;
+        seed ^= seed << 17;
+        (seed % below as u64) as usize
+    };
+    for round in 0..300 {
+        let runes: Vec<(&str, Option<u32>, f64)> = names
+            .iter()
+            .enumerate()
+            .map(|(index, name)| (*name, Some(code(index)), 400.0 + 10.0 * index as f64))
+            .collect();
+        let mut font = stem_font(&runes);
+        rune(&mut font, "space").category = Category::Separator;
+        rune(&mut font, "mark").category = Category::Mark;
+        layer(&mut font, "empty", 0).width = 0.0;
+        layer(&mut font, "empty", 0).shapes.clear();
+        let groups = ["", "", "g1", "g2"];
+        for name in names {
+            let left = groups[random(groups.len())].to_string();
+            let right = groups[random(groups.len())].to_string();
+            let entry = rune(&mut font, name);
+            entry.left_group = left;
+            entry.right_group = right;
+        }
+        for _ in 0..random(12) {
+            let (left_is_group, right_is_group) = (random(2) == 0, random(2) == 0);
+            let side = |is_group: bool, pick: usize| {
+                if is_group {
+                    ["g1", "g2"][pick % 2].to_string()
+                } else {
+                    names[pick % names.len()].to_string()
+                }
+            };
+            let entry = pair(
+                &side(left_is_group, random(names.len())),
+                &side(right_is_group, random(names.len())),
+                [0.0, -40.0, 25.0, -70.0][random(4)],
+                left_is_group,
+                right_is_group,
+            );
+            if !font.kerning.iter().any(|pair| pair.same_key(&entry)) {
+                font.kerning.push(entry);
+            }
+        }
+        font.default_kerning = [0.0, 0.0, -15.0][random(3)];
+        for (flavour, bytes) in [("ttf", build_ttf(&font, 0).unwrap()), ("otf", build_otf(&font, 0).unwrap())] {
+            for (a, left) in names.iter().enumerate() {
+                for (b, right) in names.iter().enumerate() {
+                    let wanted = font.kerning_value(left, right);
+                    let width = font.rune_by_name(left).unwrap().base_width(0);
+                    let text: String = [code(a), code(b)].iter().filter_map(|c| char::from_u32(*c)).collect();
+                    let advance = f64::from(advances(&bytes, &text)[0]);
+                    assert_eq!(
+                        advance,
+                        width + wanted,
+                        "round {round} {flavour}: {left} {right}\nkerning {:?}\ndefault {}\ngroups {:?}",
+                        font.kerning,
+                        font.default_kerning,
+                        font.runes
+                            .iter()
+                            .map(|rune| (&rune.name, &rune.left_group, &rune.right_group))
+                            .collect::<Vec<_>>(),
+                    );
+                }
+            }
+        }
+    }
+}
+
 #[test]
 fn marks_attach_to_letters_ligatures_and_other_marks() {
     let mut font = stem_font(&[

@@ -605,6 +605,8 @@ pub const NL: &[(&str, &str)] = &[
     ("Constrain handle", "Handgreep beperken"),
     ("Shift while dragging", "Shift tijdens slepen"),
     ("Independent handle", "Onafhankelijke handgreep"),
+    ("Scale both handles evenly", "Beide handgrepen gelijkmatig schalen"),
+    ("Ctrl while dragging a handle", "Ctrl tijdens slepen aan een handgreep"),
     ("Alt while dragging", "Alt tijdens slepen"),
     ("Unsaved Changes", "Niet-opgeslagen wijzigingen"),
     (
@@ -1295,6 +1297,9 @@ pub const NL: &[(&str, &str)] = &[
     ("W", "B"),
     ("H", "H"),
     ("Smooth node", "Vloeiend knooppunt"),
+    ("Corner node", "Hoekpunt"),
+    ("Each handle turns on its own", "Elke handgreep draait los van de andere"),
+    ("Both handles stay in line", "Beide handgrepen blijven op één lijn"),
     ("Rotate 90° left", "90° naar links draaien"),
     ("Rotate 90° right", "90° naar rechts draaien"),
     ("Flip horizontally", "Horizontaal spiegelen"),

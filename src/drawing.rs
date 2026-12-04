@@ -196,7 +196,8 @@ impl RPath {
     }
 
     /// Moves one handle. A smooth node turns the opposite handle along and
-    /// keeps its length; `symmetric` gives both the same length.
+    /// keeps its length; `symmetric` gives both the same length, and
+    /// `proportional` lengthens the opposite handle by the same factor.
     pub fn set_handle(&mut self, index: usize, outgoing: bool, handle: P, mode: HandleMode) {
         let (previous, next) = self.neighbours(index);
         let line_end = if outgoing { previous } else { next }.map(|other| self.nodes[other].pos);
@@ -204,6 +205,15 @@ impl RPath {
             return;
         };
         let opposite = if outgoing { node.hin } else { node.hout };
+        let before = if outgoing { node.hout } else { node.hin };
+        // Both handles grow alike. A handle pulled into the node leaves the
+        // other one as it is, so no curve turns into a line by accident.
+        let opposite = match mode {
+            HandleMode::Proportional if before.len() > 1e-9 && handle.len() > 1e-9 => {
+                opposite.mul(handle.len() / before.len())
+            }
+            _ => opposite,
+        };
         let mut handle = handle;
         let mut other = opposite;
         match mode {
@@ -214,7 +224,7 @@ impl RPath {
             HandleMode::Free => {
                 node.smooth = node.smooth && handles_are_collinear(handle, opposite);
             }
-            HandleMode::Keep if node.smooth => {
+            HandleMode::Keep | HandleMode::Proportional if node.smooth => {
                 if !opposite.is_zero() {
                     if handle.len() > 1e-9 {
                         other = handle.mul(-opposite.len() / handle.len());
@@ -229,7 +239,7 @@ impl RPath {
                     }
                 }
             }
-            HandleMode::Keep => {}
+            HandleMode::Keep | HandleMode::Proportional => {}
         }
         let (hin, hout) = if outgoing { (other, handle) } else { (handle, other) };
         node.hin = hin;
@@ -245,6 +255,9 @@ pub enum HandleMode {
     Free,
     /// Mirror the handle on the other side.
     Symmetric,
+    /// Follow the type of the node, and scale the handle on the other side
+    /// by the same factor as this one.
+    Proportional,
 }
 
 impl Layer {

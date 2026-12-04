@@ -1245,7 +1245,11 @@ fn update(
             if modifiers.shift {
                 handle = constrain(handle).round_to(UNIT);
             }
-            let mode = if modifiers.alt {
+            // Ctrl scales the handle on the other side of the node by the
+            // same factor, on every selected node.
+            let mode = if modifiers.command {
+                HandleMode::Proportional
+            } else if modifiers.alt {
                 HandleMode::Free
             } else {
                 HandleMode::Keep

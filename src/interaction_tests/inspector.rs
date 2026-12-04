@@ -741,3 +741,32 @@ fn automatic_alignment_is_switched_per_component_in_the_inspector() {
     ui.key(Key::Z, command());
     assert_eq!(offset(&ui, 1), (false, 0.0, 260.0), "switching is one step");
 }
+
+#[test]
+fn the_node_type_of_several_nodes_switches_at_once_in_the_inspector() {
+    let mut ui = Ui::new();
+    ui.open_demo();
+    ui.open_edit("o");
+    let original = ui.layer().clone();
+    let nodes = |layer: &crate::model::Layer| match &layer.shapes[0] {
+        crate::model::Shape::Path { path } => path.nodes.clone(),
+        _ => panic!("the o is a path"),
+    };
+    let count = nodes(&original).len();
+    assert!(nodes(&original).iter().all(|node| node.smooth), "the o is round");
+    let chosen: Vec<usize> = (0..count).step_by(2).collect();
+    ui.app.editor.select(chosen.iter().map(|node| (0, *node)).collect());
+    ui.frame();
+
+    ui.click("selection.node_corner");
+    let after = nodes(ui.layer());
+    for (index, node) in after.iter().enumerate() {
+        assert_eq!(node.smooth, !chosen.contains(&index), "node {index}");
+    }
+    ui.click("selection.node_smooth");
+    assert_eq!(*ui.layer(), original, "smooth again with the handles they had");
+    ui.key(Key::Z, command());
+    assert!(chosen.iter().all(|index| !nodes(ui.layer())[*index].smooth), "one undo step each");
+    ui.key(Key::Z, command());
+    assert_eq!(*ui.layer(), original);
+}

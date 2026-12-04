@@ -42,6 +42,7 @@ pub(super) fn shortcuts(app: &mut RunesApp, ctx: &egui::Context) {
                 ("Nudge points", "Arrows (Shift ×10, Ctrl ×100)"),
                 ("Constrain handle", "Shift while dragging"),
                 ("Independent handle", "Alt while dragging"),
+                ("Scale both handles evenly", "Ctrl while dragging a handle"),
                 ("Move without snapping", "Ctrl while dragging"),
                 ("Line to curve and back", "Alt+click"),
                 ("Corner or smooth node", "Double-click"),
