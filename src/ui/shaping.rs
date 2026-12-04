@@ -120,19 +120,45 @@ pub fn selection_section(app: &mut RunesApp, ui: &mut Ui, tab: &Tab, layer: &Lay
             ui.end_row();
         });
 
-    if let [(shape, node)] = selection[..] {
-        if let Some(Shape::Path { path }) = layer.shapes.get(shape) {
-            let mut smooth = path.nodes[node].smooth;
-            let response = widgets::checkbox(ui, &mut smooth, t("Smooth node"));
-            crate::ui::hits::record(ui, "selection.smooth", response.rect);
-            if response.changed() {
-                doc.edit_layer_as(StepName::new("Node Type"), rune, id, |layer| {
-                    if let Some(Shape::Path { path }) = layer.shapes.get_mut(shape) {
-                        path.toggle_smooth(node);
-                    }
-                });
+    // Corner or smooth, for every selected node at once.
+    let nodes: Vec<(usize, usize, bool)> = selection
+        .iter()
+        .filter_map(|&(shape, node)| match layer.shapes.get(shape) {
+            Some(Shape::Path { path }) => Some((shape, node, path.nodes[node].smooth)),
+            _ => None,
+        })
+        .collect();
+    if !nodes.is_empty() {
+        ui.horizontal(|ui| {
+            ui.spacing_mut().item_spacing.x = theme::space::XXS;
+            widgets::field_label(ui, t("Node Type"));
+            let corner = tr!("{} · {}", t("Corner node"), t("Each handle turns on its own"));
+            let smooth = tr!("{} · {}", t("Smooth node"), t("Both handles stay in line"));
+            for (want, icon, label, hit) in [
+                (false, Icon::NodeCorner, corner, "node_corner"),
+                (true, Icon::NodeSmooth, smooth, "node_smooth"),
+            ] {
+                let active = nodes.iter().all(|(_, _, smooth)| *smooth == want);
+                let response = ui
+                    .add_enabled_ui(!locked, |ui| widgets::toggle_icon_button(ui, icon, 28.0, active, &label))
+                    .inner;
+                crate::ui::hits::record(ui, format!("selection.{hit}"), response.rect);
+                if !locked && response.clicked() && !active {
+                    doc.edit_layer_as(StepName::new("Node Type"), rune, id, |layer| {
+                        for &(shape, node, smooth) in &nodes {
+                            let Some(Shape::Path { path }) = layer.shapes.get_mut(shape) else {
+                                continue;
+                            };
+                            if want && !smooth {
+                                path.toggle_smooth(node);
+                            } else if !want {
+                                path.nodes[node].smooth = false;
+                            }
+                        }
+                    });
+                }
             }
-        }
+        });
     }
 
     let quarter = std::f64::consts::FRAC_PI_2;
