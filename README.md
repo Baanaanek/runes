@@ -6,7 +6,7 @@ TrueType, OpenType CFF, WOFF2, WOFF, UFO oder SVG exportieren.
 
 ![Font-Ansicht von Runes mit der Beispielschrift Runes Grotesk](docs/screenshot-font-view.png)
 
-Version 0.12.0 · MIT-Lizenz · Oberfläche auf Deutsch, Englisch und Niederländisch
+Version 0.13.0 · MIT-Lizenz · Oberfläche auf Deutsch, Englisch und Niederländisch
 
 ## Funktionen
 
