@@ -1,6 +1,6 @@
 # Phase 14 — Handbuch, Zeichenabdeckung und Produktionslücken
 
-Stand: 3. Dezember 2026 · Version 0.11.0
+Stand: 4. Dezember 2026 · Version 0.11.1
 
 Diese Phase sammelt die Befunde aus dem Vergleich mit dem
 [Glyphs-Handbuch](https://handbook.glyphsapp.com/en/Glyphs%20Handbook.pdf). Sie

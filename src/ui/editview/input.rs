@@ -1087,26 +1087,28 @@ fn constrain(vector: P) -> P {
 // Running gesture
 // ---------------------------------------------------------------------------
 
-/// Writes the changed layer into the document, with one undo step per gesture.
 /// Handles of the other selected nodes while one handle is dragged from
-/// `before` to `after`: each handle on the same side (outgoing or incoming)
-/// is scaled by the same factor and turned by the same angle. Nodes without
-/// a handle on that side keep it that way; a handle pulled out of its node
-/// has no length to compare, so the others stay.
+/// `before` to `after`. Each other node follows with the handle that points
+/// most nearly the same way as the dragged one, whichever side it is on: on
+/// an O the outgoing handle of the opposite node points the other way, and
+/// turning it along would swing its tip against the dragged one. The chosen
+/// handle is scaled by the same factor and turned so that its tip moves the
+/// same way. Nodes without handles keep it that way; a handle pulled out of
+/// its node has no length to compare, so the others stay.
 fn follower_handles(
     base: &Layer,
     selection: &[(usize, usize)],
     grabbed: (usize, usize),
-    outgoing: bool,
     before: P,
     after: P,
-) -> Vec<(usize, usize, P)> {
+) -> Vec<(usize, usize, bool, P)> {
     let length = before.len();
     if length < 1e-9 {
         return Vec::new();
     }
     let factor = after.len() / length;
     let turn = after.angle() - before.angle();
+    let alignment = |handle: P| before.dot(handle) / (length * handle.len());
     let mut followers = Vec::new();
     for &(shape, node) in selection {
         if (shape, node) == grabbed {
@@ -1118,15 +1120,22 @@ fn follower_handles(
         let Some(other) = path.nodes.get(node) else {
             continue;
         };
-        let handle = if outgoing { other.hout } else { other.hin };
-        if handle.is_zero() {
+        let best = [(true, other.hout), (false, other.hin)]
+            .into_iter()
+            .filter(|(_, handle)| !handle.is_zero())
+            .max_by(|a, b| alignment(a.1).total_cmp(&alignment(b.1)));
+        let Some((outgoing, handle)) = best else {
             continue;
-        }
-        followers.push((shape, node, handle.rotate(turn).mul(factor).round_to(UNIT)));
+        };
+        // A handle pointing against the dragged one turns the other way
+        // round, so its tip still moves in the same direction.
+        let turn = if alignment(handle) < 0.0 { -turn } else { turn };
+        followers.push((shape, node, outgoing, handle.rotate(turn).mul(factor).round_to(UNIT)));
     }
     followers
 }
 
+/// Writes the changed layer into the document, with one undo step per gesture.
 fn apply(app: &mut RunesApp, drag: &mut Drag, change: impl FnOnce(&mut Layer)) {
     let (Some(doc), Some(mut layer)) = (app.doc.as_mut(), drag.base.clone()) else {
         return;
@@ -1241,12 +1250,12 @@ fn update(
             } else {
                 HandleMode::Keep
             };
-            // The other selected nodes follow evenly: their handle on the
-            // same side grows by the same factor and turns by the same angle,
-            // so the sides of an O or a zero stay alike.
+            // The other selected nodes follow evenly: their handle pointing
+            // the same way grows by the same factor and turns alike, so the
+            // sides of an O or a zero stay alike.
             let others = match (app.editor.current(), drag.base.as_ref()) {
                 (Some(tab), Some(base)) => {
-                    follower_handles(base, &tab.selection, (shape, node), outgoing, before, handle)
+                    follower_handles(base, &tab.selection, (shape, node), before, handle)
                 }
                 _ => Vec::new(),
             };
@@ -1254,9 +1263,9 @@ fn update(
                 if let Some(Shape::Path { path }) = layer.shapes.get_mut(shape) {
                     path.set_handle(node, outgoing, handle, mode);
                 }
-                for (other_shape, other_node, other_handle) in others {
+                for (other_shape, other_node, other_outgoing, other_handle) in others {
                     if let Some(Shape::Path { path }) = layer.shapes.get_mut(other_shape) {
-                        path.set_handle(other_node, outgoing, other_handle, mode);
+                        path.set_handle(other_node, other_outgoing, other_handle, mode);
                     }
                 }
             });

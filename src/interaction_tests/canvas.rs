@@ -764,20 +764,76 @@ fn dragging_a_handle_changes_the_handles_of_all_selected_nodes_alike() {
     let after = path_of(&ui, 0);
     let grown = after.nodes[0].hout.len() / node.hout.len();
     assert!((grown - 1.5).abs() < 0.05, "the dragged handle grew: {grown}");
-    let other = before.nodes[opposite].hout;
-    let followed = after.nodes[opposite].hout;
+    // On the far side of the O the incoming handle points the same way as
+    // the dragged outgoing one, so that is the one that follows.
+    let other = before.nodes[opposite].hin;
+    assert!(other.dot(node.hout) > 0.0, "parallel handles point the same way");
+    let followed = after.nodes[opposite].hin;
     assert!(
         (followed.len() / other.len() - grown).abs() < 0.05,
         "the other selected node's handle grew alike"
     );
-    assert!((followed.angle() - other.angle()).abs() < 0.02, "its direction stays");
+    assert!(same_direction(followed, other), "its direction stays");
     // Smooth nodes keep their opposite handle in line.
-    let incoming = after.nodes[opposite].hin;
-    assert!((incoming.angle() - followed.mul(-1.0).angle()).abs() < 0.02 || incoming.is_zero());
+    let outgoing = after.nodes[opposite].hout;
+    assert!(outgoing.is_zero() || same_direction(outgoing, followed.mul(-1.0)));
     // Nodes outside the selection keep their handles.
     for index in (1..count).filter(|index| *index != opposite) {
         assert_eq!(after.nodes[index].hout, before.nodes[index].hout);
     }
     ui.key(Key::Z, command());
     assert_eq!(path_of(&ui, 0), before, "one undo step");
+}
+
+fn same_direction(a: P, b: P) -> bool {
+    a.dot(b) / (a.len() * b.len()) > 0.999
+}
+
+#[test]
+fn parallel_handles_of_selected_nodes_turn_the_same_way() {
+    let mut ui = Ui::new();
+    ui.open_demo();
+    ui.open_edit("o");
+    let opposite = path_of(&ui, 0).nodes.len() / 2;
+    // Corner nodes, so each handle moves on its own and the follower's
+    // other handle cannot hide which one was turned.
+    {
+        let tab = ui.app.editor.current_mut().unwrap();
+        tab.selection = vec![(0, 0), (0, opposite)];
+        let (rune, layer) = (tab.rune_id, tab.layer_id);
+        let layer = ui.app.doc.as_mut().unwrap().layer_mut(rune, layer).unwrap();
+        let crate::model::Shape::Path { path } = &mut layer.shapes[0] else {
+            panic!("the o is a path");
+        };
+        path.nodes[0].smooth = false;
+        path.nodes[opposite].smooth = false;
+    }
+    let before = path_of(&ui, 0);
+    ui.frame();
+    let (_, view) = ui.canvas_view();
+
+    // Swing the tip of the first node's outgoing handle sideways.
+    let node = before.nodes[0].clone();
+    let sideways = P::new(-node.hout.y, node.hout.x).mul(0.3);
+    let from = view.to_screen(node.pos.add(node.hout));
+    let to = view.to_screen(node.pos.add(node.hout).add(sideways));
+    ui.drag(from, to, Modifiers::default());
+
+    let after = path_of(&ui, 0);
+    let moved = after.nodes[0].hout.sub(node.hout);
+    assert!(moved.dot(sideways) > 0.0, "the dragged tip moved sideways");
+    // The parallel handle on the far side swings its tip the same way,
+    // not mirrored against it.
+    let other = &before.nodes[opposite];
+    let (was, now) = if other.hin.dot(node.hout) > 0.0 {
+        (other.hin, after.nodes[opposite].hin)
+    } else {
+        (other.hout, after.nodes[opposite].hout)
+    };
+    let followed = now.sub(was);
+    assert!(
+        followed.dot(moved) / (followed.len() * moved.len()) > 0.9,
+        "the follower's tip moves with the dragged one: {moved:?} vs {followed:?}"
+    );
+    assert!(same_direction(now, after.nodes[0].hout), "the handles stay parallel");
 }
