@@ -11,7 +11,7 @@
 ; Runes installation updates that installation in place.
 
 #define AppName "Runes"
-#define AppVersion "0.13.0"
+#define AppVersion "1.0.0"
 #define AppExe "runes.exe"
 
 [Setup]
@@ -38,7 +38,7 @@ ArchitecturesInstallIn64BitMode=x64compatible
 UsePreviousAppDir=yes
 CloseApplications=yes
 RestartApplications=no
-VersionInfoVersion=0.13.0.0
+VersionInfoVersion=1.0.0.0
 VersionInfoCompany=Runes
 VersionInfoDescription=Runes font editor installer
 VersionInfoProductName=Runes
@@ -55,6 +55,15 @@ Name: "desktopicon"; Description: "{cm:CreateDesktopIcon}"; GroupDescription: "{
 Source: "..\target\x86_64-pc-windows-msvc\release\{#AppExe}"; DestDir: "{app}"; Flags: ignoreversion
 Source: "..\README.md"; DestDir: "{app}"; Flags: ignoreversion isreadme
 Source: "..\LICENSE"; DestDir: "{app}"; Flags: ignoreversion
+; Licenses of the fonts and icons embedded in runes.exe
+Source: "..\assets\fonts\Inter-OFL.txt"; DestDir: "{app}\licenses"; Flags: ignoreversion
+Source: "..\assets\fonts\Lucide-LICENSE.txt"; DestDir: "{app}\licenses"; Flags: ignoreversion
+Source: "..\assets\fonts\NotoEmoji-OFL.txt"; DestDir: "{app}\licenses"; Flags: ignoreversion
+
+[Run]
+; Starts Runes after an interactive setup (as a checked option) and after
+; the silent setup that Runes itself starts to install an update.
+Filename: "{app}\{#AppExe}"; Description: "{cm:LaunchProgram,{#AppName}}"; Flags: nowait postinstall
 
 [Icons]
 Name: "{autoprograms}\Runes"; Filename: "{app}\{#AppExe}"

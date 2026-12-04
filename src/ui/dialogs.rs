@@ -27,6 +27,7 @@ mod new_document;
 mod plugins;
 mod preferences;
 mod prompts;
+mod updates;
 
 pub struct NewDocumentState {
     pub name: String,
@@ -178,6 +179,7 @@ pub fn show(app: &mut RunesApp, ctx: &egui::Context) {
             handbook_window::handbook_window(ctx, &mut state, &mut app.modal);
         }
         Modal::About => info::about(app, ctx),
+        Modal::Updates => updates::show(app, ctx),
     }
 }
 

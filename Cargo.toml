@@ -3,12 +3,17 @@ members = ["crates/webfont"]
 
 [package]
 name = "runes"
-version = "0.13.0"
+version = "1.0.0"
 edition = "2021"
 rust-version = "1.82"
-description = "Runes — a font editor for Windows, written in Rust"
+description = "Runes — an open-source font editor written in Rust"
 authors = ["Runes Contributors"]
 license = "MIT"
+repository = "https://github.com/Baanaanek/runes"
+readme = "README.md"
+keywords = ["font", "font-editor", "opentype", "typography", "ufo"]
+categories = ["graphics", "text-processing"]
+publish = false
 
 [dependencies]
 eframe = { version = "0.32.3", default-features = false, features = [

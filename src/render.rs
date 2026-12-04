@@ -469,6 +469,35 @@ fn clip_spans(mut spans: Vec<Span>, clip: &[Span], y0: f32, y1: f32) -> Vec<Span
 
 /// Paints closed polygons, optionally clipped by any number of mask shapes.
 /// Multiple masks intersect, and an empty mask hides everything.
+/// Heights inside the band `y0..y1` where two edges cross. Bands are split at
+/// every vertex, so each edge that touches the band spans all of it and is a
+/// straight line there; two such edges cross if their order differs at the
+/// top and the bottom of the band.
+fn edge_crossings(polygons: &[&Vec<Pos2>], y0: f32, y1: f32, out: &mut Vec<f32>) {
+    if y1 - y0 < 0.5 {
+        return;
+    }
+    let mid = (y0 + y1) * 0.5;
+    let mut active: Vec<(f32, f32)> = Vec::new();
+    for polygon in polygons {
+        let n = polygon.len();
+        for i in 0..n {
+            let (a, b) = (polygon[i], polygon[(i + 1) % n]);
+            if (a.y <= mid) != (b.y <= mid) {
+                active.push((edge_x((a, b), y0), edge_x((a, b), y1)));
+            }
+        }
+    }
+    for (i, &(a0, a1)) in active.iter().enumerate() {
+        for &(b0, b1) in &active[i + 1..] {
+            let (d0, d1) = (a0 - b0, a1 - b1);
+            if (d0 > 0.05 && d1 < -0.05) || (d0 < -0.05 && d1 > 0.05) {
+                out.push(y0 + (y1 - y0) * d0 / (d0 - d1));
+            }
+        }
+    }
+}
+
 fn fill_masked(
     painter: &Painter,
     polygons: &[Vec<Pos2>],
@@ -495,6 +524,18 @@ fn fill_masked(
     ys.dedup_by(|a, b| (*a - *b).abs() < 0.25);
     if ys.len() < 2 {
         return;
+    }
+    // Edges that cross inside a band (the two strokes of an X) swap their
+    // order, so a single trapezoid per span would be wrong: split there too.
+    let all: Vec<&Vec<Pos2>> = polygons.iter().chain(masks.iter().flatten()).collect();
+    let mut crossings = Vec::new();
+    for band in ys.windows(2) {
+        edge_crossings(&all, band[0], band[1], &mut crossings);
+    }
+    if !crossings.is_empty() {
+        ys.extend(crossings);
+        ys.sort_by(|a, b| a.partial_cmp(b).unwrap_or(std::cmp::Ordering::Equal));
+        ys.dedup_by(|a, b| (*a - *b).abs() < 0.25);
     }
 
     let mut mesh = egui::epaint::Mesh::default();
@@ -740,6 +781,46 @@ pub fn draw_text_line(
 mod tests {
     use super::*;
     use crate::model::{Affine, Font, Layer, Node, Rune, Shape as FontShape};
+
+    #[test]
+    fn crossing_strokes_split_the_band_where_they_meet() {
+        // The two strokes of an X: no vertex lies between y 0 and 100, but
+        // the strokes swap sides at y 50.
+        let rising = vec![
+            Pos2::new(0.0, 100.0),
+            Pos2::new(20.0, 100.0),
+            Pos2::new(100.0, 0.0),
+            Pos2::new(80.0, 0.0),
+        ];
+        let falling = vec![
+            Pos2::new(80.0, 100.0),
+            Pos2::new(100.0, 100.0),
+            Pos2::new(20.0, 0.0),
+            Pos2::new(0.0, 0.0),
+        ];
+        let mut ys = Vec::new();
+        edge_crossings(&[&rising, &falling], 0.0, 100.0, &mut ys);
+        assert!(ys.iter().any(|y| (y - 50.0).abs() < 1.0), "crossings at {ys:?}");
+        // Each half of the split band is one span covering both strokes'
+        // union, so nothing is painted outside the X.
+        for (y0, y1) in [(0.0, 50.0), (50.0, 100.0)] {
+            for span in spans(&[rising.clone(), falling.clone()], y0, y1) {
+                for y in [y0, y1] {
+                    assert!(edge_x(span.left, y) <= edge_x(span.right, y) + 0.01);
+                }
+            }
+        }
+        // A plain rectangle has no crossings.
+        let square = vec![
+            Pos2::new(0.0, 0.0),
+            Pos2::new(10.0, 0.0),
+            Pos2::new(10.0, 10.0),
+            Pos2::new(0.0, 10.0),
+        ];
+        let mut none = Vec::new();
+        edge_crossings(&[&square], 0.0, 10.0, &mut none);
+        assert!(none.is_empty());
+    }
 
     fn font_with_ring() -> (Font, Rune) {
         let mut font = Font::new("Test");

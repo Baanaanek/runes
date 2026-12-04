@@ -959,6 +959,23 @@ impl RunesApp {
         if view == "about" {
             self.modal = Modal::About;
         }
+        if view == "updates" {
+            // A made-up newer release; captures never go online.
+            let next = crate::update::Version::current();
+            let version = crate::update::Version(next.0, next.1 + 1, 0);
+            self.updater = crate::update::Updater::showing(crate::update::Status::Available(
+                crate::update::Release {
+                    version,
+                    page: crate::update::RELEASES_PAGE.to_string(),
+                    installer: Some(crate::update::Installer {
+                        name: format!("Runes-Setup-{version}.exe"),
+                        url: String::new(),
+                        size: 0,
+                    }),
+                },
+            ));
+            self.modal = Modal::Updates;
+        }
         if view == "handbook" {
             self.modal = Modal::Handbook(ui::dialogs::HandbookState::new(ui::dialogs::HandbookGuide::Runes));
         }

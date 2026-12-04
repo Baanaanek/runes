@@ -121,6 +121,16 @@ impl RunesApp {
                 self.forced_quit = true;
                 ctx.send_viewport_cmd(egui::ViewportCommand::Close);
             }
+            PendingAction::InstallUpdate(path) => match crate::update::start_installer(&path) {
+                Ok(()) => {
+                    self.forced_quit = true;
+                    ctx.send_viewport_cmd(egui::ViewportCommand::Close);
+                }
+                Err(error) => {
+                    self.modal = Modal::Updates;
+                    self.notify(tr!("The installer could not be started: {}", error));
+                }
+            },
         }
     }
 

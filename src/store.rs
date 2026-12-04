@@ -56,6 +56,9 @@ pub struct Preferences {
     pub localized_rune_names: bool,
     #[serde(default)]
     pub appearance: crate::theme::Appearance,
+    /// Whether Runes looks for a newer release when it starts.
+    #[serde(default = "default_true")]
+    pub check_for_updates: bool,
     /// Full editor or the reduced Runes Lite workspace.
     #[serde(default)]
     pub workspace: WorkspaceMode,
@@ -90,7 +93,8 @@ impl Default for Preferences {
             node_size: 1.0,
             language: crate::i18n::Lang::De,
             localized_rune_names: true,
-            appearance: crate::theme::Appearance::Light,
+            appearance: crate::theme::Appearance::System,
+            check_for_updates: true,
             workspace: WorkspaceMode::Runes,
             show_sidebar: true,
             show_inspector: true,
@@ -359,7 +363,7 @@ mod tests {
         let dir = scratch_dir("restart");
         // First launch: no file yet.
         let mut prefs = Preferences::load_from(&dir);
-        assert_eq!(prefs.appearance, crate::theme::Appearance::Light);
+        assert_eq!(prefs.appearance, crate::theme::Appearance::System);
         prefs.appearance = crate::theme::Appearance::Dark;
         prefs.language = crate::i18n::Lang::En;
         prefs.workspace = WorkspaceMode::Lite;
@@ -421,7 +425,7 @@ mod tests {
         let dir = scratch_dir("damaged");
         std::fs::write(dir.join(PREFERENCES_FILE), "{ not json").unwrap();
         let mut prefs = Preferences::load_from(&dir);
-        assert_eq!(prefs.appearance, crate::theme::Appearance::Light);
+        assert_eq!(prefs.appearance, crate::theme::Appearance::System);
         prefs.appearance = crate::theme::Appearance::Dark;
         prefs.save();
         assert_eq!(Preferences::load_from(&dir).appearance, crate::theme::Appearance::Dark);

@@ -191,9 +191,11 @@ static DARK_COLORS: Colors = Colors::dark();
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
 #[serde(rename_all = "lowercase")]
 pub enum Appearance {
-    #[default]
     Light,
     Dark,
+    /// Follows the light or dark setting of the operating system. The
+    /// default for new installations; a saved choice is kept.
+    #[default]
     System,
 }
 
