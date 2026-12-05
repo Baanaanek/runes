@@ -8,7 +8,7 @@ TrueType, OpenType CFF, WOFF2, WOFF, UFO oder SVG exportieren.
 
 ![Font-Ansicht von Runes mit der Beispielschrift Runes Grotesk](docs/screenshot-font-view.png)
 
-Version 1.0.1 · MIT-Lizenz · Oberfläche auf Deutsch, Englisch und Niederländisch
+Version 1.1.0 · MIT-Lizenz · Oberfläche auf Deutsch, Englisch und Niederländisch
 
 ## Funktionen
 
@@ -48,19 +48,21 @@ Version 1.0.1 · MIT-Lizenz · Oberfläche auf Deutsch, Englisch und Niederländ
   Familie.
 
 **Prüfen & Vorschau**
-- Textvorschau (Strg+Umschalt+T) mit Umbruch, Kerning und jeder Stelle im
-  Designraum.
+- Textvorschau (Strg+Umschalt+T) mit Umbruch, Kerning, Marken an ihren
+  Ankern und jeder Stelle im Designraum.
 - „Schrift prüfen“ findet offene, doppelte und falsch laufende Konturen,
   fehlende Extrempunkte, unpassende Master, kaputte Komponenten, Fehler im
   Feature-Code und mehr; vieles lässt sich mit einem Klick beheben.
-- Font-Ansicht mit Suche nach Name, Unicode oder Zeichen und Filtern nach
-  Kategorie, Schriftsystem, Status und Tag.
+- Font-Ansicht mit Suche nach Name, weiteren Namen, Unicode oder Zeichen und
+  Filtern nach Kategorie, Schriftsystem, Status und Tag. Notizen pro Rune und
+  pro Ebene.
 
 **Import & Export**
 - Feature-Code für `GSUB` und `GPOS`; Kerning, Marken-Anker, Ligaturen und
   Features aus Namen wie `a.ss01` erzeugt der Export selbst.
-- Manuelles TrueType-Hinting und Farbschriften mit `COLR`/`CPAL`.
-- Import von OpenType (samt Kerning), UFO, Designspace und Glyphs-Quelldateien
+- Manuelles TrueType-Hinting, Ausrichtungszonen pro Master (im CFF als
+  `BlueValues`) und Farbschriften mit `COLR`/`CPAL`.
+- Import von OpenType (samt Kerning und Marken-Ankern), UFO, Designspace und Glyphs-Quelldateien
   (`.glyphs`, `.glyphspackage`, Glyphs 2 und 3); Python-Plug-ins.
 
 **Oberfläche**
@@ -68,7 +70,8 @@ Version 1.0.1 · MIT-Lizenz · Oberfläche auf Deutsch, Englisch und Niederländ
 - **Runes Lite**: dieselbe Anwendung mit ausgeblendeten Produktionsfunktionen,
   für den täglichen Zeichen- und Metrik-Ablauf.
 - Eingebautes Handbuch (Hilfe → Handbuch) mit getrennten Anleitungen für
-  Runes und Runes Lite.
+  Runes und Runes Lite; die wichtigsten Dialoge öffnen es beim passenden
+  Schritt.
 - „Fenster → Verlauf“ listet jeden Schritt mit Namen; ein Klick springt zu
   jedem früheren Stand.
 - Wiederherstellung ungespeicherter Arbeit nach einem Absturz.
