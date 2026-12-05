@@ -4,7 +4,7 @@
 //! a Type 2 charstring with relative lines and curves. Glyph names are written
 //! as custom strings, which keeps them intact without the standard names.
 
-use crate::model::{HintAxis, RPath};
+use crate::model::{AlignmentZone, HintAxis, RPath};
 use crate::tr;
 
 use super::glyphs::{Glyph, GlyphSet};
@@ -14,7 +14,13 @@ use super::write::{small, to_i16, to_u16, Bytes};
 /// First number available for custom strings.
 const CUSTOM_STRINGS: usize = 391;
 
-pub fn cff(set: &GlyphSet, extents: &Extents, upem: f64, name: &str) -> Result<Vec<u8>, String> {
+pub fn cff(
+    set: &GlyphSet,
+    extents: &Extents,
+    upem: f64,
+    name: &str,
+    zones: &[AlignmentZone],
+) -> Result<Vec<u8>, String> {
     let strings: Vec<Vec<u8>> = set
         .glyphs
         .iter()
@@ -37,7 +43,7 @@ pub fn cff(set: &GlyphSet, extents: &Extents, upem: f64, name: &str) -> Result<V
         // The names are numbered in glyph order: a single range.
         charset.u8(2).u16(CUSTOM_STRINGS as u16).u16(small(strings.len() - 1)?);
     }
-    let private = private_dict();
+    let private = private_dict(zones);
 
     let top = |offset: usize| {
         let charstrings = offset + charset.len();
@@ -56,13 +62,72 @@ pub fn cff(set: &GlyphSet, extents: &Extents, upem: f64, name: &str) -> Result<V
     Ok(out)
 }
 
-fn private_dict() -> Vec<u8> {
+/// The Private DICT: the alignment zones as `BlueValues` (the baseline zone
+/// and those above) and `OtherBlues` (those below the baseline), then the
+/// widths.
+fn private_dict(zones: &[AlignmentZone]) -> Vec<u8> {
     let mut out = Vec::new();
+    let (blues, others) = blue_values(zones);
+    for (values, operator) in [(&blues, 6u8), (&others, 7u8)] {
+        if values.is_empty() {
+            continue;
+        }
+        // Each number is stored as the difference to the one before.
+        let mut previous = 0;
+        for value in values {
+            dict_int(&mut out, value - previous);
+            previous = *value;
+        }
+        out.push(operator);
+    }
+    // Zones taller than the default scale allows switch overshoot
+    // suppression off at all sizes; a smaller scale keeps it working.
+    let tallest = blues
+        .chunks(2)
+        .chain(others.chunks(2))
+        .map(|pair| pair[1] - pair[0])
+        .max()
+        .unwrap_or(0);
+    if f64::from(tallest) * 0.039625 >= 1.0 {
+        dict_real(&mut out, 0.99 / f64::from(tallest + 1));
+        out.raw(&[12, 9]); // BlueScale
+    }
     dict_int(&mut out, 0);
     out.push(20); // defaultWidthX
     dict_int(&mut out, 0);
     out.push(21); // nominalWidthX
     out
+}
+
+/// Edges of the zones in font units, `BlueValues` first and `OtherBlues`
+/// second, each as bottom, top, bottom, top … from low to high. Zones that
+/// touch or overlap a lower one are left out, and each list keeps to the
+/// limits of the format (seven and five zones).
+pub fn blue_values(zones: &[AlignmentZone]) -> (Vec<i32>, Vec<i32>) {
+    let mut sorted: Vec<(i32, i32, bool)> = zones
+        .iter()
+        .map(|zone| {
+            let (bottom, top) = zone.edges();
+            let other = zone.position < 0.0 && zone.size <= 0.0;
+            (bottom.round() as i32, top.round() as i32, other)
+        })
+        .collect();
+    sorted.sort();
+    let (mut blues, mut others) = (Vec::new(), Vec::new());
+    // BlueFuzz is 1: zones need three units between them.
+    let mut last_top = i32::MIN;
+    for (bottom, top, other) in sorted {
+        if last_top != i32::MIN && bottom <= last_top + 2 {
+            continue;
+        }
+        let list: &mut Vec<i32> = if other { &mut others } else { &mut blues };
+        if list.len() >= if other { 10 } else { 14 } {
+            continue;
+        }
+        list.extend([bottom, top]);
+        last_top = top;
+    }
+    (blues, others)
 }
 
 fn top_dict(

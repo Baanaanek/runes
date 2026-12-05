@@ -489,3 +489,67 @@ fn text_preview_shows_a_waterfall_and_every_style() {
     assert_eq!(single.app.proof.layout, ProofLayout::Text);
     assert!(hits::get("proof.layout.styles").is_none());
 }
+
+/// Roadmap 23: a dialog's Handbook button opens the guide at the step that
+/// explains it, and closing the handbook returns to the dialog with its
+/// unsaved draft intact.
+#[test]
+fn dialogs_jump_into_the_handbook_and_back() {
+    use crate::ui::dialogs::{HandbookGuide, HandbookState};
+
+    let step = |guide: HandbookGuide, title: &str| {
+        guide.steps().iter().position(|step| step.title == title).unwrap()
+    };
+    let mut ui = Ui::new();
+    ui.open_demo();
+    ui.app.actions.push(Action::FontInfo);
+    ui.frame();
+    ui.frame();
+    ui.click("fontinfo.tab.masters");
+    if let Modal::FontInfo(state) = &mut ui.app.modal {
+        state.draft.family_name = "Draft Family".to_string();
+    }
+    ui.settle();
+    ui.click("dialog.help");
+    ui.settle();
+    match &ui.app.modal {
+        Modal::Handbook(state) => {
+            assert_eq!(state.guide, HandbookGuide::Runes);
+            assert_eq!(state.opened, Some(step(HandbookGuide::Runes, "Add and manage masters")));
+        }
+        _ => panic!("the help button opens the handbook"),
+    }
+    // Esc closes the handbook and brings the dialog back as it was.
+    ui.key(egui::Key::Escape, Modifiers::default());
+    ui.settle();
+    match &ui.app.modal {
+        Modal::FontInfo(state) => {
+            assert_eq!(state.tab, 1);
+            assert_eq!(state.draft.family_name, "Draft Family", "the draft survives");
+        }
+        _ => panic!("the font info dialog comes back"),
+    }
+
+    // The export dialog points to the export step; the window's own close
+    // button also returns.
+    ui.key(egui::Key::Escape, Modifiers::default());
+    ui.settle();
+    ui.app.actions.push(Action::ExportFont);
+    ui.frame();
+    ui.frame();
+    assert!(matches!(ui.app.modal, Modal::ExportFont(_)));
+    ui.click("dialog.help");
+    ui.settle();
+    assert!(matches!(
+        &ui.app.modal,
+        Modal::Handbook(state)
+            if state.opened == Some(step(HandbookGuide::Runes, "Export a static TrueType or CFF font"))
+    ));
+    ui.click("handbook.close");
+    ui.settle();
+    assert!(matches!(ui.app.modal, Modal::ExportFont(_)), "back to the export dialog");
+
+    // A title the guide lacks opens it at the start instead of failing.
+    let state = HandbookState::at_step(HandbookGuide::Lite, "no such step");
+    assert_eq!(state.opened, None);
+}

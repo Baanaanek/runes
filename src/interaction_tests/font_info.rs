@@ -808,3 +808,36 @@ fn kerning_pair_glyphs_are_chosen_from_the_tile_picker() {
     assert!(hits::get("kerning.pick.T").is_none());
 }
 
+
+/// Roadmap 8: Font Info shows the automatic alignment zones, turns them into
+/// zones set by hand, edits, adds and removes them, and Done stores them.
+#[test]
+fn alignment_zones_are_edited_in_the_masters_tab() {
+    let mut ui = Ui::new();
+    ui.open_demo();
+    ui.key(Key::I, command());
+    ui.click("fontinfo.tab.masters");
+    ui.scroll_into_view("fontinfo.zones.edit");
+    ui.click("fontinfo.zones.edit");
+    ui.settle();
+    let automatic = font(&ui).masters[0].zones(font(&ui).units_per_em);
+    ui.scroll_into_view("fontinfo.zone.0.size");
+    ui.click("fontinfo.zone.0.size");
+    ui.key(Key::A, command());
+    ui.type_text("-20");
+    ui.key(Key::Enter, Modifiers::default());
+    ui.settle();
+    ui.scroll_into_view("fontinfo.zones.add");
+    ui.click("fontinfo.zones.add");
+    ui.settle();
+    ui.scroll_into_view("fontinfo.zone.1.remove");
+    ui.click("fontinfo.zone.1.remove");
+    ui.settle();
+    assert!(font(&ui).masters[0].alignment_zones.is_empty(), "the draft waits for Done");
+    ui.click(crate::i18n::t("Done"));
+    ui.settle();
+    let zones = &font(&ui).masters[0].alignment_zones;
+    assert_eq!(zones.len(), automatic.len(), "one added, one removed");
+    assert_eq!((zones[0].position, zones[0].size), (automatic[0].position, -20.0));
+    assert!(!zones.iter().any(|zone| *zone == automatic[1]), "the second zone is gone");
+}

@@ -541,3 +541,60 @@ fn dialog_texts_never_lie_on_top_of_each_other() {
     }
     assert!(problems.is_empty(), "{}", problems.join("\n"));
 }
+
+/// Roadmap 38: in the search field the magnifier and the text sit on one
+/// line, at every interface scale, with and without typed text.
+#[test]
+fn the_search_magnifier_lines_up_with_the_text() {
+    for zoom in [1.0_f32, 1.25, 1.5] {
+        let mut ui = Ui::new();
+        ui.ctx.set_zoom_factor(zoom);
+        ui.open_demo();
+        ui.settle();
+        let hint = crate::i18n::t("Search runes");
+        for typed in ["", "HT"] {
+            if !typed.is_empty() {
+                ui.click(hint);
+                ui.type_text(typed);
+                ui.settle();
+            }
+            let shown = if typed.is_empty() { hint } else { typed };
+            let text = ui
+                .texts()
+                .into_iter()
+                .filter(|painted| painted.text == shown)
+                .min_by(|a, b| a.rect.top().total_cmp(&b.rect.top()))
+                .unwrap_or_else(|| panic!("{shown:?} is painted"));
+            let magnifier = ui
+                .texts()
+                .into_iter()
+                .filter(|painted| painted.text == Icon::Search.glyph().to_string())
+                .min_by(|a, b| {
+                    (a.rect.center().y - text.rect.center().y)
+                        .abs()
+                        .total_cmp(&(b.rect.center().y - text.rect.center().y).abs())
+                })
+                .expect("the magnifier is painted");
+            // The capitals' middle: the glyphs of "Runen suchen" and "HT"
+            // reach from the baseline to the capital height.
+            let field = hits::get(&format!("search.text.{hint}")).unwrap();
+            let row = (field.center().y - magnifier.rect.center().y).abs();
+            assert!(
+                row <= 0.5,
+                "zoom {zoom}, {typed:?}: magnifier {} vs row {}",
+                magnifier.rect.center().y,
+                field.center().y
+            );
+            let field = hits::get(hint).unwrap();
+            assert!(
+                (field.center().y - magnifier.rect.center().y).abs() <= 0.5,
+                "zoom {zoom}: the text row is centred in the field"
+            );
+            let optical = text.rect.center().y - magnifier.rect.center().y;
+            assert!(
+                optical.abs() <= 0.75,
+                "zoom {zoom}, {typed:?}: text is {optical} below the magnifier"
+            );
+        }
+    }
+}

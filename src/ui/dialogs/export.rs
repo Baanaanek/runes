@@ -79,6 +79,14 @@ fn export_dialog(
             );
             caption(ui, description, ink::muted());
         });
+        ui.with_layout(Layout::right_to_left(Align::Min), |ui| {
+            let topic = match request.scope {
+                _ if lite => "Export a static font",
+                Scope::Variable => "Export a variable font",
+                _ => "Export a static TrueType or CFF font",
+            };
+            help_button(ui, help_guide(lite), topic);
+        });
     });
     ui.add_space(theme::space::LG);
 

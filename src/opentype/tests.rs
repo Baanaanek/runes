@@ -7,7 +7,7 @@ use ttf_parser::{GlyphId, OutlineBuilder, Tag};
 use super::*;
 use crate::demo::build_demo_font;
 use crate::model::{
-    Affine, Anchor, Category, Component, CustomParameter, FontFeature, Hint, HintAxis, KerningPair,
+    Affine, AlignmentZone, Anchor, Category, Component, CustomParameter, FontFeature, Hint, HintAxis, KerningPair,
     Layer, LayerKind, RPath, Rune, Shape, P,
 };
 
@@ -724,6 +724,87 @@ fn marks_attach_to_letters_ligatures_and_other_marks() {
     assert_eq!(text[2].3 - text[1].3, 200, "stacked marks");
 }
 
+/// Imported fonts keep their mark, mark-to-mark and ligature anchors, so a
+/// re-exported font places marks where the original did (#38).
+#[test]
+fn imported_fonts_keep_their_anchors() {
+    let mut font = stem_font(&[
+        ("a", Some(0x61), 400.0),
+        ("b", Some(0x62), 400.0),
+        ("a_b", None, 800.0),
+        ("gravecomb", Some(0x300), 200.0),
+        ("dieresiscomb", Some(0x308), 300.0),
+        ("cedillacomb", Some(0x327), 200.0),
+        // Unencoded: only GDEF and the mark lookups say it is a mark.
+        ("gravecomb.case", None, 200.0),
+    ]);
+    for name in ["gravecomb", "dieresiscomb", "gravecomb.case"] {
+        rune(&mut font, name).category = Category::Mark;
+        layer(&mut font, name, 0).anchors =
+            vec![anchor("_top", 100.0, 500.0), anchor("top", 100.0, 700.0)];
+    }
+    rune(&mut font, "cedillacomb").category = Category::Mark;
+    layer(&mut font, "cedillacomb", 0).anchors = vec![anchor("_bottom", 100.0, 0.0)];
+    layer(&mut font, "a", 0).anchors =
+        vec![anchor("top", 200.0, 520.0), anchor("bottom", 210.0, 0.0)];
+    layer(&mut font, "b", 0).anchors = vec![anchor("top", 180.0, 700.0)];
+    layer(&mut font, "a_b", 0).anchors =
+        vec![anchor("top_1", 200.0, 520.0), anchor("top_2", 600.0, 720.0)];
+    let texts = [
+        "a\u{300}",
+        "b\u{308}\u{300}",
+        "ab\u{300}",
+        "a\u{327}\u{300}",
+        "b\u{300}\u{300}",
+    ];
+    for bytes in [build_ttf(&font, 0).unwrap(), build_otf(&font, 0).unwrap()] {
+        let imported = crate::fontimport::import_bytes(&bytes, "Marks").unwrap();
+        let anchors = |name: &str| -> Vec<(String, f64, f64)> {
+            let mut anchors: Vec<_> = imported
+                .rune_by_name(name)
+                .unwrap()
+                .master_layer(0)
+                .unwrap()
+                .anchors
+                .iter()
+                .map(|anchor| (anchor.name.clone(), anchor.pos.x, anchor.pos.y))
+                .collect();
+            anchors.sort_by(|a, b| a.0.cmp(&b.0));
+            anchors
+        };
+        let named = |name: &str, x: f64, y: f64| (name.to_string(), x, y);
+        assert_eq!(
+            anchors("a"),
+            vec![named("bottom", 210.0, 0.0), named("top", 200.0, 520.0)]
+        );
+        assert_eq!(
+            anchors("gravecomb"),
+            vec![named("_top", 100.0, 500.0), named("top", 100.0, 700.0)]
+        );
+        assert_eq!(anchors("cedillacomb"), vec![named("_bottom", 100.0, 0.0)]);
+        assert_eq!(
+            anchors("a_b"),
+            vec![named("top_1", 200.0, 520.0), named("top_2", 600.0, 720.0)]
+        );
+        assert_eq!(
+            imported.rune_by_name("gravecomb").unwrap().category,
+            Category::Mark
+        );
+        let case = imported.rune_by_name("gravecomb.case").unwrap();
+        assert_eq!(case.unicode, None);
+        assert_eq!(case.category, Category::Mark, "the mark lookups make it a mark");
+        assert_eq!(anchors("gravecomb.case")[0], named("_top", 100.0, 500.0));
+        let again = build_ttf(&imported, 0).unwrap();
+        for text in texts {
+            assert_eq!(
+                shape(&bytes, text, &[]),
+                shape(&again, text, &[]),
+                "{text:?}"
+            );
+        }
+    }
+}
+
 #[test]
 fn stylistic_sets_carry_their_name() {
     let mut font = stem_font(&[("a", Some(0x61), 300.0), ("a.ss01", None, 350.0)]);
@@ -860,3 +941,111 @@ fn instances_are_exported_as_static_fonts() {
     font.instances[index].weight = 900.0;
     assert!(build_variable_ttf(&font).unwrap_err().contains("Semibold"));
 }
+
+/// Skips a CFF INDEX and returns its items.
+fn cff_index(data: &[u8], at: usize) -> (Vec<&[u8]>, usize) {
+    let count = usize::from(word(data, at));
+    if count == 0 {
+        return (Vec::new(), at + 2);
+    }
+    let size = usize::from(data[at + 2]);
+    let offset = |i: usize| {
+        let start = at + 3 + i * size;
+        data[start..start + size].iter().fold(0usize, |value, byte| value << 8 | usize::from(*byte))
+    };
+    let base = at + 3 + (count + 1) * size - 1;
+    let items = (0..count).map(|i| &data[base + offset(i)..base + offset(i + 1)]).collect();
+    (items, base + offset(count))
+}
+
+/// The operands of each operator of a CFF DICT (integers only, reals as 0).
+fn cff_dict(data: &[u8]) -> Vec<(u16, Vec<i32>)> {
+    let (mut out, mut operands, mut at) = (Vec::new(), Vec::new(), 0);
+    while at < data.len() {
+        let byte = data[at];
+        match byte {
+            0..=21 => {
+                let operator = if byte == 12 {
+                    at += 1;
+                    1200 + u16::from(data[at])
+                } else {
+                    u16::from(byte)
+                };
+                out.push((operator, std::mem::take(&mut operands)));
+                at += 1;
+            }
+            28 => {
+                operands.push(i32::from(i16::from_be_bytes([data[at + 1], data[at + 2]])));
+                at += 3;
+            }
+            29 => {
+                operands.push(i32::from_be_bytes([data[at + 1], data[at + 2], data[at + 3], data[at + 4]]));
+                at += 5;
+            }
+            30 => {
+                while data[at] & 0x0F != 0x0F && data[at] >> 4 != 0x0F {
+                    at += 1;
+                }
+                operands.push(0);
+                at += 1;
+            }
+            32..=246 => {
+                operands.push(i32::from(byte) - 139);
+                at += 1;
+            }
+            247..=250 => {
+                operands.push((i32::from(byte) - 247) * 256 + i32::from(data[at + 1]) + 108);
+                at += 2;
+            }
+            _ => {
+                operands.push(-(i32::from(byte) - 251) * 256 - i32::from(data[at + 1]) - 108);
+                at += 2;
+            }
+        }
+    }
+    out
+}
+
+/// BlueValues and OtherBlues of an exported CFF font, as absolute edges.
+fn blues(bytes: &[u8]) -> (Vec<i32>, Vec<i32>) {
+    let cff = table(bytes, b"CFF ").unwrap();
+    let (_, after_names) = cff_index(cff, usize::from(cff[2]));
+    let (top, _) = cff_index(cff, after_names);
+    let top = cff_dict(top[0]);
+    let private = &top.iter().find(|(operator, _)| *operator == 18).unwrap().1;
+    let (size, offset) = (private[0] as usize, private[1] as usize);
+    let private = cff_dict(&cff[offset..offset + size]);
+    let absolute = |operator: u16| -> Vec<i32> {
+        let deltas = private.iter().find(|(op, _)| *op == operator).map_or(Vec::new(), |(_, v)| v.clone());
+        deltas.iter().scan(0, |sum, delta| { *sum += delta; Some(*sum) }).collect()
+    };
+    (absolute(6), absolute(7))
+}
+
+/// Roadmap 8: CFF fonts carry alignment zones, automatic ones from the
+/// vertical metrics or those set by hand, and overlapping zones are left out.
+#[test]
+fn cff_fonts_carry_alignment_zones() {
+    let mut font = stem_font(&[("H", Some(0x48), 600.0)]);
+    let master = &mut font.masters[0];
+    (master.descender, master.x_height, master.cap_height, master.ascender) = (-250.0, 500.0, 700.0, 750.0);
+    let bytes = build_otf(&font, 0).unwrap();
+    assert_eq!(
+        blues(&bytes),
+        (vec![-16, 0, 500, 516, 700, 716, 750, 766], vec![-266, -250])
+    );
+    font.masters[0].alignment_zones = vec![
+        AlignmentZone { position: 0.0, size: -12.0 },
+        AlignmentZone { position: 520.0, size: 14.0 },
+        // Overlaps the zone below and is dropped.
+        AlignmentZone { position: 530.0, size: 10.0 },
+        AlignmentZone { position: -200.0, size: -12.0 },
+        AlignmentZone { position: 690.0, size: 40.0 },
+    ];
+    let bytes = build_otf(&font, 0).unwrap();
+    assert_eq!(blues(&bytes), (vec![-12, 0, 520, 534, 690, 730], vec![-212, -200]));
+    // The tall zone needs a smaller BlueScale than the default.
+    let cff = table(&bytes, b"CFF ").unwrap();
+    assert!(cff.windows(2).any(|pair| pair == [12, 9]));
+}
+

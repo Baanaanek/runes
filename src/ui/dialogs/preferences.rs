@@ -15,7 +15,18 @@ pub(super) fn show(app: &mut RunesApp, ctx: &egui::Context) {
         .frame(window_frame())
         .order(egui::Order::Foreground)
         .show(ctx, |ui| {
-            widgets::heading(ui, t("Workspace"));
+            ui.horizontal(|ui| {
+                widgets::heading(ui, t("Workspace"));
+                ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
+                    let lite = app.workspace_lite();
+                    let topic = if lite {
+                        "Return to the complete editor"
+                    } else {
+                        "Settings, language and the workspace choice"
+                    };
+                    help_button(ui, help_guide(lite), topic);
+                });
+            });
             ui.label(
                 egui::RichText::new(if app.workspace_lite() {
                     t("Runes Lite hides advanced font production while keeping every project intact.")

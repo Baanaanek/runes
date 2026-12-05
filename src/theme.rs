@@ -10,8 +10,14 @@ pub struct Colors {
     pub accent: Color32,
     /// Accessible accent for small text, icons and outlines on light surfaces.
     pub accent_ink: Color32,
-    /// Accessible accent fill for primary buttons and selected chips.
+    /// Accessible accent fill for primary buttons and selected chips. It is
+    /// the one button green: hover and pressed states darken it, and every
+    /// state keeps 4.5:1 against `on_accent` in both palettes.
     pub accent_dark: Color32,
+    /// `accent_dark` under the pointer or with keyboard focus.
+    pub accent_hover: Color32,
+    /// `accent_dark` while it is pressed.
+    pub accent_pressed: Color32,
     /// Lighter accent used for selection highlights, so active rows and
     /// glyph tiles stay clearly green without the heavier button tone.
     pub accent_highlight: Color32,
@@ -79,7 +85,9 @@ impl Colors {
             // Small accent text and primary fills use a deeper green so white
             // paper and light icon strokes keep AA contrast.
             accent_ink: color(0x0E_7A32),
-            accent_dark: color(0x0D_7530),
+            accent_dark: color(0x0A_7F36),
+            accent_hover: color(0x08_7232),
+            accent_pressed: color(0x06_682C),
             accent_highlight: color(0x0B_A04A),
             accent_deep: color(0x0A_6E2D),
             accent_soft: color(0xDD_F3E5),
@@ -130,7 +138,10 @@ impl Colors {
         Self {
             accent: color(0x2C_C963),
             accent_ink: color(0x5F_D68A),
-            accent_dark: color(0x0F_7A33),
+            // The fills stay the same green; only small text changes.
+            accent_dark: color(0x0A_7F36),
+            accent_hover: color(0x08_7232),
+            accent_pressed: color(0x06_682C),
             accent_highlight: color(0x0F_8A41),
             accent_deep: color(0x5F_D68A),
             accent_soft: color(0x1D_4A2E),
@@ -280,6 +291,14 @@ pub mod ink {
 
     pub fn accent_dark() -> Color32 {
         colors().accent_dark
+    }
+
+    pub fn accent_hover() -> Color32 {
+        colors().accent_hover
+    }
+
+    pub fn accent_pressed() -> Color32 {
+        colors().accent_pressed
     }
 
     pub fn accent_highlight() -> Color32 {
@@ -1006,6 +1025,23 @@ mod tests {
         }
         assert!(contrast(c.on_accent, c.accent_dark) >= 4.5);
         assert!(contrast(c.node_corner, c.canvas) >= 7.0);
+    }
+
+    /// Roadmap 33: primary buttons use one green token in every state, and
+    /// the label stays readable on each of them, in both palettes.
+    #[test]
+    fn every_primary_button_state_keeps_its_label_readable() {
+        for c in [&LIGHT_COLORS, &DARK_COLORS] {
+            for fill in [c.accent_dark, c.accent_hover, c.accent_pressed] {
+                assert!(contrast(c.on_accent, fill) >= 4.5, "{fill:?}");
+                assert!(contrast(c.icon_light, fill) >= 4.5, "{fill:?}");
+            }
+            // Hover and pressed read as darker steps of the same green.
+            let luminance = |color: Color32| contrast(color, Color32::BLACK);
+            assert!(luminance(c.accent_dark) > luminance(c.accent_hover));
+            assert!(luminance(c.accent_hover) > luminance(c.accent_pressed));
+        }
+        assert_eq!(LIGHT_COLORS.accent_dark, DARK_COLORS.accent_dark);
     }
 
     /// The status toast stays readable in both palettes, and a hairline sets

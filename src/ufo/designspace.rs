@@ -130,7 +130,7 @@ impl Axis {
     }
 }
 
-pub fn import(path: &Path) -> Result<Font, String> {
+pub fn import(path: &Path, warnings: &mut Vec<String>) -> Result<Font, String> {
     let read = |error: String| super::could_not_read(path, error);
     let text = std::fs::read_to_string(path).map_err(|error| super::could_not_read(path, error))?;
     let root = xml::parse(&text).map_err(read)?;
@@ -150,7 +150,7 @@ pub fn import(path: &Path) -> Result<Font, String> {
         let Some(file) = source.attribute("filename") else {
             continue;
         };
-        let mut font = super::import_package(&folder.join(file))?;
+        let mut font = super::import_package(&folder.join(file), warnings)?;
         if let Some(style) = source.attribute("stylename").filter(|style| !style.trim().is_empty()) {
             font.masters[0].name = style.trim().to_string();
         }

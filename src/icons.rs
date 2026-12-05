@@ -127,7 +127,7 @@ icon_table! {
     Power => "power", '\u{e140}';
     Save => "save", '\u{e14d}';
     Import => "import", '\u{e22f}';
-    Duplicate => "copy-plus", '\u{e3fd}';
+    Duplicate => "square-stack", '\u{e4a2}';
     SelectAll => "square-dashed", '\u{e1cb}';
     Deselect => "square-dashed-x", '\u{e785}';
     ZoomIn => "zoom-in", '\u{e1b6}';
@@ -208,6 +208,26 @@ pub fn paint(painter: &Painter, rect: Rect, icon: Icon, color: Color32, weight: 
     // which the Lucide font sets to exactly one em too, so centering the
     // galley centers the icon grid.
     let pos = rect.center() - galley.size() * 0.5;
+    painter.galley(pos, galley, color);
+}
+
+/// Like [`paint`], but centres the icon's drawn shape on `rect` instead of
+/// its em square. For icons whose shape is symmetric in the grid (the
+/// magnifier) this is the same place, except that font sizes snapped to whole
+/// pixels can no longer move the shape off the line it belongs on.
+pub fn paint_ink_centered(painter: &Painter, rect: Rect, icon: Icon, color: Color32) {
+    let size = rect.width().min(rect.height());
+    if size <= 0.0 {
+        return;
+    }
+    let font = FontId::new(size, FontFamily::Name(FAMILY.into()));
+    let galley = painter.layout_no_wrap(icon.glyph().to_string(), font, color);
+    let ink = galley.mesh_bounds;
+    let pos = if ink.is_positive() {
+        rect.center() - ink.center().to_vec2()
+    } else {
+        rect.center() - galley.size() * 0.5
+    };
     painter.galley(pos, galley, color);
 }
 
@@ -400,14 +420,9 @@ mod tests {
 
     #[test]
     fn active_icons_use_the_two_palette_tones() {
-        assert_eq!(
-            Icon::Eye.on_accent(),
-            Color32::from_rgb(0x60, 0xCE, 0x80)
-        );
-        assert_eq!(
-            Icon::Cursor.on_accent(),
-            Color32::from_rgb(0xF4, 0xF4, 0xF4)
-        );
+        // The tones come from the theme; no green is spelled out here.
+        assert_eq!(Icon::Eye.on_accent(), crate::theme::ink::icon_muted_active());
+        assert_eq!(Icon::Cursor.on_accent(), crate::theme::ink::icon_light());
     }
 }
 

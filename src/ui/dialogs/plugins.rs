@@ -15,6 +15,9 @@ pub(super) fn show(app: &mut RunesApp, ctx: &egui::Context, mut state: crate::pl
         .frame(window_frame())
         .order(egui::Order::Foreground)
         .show(ctx, |ui| {
+            ui.with_layout(Layout::right_to_left(Align::Min), |ui| {
+                help_button(ui, HandbookGuide::Runes, "Python plug-ins");
+            });
             ui.label(
                 egui::RichText::new(t(
                     "Python scripts can read and rewrite the open font. They receive the input and output paths as arguments.",

@@ -598,6 +598,15 @@ fn read_glyph(glyph: &Plist, name: &str, context: &Context, font: &mut Font) -> 
         rune.script = chars.next().map(|first| first.to_uppercase().chain(chars).collect()).unwrap_or_default();
     }
     rune.export = glyph.number_at("export") != Some(0.0);
+    // Glyphs keeps other names of a glyph in `altNames`.
+    if let Some(names) = glyph.get("altNames") {
+        let names: Vec<String> = match names {
+            Plist::Array(items) => items.iter().filter_map(Plist::text).map(str::to_string).collect(),
+            Plist::String(text) => text.split(',').map(|name| name.trim().to_string()).collect(),
+            _ => Vec::new(),
+        };
+        rune.alt_names = names.into_iter().filter(|alt| !alt.is_empty() && alt != name).collect();
+    }
     rune.production_name = text("production").unwrap_or_default().to_string();
     rune.note = text("note").unwrap_or_default().to_string();
     rune.tags = glyph.get("tags").map_or(&[][..], Plist::items).iter().filter_map(Plist::text).map(str::to_string).collect();

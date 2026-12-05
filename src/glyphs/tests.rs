@@ -260,6 +260,10 @@ unicode = (
 );
 },
 {
+altNames = (
+Oh,
+O
+);
 glyphname = O;
 kernLeft = O;
 layers = (
@@ -848,6 +852,8 @@ fn glyphs_3_glyphs_and_layers() {
 
     let a = rune(&font, "A");
     assert_eq!((a.unicode, a.extra_unicodes.as_slice()), (Some(65), &[913][..]));
+    // Other names come along; the glyph's own name is not one of them.
+    assert_eq!(rune(&font, "O").alt_names, ["Oh"]);
     assert_eq!(a.category, Category::Letter);
     assert!(a.export);
     let master = a.master_layer(0).unwrap();

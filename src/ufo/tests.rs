@@ -99,6 +99,7 @@ fn details_of_a_rune_survive() {
     a.color = RuneColor::Purple;
     a.note = "Spitze prüfen".to_string();
     a.tags = vec!["fertig".to_string()];
+    a.alt_names = vec!["A.alt".to_string(), "uni0041".to_string()];
     a.lsb_key = "=H".to_string();
     a.production_name = "Alpha".to_string();
     a.export = false;
@@ -119,6 +120,7 @@ fn details_of_a_rune_survive() {
     let (copy, a) = (round_trip(&font), font.rune_by_name("A").unwrap().clone());
     let copy = copy.rune_by_name("A").unwrap();
     assert_eq!(copy.extra_unicodes, a.extra_unicodes);
+    assert_eq!(copy.alt_names, a.alt_names);
     assert_eq!((copy.color, &copy.note, &copy.tags), (a.color, &a.note, &a.tags));
     assert_eq!((&copy.lsb_key, &copy.production_name), (&a.lsb_key, &a.production_name));
     assert_eq!((copy.export, copy.category), (false, Category::Symbol));
@@ -425,6 +427,96 @@ fn exports_go_into_a_package_inside_a_used_folder() {
     assert_eq!(std::fs::read_to_string(folder.0.join("keep.txt")).unwrap(), "keep");
 }
 
+/// A write that fails halfway leaves no partial package behind, so the next
+/// export into the same place succeeds (#41).
+#[test]
+fn failed_exports_leave_nothing_behind() {
+    let single = build_demo_font();
+    let mut family = build_demo_font();
+    family.duplicate_master(0).unwrap();
+    family.masters[1].name = "Bold".to_string();
+    family.axes.weight = true;
+    family.masters[1].weight = 700.0;
+    for (font, fail_at) in [(&single, 5), (&family, 3), (&family, usize::MAX - 1)] {
+        let folder = Folder::new();
+        let target = folder.0.join("Test.ufo");
+        let mut count = 0usize;
+        let total = std::cell::Cell::new(0usize);
+        // Count first, so the last write (the designspace) can fail too.
+        let scratch = Folder::new();
+        let counted = export_with(font, &scratch.0, |_, _| {
+            total.set(total.get() + 1);
+            Ok(())
+        });
+        assert!(total.get() > 1, "{counted:?}");
+        let fail_at = fail_at.min(total.get() - 1);
+        let result = export_with(font, &target, |path, bytes| {
+            count += 1;
+            if count > fail_at {
+                return Err(std::io::Error::other("disk full"));
+            }
+            write_atomically(path, bytes)
+        });
+        assert!(result.is_err());
+        let left: Vec<_> = std::fs::read_dir(&folder.0)
+            .unwrap()
+            .flatten()
+            .map(|entry| entry.file_name())
+            .collect();
+        assert!(
+            left.is_empty() || left == [std::ffi::OsString::from("Test.ufo")],
+            "{left:?}"
+        );
+        assert!(std::fs::read_dir(&target).map_or(true, |mut entries| entries.next().is_none()));
+        let written = export(font, &target).expect("the next export is not blocked");
+        assert!(import(&written).is_ok());
+    }
+}
+
+/// Glyph names are unique in a UFO; a second glyph of the same name is an
+/// error instead of being dropped without a word (#39).
+#[test]
+fn duplicate_glyph_names_are_reported() {
+    let folder = Folder::new();
+    let glyph = "<glyph name='A'><advance width='600'/></glyph>";
+    folder.write("glyphs/A_.glif", glyph);
+    folder.write("glyphs/A_copy.glif", glyph);
+    let error = import(&folder.0).unwrap_err();
+    assert!(error.contains("A"), "{error}");
+}
+
+/// A glyph in two kerning groups of one side keeps the first group of
+/// `groups.plist`, and the import says so (#40).
+#[test]
+fn glyphs_in_two_kerning_groups_are_reported() {
+    let folder = Folder::new();
+    folder.write(
+        "groups.plist",
+        "<plist><dict>\
+         <key>public.kern1.round</key><array><string>O</string><string>C</string></array>\
+         <key>public.kern1.other</key><array><string>O</string></array>\
+         <key>public.kern2.round</key><array><string>O</string></array>\
+         </dict></plist>",
+    );
+    folder.write(
+        "kerning.plist",
+        "<plist><dict><key>public.kern1.round</key><dict><key>V</key><integer>-30</integer></dict>\
+         <key>public.kern1.other</key><dict><key>V</key><integer>-90</integer></dict></dict></plist>",
+    );
+    for name in ["O", "C", "V"] {
+        folder.write(
+            &format!("glyphs/{name}_.glif"),
+            &format!("<glyph name='{name}'><advance width='600'/></glyph>"),
+        );
+    }
+    let (font, warnings) = import_reporting(&folder.0).unwrap();
+    assert_eq!(font.rune_by_name("O").unwrap().left_group, "round");
+    assert_eq!(font.rune_by_name("O").unwrap().right_group, "round");
+    assert_eq!(font.kerning_value("O", "V"), -30.0);
+    assert_eq!(warnings.len(), 1, "{warnings:?}");
+    assert!(warnings[0].contains("public.kern1.other"), "{warnings:?}");
+}
+
 /// Random groups, exceptions and default kerning come back from a UFO with
 /// the same value for every pair.
 #[test]
@@ -473,4 +565,23 @@ fn random_kerning_survives_a_ufo() {
             }
         }
     }
+}
+
+/// Roadmap 8: alignment zones set by hand travel as PostScript blue values;
+/// automatic ones are not written and stay automatic.
+#[test]
+fn alignment_zones_travel_as_blue_values() {
+    let mut font = build_demo_font();
+    assert!(round_trip(&font).masters[0].alignment_zones.is_empty());
+    let zones = vec![
+        crate::model::AlignmentZone { position: -220.0, size: -14.0 },
+        crate::model::AlignmentZone { position: 0.0, size: -12.0 },
+        crate::model::AlignmentZone { position: 520.0, size: 14.0 },
+        crate::model::AlignmentZone { position: 700.0, size: 16.0 },
+    ];
+    font.masters[0].alignment_zones = zones.clone();
+    assert_eq!(round_trip(&font).masters[0].alignment_zones.len(), zones.len());
+    let mut back = round_trip(&font).masters[0].alignment_zones.clone();
+    back.sort_by(|a, b| a.position.total_cmp(&b.position));
+    assert_eq!(back, zones);
 }

@@ -770,3 +770,47 @@ fn the_node_type_of_several_nodes_switches_at_once_in_the_inspector() {
     ui.key(Key::Z, command());
     assert_eq!(*ui.layer(), original);
 }
+
+/// Roadmap 19: every layer has its own note in the Inspector; it is stored
+/// on the layer, not the rune, and is one undo step.
+#[test]
+fn each_layer_keeps_its_own_note() {
+    let mut ui = Ui::new();
+    ui.open_demo();
+    ui.open_edit("o");
+    ui.scroll_into_view("layer.note");
+    ui.click("layer.note");
+    ui.type_text("Overshoot checked");
+    // Leaving the field stores the text.
+    let (canvas, _) = ui.canvas_view();
+    ui.click_at(canvas.center(), Modifiers::default());
+    ui.frame();
+    assert_eq!(ui.layer().note, "Overshoot checked");
+    let rune = font(&ui).rune_by_name("o").unwrap();
+    assert!(rune.note.is_empty(), "the rune's own note is untouched");
+    ui.key(Key::Z, command());
+    ui.frame();
+    assert!(ui.layer().note.is_empty(), "one undo step takes it back");
+}
+
+/// Other names are typed into the Inspector like tags; the rune's own name
+/// and repeats are dropped, and the font view search finds the rune by them.
+#[test]
+fn other_names_are_edited_and_found_by_the_search() {
+    let mut ui = Ui::new();
+    ui.open_demo();
+    let id = font(&ui).rune_by_name("A").unwrap().id;
+    ui.app.font_view.selected = vec![id];
+    ui.settle();
+    ui.scroll_into_view("inspector.alt_names");
+    ui.click("inspector.alt_names");
+    ui.type_text("Alpha, A uni0041, Alpha");
+    ui.key(Key::Enter, Modifiers::default());
+    ui.frame();
+    let rune = font(&ui).rune_by_name("A").unwrap();
+    assert_eq!(rune.alt_names, ["Alpha", "uni0041"]);
+    ui.app.font_view.search = "uni0041".to_string();
+    ui.frame();
+    let found = crate::ui::fontview::visible_runes(font(&ui), &ui.app.font_view);
+    assert_eq!(found, [id]);
+}

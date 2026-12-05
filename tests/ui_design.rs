@@ -86,3 +86,40 @@ fn redesigned_views_use_central_spacing_and_type_tokens() {
     }
 }
 
+
+/// Roadmap 33: button and selection fills read their green from `theme`.
+/// A colour written as numbers in a view is a second source of truth that
+/// the palettes (light, dark, contrast tests) never see. Colours parsed from
+/// the user's own input (`from_rgb(red, green, blue)`) are data, not design.
+#[test]
+fn views_take_their_colours_from_the_theme() {
+    let root = PathBuf::from(env!("CARGO_MANIFEST_DIR"));
+    let mut views: Vec<String> = ["src/app.rs", "src/icons.rs", "src/render.rs", "src/ui/mod.rs"]
+        .map(String::from)
+        .to_vec();
+    // Every view below `src/ui/`, with its child modules.
+    for entry in fs::read_dir(root.join("src/ui")).unwrap() {
+        let path = entry.unwrap().path();
+        if path.extension().is_some_and(|extension| extension == "rs") {
+            views.push(format!("src/ui/{}", path.file_name().unwrap().to_string_lossy()));
+        }
+    }
+    assert!(views.len() > 10);
+    for (file, source) in views.iter().flat_map(|view| view_sources(view)) {
+        for (number, line) in source.lines().enumerate() {
+            for prefix in ["Color32::from_rgb(", "Color32::from_rgba_unmultiplied(", "Color32::from_rgba_premultiplied("] {
+                let Some(start) = line.find(prefix) else {
+                    continue;
+                };
+                let rest = &line[start + prefix.len()..];
+                assert!(
+                    !rest.trim_start().starts_with(|c: char| c.is_ascii_digit()),
+                    "{}:{} spells out a colour instead of using a theme token: {}",
+                    file.display(),
+                    number + 1,
+                    line.trim()
+                );
+            }
+        }
+    }
+}

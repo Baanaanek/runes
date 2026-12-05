@@ -978,6 +978,7 @@ pub fn visible_runes(font: &Font, view: &FontViewState) -> Vec<u64> {
                 || crate::i18n::rune_label(&rune.name).to_lowercase().contains(&query)
                 || rune.codepoints().any(|code| format!("{code:04x}").contains(hex))
                 || rune.tags.iter().any(|t| t.to_lowercase().contains(&query))
+                || rune.alt_names.iter().any(|name| name.to_lowercase().contains(&query))
         })
         .map(|r| r.id)
         .collect()

@@ -25,6 +25,7 @@ pub use automatic::{
     MARKER as AUTOMATIC_CODE_MARKER,
 };
 pub use glyphs::{is_masked, resolved_rune_paths};
+pub use cff::blue_values;
 pub use tables::{postscript_name, version_text, Style};
 
 use glyphs::{GlyphSet, Outlines};
@@ -164,7 +165,8 @@ fn build(
         }
         Flavour::Cff => {
             let name = names.get(6).unwrap_or_default();
-            result.insert(*b"CFF ", cff::cff(set, &extents, font.units_per_em.round(), &name)?);
+            let zones = master.zones(font.units_per_em);
+            result.insert(*b"CFF ", cff::cff(set, &extents, font.units_per_em.round(), &name, &zones)?);
             result.insert(*b"maxp", tables::maxp_cff(set)?);
         }
     }

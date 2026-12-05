@@ -130,7 +130,17 @@ fn tool_alternatives(tool: Tool) -> Vec<Tool> {
         .collect()
 }
 
+/// The tallest the menu of alternative tools grows before it scrolls.
+const ALTERNATIVES_MAX_HEIGHT: f32 = 320.0;
+
 fn toolbar(app: &mut RunesApp, ui: &mut Ui) {
+    // The lower border of the toolbar, below the panel's inner margin.
+    let bar_bottom = ui.max_rect().bottom() + theme::space::MD;
+    crate::ui::hits::record(
+        ui,
+        "edit.toolbar",
+        egui::Rect::from_x_y_ranges(ui.max_rect().x_range(), ui.max_rect().top()..=bar_bottom),
+    );
     ui.horizontal_centered(|ui| {
         if widgets::icon_button(ui, Icon::ChevronLeft, 30.0, t("Back to Font View")).clicked() {
             app.actions.push(Action::ShowFontView);
@@ -193,37 +203,58 @@ fn toolbar(app: &mut RunesApp, ui: &mut Ui) {
                             color,
                             Stroke::NONE,
                         ));
-                        response.context_menu(|ui| {
-                            crate::app::menu_begin(ui);
-                            ui.label(
-                                egui::RichText::new(t("Alternative tools"))
-                                    .font(theme::font_bold(theme::type_scale::CAPTION))
-                                    .color(ink::section()),
-                            );
-                            for alternative in &alternatives {
-                                let shortcut = tool_shortcut(*alternative);
-                                let response = crate::app::menu_icon_item(
-                                    ui,
-                                    alternative.icon(),
-                                    &format!("{}\t{}", alternative.label(), shortcut),
-                                    true,
+                        // The menu hangs below the toolbar instead of opening
+                        // at the pointer over the buttons (#42).
+                        let anchor = egui::Rect::from_min_max(
+                            response.rect.left_top(),
+                            egui::pos2(response.rect.right(), bar_bottom),
+                        );
+                        let menu = egui::Popup::context_menu(&response)
+                            .anchor(anchor)
+                            .align(egui::RectAlign::BOTTOM_START)
+                            .align_alternatives(&[
+                                egui::RectAlign::BOTTOM_START,
+                                egui::RectAlign::BOTTOM_END,
+                            ])
+                            .gap(theme::space::XS)
+                            .show(|ui| {
+                                crate::app::menu_begin(ui);
+                                ui.label(
+                                    egui::RichText::new(t("Alternative tools"))
+                                        .font(theme::font_bold(theme::type_scale::CAPTION))
+                                        .color(ink::section()),
                                 );
-                                crate::ui::hits::record(
-                                    ui,
-                                    format!("tool.alternative.{}", alternative.label()),
-                                    response.rect,
-                                );
-                                if response.clicked()
-                                    && activate_alternative(
-                                        &mut app.editor,
-                                        tool,
-                                        *alternative,
-                                    )
-                                {
-                                    ui.close();
-                                }
-                            }
-                        });
+                                egui::ScrollArea::vertical()
+                                    .max_height(ALTERNATIVES_MAX_HEIGHT)
+                                    .show(ui, |ui| {
+                                        for alternative in &alternatives {
+                                            let shortcut = tool_shortcut(*alternative);
+                                            let response = crate::app::menu_icon_item(
+                                                ui,
+                                                alternative.icon(),
+                                                &format!("{}\t{}", alternative.label(), shortcut),
+                                                true,
+                                            );
+                                            crate::ui::hits::record(
+                                                ui,
+                                                format!("tool.alternative.{}", alternative.label()),
+                                                response.rect,
+                                            );
+                                            if response.clicked()
+                                                && activate_alternative(
+                                                    &mut app.editor,
+                                                    tool,
+                                                    *alternative,
+                                                )
+                                            {
+                                                ui.close();
+                                            }
+                                        }
+                                    });
+                            });
+                        if let Some(menu) = menu {
+                            crate::ui::hits::record_raw("tool.alternatives", menu.response.rect);
+                        }
                     }
                 });
             });

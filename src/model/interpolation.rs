@@ -205,6 +205,21 @@ impl Font {
             descender: mix(a_master.descender, b_master.descender, t),
             italic_angle: mix(a_master.italic_angle, b_master.italic_angle, t),
             custom_axis_values,
+            // Zones set by hand blend like the metrics when both masters
+            // have the same number; otherwise the new master's are automatic.
+            alignment_zones: if a_master.alignment_zones.len() == b_master.alignment_zones.len() {
+                a_master
+                    .alignment_zones
+                    .iter()
+                    .zip(&b_master.alignment_zones)
+                    .map(|(a, b)| AlignmentZone {
+                        position: mix(a.position, b.position, t),
+                        size: mix(a.size, b.size, t),
+                    })
+                    .collect()
+            } else {
+                Vec::new()
+            },
         });
         self.master_order.push(id);
         self.next_id = next_id;
