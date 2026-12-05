@@ -56,9 +56,51 @@ pub enum Tool {
     Scale,
     Anchor,
     Guides,
+    /// Sets and clears squares on the font's grid, for pixel fonts.
+    Pixel,
 }
 
 impl Tool {
+    /// Every tool, in toolbar order.
+    pub const ALL: [Tool; 14] = [
+        Tool::Select,
+        Tool::Pen,
+        Tool::Pencil,
+        Tool::Pixel,
+        Tool::Rectangle,
+        Tool::Ellipse,
+        Tool::Corner,
+        Tool::Rotate,
+        Tool::Scale,
+        Tool::Anchor,
+        Tool::Measure,
+        Tool::Guides,
+        Tool::Zoom,
+        Tool::Hand,
+    ];
+
+    /// The toolbar's buttons. Each button holds one group and shows the
+    /// member that was used last; a secondary click offers the others, so an
+    /// alternative is never a tool that already has its own button.
+    pub const GROUPS: &'static [&'static [Tool]] = &[
+        &[Tool::Select],
+        &[Tool::Pen, Tool::Pencil, Tool::Pixel],
+        &[Tool::Rectangle, Tool::Ellipse],
+        &[Tool::Corner],
+        &[Tool::Rotate, Tool::Scale],
+        &[Tool::Anchor],
+        &[Tool::Measure, Tool::Guides],
+        &[Tool::Zoom, Tool::Hand],
+    ];
+
+    /// Index of the toolbar group that holds the tool.
+    pub fn group(self) -> usize {
+        Tool::GROUPS
+            .iter()
+            .position(|group| group.contains(&self))
+            .expect("every tool belongs to a toolbar group")
+    }
+
     pub fn label(self) -> &'static str {
         match self {
             Tool::Select => t("Select"),
@@ -74,6 +116,7 @@ impl Tool {
             Tool::Scale => t("Scale"),
             Tool::Anchor => t("Anchor"),
             Tool::Guides => t("Guides"),
+            Tool::Pixel => t("Pixel"),
         }
     }
 
@@ -92,6 +135,7 @@ impl Tool {
             Tool::Scale => Icon::Scale,
             Tool::Anchor => Icon::Anchor,
             Tool::Guides => Icon::Guides,
+            Tool::Pixel => Icon::Pixel,
         }
     }
 }
@@ -264,6 +308,10 @@ pub struct EditorState {
     /// The boolean operation whose button the pointer rests on, with the
     /// pass it was seen in, so the canvas previews its result.
     pub boolean_hover: Option<(BooleanOp, u64)>,
+    /// The tool each toolbar group showed last, by group index.
+    pub group_tools: Vec<Tool>,
+    /// Pixels per em of the raster preview, or `None` while it is off.
+    pub pixel_preview: Option<u32>,
 }
 
 impl Default for EditorState {
@@ -283,6 +331,8 @@ impl Default for EditorState {
             snap: true,
             readout: None,
             boolean_hover: None,
+            group_tools: Tool::GROUPS.iter().map(|group| group[0]).collect(),
+            pixel_preview: None,
         }
     }
 }
@@ -311,8 +361,27 @@ impl EditorState {
 
     /// Switches the tool. Anchors and guides stay selected only for tools that
     /// work on them, so Delete never removes something unexpected.
+    /// The tool a toolbar group's button shows: the active tool when it
+    /// belongs to the group, otherwise the member that was used last.
+    pub fn group_tool(&self, group: usize) -> Tool {
+        let members = Tool::GROUPS[group];
+        if members.contains(&self.tool) {
+            return self.tool;
+        }
+        self.group_tools
+            .get(group)
+            .copied()
+            .filter(|tool| members.contains(tool))
+            .unwrap_or(members[0])
+    }
+
     pub fn set_tool(&mut self, tool: Tool) {
         self.tool = tool;
+        let group = tool.group();
+        if self.group_tools.len() < Tool::GROUPS.len() {
+            self.group_tools = Tool::GROUPS.iter().map(|group| group[0]).collect();
+        }
+        self.group_tools[group] = tool;
         self.pen_path = None;
         if let Some(tab) = self.current_mut() {
             if tool != Tool::Anchor {

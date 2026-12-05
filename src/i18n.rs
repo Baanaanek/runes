@@ -508,6 +508,13 @@ const DE: &[(&str, &str)] = &[
     ("Anchor deleted", "Anker gelöscht"),
     ("Nodes deleted", "Knoten gelöscht"),
     ("Alternative tools", "Alternative Werkzeuge"),
+    ("Pixel", "Pixel"),
+    ("Draw Pixels", "Pixel zeichnen"),
+    ("Pixel preview: the rune as a screen shows it at a small size", "Pixelvorschau: die Rune, wie ein Bildschirm sie klein zeigt"),
+    ("{} px/em", "{} px/em"),
+    ("Grid spacing", "Rasterabstand"),
+    ("parts", "Teile"),
+    ("The canvas grid. The pixel tool draws pixels of this size.", "Das Raster der Zeichenfläche. Das Pixel-Werkzeug zeichnet Pixel dieser Größe."),
     (
         "No anchors. Pick the anchor tool (A) and click the canvas.",
         "Noch keine Anker. Wähle das Anker-Werkzeug (A) und klicke auf die Zeichenfläche.",

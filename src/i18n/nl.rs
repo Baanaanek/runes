@@ -244,6 +244,13 @@ pub const NL: &[(&str, &str)] = &[
     ("Anchor deleted", "Anker verwijderd"),
     ("Nodes deleted", "Knooppunten verwijderd"),
     ("Alternative tools", "Alternatieve gereedschappen"),
+    ("Pixel", "Pixel"),
+    ("Draw Pixels", "Pixels tekenen"),
+    ("Pixel preview: the rune as a screen shows it at a small size", "Pixelvoorvertoning: de rune zoals een scherm haar klein toont"),
+    ("{} px/em", "{} px/em"),
+    ("Grid spacing", "Rasterafstand"),
+    ("parts", "delen"),
+    ("The canvas grid. The pixel tool draws pixels of this size.", "Het raster van het tekenvlak. Het gereedschap Pixel tekent pixels van deze grootte."),
     (
         "No anchors. Pick the anchor tool (A) and click the canvas.",
         "Nog geen ankers. Kies het ankergereedschap (A) en klik op het tekenvlak.",

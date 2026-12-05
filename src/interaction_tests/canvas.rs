@@ -8,18 +8,26 @@ fn right_click_on_a_tool_opens_and_applies_its_alternatives() {
     ui.open_demo();
     ui.open_edit("A");
 
+    // The pencil and the pixel tool wait behind the pen's button; they have
+    // no button of their own while the pen is shown.
+    assert!(hits::get("Bleistift (B)").is_none(), "{:?}", hits::keys());
+    assert!(hits::get("Pixel (X)").is_none());
     ui.click("Stift (P)");
     assert_eq!(ui.app.editor.tool, Tool::Pen);
     ui.secondary_click("Stift (P)");
-    let pencil = format!(
-        "tool.alternative.{}",
-        crate::i18n::t("Pencil")
-    );
+    let pencil = format!("tool.alternative.{}", crate::i18n::t("Pencil"));
+    let pixel = format!("tool.alternative.{}", crate::i18n::t("Pixel"));
     assert!(
-        hits::get(&pencil).is_some(),
-        "the pen's secondary click offers the pencil: {:?}",
+        hits::get(&pencil).is_some() && hits::get(&pixel).is_some(),
+        "the pen's secondary click offers the pencil and the pixel tool: {:?}",
         hits::keys()
     );
+    // Only tools of the same group: nothing that has its own button.
+    let offered: Vec<String> = hits::keys()
+        .into_iter()
+        .filter(|key| key.starts_with("tool.alternative."))
+        .collect();
+    assert_eq!(offered.len(), 2, "{offered:?}");
     // The row shows the tool's own icon, like the toolbar does.
     ui.settle();
     assert_eq!(ui.icons_before(Tool::Pencil.label()), [Tool::Pencil.icon().glyph()]);
@@ -29,21 +37,100 @@ fn right_click_on_a_tool_opens_and_applies_its_alternatives() {
         Tool::Pencil,
         "choosing the alternative switches the active tool"
     );
+    // The group's button now shows the pencil in place of the pen.
+    ui.settle();
+    assert!(hits::get("Bleistift (B)").is_some(), "{:?}", hits::keys());
+    assert!(hits::get("Stift (P)").is_none());
 
-    // The same path works for a shape tool.
-    ui.secondary_click("Ellipse (O)");
-    let rectangle = format!(
-        "tool.alternative.{}",
-        crate::i18n::t("Rectangle")
-    );
+    // The same path works for the shapes.
+    ui.secondary_click("Rechteck (R)");
+    let ellipse = format!("tool.alternative.{}", crate::i18n::t("Ellipse"));
     assert!(
-        hits::get(&rectangle).is_some(),
-        "the ellipse's secondary click offers the rectangle"
+        hits::get(&ellipse).is_some(),
+        "the rectangle's secondary click offers the ellipse"
     );
     ui.settle();
-    assert_eq!(ui.icons_before(Tool::Rectangle.label()), [Tool::Rectangle.icon().glyph()]);
-    ui.click(&rectangle);
-    assert_eq!(ui.app.editor.tool, Tool::Rectangle);
+    assert_eq!(ui.icons_before(Tool::Ellipse.label()), [Tool::Ellipse.icon().glyph()]);
+    ui.click(&ellipse);
+    assert_eq!(ui.app.editor.tool, Tool::Ellipse);
+    ui.settle();
+    assert!(hits::get("Ellipse (O)").is_some());
+
+    // A tool without relatives opens no menu.
+    ui.secondary_click("Auswahl (V)");
+    ui.settle();
+    assert!(
+        !hits::keys().iter().any(|key| key.starts_with("tool.alternative.")),
+        "the select tool has no alternatives"
+    );
+}
+
+#[test]
+fn the_pixel_tool_sets_and_clears_grid_squares() {
+    let mut ui = Ui::new();
+    ui.open_demo();
+    ui.open_edit("space");
+    ui.key(Key::X, Modifiers::default());
+    assert_eq!(ui.app.editor.tool, Tool::Pixel);
+    ui.settle();
+    assert!(hits::get("Pixel (X)").is_some(), "the pen group shows the pixel tool");
+    let size = ui.app.doc.as_ref().unwrap().font.grid.spacing;
+    let (_, view) = ui.canvas_view();
+    let at = |x: f64, y: f64| view.to_screen(P::new((x + 0.5) * size, (y + 0.5) * size));
+    let before = ui.layer().shapes.len();
+    let undo_before = ui.app.doc.as_ref().unwrap().history().1;
+
+    // A click without moving sets one pixel.
+    ui.pointer_moved(at(1.0, 2.0));
+    ui.pointer_button(at(1.0, 2.0), true, Modifiers::default());
+    ui.pointer_button(at(1.0, 2.0), false, Modifiers::default());
+    ui.frame();
+    assert_eq!(ui.layer().shapes.len(), before + 1);
+    assert!(crate::pixels::pixel_shape(ui.layer(), (1, 2), size).is_some());
+
+    // A quick drag over five cells sets all of them, without gaps.
+    ui.pointer_moved(at(0.0, 5.0));
+    ui.pointer_button(at(0.0, 5.0), true, Modifiers::default());
+    ui.pointer_moved(at(4.0, 5.0));
+    ui.pointer_button(at(4.0, 5.0), false, Modifiers::default());
+    ui.frame();
+    for column in 0..5 {
+        assert!(
+            crate::pixels::pixel_shape(ui.layer(), (column, 5), size).is_some(),
+            "cell {column} of the stroke"
+        );
+    }
+    assert_eq!(ui.layer().shapes.len(), before + 6);
+    let doc = ui.app.doc.as_ref().unwrap();
+    assert_eq!(doc.history().1, undo_before + 2, "each gesture is one undo step");
+
+    // Starting on a pixel clears instead.
+    ui.pointer_moved(at(1.0, 2.0));
+    ui.pointer_button(at(1.0, 2.0), true, Modifiers::default());
+    ui.pointer_button(at(1.0, 2.0), false, Modifiers::default());
+    ui.frame();
+    assert!(crate::pixels::pixel_shape(ui.layer(), (1, 2), size).is_none());
+    assert_eq!(ui.layer().shapes.len(), before + 5);
+
+    // Undo takes the clearing back, then the whole stroke at once.
+    ui.key(Key::Z, command());
+    assert_eq!(ui.layer().shapes.len(), before + 6);
+    ui.key(Key::Z, command());
+    assert_eq!(ui.layer().shapes.len(), before + 1);
+}
+
+#[test]
+fn the_pixel_preview_toggles_and_offers_sizes() {
+    let mut ui = Ui::new();
+    ui.open_demo();
+    ui.open_edit("A");
+    assert_eq!(ui.app.editor.pixel_preview, None);
+    ui.click("editor.pixel_preview");
+    assert_eq!(ui.app.editor.pixel_preview, Some(16));
+    ui.settle();
+    assert!(hits::get("editor.pixel_size").is_some(), "the size picker appears");
+    ui.click("editor.pixel_preview");
+    assert_eq!(ui.app.editor.pixel_preview, None);
 }
 
 #[test]
@@ -51,7 +138,8 @@ fn pencil_draws_a_live_preview_and_commits_on_release() {
     let mut ui = Ui::new();
     ui.open_demo();
     ui.open_edit("A");
-    ui.click("Bleistift (B)");
+    ui.key(Key::B, Modifiers::default());
+    assert_eq!(ui.app.editor.tool, Tool::Pencil);
     let (_, view) = ui.canvas_view();
     let before = ui.layer().shapes.len();
     let start = view.to_screen(P::new(250.0, 250.0));
@@ -93,6 +181,12 @@ fn edit_view_tools_react_to_toolbar_and_letter_shortcuts() {
     assert_eq!(ui.app.mode, Mode::Edit);
     assert_eq!(ui.app.editor.tabs.len(), 1);
 
+    ui.click("Stift (P)");
+    assert_eq!(ui.app.editor.tool, Tool::Pen);
+    ui.key(Key::B, Modifiers::default());
+    assert_eq!(ui.app.editor.tool, Tool::Pencil);
+    // The shortcut also turns the group's button to the pencil.
+    ui.settle();
     ui.click("Bleistift (B)");
     assert_eq!(ui.app.editor.tool, Tool::Pencil);
 
@@ -556,8 +650,12 @@ fn measurement_guides_create_drag_delete_and_persist() {
     let mut ui = Ui::new();
     ui.open_demo();
     ui.open_edit("A");
-    ui.click(&format!("{} (G)", crate::i18n::t("Guides")));
+    // Guides share a button with Measure; the right-click menu reaches them.
+    ui.secondary_click(&format!("{} (M)", crate::i18n::t("Measure")));
+    ui.click(&format!("tool.alternative.{}", crate::i18n::t("Guides")));
     assert_eq!(ui.app.editor.tool, Tool::Guides);
+    ui.settle();
+    assert!(hits::get(&format!("{} (G)", crate::i18n::t("Guides"))).is_some());
 
     let (_, view) = ui.canvas_view();
     ui.click_at(view.to_screen(P::new(280.0, 260.0)), Modifiers::default());

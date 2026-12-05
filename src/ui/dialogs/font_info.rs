@@ -157,6 +157,8 @@ fn general_tab(ui: &mut Ui, state: &mut FontInfoState, units: f64) {
     let mut designer_url = font.designer_url.clone();
     let mut license = font.license.clone();
     let mut copyright = font.copyright.clone();
+    let mut grid = font.grid.spacing;
+    let mut subdivision = f64::from(font.grid.subdivision);
     ui.horizontal(|ui| {
         ui.vertical(|ui| {
             widgets::field_label(ui, t("Family name"));
@@ -188,6 +190,18 @@ fn general_tab(ui: &mut Ui, state: &mut FontInfoState, units: f64) {
                 // The minor number counts thousandths in every font format.
                 caption(ui, &crate::opentype::version_text(font), ink::faint());
             });
+            ui.add_space(theme::space::XS);
+            ui.horizontal(|ui| {
+                widgets::field_label(ui, t("Grid spacing"));
+                let response = widgets::number_input(ui, &mut grid, "", 52.0);
+                crate::ui::hits::record(ui, "fontinfo.grid", response.rect);
+                widgets::number_input(ui, &mut subdivision, t("parts"), 52.0);
+            });
+            caption(
+                ui,
+                t("The canvas grid. The pixel tool draws pixels of this size."),
+                ink::faint(),
+            );
         });
     });
     ui.add_space(theme::space::LG);
@@ -205,7 +219,11 @@ fn general_tab(ui: &mut Ui, state: &mut FontInfoState, units: f64) {
         || designer_url != font.designer_url
         || license != font.license
         || copyright != font.copyright
+        || (grid - font.grid.spacing).abs() > 0.001
+        || subdivision.round() as u32 != font.grid.subdivision
     {
+        font.grid.spacing = grid.max(1.0);
+        font.grid.subdivision = subdivision.round().clamp(1.0, 100.0) as u32;
         font.family_name = family;
         font.units_per_em = upem.max(16.0);
         font.version_major = major.max(0.0) as u32;

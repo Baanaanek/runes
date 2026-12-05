@@ -132,6 +132,7 @@ impl RunesApp {
                     (Key::H, Hand),
                     (Key::A, Anchor),
                     (Key::G, Guides),
+                    (Key::X, Pixel),
                 ];
                 for (key, tool) in keys {
                     if input.consume_key(egui::Modifiers::NONE, key) {

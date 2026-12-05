@@ -23,6 +23,7 @@ pub mod icons;
 pub mod model;
 pub mod opentype;
 pub mod outline;
+pub mod pixels;
 pub mod plugins;
 pub mod proof;
 pub mod recovery;

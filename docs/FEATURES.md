@@ -102,10 +102,15 @@ Anwendung (Hilfe → Handbuch).
 - Metrik-Canvas mit Grundlinie, Ascender, Cap Height, x-Height, Descender,
   Seitenabständen, Raster, Hilfslinien und Zoom/Pan.
 - Werkzeuge: Auswahl (Knoten, Griffe, Rahmenauswahl), Stift, Bleistift,
-  Rechteck/Ellipse, Ecken runden, Drehen, Skalieren, Messen, Zoom, Hand. Ein Rechtsklick
-  auf ein Werkzeug öffnet verwandte Alternativen (Stift ↔ Bleistift,
-  Rechteck ↔ Ellipse, Auswahl ↔ Messen, Drehen ↔ Skalieren, Zoom ↔ Hand);
-  die Auswahl wird gegen das angeklickte Werkzeug geprüft.
+  Pixel, Rechteck/Ellipse, Ecken runden, Drehen, Skalieren, Anker, Messen,
+  Hilfslinien, Zoom, Hand. Verwandte Werkzeuge teilen sich einen Knopf
+  (Stift/Bleistift/Pixel, Rechteck/Ellipse, Drehen/Skalieren,
+  Messen/Hilfslinien, Zoom/Hand); der Knopf zeigt das zuletzt benutzte, ein
+  Rechtsklick bietet die übrigen an, ein Eckdreieck markiert die Gruppe.
+- Pixel-Werkzeug (Taste X): setzt und löscht quadratische Pixel auf dem
+  Raster aus Font-Info (Rasterabstand = Pixelgröße); Beginn auf einem Pixel
+  oder Alt löscht. Pixelvorschau (Monitor-Knopf): die Rune gerastert bei
+  9–48 px/em, mit Graustufen nach Abdeckung.
 - Ecken runden (Werkzeug in der Werkzeugleiste, Taste C): auf einen Eckpunkt
   drücken und wegziehen; die gezogene Strecke ist der Radius und wird am
   Zeiger angezeigt. Ist der Punkt ausgewählt, werden alle ausgewählten Ecken
