@@ -46,7 +46,7 @@ impl RunesApp {
             ));
             return;
         }
-        if view == "sample" || view == "sample-edit" {
+        if view == "sample" || view == "sample-edit" || view == "pixel-edit" {
             self.doc = Some(Document::new(crate::testfont::build_test_font()));
             self.mode = Mode::Font;
             if view == "sample-edit" {
@@ -59,6 +59,15 @@ impl RunesApp {
                     self.editor.open_rune(self.doc.as_ref().unwrap(), id);
                     self.mode = Mode::Edit;
                 }
+            }
+            if view == "pixel-edit" {
+                // The pixel tool in front and the raster preview on.
+                if let Some(id) = self.doc.as_ref().and_then(|d| d.font.rune_by_name("a").map(|r| r.id)) {
+                    self.editor.open_rune(self.doc.as_ref().unwrap(), id);
+                    self.mode = Mode::Edit;
+                }
+                self.editor.set_tool(Tool::Pixel);
+                self.editor.pixel_preview = Some(16);
             }
             return;
         }

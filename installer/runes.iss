@@ -11,7 +11,7 @@
 ; Runes installation updates that installation in place.
 
 #define AppName "Runes"
-#define AppVersion "1.0.0"
+#define AppVersion "1.0.1"
 #define AppExe "runes.exe"
 
 [Setup]
@@ -38,7 +38,7 @@ ArchitecturesInstallIn64BitMode=x64compatible
 UsePreviousAppDir=yes
 CloseApplications=yes
 RestartApplications=no
-VersionInfoVersion=1.0.0.0
+VersionInfoVersion=1.0.1.0
 VersionInfoCompany=Runes
 VersionInfoDescription=Runes font editor installer
 VersionInfoProductName=Runes
@@ -69,5 +69,3 @@ Filename: "{app}\{#AppExe}"; Description: "{cm:LaunchProgram,{#AppName}}"; Flags
 Name: "{autoprograms}\Runes"; Filename: "{app}\{#AppExe}"
 Name: "{autodesktop}\Runes"; Filename: "{app}\{#AppExe}"; Tasks: desktopicon
 
-[Run]
-Filename: "{app}\{#AppExe}"; Description: "{cm:LaunchProgram,Runes}"; Flags: nowait postinstall skipifsilent

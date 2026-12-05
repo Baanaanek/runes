@@ -1,6 +1,6 @@
 # Phase 14 — Handbuch, Zeichenabdeckung und Produktionslücken
 
-Stand: 4. Dezember 2026 · Version 1.0.0
+Stand: 5. Dezember 2026 · Version 1.0.1
 
 Diese Phase sammelt die Befunde aus dem Vergleich mit dem
 [Glyphs-Handbuch](https://handbook.glyphsapp.com/en/Glyphs%20Handbook.pdf). Sie
@@ -11,9 +11,9 @@ kein Asset und kein Icon übernommen.
 
 ### Handbuch
 
-- Zwei getrennte, kapitelweise gegliederte Anleitungen: **Runes** mit 66
+- Zwei getrennte, kapitelweise gegliederte Anleitungen: **Runes** mit 69
   Schritten in acht Kapiteln und **Runes Lite** mit 13 Schritten in sechs
-  Kapiteln (zusammen 77 Schritte). Die dreizehn neueren Runes-Schritte
+  Kapiteln (zusammen 82 Schritte). Die dreizehn neueren Runes-Schritte
   erklären die unten als umgesetzt markierten Funktionen.
 - Kapitel: Erste Schritte, Zeichnen, Pfade und Formen, Ebenen und Master,
   Metriken und Kerning, Font-Info, Produktion, Nachschlagen.
@@ -32,14 +32,16 @@ kein Asset und kein Icon übernommen.
 
 - Der **Runes-/Runes-Lite-Schalter** wurde aus der Kopfleiste entfernt; die
   Wahl liegt ausschließlich unter Einstellungen → Arbeitsumgebung.
-- **Alternative Werkzeuge — Status: umgesetzt und getestet.** Rechtsklick
-  auf einen Werkzeugknopf der Edit-View-Kapsel öffnet verwandte Werkzeuge
-  (Stift ↔ Bleistift, Rechteck ↔ Ellipse, Drehen ↔ Skalieren, Anker ↔
-  Hilfslinien, Zoom ↔ Hand, Auswahl ↔ Messen). Die Auswahl wird gegen das
-  angeklickte Werkzeug geprüft. Der Kategorie-Baum der Font-Ansicht hat kein
-  Kontextmenü, weil dort keine Alternativwerkzeuge existieren. Abgesichert
-  durch den Logiktest über alle zwölf Werkzeuge und den egui-Rechtsklicktest
-  für Stift und Ellipse.
+- **Werkzeuggruppen — Status: korrigiert und getestet (5. Dezember).** Die
+  erste Fassung bot im Rechtsklickmenü nur Werkzeuge an, die ohnehin einen
+  eigenen Knopf hatten. Jetzt teilen sich verwandte Werkzeuge einen Knopf:
+  Stift/Bleistift/Pixel, Rechteck/Ellipse, Drehen/Skalieren,
+  Messen/Hilfslinien, Zoom/Hand; Auswahl, Ecken runden und Anker stehen
+  allein. Der Knopf zeigt das zuletzt benutzte Mitglied, ein Eckdreieck
+  markiert Gruppen, der Rechtsklick bietet nur die verborgenen Mitglieder an,
+  Tastenkürzel stellen den Knopf mit um. Abgesichert durch Logiktests
+  (jedes Werkzeug in genau einer Gruppe, Alternativen nur aus der eigenen
+  Gruppe) und den egui-Rechtsklicktest.
 - **Symbol-Icon:** Das unklare Paragraphenzeichen wurde durch einen klar
   lesbaren sechsstrahligen Asterisk ersetzt.
 - **Marken-Icon:** Über dem Punktekreis sitzt jetzt der fehlende Akzent.
@@ -153,7 +155,9 @@ wurden nicht mit geratenen Namen aufgefüllt.
 
 Weiterhin offen:
 
-- **Mehrere Unicode-Werte** pro Rune sowie alternative Namen.
+- **Mehrere Unicode-Werte** pro Rune sowie alternative Namen. Mehrere
+  Unicode-Werte sind umgesetzt (`extra_unicodes`, im Inspector editierbar);
+  alternative Namen fehlen.
 
 ## Funktionslücken gegenüber dem Glyphs-Handbuch
 
@@ -182,7 +186,13 @@ professionelle Produktion früh nötig“, B „wichtig, aber nachrangig“, C
    Neigen und Strich; Drehen, Spiegeln, Ausrichten und Runden im Abschnitt
    „Auswahl“. Nicht-destruktive Filter mit Vorschau bleiben offen.
 5. **Pixel-Vorschau/Pixel-Werkzeug**: Rastervorschau für Bildschirmschriften
-   und ein Werkzeug zum Setzen von Pixeln.
+   und ein Werkzeug zum Setzen von Pixeln. **Umgesetzt** (`src/pixels.rs`):
+   Das Pixel-Werkzeug (X, hinter dem Stift-Knopf) setzt und löscht
+   quadratische Pfade auf dem Raster aus Font-Info (Rasterabstand = Pixel-
+   größe, jetzt in Font-Info → Schrift einstellbar); ein Zug ist ein
+   Undo-Schritt und lässt auch bei schnellem Ziehen keine Lücken. Die
+   Pixelvorschau (Monitor-Knopf rechts in der Werkzeugleiste) rastert die
+   Rune mit 4 × 4 Abtastpunkten pro Pixel bei 9–48 px/em.
 
 Smart-, Cap- und Corner-Components sind umgesetzt und getestet; sie stehen
 weiter oben unter „In dieser Phase bereits umgesetzt“.
@@ -198,7 +208,9 @@ weiter oben unter „In dieser Phase bereits umgesetzt“.
    (`src/opentype/automatic.rs`): Kerning, `mark`/`mkmk` über Anker,
    Ligaturen aus Namen wie `f_i` und Features aus Endungen wie `.ss01`.
 10. **Anker-Ausrichtung** beim Rendern und Export: Marken automatisch an die
-    passende BasisRune setzen, mit Grund- und Mark-Ankern.
+    passende BasisRune setzen, mit Grund- und Mark-Ankern. **Teilweise:**
+    Der Export schreibt `mark`/`mkmk` aus den Ankern; die Textvorschau setzt
+    Marken aber noch nicht an die Anker der Basis.
 11. **Erweiterte Kerning-Modi**: links/rechts, Ausnahmen pro Master,
     Import/Export von Kerning aus UFO und `.glyphs`. **Teilweise:** Der
     OpenType-Import liest jetzt das Kerning aus `GPOS` oder der
@@ -232,9 +244,13 @@ weiter oben unter „In dieser Phase bereits umgesetzt“.
 ### B — Dokument und Oberfläche
 
 19. **Glyphen-Notizen und Glyphen-Tags** zusätzlich zu den reinen
-    Farbmarkierungen; Notizen pro Rune und pro Ebene.
+    Farbmarkierungen; Notizen pro Rune und pro Ebene. **Teilweise:** Tags
+    und eine Notiz pro Rune (Inspector) sind da, Tags sind filterbar;
+    Notizen pro Ebene fehlen.
 20. **Export-Flags pro Rune** (nicht exportieren, nur als Komponente
-    verwenden) und eine Produktionsnamen-Spalte.
+    verwenden) und eine Produktionsnamen-Spalte. **Umgesetzt:** Export-Flag
+    und Produktionsname pro Rune; die Seitenleiste filtert „Nicht
+    exportiert“.
 21. **Historie als Liste** mit benannten Schritten und Sprung zu einem Stand,
     statt nur Undo/Redo. **Umgesetzt** als Fenster „Verlauf“: jeder Schritt
     trägt einen Namen, ein Klick springt über denselben Weg wie Strg+Z zu
@@ -242,8 +258,8 @@ weiter oben unter „In dieser Phase bereits umgesetzt“.
 22. **Textvorschau/Proofing**: Beispieltexte, Wortabstände und
     Wasserfall-Ansicht direkt im Font View. **Umgesetzt** als eigenes Fenster
     „Textvorschau“ (Strg+Umschalt+T) mit Beispieltexten, Umbruch, Kerning,
-    Runen nach Name und jeder Stelle im Designraum. Eine Wasserfall-Ansicht
-    fehlt noch.
+    Runen nach Name und jeder Stelle im Designraum, inklusive
+    Wasserfall-Ansicht.
 23. **Durchsuchbares Handbuch** mit Stichwortsuche und Direktsprung aus einem
     Dialog in das passende Kapitel. **Umgesetzt** als Suchfeld im Handbuch
     (Strg+F) mit Wörtern, Ausdrücken in Anführungszeichen, markierten
@@ -252,7 +268,9 @@ weiter oben unter „In dieser Phase bereits umgesetzt“.
 24. **Lokalisierte Anzeigenamen im Raster:** freundliche Namen wie
     „Leerzeichen“ oder „Umlaut A“ neben dem technischen Glyphennamen. Der
     technische Name bleibt unverändert, weil er in die Schrift geschrieben
-    wird; heute zeigt das Raster ausschließlich diesen technischen Namen.
+    wird. **Umgesetzt:** Bei deutscher und niederländischer Oberfläche zeigen
+    Raster und Liste lesbare Namen; Einstellungen → „Runennamen übersetzt
+    anzeigen“ schaltet zurück, die Suche findet beide.
 25. **Sprachvorauswahl im Neuen Dokument:** Für Deutsch könnte Latin-1
     automatisch mitgewählt werden, damit ß, Umlaute und Akzente nicht fehlen.
     **Umgesetzt:** Die deutsche Oberfläche wählt Latin-1 mit aus.

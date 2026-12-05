@@ -174,6 +174,8 @@ icon_table! {
     Script => "languages", '\u{e0fe}';
     NodeCorner => "square-dot", '\u{e16e}';
     NodeSmooth => "circle-dot", '\u{e345}';
+    Pixel => "grid-2x2-plus", '\u{e628}';
+    PixelPreview => "monitor", '\u{e11d}';
 }
 
 impl Icon {
@@ -366,26 +368,11 @@ mod tests {
     #[test]
     fn tools_use_their_own_tool_icons() {
         use crate::app::Tool;
-        let tools = [
-            Tool::Select,
-            Tool::Pen,
-            Tool::Pencil,
-            Tool::Rectangle,
-            Tool::Ellipse,
-            Tool::Zoom,
-            Tool::Hand,
-            Tool::Measure,
-            Tool::Rotate,
-            Tool::Scale,
-            Tool::Anchor,
-            Tool::Guides,
-            Tool::Corner,
-        ];
         let mut glyphs = std::collections::HashSet::new();
-        for tool in tools {
+        for tool in Tool::ALL {
             assert!(glyphs.insert(tool.icon().glyph()), "{tool:?} reuses an icon");
         }
-        assert_eq!(glyphs.len(), 13);
+        assert_eq!(glyphs.len(), Tool::ALL.len());
         assert_eq!(Tool::Select.icon(), Icon::Cursor);
         assert_eq!(Tool::Hand.icon(), Icon::Hand);
         assert_eq!(Tool::Measure.icon(), Icon::Ruler);

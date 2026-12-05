@@ -8,13 +8,14 @@ TrueType, OpenType CFF, WOFF2, WOFF, UFO oder SVG exportieren.
 
 ![Font-Ansicht von Runes mit der Beispielschrift Runes Grotesk](docs/screenshot-font-view.png)
 
-Version 1.0.0 · MIT-Lizenz · Oberfläche auf Deutsch, Englisch und Niederländisch
+Version 1.0.1 · MIT-Lizenz · Oberfläche auf Deutsch, Englisch und Niederländisch
 
 ## Funktionen
 
 **Zeichnen**
-- Stift, Bleistift, Rechteck, Ellipse, Ecken runden, Drehen, Skalieren, Anker, Hilfslinien,
-  Messen, Zoom und Hand; glatte und eckige Knoten, Nudge per Pfeiltasten.
+- Stift, Bleistift, Pixel, Rechteck, Ellipse, Ecken runden, Drehen, Skalieren, Anker,
+  Hilfslinien, Messen, Zoom und Hand, in der Werkzeugleiste gruppiert; Pixelvorschau
+  für Bildschirmgrößen; glatte und eckige Knoten, Nudge per Pfeiltasten.
 - Pfadoperationen: Vereinigen, Subtrahieren, Schnittmenge, Ausschluss,
   Überlappungen entfernen, Kurve anpassen, Extrempunkte, Startpunkt setzen,
   Richtung umkehren und korrigieren. Die Ergebnisse behalten ihre Kurven,

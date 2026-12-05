@@ -115,26 +115,19 @@ fn tool_shortcut(tool: Tool) -> &'static str {
         Tool::Measure => "M",
         Tool::Zoom => "Z",
         Tool::Hand => "H",
+        Tool::Pixel => "X",
     }
 }
 
-/// Related tools offered by a secondary click on a toolbar button.
-fn tool_alternatives(tool: Tool) -> &'static [Tool] {
-    match tool {
-        Tool::Select => &[Tool::Measure, Tool::Rotate, Tool::Scale],
-        Tool::Pen => &[Tool::Pencil, Tool::Select],
-        Tool::Pencil => &[Tool::Pen, Tool::Select],
-        Tool::Rectangle => &[Tool::Ellipse, Tool::Pen],
-        Tool::Ellipse => &[Tool::Rectangle, Tool::Pen],
-        Tool::Corner => &[Tool::Select, Tool::Pen],
-        Tool::Rotate => &[Tool::Scale, Tool::Select],
-        Tool::Scale => &[Tool::Rotate, Tool::Select],
-        Tool::Anchor => &[Tool::Guides, Tool::Measure],
-        Tool::Guides => &[Tool::Anchor, Tool::Measure],
-        Tool::Measure => &[Tool::Select, Tool::Guides],
-        Tool::Zoom => &[Tool::Hand, Tool::Select],
-        Tool::Hand => &[Tool::Zoom, Tool::Select],
-    }
+/// Tools offered by a secondary click on a toolbar button: the other members
+/// of its group. They have no button of their own while the group shows
+/// `tool`, so the menu is the way to reach them; a group of one has none.
+fn tool_alternatives(tool: Tool) -> Vec<Tool> {
+    Tool::GROUPS[tool.group()]
+        .iter()
+        .copied()
+        .filter(|member| *member != tool)
+        .collect()
 }
 
 fn toolbar(app: &mut RunesApp, ui: &mut Ui) {
@@ -158,21 +151,6 @@ fn toolbar(app: &mut RunesApp, ui: &mut Ui) {
         });
         ui.add_space(theme::space::LG);
 
-        let tools: [Tool; 13] = [
-            Tool::Select,
-            Tool::Pen,
-            Tool::Pencil,
-            Tool::Rectangle,
-            Tool::Ellipse,
-            Tool::Corner,
-            Tool::Rotate,
-            Tool::Scale,
-            Tool::Anchor,
-            Tool::Guides,
-            Tool::Measure,
-            Tool::Zoom,
-            Tool::Hand,
-        ];
         egui::Frame::new()
             .fill(surface::field())
             .corner_radius(Radius::FULL)
@@ -180,7 +158,8 @@ fn toolbar(app: &mut RunesApp, ui: &mut Ui) {
             .show(ui, |ui| {
                 ui.horizontal_centered(|ui| {
                     ui.spacing_mut().item_spacing.x = theme::space::XXS;
-                    for tool in tools {
+                    for group in 0..Tool::GROUPS.len() {
+                        let tool = app.editor.group_tool(group);
                         let active = app.editor.tool == tool;
                         let shortcut = tool_shortcut(tool);
                         let response = icons::round_icon_button(
@@ -193,9 +172,27 @@ fn toolbar(app: &mut RunesApp, ui: &mut Ui) {
                         if response.clicked() {
                             app.editor.set_tool(tool);
                         }
-                        // A secondary click offers the related tools that
-                        // professionals expect behind the same button.
                         let alternatives = tool_alternatives(tool);
+                        if alternatives.is_empty() {
+                            continue;
+                        }
+                        // A small corner mark tells that more tools wait
+                        // behind the button.
+                        let corner = response.rect.right_bottom() - Vec2::new(5.0, 5.0);
+                        let color = if active {
+                            ink::accent_ink()
+                        } else {
+                            ink::faint()
+                        };
+                        ui.painter().add(egui::Shape::convex_polygon(
+                            vec![
+                                corner + Vec2::new(2.5, -3.5),
+                                corner + Vec2::new(2.5, 2.5),
+                                corner + Vec2::new(-3.5, 2.5),
+                            ],
+                            color,
+                            Stroke::NONE,
+                        ));
                         response.context_menu(|ui| {
                             crate::app::menu_begin(ui);
                             ui.label(
@@ -203,7 +200,7 @@ fn toolbar(app: &mut RunesApp, ui: &mut Ui) {
                                     .font(theme::font_bold(theme::type_scale::CAPTION))
                                     .color(ink::section()),
                             );
-                            for alternative in alternatives {
+                            for alternative in &alternatives {
                                 let shortcut = tool_shortcut(*alternative);
                                 let response = crate::app::menu_icon_item(
                                     ui,
@@ -288,6 +285,29 @@ fn toolbar(app: &mut RunesApp, ui: &mut Ui) {
             crate::ui::hits::record(ui, "editor.snap", snap.rect);
             if snap.clicked() {
                 app.editor.snap = !app.editor.snap;
+            }
+            let preview = widgets::toggle_icon_button(
+                ui,
+                Icon::PixelPreview,
+                28.0,
+                app.editor.pixel_preview.is_some(),
+                t("Pixel preview: the rune as a screen shows it at a small size"),
+            );
+            crate::ui::hits::record(ui, "editor.pixel_preview", preview.rect);
+            if preview.clicked() {
+                app.editor.pixel_preview = match app.editor.pixel_preview {
+                    Some(_) => None,
+                    None => Some(16),
+                };
+            }
+            if let Some(mut ppem) = app.editor.pixel_preview {
+                ui.add_space(theme::space::XS);
+                let options: Vec<(u32, String)> = crate::pixels::PREVIEW_SIZES
+                    .iter()
+                    .map(|size| (*size, crate::tr!("{} px/em", size)))
+                    .collect();
+                widgets::select(ui, "editor.pixel_size", &mut ppem, &options, 92.0);
+                app.editor.pixel_preview = Some(ppem);
             }
         });
     });
@@ -542,7 +562,8 @@ fn draw_canvas(
         }
     }
 
-    if app.editor.show_grid {
+    // The pixel tool works on the grid, so it shows the grid while active.
+    if app.editor.show_grid || app.editor.tool == Tool::Pixel {
         draw_grid(&clip, &view, &font.grid, artboard.intersect(rect));
     }
 
@@ -620,6 +641,9 @@ fn draw_canvas(
         }
     }
 
+    if let (Some(ppem), Some(layer)) = (app.editor.pixel_preview, layer) {
+        draw_pixel_preview(&clip, &view, font, layer, master, m, ppem);
+    }
     if visible {
         draw_boolean_guides(app, ui, &clip, &view, doc, &tab);
     }
@@ -799,6 +823,7 @@ fn draw_canvas(
             | Tool::Measure
             | Tool::Anchor
             | Tool::Guides
+            | Tool::Pixel
             | Tool::Corner => CursorIcon::Crosshair,
             Tool::Zoom => CursorIcon::ZoomIn,
             Tool::Hand => CursorIcon::Grab,
@@ -933,6 +958,62 @@ fn draw_grid(
     };
     lines(grid.spacing / f64::from(grid.subdivision.max(1)), 9);
     lines(grid.spacing, 22);
+}
+
+/// The rune sampled at `ppem` pixels per em, painted over its outline: each
+/// pixel is as dark as the share of it the outline covers, the outline stays
+/// visible as a thin accent line on top.
+fn draw_pixel_preview(
+    painter: &egui::Painter,
+    view: &ViewTransform,
+    font: &Font,
+    layer: &crate::model::Layer,
+    master: usize,
+    metrics: &crate::model::Master,
+    ppem: u32,
+) {
+    let raster = crate::pixels::rasterize(font, layer, master, ppem, metrics.descender, metrics.ascender);
+    let corner = |column: usize, row: usize| {
+        view.to_screen(P::new(
+            raster.origin.x + column as f64 * raster.cell,
+            raster.origin.y + row as f64 * raster.cell,
+        ))
+    };
+    let whole = Rect::from_two_pos(corner(0, 0), corner(raster.columns, raster.rows));
+    painter.rect_filled(whole, Radius::NONE, ink::alpha(surface::panel_raised(), 235));
+    let dark = ink::text_strong();
+    for row in 0..raster.rows {
+        for column in 0..raster.columns {
+            let coverage = raster.at(column, row);
+            if coverage <= 0.0 {
+                continue;
+            }
+            let cell = Rect::from_two_pos(corner(column, row), corner(column + 1, row + 1));
+            painter.rect_filled(cell, Radius::NONE, ink::alpha(dark, (coverage * 255.0).round() as u8));
+        }
+    }
+    // Pixel edges, once they are far enough apart to be seen.
+    if raster.cell * f64::from(view.scale) >= 5.0 {
+        let stroke = Stroke::new(1.0_f32, ink::alpha(ink::text(), 18));
+        for column in 0..=raster.columns {
+            let x = corner(column, 0).x;
+            painter.vline(x, whole.y_range(), stroke);
+        }
+        for row in 0..=raster.rows {
+            let y = corner(0, row).y;
+            painter.hline(whole.x_range(), y, stroke);
+        }
+    }
+    let contours = render::view_contours(font, layer, master, view, painter.clip_rect());
+    for contour in &contours {
+        let mut points: Vec<Pos2> = contour.points.iter().map(|p| view.to_screen(*p)).collect();
+        if contour.closed {
+            if let Some(first) = points.first().copied() {
+                points.push(first);
+            }
+        }
+        painter.add(egui::Shape::line(points, Stroke::new(1.2_f32, ink::accent_ink())));
+    }
 }
 
 /// Components have no nodes, so a selected one is marked by its outline.
@@ -1477,29 +1558,16 @@ mod tests {
 
     #[test]
     fn context_menu_alternatives_switch_the_active_tool() {
-        let tools = [
-            Tool::Select,
-            Tool::Pen,
-            Tool::Pencil,
-            Tool::Rectangle,
-            Tool::Ellipse,
-            Tool::Corner,
-            Tool::Rotate,
-            Tool::Scale,
-            Tool::Anchor,
-            Tool::Guides,
-            Tool::Measure,
-            Tool::Zoom,
-            Tool::Hand,
-        ];
         let mut editor = crate::app::EditorState::default();
-        for tool in tools {
-            let alternatives = tool_alternatives(tool).to_vec();
-            assert!(!alternatives.is_empty(), "{tool:?} needs alternatives");
+        for tool in Tool::ALL {
+            let alternatives = tool_alternatives(tool);
             assert!(!alternatives.contains(&tool), "{tool:?} lists itself");
             for alternative in alternatives {
+                // An alternative never has a button of its own next to the
+                // tool: both share one toolbar group.
+                assert_eq!(alternative.group(), tool.group());
                 // The menu can be opened on a tool that is not active.
-                editor.tool = Tool::Select;
+                editor.set_tool(Tool::Select);
                 assert!(
                     activate_alternative(&mut editor, tool, alternative),
                     "{alternative:?} is offered for {tool:?}"
@@ -1508,14 +1576,50 @@ mod tests {
                     editor.tool, alternative,
                     "the context-menu choice changes the active tool"
                 );
+                assert_eq!(editor.group_tool(tool.group()), alternative);
             }
         }
         // A tool that is not in the source list must not be accepted.
-        editor.tool = Tool::Pen;
+        editor.set_tool(Tool::Pen);
         assert!(!activate_alternative(&mut editor, Tool::Pen, Tool::Hand));
         assert_eq!(editor.tool, Tool::Pen);
         assert!(!activate_alternative(&mut editor, Tool::Pen, Tool::Pen));
         assert_eq!(editor.tool, Tool::Pen);
+    }
+
+    #[test]
+    fn every_tool_sits_in_exactly_one_toolbar_group() {
+        let mut seen = Vec::new();
+        for group in Tool::GROUPS {
+            assert!(!group.is_empty());
+            for tool in *group {
+                assert!(!seen.contains(tool), "{tool:?} appears twice");
+                seen.push(*tool);
+            }
+        }
+        assert_eq!(seen.len(), Tool::ALL.len());
+        for tool in Tool::ALL {
+            assert!(seen.contains(&tool), "{tool:?} has no button");
+        }
+        // Groups that offer alternatives: pen tools, shapes, transforms,
+        // measuring, and navigation.
+        assert_eq!(tool_alternatives(Tool::Pen), [Tool::Pencil, Tool::Pixel]);
+        assert_eq!(tool_alternatives(Tool::Ellipse), [Tool::Rectangle]);
+        assert!(tool_alternatives(Tool::Select).is_empty());
+        assert!(tool_alternatives(Tool::Corner).is_empty());
+    }
+
+    #[test]
+    fn a_group_button_shows_the_tool_used_last() {
+        let mut editor = crate::app::EditorState::default();
+        let pens = Tool::Pen.group();
+        assert_eq!(editor.group_tool(pens), Tool::Pen);
+        editor.set_tool(Tool::Pixel);
+        assert_eq!(editor.group_tool(pens), Tool::Pixel);
+        editor.set_tool(Tool::Select);
+        assert_eq!(editor.group_tool(pens), Tool::Pixel, "the group remembers it");
+        editor.set_tool(Tool::Pencil);
+        assert_eq!(editor.group_tool(pens), Tool::Pencil);
     }
 
 }

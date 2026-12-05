@@ -615,23 +615,12 @@ impl Ui {
             .collect()
     }
 
-    /// The toolbar buttons of the editor's tool capsule, by their hit name.
+    /// The toolbar buttons of the editor's tool capsule, by their hit name:
+    /// one per group, showing the group's current tool.
     fn tool_buttons(&self) -> Vec<(Tool, String)> {
-        let tools = [
-            Tool::Select,
-            Tool::Pen,
-            Tool::Pencil,
-            Tool::Rectangle,
-            Tool::Ellipse,
-            Tool::Corner,
-            Tool::Rotate,
-            Tool::Scale,
-            Tool::Anchor,
-            Tool::Guides,
-            Tool::Measure,
-            Tool::Zoom,
-            Tool::Hand,
-        ];
+        let tools: Vec<Tool> = (0..Tool::GROUPS.len())
+            .map(|group| self.app.editor.group_tool(group))
+            .collect();
         let keys = hits::keys();
         tools
             .into_iter()

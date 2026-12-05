@@ -69,6 +69,12 @@ enum Kind {
         closing: bool,
     },
     Pencil,
+    /// Sets (`on`) or clears pixels along the drag; `last` is where the
+    /// previous frame left off.
+    Pixel {
+        on: bool,
+        last: P,
+    },
     Shape(Tool),
     Rotate {
         origin: P,
@@ -109,6 +115,7 @@ impl Kind {
         match self {
             Kind::Move { .. } | Kind::Handle { .. } => StepName::new("Move"),
             Kind::Pen { .. } | Kind::Pencil => DRAW_PATH,
+            Kind::Pixel { .. } => StepName::new("Draw Pixels"),
             Kind::Shape(Tool::Ellipse) => StepName::new("Draw Ellipse"),
             Kind::Shape(_) => StepName::new("Draw Rectangle"),
             Kind::Rotate { .. } => StepName::new("Rotate"),
@@ -655,6 +662,28 @@ fn press(
             Some((Kind::Pencil, false))
         }
         Tool::Rectangle | Tool::Ellipse => Some((Kind::Shape(tool), false)),
+        Tool::Pixel => {
+            // Starting on a pixel clears, starting beside one sets; Alt
+            // always clears.
+            let size = doc.font.grid.spacing;
+            let cell = crate::pixels::cell_at(pointer.font, size);
+            let on = !pointer.modifiers.alt
+                && crate::pixels::pixel_shape(scene.layer, cell, size).is_none();
+            let kind = Kind::Pixel {
+                on,
+                last: pointer.font,
+            };
+            doc.snapshot_as(kind.step_name());
+            let changed = doc
+                .layer_mut(tab.rune_id, tab.layer_id)
+                .is_some_and(|layer| crate::pixels::set_pixel(layer, cell, size, on));
+            doc.refresh_dirty();
+            if !changed {
+                doc.discard_unchanged_snapshot();
+            }
+            app.editor.select(Vec::new());
+            Some((kind, changed))
+        }
         Tool::Rotate | Tool::Scale => {
             // Without a selection the tool works on the whole drawing.
             let selection = if scene.tab.selection.is_empty() {
@@ -1213,6 +1242,22 @@ fn update(
             let tab = app.editor.current_mut()?;
             let moved = (pointer.screen - drag.start_screen) / tab.zoom.max(0.001);
             tab.center = P::new(center.x - f64::from(moved.x), center.y + f64::from(moved.y));
+            None
+        }
+        Kind::Pixel { on, last } => {
+            let doc = app.doc.as_mut()?;
+            let size = doc.font.grid.spacing;
+            if !drag.recorded {
+                doc.snapshot_as(drag.kind.step_name());
+                drag.recorded = true;
+            }
+            if let Some(layer) = doc.layer_mut(drag.rune_id, drag.layer_id) {
+                for cell in crate::pixels::cells_between(last, pos, size) {
+                    crate::pixels::set_pixel(layer, cell, size, on);
+                }
+            }
+            doc.refresh_dirty();
+            drag.kind = Kind::Pixel { on, last: pos };
             None
         }
         Kind::Marquee { kept } => {

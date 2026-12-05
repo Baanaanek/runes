@@ -172,6 +172,21 @@ const RUNES_HANDBOOK: &[HandbookStep] = &[
     ),
     step(
         "Drawing",
+        "Tool groups",
+        "Related tools share one button in the tool capsule: Pen, Pencil and Pixel; Rectangle and Ellipse; Rotate and Scale; Measure and Guides; Zoom and Hand. A small triangle in the corner of a button marks such a group. Right-click the button to choose another tool of the group; the button then shows that tool until you pick a different one. Every tool keeps its letter shortcut, and the shortcut turns the button as well. Select, Round Corners and Anchor stand alone and open no menu.",
+    ),
+    step(
+        "Drawing",
+        "Draw pixels",
+        "The Pixel tool (X) sits behind the pen's button and draws on the grid. Font Info → Font sets the grid spacing, which is the size of one pixel; while the tool is active the canvas shows the grid. Click or drag to fill cells with square pixels. Starting on a filled cell clears cells instead, and Alt always clears. Every pixel is a normal closed square path, so it exports and interpolates like any other outline; Path → Remove Overlap joins neighbouring pixels into one contour. Each drag is one undo step.",
+    ),
+    step(
+        "Drawing",
+        "Pixel preview",
+        "The monitor button on the right of the Edit View toolbar shows the rune the way a screen draws it at a small size. Pick the size in pixels per em next to the button: at 16 px/em, a 1000-unit em becomes sixteen pixels high. Each pixel is as dark as the share of it the outline covers, and the outline stays on top as a thin line. Use it to judge stems, counters and diagonals for screen sizes; the preview only shows and never changes the drawing.",
+    ),
+    step(
+        "Drawing",
         "Round corners on the canvas",
         "The Round Corners tool (C) rounds a corner on the canvas: press on a corner node and drag away from it; the distance you drag is the radius, shown next to the pointer while you drag. If the node is selected, every selected corner is rounded with the same radius. Each corner becomes two smooth nodes joined by an arc, and the whole drag is one undo step. Smooth nodes and the end nodes of open paths stay as they are. The Round corners filter in the Inspector does the same with a typed radius, for many runes at once.",
     ),
@@ -421,7 +436,7 @@ const RUNES_HANDBOOK: &[HandbookStep] = &[
     step(
         "Reference",
         "Keyboard shortcuts",
-        "Tools: V Select, P Pen, B Pencil, R Rectangle, O Ellipse, C Round Corners, T Rotate, S Scale, A Anchor, G Guides, M Measure, Z Zoom, H Hand. File: Ctrl+N, Ctrl+O, Ctrl+S, Ctrl+Shift+S, Ctrl+Shift+W to close the document. Edit: Ctrl+Z, Ctrl+Shift+Z or Ctrl+Y, Ctrl+A, Ctrl+X / Ctrl+C / Ctrl+V, Ctrl+D, Delete/Backspace. Rune: Ctrl+Shift+D builds from components. View: Ctrl+1, Ctrl+Tab / Ctrl+Shift+Tab, Ctrl+W, Ctrl++ / Ctrl+- / Ctrl+0, Ctrl+K, Ctrl+L, Ctrl+I, Ctrl+Shift+T for the Text Preview. Help → Keyboard Shortcuts shows the list, including the keys that change a drag.",
+        "Tools: V Select, P Pen, B Pencil, X Pixel, R Rectangle, O Ellipse, C Round Corners, T Rotate, S Scale, A Anchor, G Guides, M Measure, Z Zoom, H Hand. File: Ctrl+N, Ctrl+O, Ctrl+S, Ctrl+Shift+S, Ctrl+Shift+W to close the document. Edit: Ctrl+Z, Ctrl+Shift+Z or Ctrl+Y, Ctrl+A, Ctrl+X / Ctrl+C / Ctrl+V, Ctrl+D, Delete/Backspace. Rune: Ctrl+Shift+D builds from components. View: Ctrl+1, Ctrl+Tab / Ctrl+Shift+Tab, Ctrl+W, Ctrl++ / Ctrl+- / Ctrl+0, Ctrl+K, Ctrl+L, Ctrl+I, Ctrl+Shift+T for the Text Preview. Help → Keyboard Shortcuts shows the list, including the keys that change a drag.",
     ),
     step(
         "Reference",
@@ -436,7 +451,7 @@ const RUNES_HANDBOOK: &[HandbookStep] = &[
     step(
         "Reference",
         "Known limits and where the project is heading",
-        "Runes is Windows-first; the drawing, layout and export code is platform-neutral and Debian packaging exists, but Linux is not a supported desktop target yet. There is no built-in glyph coverage beyond the supplied rune sets. Alignment zones, a pixel tool, more than one colour palette and additional script sets are planned in the documentation's roadmap rather than pretending to exist today.",
+        "Runes is Windows-first; the drawing, layout and export code is platform-neutral and Debian packaging exists, but Linux is not a supported desktop target yet. There is no built-in glyph coverage beyond the supplied rune sets. Alignment zones, more than one colour palette and additional script sets are planned in the documentation's roadmap rather than pretending to exist today.",
     ),
 ];
 
@@ -464,7 +479,7 @@ const LITE_HANDBOOK: &[HandbookStep] = &[
     step(
         "Drawing",
         "Draw, select and delete",
-        "All drawing tools are available: Select, Pen, Pencil, Rectangle, Ellipse, Round Corners, Rotate, Scale, Anchor, Guides, Measure, Zoom and Hand. Select nodes with a click or marquee, move them by dragging or with the arrow keys, and delete them with Delete, Backspace or Ctrl+X. Deleting a selected anchor uses the same keys. The pencil shows its nodes and connecting line live while you draw.",
+        "All drawing tools are available: Select, Pen, Pencil, Pixel, Rectangle, Ellipse, Round Corners, Rotate, Scale, Anchor, Guides, Measure, Zoom and Hand. Select nodes with a click or marquee, move them by dragging or with the arrow keys, and delete them with Delete, Backspace or Ctrl+X. Deleting a selected anchor uses the same keys. The pencil shows its nodes and connecting line live while you draw.",
     ),
     step(
         "Drawing",
