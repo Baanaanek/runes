@@ -463,8 +463,21 @@ fn extras() -> Vec<Entry> {
     ];
     table
         .iter()
-        .map(|(cp, name, cat)| e(*cp, name, *cat))
+        .map(|(cp, name, cat)| Entry {
+            sub_category: symbol_sub_category(*cp),
+            ..e(*cp, name, *cat)
+        })
         .collect()
+}
+
+/// Currency signs of the shared table carry the `Currency` subcategory of the
+/// Latin-1 signs, like `$` and `¢ £ ¤ ¥`, so the sidebar filter and the
+/// derived `subCategory` of a UFO export stay consistent.
+fn symbol_sub_category(cp: u32) -> &'static str {
+    match cp {
+        0x20AC | 0x20BD | 0x20B9 => "Currency",
+        _ => "",
+    }
 }
 
 fn generated(start: u32, end: u32, category: Category, script: &'static str) -> Vec<Entry> {
@@ -950,6 +963,12 @@ mod tests {
         assert_eq!(kind("latin-1", 0xB5), (Category::Letter, ""));
         assert_eq!(kind("latin-1", 0xB6), (Category::Punctuation, ""));
         assert_eq!(entry("latin-1", 0xE9).script, "Latin");
+        // Currency signs outside Latin-1 are filtered and exported like the
+        // Latin-1 ones instead of landing in the empty subcategory.
+        for cp in [0x20AC, 0x20BD, 0x20B9] {
+            assert_eq!(kind("symbols", cp), (Category::Symbol, "Currency"), "U+{cp:04X}");
+        }
+        assert_eq!(kind("symbols", 0x2190), (Category::Symbol, ""), "arrows stay unclassified");
     }
 
     #[test]
@@ -1217,7 +1236,7 @@ mod tests {
         // do. Both resolve through the same lookup.
         check(0x30, Category::Number, "", "");
         check(0x2E, Category::Punctuation, "", "");
-        check(0x20AC, Category::Symbol, "", "");
+        check(0x20AC, Category::Symbol, "Currency", "");
         check(0x1EAD, Category::Letter, "", "Latin");
         check(0x1FF7, Category::Letter, "", "Greek");
         check(0x0501, Category::Letter, "", "Cyrillic");
