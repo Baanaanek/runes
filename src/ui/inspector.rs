@@ -162,6 +162,13 @@ pub fn font_panel(app: &mut RunesApp, ui: &mut Ui) {
                         t("automatic"),
                         "inspector.production_name",
                     ),
+                    (
+                        Icon::Text,
+                        t("Other names"),
+                        TextTarget::AltNames(id),
+                        t("separated by commas"),
+                        "inspector.alt_names",
+                    ),
                 ] {
                     labelled_icon(ui, icon, label, |ui| {
                         let response = fields::text(app, ui, target, hint, field_width(ui, 1));
@@ -811,6 +818,13 @@ pub fn edit_panel(app: &mut RunesApp, ui: &mut Ui) {
     
             if let Some(active) = &layer {
                 shaping::layer_properties(app, ui, tab.rune_id, active);
+                // Roadmap 19: a note per layer, beside the rune's own note.
+                ui.add_space(theme::space::SM);
+                widgets::field_label_icon(ui, Icon::Document, t("Layer note"));
+                let width = (ui.available_width() - theme::space::XXL).max(80.0);
+                let target = TextTarget::LayerNote(tab.rune_id, active.id);
+                let response = fields::multiline(app, ui, target, t("Add a note to this layer"), width, 2);
+                crate::ui::hits::record(ui, "layer.note", response.rect);
             }
 
             if let Some(active) = &layer {

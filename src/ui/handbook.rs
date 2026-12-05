@@ -319,6 +319,11 @@ const RUNES_HANDBOOK: &[HandbookStep] = &[
         "Intermediate and alternate layers",
         "With two or more masters, the Inspector's Layers section has two more buttons, for what other editors call brace and bracket layers. Add intermediate layer creates a layer that corrects the drawing at one place between the masters; it starts in the middle of the widest gap on the first axis, from the interpolated drawing. Add alternate layers creates one layer per master that replaces the drawing in a part of the design space. Select such a layer to edit its Name and its Place: a value on each axis such as {600} or {600, 90} for an intermediate layer, a range such as [wght>=600] or [400<=wght<600] for alternate layers, whose partners in the other masters follow. The Text Preview and the variable export use both kinds; alternate layers become glyphs of their own that the rvrn feature swaps in.",
     ),
+    step(
+        "Layers and masters",
+        "Other names and layer notes",
+        "A rune can carry Other names beside its own, for example the name an older version or another program used. Type them in the Inspector, separated by commas; the rune's own name and repeats are dropped. The search of the Font View finds a rune by them, UFO packages keep them and Glyphs files bring their altNames along. The font itself only ever uses the rune's name. Every layer also has a note of its own: select the layer and write in Layer note below the layer list. It belongs to that drawing only, while the Note in the rune's Inspector covers the whole rune. Both notes are saved in the project.",
+    ),
     // ------------------------------------------------------------------
     // Spacing
     step(
@@ -355,6 +360,11 @@ const RUNES_HANDBOOK: &[HandbookStep] = &[
         "Spacing",
         "Set text in the Text Preview",
         "Window → Text Preview (Ctrl+Shift+T) opens a window that stays open beside the drawing. Type text, or runes by name as /A.alt; the chips fill in a sentence, the alphabet, figures or, in the Edit View, the current rune between n, o, H and O. Lines wrap at the window edge, Size sets the em height and Kerning switches kerning on or off, and Ligatures sets the ligature runes of the font for the characters they are made of, the longest first. With several masters, a slider per axis and a chip per master and instance show any place in the design space. Show switches between running Text, a Waterfall of the first line from 10 to 96 px and, with several masters, All styles: the first line once per master and instance, lightest first, to judge the family side by side. Characters the font lacks are named in a line of their own. Ctrl+Shift+T closes the window again.",
+    ),
+    step(
+        "Spacing",
+        "Marks in the Text Preview",
+        "In the Text Preview a mark sits on the rune before it, the way the exported font places it. Its _top anchor meets the top anchor of the base; a mark after another mark that has a top anchor of its own stacks on it, and a ligature offers top_1, top_2 and so on, of which the mark takes the last. The mark takes no room of its own. A mark whose base has no matching anchor keeps its normal width, which shows at a glance where an anchor is still missing. Marks are runes of the category Mark with an anchor whose name starts with an underscore.",
     ),
     // ------------------------------------------------------------------
     // Font Info
@@ -402,6 +412,11 @@ const RUNES_HANDBOOK: &[HandbookStep] = &[
     ),
     step(
         "Production",
+        "Alignment zones",
+        "Alignment zones tell hinting where overshooting curves belong to a line, so round letters stay as tall as flat ones at small sizes. Each master has them automatically: one zone at the baseline and the descender that reaches down, and one at the x-height, cap height and ascender that reaches up, each as deep as the usual overshoot (16 units per 1000). Font Info → Masters lists them under Alignment zones. Edit zones turns them into zones set by hand; give each a Position and a Size (positive reaches up, negative down), add or remove zones, or go back with Automatic zones. CFF fonts write them as BlueValues and OtherBlues, UFO packages exchange the zones set by hand, and interpolated masters blend them.",
+    ),
+    step(
+        "Production",
         "Export SVG",
         "File → Export as SVG… writes the selected rune or the current drawing as vector outlines with real curve geometry and fill-rule evenodd. Masks become clip paths. Designer, copyright and licence are included only when the export metadata switch is on, and coordinate precision follows the Font Info setting. SVG export is read-only and creates no undo step.",
     ),
@@ -435,6 +450,11 @@ const RUNES_HANDBOOK: &[HandbookStep] = &[
     step("Reference", "Search the handbook", SEARCH_STEP),
     step(
         "Reference",
+        "Open the handbook from a dialog",
+        "Font Info, the export dialog, Settings and Plug-ins have a Handbook button. It opens this handbook at the step that explains the dialog, in Font Info at the step for the tab you are on. The dialog waits behind it with everything you typed: Close or Esc in the handbook bring you back to it, unsaved changes included.",
+    ),
+    step(
+        "Reference",
         "Keyboard shortcuts",
         "Tools: V Select, P Pen, B Pencil, X Pixel, R Rectangle, O Ellipse, C Round Corners, T Rotate, S Scale, A Anchor, G Guides, M Measure, Z Zoom, H Hand. File: Ctrl+N, Ctrl+O, Ctrl+S, Ctrl+Shift+S, Ctrl+Shift+W to close the document. Edit: Ctrl+Z, Ctrl+Shift+Z or Ctrl+Y, Ctrl+A, Ctrl+X / Ctrl+C / Ctrl+V, Ctrl+D, Delete/Backspace. Rune: Ctrl+Shift+D builds from components. View: Ctrl+1, Ctrl+Tab / Ctrl+Shift+Tab, Ctrl+W, Ctrl++ / Ctrl+- / Ctrl+0, Ctrl+K, Ctrl+L, Ctrl+I, Ctrl+Shift+T for the Text Preview. Help → Keyboard Shortcuts shows the list, including the keys that change a drag.",
     ),
@@ -451,7 +471,7 @@ const RUNES_HANDBOOK: &[HandbookStep] = &[
     step(
         "Reference",
         "Known limits and where the project is heading",
-        "Runes is Windows-first; the drawing, layout and export code is platform-neutral and Debian packaging exists, but Linux is not a supported desktop target yet. There is no built-in glyph coverage beyond the supplied rune sets. Alignment zones, more than one colour palette and additional script sets are planned in the documentation's roadmap rather than pretending to exist today.",
+        "Runes is Windows-first; the drawing, layout and export code is platform-neutral and Debian packaging exists, but Linux is not a supported desktop target yet. There is no built-in glyph coverage beyond the supplied rune sets. More than one colour palette, the axis mapping of avar and additional script sets are planned in the documentation's roadmap rather than pretending to exist today.",
     ),
 ];
 
@@ -524,6 +544,11 @@ const LITE_HANDBOOK: &[HandbookStep] = &[
     step("Reference", "Search the handbook", SEARCH_STEP),
     step(
         "Reference",
+        "Open the handbook from a dialog",
+        "Font Info, the export dialog and Settings have a Handbook button. It opens this handbook at the step that explains the dialog, in Font Info at the step for the tab you are on. The dialog waits behind it with everything you typed: Close or Esc in the handbook bring you back to it, unsaved changes included.",
+    ),
+    step(
+        "Reference",
         "Return to the complete editor",
         "Open Settings (Window → Preferences…) and choose Runes under Workspace. The title-bar switch has been removed on purpose, so the workspace choice has one clear home. The full editor returns with every master, layer, feature, hint and colour layer. If you only need to check one hidden value, switching back and forth is safe because Lite never rewrites the document.",
     ),
@@ -565,6 +590,18 @@ impl HandbookState {
 
     pub fn is_searching(&self) -> bool {
         !Query::parse(&self.query).is_empty()
+    }
+
+    /// The guide opened at the step titled `title` (the English text, as the
+    /// steps store it), the way a dialog's help button opens it. A title the
+    /// guide does not have opens the guide at its start.
+    pub fn at_step(guide: HandbookGuide, title: &str) -> Self {
+        let mut state = Self::new(guide);
+        if let Some(index) = guide.steps().iter().position(|step| step.title == title) {
+            state.opened = Some(index);
+            state.reveal = true;
+        }
+        state
     }
 
     /// Esc: forget the search, keep the guide and its scroll position.

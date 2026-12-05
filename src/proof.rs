@@ -2,13 +2,15 @@
 
 use std::collections::{BTreeSet, HashMap};
 
-use crate::model::{Font, Rune};
+use crate::model::{Anchor, Category, Font, Rune};
 
-/// One rune on a line, with its index in the font.
+/// One rune on a line, with its index in the font. `y` lifts a mark that
+/// sits on the anchor of the rune before it; everything else has 0.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct Placed {
     pub rune: usize,
     pub x: f64,
+    pub y: f64,
 }
 
 #[derive(Clone, Debug, Default, PartialEq)]
@@ -155,6 +157,12 @@ pub fn set_text(
             continue;
         };
         let rune = &font.runes[index];
+        // A mark sits on the anchor of the rune before it and takes no room,
+        // as shapers place it with the `mark` and `mkmk` features.
+        if let Some((x, y)) = attach(font, master, &line, rune) {
+            line.runes.push(Placed { rune: index, x, y });
+            continue;
+        }
         let advance = rune.base_width(master);
         let kern = |line: &Line| match line.runes.last() {
             Some(previous) if kerning => {
@@ -183,11 +191,50 @@ pub fn set_text(
             lines.push(std::mem::replace(&mut line, next));
         }
         let x = line.width + kern(&line);
-        line.runes.push(Placed { rune: index, x });
+        line.runes.push(Placed { rune: index, x, y: 0.0 });
         line.width = x + advance;
     }
     lines.push(line);
     Proof { lines, missing }
+}
+
+/// Where a mark goes: its `_top` anchor on the `top` anchor of the mark just
+/// before it (stacked marks) or else of the last rune that is no mark. A
+/// ligature offers `top_1`, `top_2` …; the mark takes the last component.
+/// `None` when the rune is no mark or nothing has a matching anchor.
+fn attach(font: &Font, master: usize, line: &Line, mark: &Rune) -> Option<(f64, f64)> {
+    fn anchors(rune: &Rune, master: usize) -> &[Anchor] {
+        rune.master_layer(master).map_or(&[][..], |layer| &layer.anchors[..])
+    }
+    if mark.category != Category::Mark {
+        return None;
+    }
+    let previous = line.runes.last()?;
+    let base = line.runes.iter().rev().find(|placed| font.runes[placed.rune].category != Category::Mark);
+    let candidates = [Some(previous), base];
+    for target in candidates.into_iter().flatten() {
+        let offered = anchors(&font.runes[target.rune], master);
+        for own in anchors(mark, master) {
+            let Some(name) = own.name.strip_prefix('_').filter(|name| !name.is_empty()) else {
+                continue;
+            };
+            let exact = offered.iter().find(|anchor| anchor.name == name);
+            let component = || {
+                offered
+                    .iter()
+                    .filter_map(|anchor| {
+                        let number: usize = anchor.name.strip_prefix(name)?.strip_prefix('_')?.parse().ok()?;
+                        Some((number, anchor))
+                    })
+                    .max_by_key(|(number, _)| *number)
+                    .map(|(_, anchor)| anchor)
+            };
+            if let Some(at) = exact.or_else(component) {
+                return Some((target.x + at.pos.x - own.pos.x, target.y + at.pos.y - own.pos.y));
+            }
+        }
+    }
+    None
 }
 
 /// Puts a rune between others, to judge its spacing.
@@ -284,5 +331,71 @@ mod tests {
         assert_eq!(names(&font, &proof), ["a_a_b space a_b space b_a.dlig space b", "a", "b"]);
         let plain = set_text(&font, 0, "aab", false, false, 1e9);
         assert_eq!(names(&font, &plain), ["a a b"], "switched off, the parts stay");
+    }
+
+    /// Roadmap 10: marks sit where a shaper puts them. The preview of the
+    /// font and HarfBuzz' port shaping the exported font agree on every
+    /// position, stacked marks included.
+    #[test]
+    fn marks_sit_on_the_anchors_like_a_shaper_puts_them() {
+        use crate::model::{Anchor, Category, RPath, Shape, P};
+        let anchor = |name: &str, x: f64, y: f64| Anchor { name: name.to_string(), pos: P::new(x, y) };
+        let mut font = Font::new("Marks");
+        for (name, code, width) in [
+            ("a", 0x61, 400.0),
+            ("o", 0x6F, 500.0),
+            ("gravecomb", 0x300, 200.0),
+            ("dieresiscomb", 0x308, 300.0),
+            ("cedillacomb", 0x327, 200.0),
+        ] {
+            let id = font.take_id();
+            font.add_rune(Rune::new(id, name, Some(code)));
+            let layer = font.runes.last_mut().unwrap().master_layer_mut(0).unwrap();
+            layer.width = width;
+            layer.shapes = vec![Shape::Path { path: RPath::rectangle(20.0, 0.0, width / 2.0, 300.0) }];
+        }
+        let set = |font: &mut Font, name: &str, anchors: Vec<Anchor>| {
+            let rune = font.runes.iter_mut().find(|rune| rune.name == name).unwrap();
+            if name.ends_with("comb") {
+                rune.category = Category::Mark;
+            }
+            rune.master_layer_mut(0).unwrap().anchors = anchors;
+        };
+        set(&mut font, "a", vec![anchor("top", 200.0, 520.0), anchor("bottom", 210.0, 0.0)]);
+        set(&mut font, "o", vec![anchor("top", 250.0, 540.0)]);
+        for name in ["gravecomb", "dieresiscomb"] {
+            set(&mut font, name, vec![anchor("_top", 100.0, 500.0), anchor("top", 100.0, 700.0)]);
+        }
+        set(&mut font, "cedillacomb", vec![anchor("_bottom", 100.0, 0.0)]);
+        let bytes = crate::opentype::build_ttf(&font, 0).unwrap();
+        let face = rustybuzz::Face::from_slice(&bytes, 0).unwrap();
+        for text in ["a\u{300}", "a\u{308}\u{300}", "oa\u{300}o", "a\u{327}\u{300}", "o\u{300}\u{300}a"] {
+            let mut buffer = rustybuzz::UnicodeBuffer::new();
+            buffer.push_str(text);
+            buffer.guess_segment_properties();
+            let shaped = rustybuzz::shape(&face, &[], buffer);
+            let mut pen = 0;
+            let expected: Vec<(f64, f64)> = shaped
+                .glyph_positions()
+                .iter()
+                .map(|position| {
+                    let at = (f64::from(pen + position.x_offset), f64::from(position.y_offset));
+                    pen += position.x_advance;
+                    at
+                })
+                .collect();
+            let proof = set_text(&font, 0, text, true, false, 1e9);
+            let placed: Vec<(f64, f64)> = proof.lines[0].runes.iter().map(|placed| (placed.x, placed.y)).collect();
+            assert_eq!(placed, expected, "{text:?}");
+        }
+        // A ligature offers one anchor per component; the mark takes the last.
+        let id = font.take_id();
+        font.add_rune(Rune::new(id, "a_o", None));
+        set(&mut font, "a_o", vec![anchor("top_1", 200.0, 520.0), anchor("top_2", 650.0, 540.0)]);
+        let proof = set_text(&font, 0, "/a_o \u{300}", false, false, 1e9);
+        assert_eq!((proof.lines[0].runes[1].x, proof.lines[0].runes[1].y), (550.0, 40.0));
+        // Without a matching anchor a mark keeps its own advance.
+        let proof = set_text(&font, 0, "\u{300}\u{327}", false, false, 1e9);
+        assert_eq!(proof.lines[0].runes[1].x, 200.0);
     }
 }

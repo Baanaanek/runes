@@ -121,6 +121,10 @@ fn private_data(rune: &Rune) -> Vec<(String, Plist)> {
         let tags = rune.tags.iter().map(|tag| Plist::from(tag.as_str())).collect();
         data.push(("tags".to_string(), Plist::Array(tags)));
     }
+    if !rune.alt_names.is_empty() {
+        let names = rune.alt_names.iter().map(|name| Plist::from(name.as_str())).collect();
+        data.push(("altNames".to_string(), Plist::Array(names)));
+    }
     data
 }
 
@@ -499,6 +503,8 @@ fn read_lib(lib: &Plist, rune: &mut Rune, layer: &mut Layer) {
     read("rsbKey", &mut rune.rsb_key);
     let tags = data.get("tags").map_or(&[][..], Plist::items);
     rune.tags = tags.iter().filter_map(Plist::text).map(str::to_string).collect();
+    let names = data.get("altNames").map_or(&[][..], Plist::items);
+    rune.alt_names = names.iter().filter_map(Plist::text).map(str::to_string).collect();
 }
 
 /// Labels of other programs take the most similar colour.

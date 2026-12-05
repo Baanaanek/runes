@@ -600,6 +600,9 @@ pub struct RunesApp {
     screenshot_saved: bool,
     pub forced_quit: bool,
     icon_gallery: bool,
+    /// The dialog a help button left for the handbook; it comes back when
+    /// the handbook closes.
+    pub(crate) handbook_return: Option<Box<Modal>>,
     /// Documentation captures keep one named menu open (RUNES_MENU).
     screenshot_menu: Option<String>,
     pub dialogs: crate::fileio::FileDialogs,
@@ -688,6 +691,15 @@ impl RunesApp {
                 _ => theme::Appearance::Light,
             };
             app.prepare_screenshot_scene();
+            // Captures at another interface scale (RUNES_ZOOM=1.25 or 1.5),
+            // to check sizes and alignment the way scaled displays show them.
+            if let Some(zoom) = std::env::var("RUNES_ZOOM")
+                .ok()
+                .and_then(|zoom| zoom.parse::<f32>().ok())
+                .filter(|zoom| (0.5..=3.0).contains(zoom))
+            {
+                cc.egui_ctx.set_zoom_factor(zoom);
+            }
             // Documentation captures can show one status toast (RUNES_TOAST).
             if let Ok(text) = std::env::var("RUNES_TOAST") {
                 app.notify(text);
@@ -753,6 +765,7 @@ impl RunesApp {
             screenshot_saved: false,
             forced_quit: false,
             icon_gallery: false,
+            handbook_return: None,
             screenshot_menu: std::env::var("RUNES_MENU").ok(),
             dialogs: crate::fileio::FileDialogs::Native,
             filter_values: Default::default(),

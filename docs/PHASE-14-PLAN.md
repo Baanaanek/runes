@@ -11,10 +11,12 @@ kein Asset und kein Icon übernommen.
 
 ### Handbuch
 
-- Zwei getrennte, kapitelweise gegliederte Anleitungen: **Runes** mit 69
-  Schritten in acht Kapiteln und **Runes Lite** mit 13 Schritten in sechs
-  Kapiteln (zusammen 82 Schritte). Die dreizehn neueren Runes-Schritte
-  erklären die unten als umgesetzt markierten Funktionen.
+- Zwei getrennte, kapitelweise gegliederte Anleitungen: **Runes** mit 73
+  Schritten in acht Kapiteln und **Runes Lite** mit 14 Schritten in sechs
+  Kapiteln (zusammen 87 Schritte). Die neueren Runes-Schritte erklären die
+  unten als umgesetzt markierten Funktionen, zuletzt Ausrichtungszonen,
+  weitere Namen und Ebenennotizen, Marken in der Textvorschau und den Sprung
+  aus einem Dialog ins Handbuch (Deutsch und Niederländisch übersetzt).
 - Kapitel: Erste Schritte, Zeichnen, Pfade und Formen, Ebenen und Master,
   Metriken und Kerning, Font-Info, Produktion, Nachschlagen.
 - Neue Nutzer werden vom Startfenster über die Oberfläche, die Filter, das
@@ -158,11 +160,14 @@ wurden nicht mit geratenen Namen aufgefüllt.
   exportiert, Groß- und Kleinbuchstaben und unter „Tags“ nach jedem
   vergebenen Tag.
 
-Weiterhin offen:
-
-- **Mehrere Unicode-Werte** pro Rune sowie alternative Namen. Mehrere
-  Unicode-Werte sind umgesetzt (`extra_unicodes`, im Inspector editierbar);
-  alternative Namen fehlen.
+- **Mehrere Unicode-Werte und alternative Namen — Status: umgesetzt
+  (5. Dezember).** Mehrere Unicode-Werte gab es bereits (`extra_unicodes`).
+  Neu ist `alt_names`: im Inspector unter „Weitere Namen“ durch Kommas
+  getrennt editierbar (der eigene Name und Wiederholungen fallen weg), von der
+  Suche der Font-Ansicht gefunden, im UFO-Glif-Lib als `altNames` gespeichert
+  und aus `altNames` von Glyphs-Dateien übernommen. Die Schrift selbst
+  verwendet weiterhin nur den Namen. Alte Projekte laden ohne weitere Namen
+  (Test).
 
 ## Funktionslücken gegenüber dem Glyphs-Handbuch
 
@@ -206,7 +211,17 @@ weiter oben unter „In dieser Phase bereits umgesetzt“.
 
 8. **Ausrichtungszonen** (Alignment Zones) für Ober-, Versal-, x- und
    Unterlänge sowie **Stem-Ausrichtungszonen** zusätzlich zum manuellen
-   TrueType-Hinting.
+   TrueType-Hinting. **Teilweise — Ausrichtungszonen umgesetzt
+   (5. Dezember):** Jeder Master hat automatische Zonen (je eine an
+   Unterlänge und Grundlinie nach unten, an x-, Versal- und Oberlänge nach
+   oben, 16 Einheiten pro 1000) oder von Hand gesetzte (`alignmentZones`,
+   Font-Info → Master → „Ausrichtungszonen“). Der CFF-Export schreibt sie
+   als `BlueValues`/`OtherBlues` (überlappende Zonen fallen weg, `BlueScale`
+   wird bei hohen Zonen angepasst; mit fontTools gegengeprüft), UFO tauscht
+   die von Hand gesetzten als `postscriptBlueValues`/`postscriptOtherBlues`,
+   interpolierte Master mischen sie. **Offen:** Stem-Zonen
+   (`StdHW`/`StdVW`, `StemSnap`) und die Anzeige der Zonen auf der
+   Zeichenfläche.
 9. **Automatische Feature-Erzeugung**: `kern`, `liga`, `calt`, `mark`,
    `mkmk`, `ss01` usw. aus Glyphen-, Anker- und Kerning-Daten generieren,
    statt nur handgeschriebenen Code zu übernehmen. **Umgesetzt**
@@ -214,18 +229,27 @@ weiter oben unter „In dieser Phase bereits umgesetzt“.
    Ligaturen aus Namen wie `f_i` und Features aus Endungen wie `.ss01`.
 10. **Anker-Ausrichtung** beim Rendern und Export: Marken automatisch an die
     passende BasisRune setzen, mit Grund- und Mark-Ankern. **Teilweise:**
-    Der Export schreibt `mark`/`mkmk` aus den Ankern; die Textvorschau setzt
-    Marken aber noch nicht an die Anker der Basis.
+    Der Export schreibt `mark`/`mkmk` aus den Ankern. **Umgesetzt
+    (5. Dezember):** Die Textvorschau setzt Marken mit `_top` auf den Anker
+    `top` der Basis, stapelt sie auf vorangehende Marken und nimmt bei
+    Ligaturen den letzten Komponenten-Anker (`top_2` …); angesetzte Marken
+    haben keine eigene Breite. Ein Test vergleicht jede Position mit
+    rustybuzz auf der exportierten Schrift. Der OpenType-Import übernimmt die
+    Anker jetzt ebenfalls (#38).
 11. **Erweiterte Kerning-Modi**: links/rechts, Ausnahmen pro Master,
     Import/Export von Kerning aus UFO und `.glyphs`. **Teilweise:** Der
     OpenType-Import liest jetzt das Kerning aus `GPOS` oder der
-    `kern`-Tabelle; Klassenpaare werden Kerning-Gruppen. Der
+    `kern`-Tabelle; Klassenpaare werden Kerning-Gruppen, auch gegen Klasse 0
+    und aus Lookups außerhalb von `kern` (#37). Der
     `.glyphs`-Import übernimmt Gruppen und Ausnahmen, wegen des einen
     Kerning-Satzes pro Schrift aber nur vom ersten Master.
 12. **Instanz-Export**: benannte Instanzen direkt als statische Schriften
     exportieren, inklusive `STAT`- und `avar`-Tabelle. **Teilweise:** Der
     Exportdialog schreibt einzelne Instanzen und ganze Familien; `STAT`
-    entsteht im variablen Export, `avar` fehlt noch.
+    entsteht im variablen Export. **`avar` bleibt offen:** Das Modell kennt
+    keine nichtlineare Abbildung von Nutzer- auf Designkoordinaten; `avar`
+    ist damit eine neue Funktion (Abbildungsmodell, Oberfläche,
+    Designspace-`<map>`), keine kleine Ergänzung.
 
 ### B — Schriftproduktion
 
@@ -250,8 +274,11 @@ weiter oben unter „In dieser Phase bereits umgesetzt“.
 
 19. **Glyphen-Notizen und Glyphen-Tags** zusätzlich zu den reinen
     Farbmarkierungen; Notizen pro Rune und pro Ebene. **Teilweise:** Tags
-    und eine Notiz pro Rune (Inspector) sind da, Tags sind filterbar;
-    Notizen pro Ebene fehlen.
+    und eine Notiz pro Rune (Inspector) sind da, Tags sind filterbar.
+    **Ebenennotizen umgesetzt (5. Dezember):** Jede Ebene hat unter der
+    Ebenenliste eine eigene „Ebenennotiz“ (ein Undo-Schritt, im `.runes`-Format
+    als optionales Feld `note`, alte Dateien laden ohne). UFO und OpenType
+    tragen Ebenennotizen nicht.
 20. **Export-Flags pro Rune** (nicht exportieren, nur als Komponente
     verwenden) und eine Produktionsnamen-Spalte. **Umgesetzt:** Export-Flag
     und Produktionsname pro Rune; die Seitenleiste filtert „Nicht
@@ -268,8 +295,11 @@ weiter oben unter „In dieser Phase bereits umgesetzt“.
 23. **Durchsuchbares Handbuch** mit Stichwortsuche und Direktsprung aus einem
     Dialog in das passende Kapitel. **Umgesetzt** als Suchfeld im Handbuch
     (Strg+F) mit Wörtern, Ausdrücken in Anführungszeichen, markierten
-    Fundstellen und Sprung zum Schritt; ein Direktsprung aus anderen Dialogen
-    fehlt noch.
+    Fundstellen und Sprung zum Schritt. **Direktsprung umgesetzt
+    (5. Dezember):** Font-Info (je Reiter), Export, Einstellungen und Plug-ins
+    haben einen Knopf „Handbuch“, der den passenden Schritt öffnet; der Dialog
+    wartet dahinter samt Entwurf und kehrt mit „Schließen“ oder Esc zurück.
+    Ein Test prüft, dass jedes genannte Ziel im Handbuch existiert.
 24. **Lokalisierte Anzeigenamen im Raster:** freundliche Namen wie
     „Leerzeichen“ oder „Umlaut A“ neben dem technischen Glyphennamen. Der
     technische Name bleibt unverändert, weil er in die Schrift geschrieben
@@ -337,7 +367,17 @@ künftigen Mitarbeiters gilt dessen Stand; die Pakete werden dann nur auf die
 verbliebenen Mängel angewendet, ohne seine menüspezifischen Lösungen zu
 überschreiben.
 
-33. **Akzentfarben-Audit und Ersatz des dunklen Grüns — Status: offen.**
+33. **Akzentfarben-Audit und Ersatz des dunklen Grüns — Status: umgesetzt
+    (5. Dezember).** `accent_dark` ist von `#0d7530` auf `#0a7f36`
+    gewechselt; neu sind `accent_hover` (`#087232`) und `accent_pressed`
+    (`#06682c`), in beiden Paletten gleich. Primärknöpfe nutzen nur noch diese
+    drei Token. Dabei behoben: Im dunklen Modus zeigte ein Primärknopf beim
+    Überfahren hellen Text auf `#5fd68a` (Kontrast 1,6 : 1). Ein Test sichert
+    für alle drei Zustände mindestens 4,5 : 1 zu Beschriftung und Icon, ein
+    Quelltext-Lint verbietet ausgeschriebene RGB-Farben in den Ansichten
+    (der letzte Fund, ein Icon-Test, nutzt jetzt Token). Sichtprüfung bei
+    100 %, 125 % und 150 % über die neue Screenshot-Variable `RUNES_ZOOM`.
+    Ursprüngliche Aufgabe:
     Alle sichtbaren Buttonflächen prüfen, insbesondere normale Primärbuttons
     (`accent_dark`), Hover-, Fokus- und Pressed-Zustände, deaktivierte
     Buttons, Chips sowie Buttons in Dialogen, Einstellungen und Menüs. Harte
@@ -347,7 +387,16 @@ verbliebenen Mängel angewendet, ohne seine menüspezifischen Lösungen zu
     Abnahme: keine festen Grünwerte mehr in Button- und Auswahlflächen;
     Primär-, Hover- und Pressed-Zustand verwenden den neuen Token;
     Sichtprüfung bei 100 %, 125 % und 150 % Skalierung.
-34. **Markenassets und verlorene Effekte.** `assets/brand/runes-icon.svg`,
+34. **Markenassets und verlorene Effekte — Status: geklärt (5. Dezember).**
+    Ergebnis: Beide SVGs betten exakt `runes-icon.png` bzw. `runes-logo.png`
+    ein (pixelgleich, Alpha eingeschlossen), und jede der neun ICO-Größen
+    (16–256 px) ist pixelgleich mit einer Lanczos-Verkleinerung desselben
+    PNG. Schatten und Schattierung liegen im Raster selbst; zwischen den
+    Formaten ging nichts verloren. Einzige Quelle ist damit
+    `assets/brand/runes-icon.png`; `tools/brand/build_ico.py` erzeugt die ICO
+    reproduzierbar daraus und prüft mit `--check` alle Formate. Fenster- und
+    Taskleistenicon werden zur Laufzeit aus demselben PNG skaliert.
+    Ursprüngliche Aufgabe: `assets/brand/runes-icon.svg`,
     `assets/brand/runes-logo.svg`, die PNG-Exporte und `assets/runes.ico`
     vergleichen. Wichtig: Beide SVGs enthalten derzeit keine Vektorzeichen,
     sondern nur ein eingebettetes Base64-PNG; deshalb zuerst klären, ob
@@ -359,7 +408,16 @@ verbliebenen Mängel angewendet, ohne seine menüspezifischen Lösungen zu
     Abnahme: SVG, PNG und ICO zeigen dieselbe Marke; Transparenz, Rand und
     kleine Größen (Taskleiste, Installer, Fenstericon) sind geprüft; ein
     kurzer Pixel-/Alpha-Vergleich dokumentiert die Unterschiede.
-35. **Icon-Inventur und Geometriekorrektur.** Zuerst die genannten
+35. **Icon-Inventur und Geometriekorrektur — Status: teilweise
+    (5. Dezember).** Die Icons sind Glyphen der Lucide-Schrift
+    (`assets/fonts/Lucide-Runes.ttf`, gebaut mit `tools/icons`); die Regeln zu
+    Strichstärke und Rand aus Phase 13 gelten für handgezeichnete Vektoren und
+    lassen sich auf diese Pipeline nicht anwenden. Der Neubau der Schrift ist
+    byte-identisch reproduzierbar (geprüft). Duplicate verwendet jetzt
+    `square-stack`: drei gestaffelte Quadrate mit Abstand, ohne Plus und klar
+    von Kopieren unterscheidbar. Offen: optische Größe von Kerning und
+    Nachbarn sowie das Font-Info- und das Komponenten-Icon.
+    Ursprüngliche Aufgabe: Zuerst die genannten
     Werkzeug- und Raster-Icons gemeinsam prüfen: Kerning und seine Nachbarn,
     Duplicate, Master, „Komponente aus Auswahl erstellen“ sowie das
     Font-Info-Icon. Danach die Regeln aus `docs/PHASE-13-ICONS.md` einzeln
@@ -373,7 +431,10 @@ verbliebenen Mängel angewendet, ohne seine menüspezifischen Lösungen zu
     selbst überdecken.
     Abnahme: die Icons wirken bei 16, 17 und 22 px gleich schwer, sind ohne
     Kontext unterscheidbar und halten alle Ränder ein.
-36. **Master-Symbol und Referenzabgleich.** Die offene Frage 1 aus Phase 13
+36. **Master-Symbol und Referenzabgleich — Status: offen, Rückfrage.** Ob
+    die Vorlage ein eigenes Master-Icon vorsieht, lässt sich aus dem
+    Repository nicht klären; das ist eine Entscheidung der Gestaltung.
+    Ursprüngliche Aufgabe: Die offene Frage 1 aus Phase 13
     wird hier abgeschlossen: Prüfen, ob die Vorlage für Master überhaupt ein
     eigenes Icon vorsieht. Wenn nein, wird das Icon an dieser Stelle entfernt
     oder durch die vorhandene Textbeschriftung ersetzt; wenn ja, wird die
@@ -381,7 +442,11 @@ verbliebenen Mängel angewendet, ohne seine menüspezifischen Lösungen zu
     Gewohnheit.
     Abnahme: Master-Auswahl, Masterverwaltung und Font Info verwenden
     dieselbe belegte Darstellung; keine unklare Raute ohne Referenz.
-37. **Menü- und Einstellungs-Mängel synchron beheben.** Alle Fundstellen der
+37. **Menü- und Einstellungs-Mängel synchron beheben — Status: für die
+    geänderten Icons erfüllt.** Menüs, Font-Info und Werkzeugleiste beziehen
+    alle Icons aus der einen Tabelle in `src/icons.rs`; der Duplicate-Wechsel
+    gilt damit überall zugleich, eine menüspezifische Variante war nicht
+    nötig. Ursprüngliche Aufgabe: Alle Fundstellen der
     betroffenen Icons in Kontextmenüs, Einstellungen, Font Info und Dialogen
     erfassen. Fehler zuerst im gemeinsamen `src/icons.rs` beheben; wo Menüs
     bewusst andere Größen oder Varianten nutzen (16 px Menüs gegenüber
@@ -390,7 +455,14 @@ verbliebenen Mängel angewendet, ohne seine menüspezifischen Lösungen zu
     definieren, nur weil sie an zwei Stellen erscheinen.
     Abnahme: dieselbe Aktion sieht in Menü und Einstellungen konsistent aus;
     jede menüspezifische Abweichung ist begründet und bleibt erhalten.
-38. **Suchfeld optisch zentrieren — Status: offen.** Im Suchfeld
+38. **Suchfeld optisch zentrieren — Status: umgesetzt (5. Dezember).** Die
+    Textzeile steht senkrecht mittig im Feld, die Lupe richtet sich nach
+    dieser Zeile und wird nach ihrer tatsächlichen Form zentriert, damit
+    Pixelrundung sie bei 150 % nicht verschiebt. Gilt für alle Suchfelder
+    (gemeinsames Widget). Ein Interaktionstest misst bei 100, 125 und 150 %
+    mit und ohne Eingabe: Lupe und Zeile höchstens 0,5 pt (bei 150 % 0,75 pt)
+    auseinander.
+    Ursprüngliche Aufgabe: Im Suchfeld
     „Runen suchen“ Text und Lupe auf dieselbe optische Mitte bringen. Die
     Lupe nicht nur geometrisch auf
     `rect.center().y` setzen, sondern gegen die tatsächliche Texthöhe und den
@@ -398,7 +470,11 @@ verbliebenen Mängel angewendet, ohne seine menüspezifischen Lösungen zu
     prüfen.
     Abnahme: Text und Lupe sitzen bei allen DPI-Stufen auf einer Linie, ohne
     das Feld höher zu machen oder die Trefferfläche zu verschieben.
-39. **Abschließende Sichtprüfung und Regression.** Ein Kontaktblatt der
+39. **Abschließende Sichtprüfung und Regression — Status: durchgeführt
+    (5. Dezember).** Screenshots der Font-Ansicht bei 100/125/150 % und im
+    dunklen Modus sowie die Icon-Galerie (`RUNES_VIEW=icons`) wurden
+    angesehen; alle Tests sind grün, der Release-Build ist ohne Warnungen.
+    Ursprüngliche Aufgabe: Ein Kontaktblatt der
     geänderten Icons bei 12, 16, 17, 22 und 30 px auf allen verwendeten
     Flächen (Papier, Panel, Feld, ausgewählt, Primärbutton) rendern.
     Zusätzlich die betroffenen Dialoge und Menüs sowie das Suchfeld ansehen.
@@ -407,9 +483,31 @@ verbliebenen Mängel angewendet, ohne seine menüspezifischen Lösungen zu
     Abnahme: keine abgeschnittenen oder überlappenden Formen, keine
     kontrastarmen Zustände, alle Tests grün, Release-Build ohne Warnungen.
 
-**Status 14.5:** Noch nicht bearbeitet; alle Schritte 33–39 sind offen und
-werden von der übernehmenden Person von 0 begonnen. Die Bracket-/Brace-Arbeit
-im Arbeitsbaum bleibt unangetastet.
+**Status 14.5 (5. Dezember):** 33, 34, 38 und 39 sind erledigt, 35 und 37
+teilweise; 36 wartet auf eine Gestaltungsentscheidung.
+
+## Fehlerbehebungen nach 1.0.1 (#37–#42)
+
+- **#37 OpenType-Import, Kerning:** Gelesen werden alle Paar-Lookups aus
+  `kern` und `dist`; Klasse 0 rechts (alle nicht genannten Glyphen) zählt als
+  Klasse, `.notdef` ausgenommen. Innerhalb eines Lookups gewinnt der erste
+  Wert, getrennte Lookups addieren sich; wo Gruppen das nicht abbilden,
+  entstehen Ausnahmen. Tests vergleichen das Shaping (rustybuzz) vor und nach
+  Import und erneutem Export.
+- **#38 OpenType-Import, Anker:** `mark`-, `mkmk`- und Ligatur-Lookups
+  werden zu Ankern (`_top`/`top`, `top_1` …). Namenlose Klassen heißen nach
+  ihrer Höhe `top`, `bottom` oder `center`; gleiche Marken an gleichen
+  Stellen bekommen denselben Namen. Glyphen in Mark-Arrays werden Marken.
+- **#39 UFO-Import, doppelte Namen:** Bricht mit einer klaren Meldung ab,
+  statt still eine Glyphe zu verwerfen.
+- **#40 UFO-Import, mehrere Kerning-Gruppen:** Regel „erste Gruppe in
+  `groups.plist` gewinnt“, jeder Konflikt erscheint als Warnung in der
+  Importmeldung (`import_reporting`).
+- **#41 UFO-Export:** Schreibt in eine versteckte Kopie neben dem Ziel und
+  benennt erst danach um; bei einem Fehler bleibt nichts liegen, der nächste
+  Export ist nicht blockiert.
+- **#42 Rechtsklickmenü „Alternative Werkzeuge“:** Öffnet unterhalb der
+  Werkzeugleiste am Knopf statt am Zeiger, mit Bildlauf ab 320 px Höhe.
 
 ## Vorgeschlagene Reihenfolge
 
@@ -422,11 +520,20 @@ im Arbeitsbaum bleibt unangetastet.
    Bracket-/Brace-Ebenen, Umrissfilter und das Bauen aus Komponenten sind
    umgesetzt; offen bleibt die Kompatibilitätsansicht.
 3. **14.3 OpenType-Produktion:** GPOS-Kerning, automatische Feature-Erzeugung,
-   `STAT` und WOFF/WOFF2 sind umgesetzt; offen bleiben Ausrichtungszonen und
-   `avar`.
-4. **14.4 Oberfläche und Komfort:** Textvorschau, Schriftprüfung, dunkler
-   Modus, Wiederherstellung, die Historienliste und das durchsuchbare
-   Handbuch sind umgesetzt; offen bleiben die Glyphen-Notizen.
+   `STAT`, WOFF/WOFF2 und Ausrichtungszonen sind umgesetzt; offen bleiben
+   Stem-Zonen und `avar`.
+4. **14.4 Oberfläche und Komfort:** Textvorschau mit Marken an Ankern,
+   Schriftprüfung, dunkler Modus, Wiederherstellung, die Historienliste, das
+   durchsuchbare Handbuch mit Sprung aus Dialogen, Ebenennotizen und weitere
+   Namen sind umgesetzt.
+5. **Weiterhin offen (große Einzelfunktionen):** Kompatibilitätsansicht,
+   nicht-destruktive Filter, `avar`, Stem-Zonen, mehrere Farbpaletten,
+   COLRv1, SVG-Farbfonts und `sbix`, CFF2, SVG-Font-Import, `.glyphs`-Export,
+   Designspace-Regeln, SF-Symbols- und Icon-Set-Export, PNG/PDF-Export,
+   variable Strichstärke, Drehgriff und Tunnification, Smart Components mit
+   eigenen Achsen, Achsen-Partikel, schriftweite vertikale Metriken,
+   Python-IDE, erweiterte Satzoptionen der Textvorschau sowie die
+   Komfortpunkte 28–32.
 
 Jeder Schritt bleibt einzeln testbar und erhält Regressionstests über die
 echte egui-Eingabe, wie in den Phasen 1–13. Das `.runes`-Format bleibt bei

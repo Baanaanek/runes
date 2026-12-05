@@ -47,8 +47,10 @@ pub fn button_enabled(ui: &mut Ui, label: &str, kind: ButtonKind, enabled: bool)
         ButtonKind::Primary => {
             let bg = if !enabled {
                 surface::field()
-            } else if pressed || hovered || focused {
-                ink::accent_deep()
+            } else if pressed {
+                ink::accent_pressed()
+            } else if hovered || focused {
+                ink::accent_hover()
             } else {
                 ink::accent_dark()
             };
@@ -358,30 +360,39 @@ pub fn search_input(ui: &mut Ui, value: &mut String, hint: &str, width: f32) -> 
             bottom: space::SM as i8,
         });
     let inner = frame.show(ui, |ui| {
-        let edit = ui.add_sized(
-            Vec2::new((width - 34.0).max(40.0), 18.0),
-            TextEdit::singleline(value)
-                .frame(false)
-                .background_color(Color32::TRANSPARENT)
-                .id_salt(Id::new((hint, "search")))
-                .hint_text(egui::RichText::new(hint).color(ink::faint()))
-                .font(crate::theme::font(type_scale::SMALL))
-                .margin(Vec2::ZERO),
+        let layout = egui::Layout::centered_and_justified(ui.layout().main_dir());
+        let size = Vec2::new((width - 34.0).max(40.0), 18.0);
+        let output = ui
+            .allocate_ui_with_layout(size, layout, |ui| {
+                TextEdit::singleline(value)
+                    .frame(false)
+                    .background_color(Color32::TRANSPARENT)
+                    .id_salt(Id::new((hint, "search")))
+                    .hint_text(egui::RichText::new(hint).color(ink::faint()))
+                    .font(crate::theme::font(type_scale::SMALL))
+                    .margin(Vec2::ZERO)
+                    // The row sits in the middle of the field, not at its top.
+                    .vertical_align(egui::Align::Center)
+                    .show(ui)
+            })
+            .inner;
+        crate::ui::hits::record(ui, hint, output.response.rect);
+        // The text row: Inter centres its capitals in the row, so this is
+        // also the optical middle of the text the magnifier lines up with.
+        let row = Rect::from_min_size(
+            output.galley_pos,
+            Vec2::new(output.galley.size().x.max(1.0), output.galley.size().y),
         );
-        crate::ui::hits::record(ui, hint, edit.rect);
-        edit
+        crate::ui::hits::record(ui, format!("search.text.{hint}"), row);
+        (output.response, row.center().y)
     });
     let rect = inner.response.rect;
-    icons::paint(
-        ui.painter(),
-        Rect::from_center_size(
-            Pos2::new(rect.left() + 16.0, rect.center().y),
-            Vec2::splat(13.0),
-        ),
-        Icon::Search,
-        ink::icon_muted(),
-        1.5,
-    );
+    let (edit, text_middle) = inner.inner;
+    // Roadmap 38: the magnifier follows the text row, not the frame, so the
+    // two stay on one line at every scale.
+    let magnifier = Rect::from_center_size(Pos2::new(rect.left() + 16.0, text_middle), Vec2::splat(13.0));
+    crate::ui::hits::record(ui, format!("search.icon.{hint}"), magnifier);
+    icons::paint_ink_centered(ui.painter(), magnifier, Icon::Search, ink::icon_muted());
     // Clear button when there is text.
     if !value.is_empty() {
         let close_rect = Rect::from_center_size(
@@ -404,7 +415,7 @@ pub fn search_input(ui: &mut Ui, value: &mut String, hint: &str, width: f32) -> 
             value.clear();
         }
     }
-    inner.inner
+    edit
 }
 
 /// Numeric input with a suffix, drawn as a compact field.

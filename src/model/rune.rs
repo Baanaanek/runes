@@ -199,6 +199,10 @@ pub struct Layer {
     /// Manual TrueType hints. Older documents simply have none.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub hints: Vec<Hint>,
+    /// A note about this drawing only, beside the rune's own note. Older
+    /// documents have none.
+    #[serde(default, skip_serializing_if = "String::is_empty")]
+    pub note: String,
 }
 
 impl Layer {
@@ -221,6 +225,7 @@ impl Layer {
             mask: false,
             background: None,
             hints: Vec::new(),
+            note: String::new(),
         }
     }
 
@@ -406,6 +411,11 @@ pub struct Rune {
     /// Further code points that map to this rune besides `unicode`.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub extra_unicodes: Vec<u32>,
+    /// Other names the rune is known by, such as the name another program or
+    /// an older version of the font gave it. The search finds them; the font
+    /// itself only ever uses `name`.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub alt_names: Vec<String>,
     pub locked: bool,
     pub layers: Shared<Layer>,
 }
@@ -430,6 +440,7 @@ impl Rune {
             lsb_key: String::new(),
             rsb_key: String::new(),
             extra_unicodes: Vec::new(),
+            alt_names: Vec::new(),
             locked: false,
             layers: Shared::new(),
         }

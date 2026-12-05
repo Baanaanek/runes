@@ -22,6 +22,18 @@ fn right_click_on_a_tool_opens_and_applies_its_alternatives() {
         "the pen's secondary click offers the pencil and the pixel tool: {:?}",
         hits::keys()
     );
+    // The menu hangs below the toolbar and covers none of its buttons (#42).
+    ui.settle();
+    let bar = hits::get("edit.toolbar").expect("the toolbar records its area");
+    let menu = hits::get("tool.alternatives").expect("the menu records its area");
+    assert!(
+        menu.top() >= bar.bottom() - 0.5,
+        "the menu starts at {} inside the toolbar, which ends at {}",
+        menu.top(),
+        bar.bottom()
+    );
+    let pen = hits::get("Stift (P)").unwrap();
+    assert!(menu.left() <= pen.right() && menu.right() >= pen.left(), "{menu:?} {pen:?}");
     // Only tools of the same group: nothing that has its own button.
     let offered: Vec<String> = hits::keys()
         .into_iter()

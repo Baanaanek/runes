@@ -40,6 +40,15 @@ type Files = Vec<(PathBuf, String)>;
 /// or one that does not exist yet becomes the package itself when the font has
 /// a single master; in all other cases the files are placed inside.
 pub fn export(font: &Font, dir: &Path) -> Result<PathBuf, String> {
+    export_with(font, dir, write_atomically)
+}
+
+/// [`export`] with the function that writes one file.
+fn export_with(
+    font: &Font,
+    dir: &Path,
+    write: impl FnMut(&Path, &[u8]) -> std::io::Result<()>,
+) -> Result<PathBuf, String> {
     if font.masters.is_empty() {
         return Err(t("The font has no master.").to_string());
     }
@@ -79,13 +88,74 @@ pub fn export(font: &Font, dir: &Path) -> Result<PathBuf, String> {
     if let Some(path) = targets.iter().find(is_used) {
         return Err(tr!("{} already exists. Choose another folder.", path.display()));
     }
-    for (path, text) in &files {
-        if let Some(parent) = path.parent() {
-            std::fs::create_dir_all(parent).map_err(|error| could_not_write(parent, error))?;
-        }
-        write_atomically(path, text.as_bytes()).map_err(|error| could_not_write(path, error))?;
-    }
+    write_staged(&files, &targets, write)?;
     Ok(target)
+}
+
+/// Writes every file into a hidden copy of its target next to it, then moves
+/// the targets into place. When anything fails, nothing of this export stays
+/// behind to block the next one (#41).
+fn write_staged(
+    files: &Files,
+    targets: &[PathBuf],
+    mut write: impl FnMut(&Path, &[u8]) -> std::io::Result<()>,
+) -> Result<(), String> {
+    let stamp = std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .map_or(0, |time| time.as_nanos());
+    let staging: Vec<PathBuf> = targets
+        .iter()
+        .map(|target| {
+            let mut name = std::ffi::OsString::from(".");
+            name.push(target.file_name().unwrap_or_default());
+            name.push(format!(".partial-{}-{stamp}", std::process::id()));
+            target.with_file_name(name)
+        })
+        .collect();
+    let mut placed: Vec<&PathBuf> = Vec::new();
+    // Empty folders the packages replace; they come back on failure.
+    let mut emptied: Vec<&PathBuf> = Vec::new();
+    let mut run = || -> Result<(), String> {
+        for (path, text) in files {
+            let (index, target) = targets
+                .iter()
+                .enumerate()
+                .find(|(_, target)| path.starts_with(target))
+                .ok_or_else(|| could_not_write(path, "outside the export"))?;
+            let staged = match path.strip_prefix(target) {
+                Ok(rest) if !rest.as_os_str().is_empty() => staging[index].join(rest),
+                _ => staging[index].clone(),
+            };
+            write(&staged, text.as_bytes()).map_err(|error| could_not_write(path, error))?;
+        }
+        for (target, staged) in targets.iter().zip(&staging) {
+            if !staged.exists() {
+                continue;
+            }
+            // Only an empty folder gets here; `export` refuses all others.
+            if target.is_dir() {
+                std::fs::remove_dir(target).map_err(|error| could_not_write(target, error))?;
+                emptied.push(target);
+            }
+            std::fs::rename(staged, target).map_err(|error| could_not_write(target, error))?;
+            placed.push(target);
+        }
+        Ok(())
+    };
+    let result = run();
+    if result.is_err() {
+        for path in staging.iter().chain(placed.iter().copied()) {
+            if path.is_dir() {
+                let _ = std::fs::remove_dir_all(path);
+            } else {
+                let _ = std::fs::remove_file(path);
+            }
+        }
+        for folder in emptied {
+            let _ = std::fs::create_dir_all(folder);
+        }
+    }
+    result
 }
 
 fn could_not_write(path: &Path, error: impl std::fmt::Display) -> String {
@@ -257,11 +327,23 @@ fn has_feature_block(code: &str) -> bool {
 
 /// Opens a UFO package, a designspace file, or a folder that contains one.
 pub fn import(path: &Path) -> Result<Font, String> {
+    import_reporting(path).map(|(font, _)| font)
+}
+
+/// Like [`import`], and also returns what the import had to decide on its
+/// own, for example which of two kerning groups a glyph keeps.
+pub fn import_reporting(path: &Path) -> Result<(Font, Vec<String>), String> {
+    let mut warnings = Vec::new();
+    let font = import_any(path, &mut warnings)?;
+    Ok((font, warnings))
+}
+
+fn import_any(path: &Path, warnings: &mut Vec<String>) -> Result<Font, String> {
     if is_package(path) {
-        return import_package(path);
+        return import_package(path, warnings);
     }
     if path.extension().is_some_and(|extension| extension == "designspace") {
-        return designspace::import(path);
+        return designspace::import(path, warnings);
     }
     let mut files: Vec<PathBuf> = std::fs::read_dir(path)
         .map_err(|error| could_not_read(path, error))?
@@ -276,10 +358,10 @@ pub fn import(path: &Path) -> Result<Font, String> {
             .collect()
     };
     if let [file] = with("designspace")[..] {
-        return designspace::import(file);
+        return designspace::import(file, warnings);
     }
     if let [package] = with("ufo")[..] {
-        return import_package(package);
+        return import_package(package, warnings);
     }
     Err(t("The folder is not a UFO package and does not contain exactly one.").to_string())
 }
@@ -302,7 +384,7 @@ fn optional(path: &Path) -> Result<Plist, String> {
     Plist::parse(&text).map_err(|error| could_not_read(path, error))
 }
 
-fn import_package(dir: &Path) -> Result<Font, String> {
+fn import_package(dir: &Path, warnings: &mut Vec<String>) -> Result<Font, String> {
     let version = optional(&dir.join("metainfo.plist"))?.number_at("formatVersion").unwrap_or(3.0);
     if !(2.0..4.0).contains(&version) {
         return Err(tr!("UFO version {} is not supported.", version));
@@ -330,17 +412,23 @@ fn import_package(dir: &Path) -> Result<Font, String> {
         .iter()
         .filter_map(Plist::text)
         .collect();
+    let files = glyph_files(dir, &lib)?;
+    // Glyph names are unique in a UFO. Two glyphs of one name cannot both be
+    // kept without guessing which one components and kerning mean (#39).
     let mut known = HashSet::new();
-    for (name, path) in glyph_files(dir, &lib)? {
+    if let Some((name, _)) = files.iter().find(|(name, _)| !known.insert(name.as_str())) {
+        return Err(tr!(
+            "The UFO contains the glyph name {} more than once.",
+            name
+        ));
+    }
+    for (name, path) in files {
         let text = std::fs::read_to_string(&path).map_err(|error| could_not_read(&path, error))?;
         let mut rune = Rune::new(font.take_id(), &name, None);
         let mut layer = Layer::new_master(font.take_id(), &style, 0, 0.0);
         glif::read(&text, &mut rune, &mut layer).map_err(|error| could_not_read(&path, error))?;
         // References use the name from the list, whatever the file says.
         rune.name = name;
-        if !known.insert(rune.name.clone()) {
-            continue;
-        }
         rune.export = !skipped.contains(rune.name.as_str());
         rune.production_name =
             names.and_then(|names| names.text_at(&rune.name)).unwrap_or_default();
@@ -352,7 +440,7 @@ fn import_package(dir: &Path) -> Result<Font, String> {
     }
     let groups = optional(&dir.join("groups.plist"))?;
     let kerning = optional(&dir.join("kerning.plist"))?;
-    apply_kerning(&mut font, &groups, &kerning);
+    apply_kerning(&mut font, &groups, &kerning, warnings);
     let features = dir.join("features.fea");
     if features.is_file() {
         let text =
@@ -440,7 +528,10 @@ fn group_name(name: &str, left: bool) -> Option<&str> {
     prefixes.iter().find_map(|prefix| name.strip_prefix(prefix)).filter(|name| !name.is_empty())
 }
 
-fn apply_kerning(font: &mut Font, groups: &Plist, kerning: &Plist) {
+/// Reads groups and kerning. A glyph belongs to at most one kerning group per
+/// side. A UFO that lists it in several keeps the first group in the order of
+/// `groups.plist`; every conflict is reported in `warnings` (#40).
+fn apply_kerning(font: &mut Font, groups: &Plist, kerning: &Plist, warnings: &mut Vec<String>) {
     let mut membership: HashMap<(&str, bool), &str> = HashMap::new();
     for (group, members) in groups.entries() {
         for left in [true, false] {
@@ -448,7 +539,32 @@ fn apply_kerning(font: &mut Font, groups: &Plist, kerning: &Plist) {
                 continue;
             };
             for member in members.items().iter().filter_map(Plist::text) {
-                membership.entry((member, left)).or_insert(name);
+                match membership.get(&(member, left)) {
+                    None => {
+                        membership.insert((member, left), name);
+                    }
+                    Some(first) if *first != name => {
+                        let (first, second) = if left {
+                            (
+                                format!("{LEFT_GROUP}{first}"),
+                                format!("{LEFT_GROUP}{name}"),
+                            )
+                        } else {
+                            (
+                                format!("{RIGHT_GROUP}{first}"),
+                                format!("{RIGHT_GROUP}{name}"),
+                            )
+                        };
+                        warnings.push(tr!(
+                            "{} is in the kerning groups {} and {}; only {} is used.",
+                            member,
+                            first,
+                            second,
+                            first
+                        ));
+                    }
+                    Some(_) => {}
+                }
             }
         }
     }

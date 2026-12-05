@@ -329,14 +329,22 @@ impl RunesApp {
             self.notify(t("UFO import is available in Runes."));
             return;
         }
-        match crate::ufo::import(path) {
-            Ok(font) => {
+        match crate::ufo::import_reporting(path) {
+            Ok((font, warnings)) => {
                 let name = font.family_name.clone();
                 self.remember_import(path, &font);
                 let mut doc = Document::new(font);
                 doc.mark_dirty();
                 self.adopt(doc);
-                self.notify(tr!("{} imported from UFO", name));
+                match warnings.first() {
+                    None => self.notify(tr!("{} imported from UFO", name)),
+                    Some(first) => self.notify(tr!(
+                        "{} imported from UFO with {} warnings. {}",
+                        name,
+                        warnings.len(),
+                        first
+                    )),
+                }
             }
             Err(error) => self.notify(error),
         }

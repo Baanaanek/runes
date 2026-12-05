@@ -5,12 +5,12 @@
 use std::collections::{BTreeMap, BTreeSet, HashMap, HashSet};
 use std::path::Path;
 
-use ttf_parser::gpos::{PairAdjustment, PositioningSubtable};
+use ttf_parser::gpos::{AnchorMatrix, MarkArray, PairAdjustment, PositioningSubtable};
 use ttf_parser::{name_id, Face, GlyphId, OutlineBuilder, Tag};
 
 use crate::i18n::t;
 use crate::model::{
-    handles_are_collinear, Font, KerningPair, Layer, Node, RPath, Rune, Shape, P,
+    handles_are_collinear, Anchor, Category, Font, KerningPair, Layer, Node, RPath, Rune, Shape, P,
 };
 use crate::tr;
 
@@ -205,93 +205,77 @@ pub fn import_bytes(data: &[u8], fallback_name: &str) -> Result<Font, String> {
     }
     font.master_order = font.masters.iter().map(|master| master.id).collect();
     import_kerning(&face, &names, &mut font);
+    import_anchors(&face, &names, &mut font);
     font.sync_sidebearings();
     Ok(font)
 }
 
-/// Reads horizontal kerning: the pair lookups of the `kern` feature, or the
-/// old `kern` table when the font has no such lookups.
+/// The GPOS features whose pair adjustments are horizontal kerning.
+const KERNING_FEATURES: [&[u8; 4]; 2] = [b"kern", b"dist"];
+
+/// A glyph pair and the advance change it gets.
+type GlyphPairs = HashMap<(u16, u16), i32>;
+
+/// Reads horizontal kerning: the pair lookups of the `kern` and `dist`
+/// features, or the old `kern` table when the font has no such lookups.
+///
+/// Inside one lookup the first subtable that applies to a pair wins. Separate
+/// lookups add up, as they do when a shaper applies them one after another.
 fn import_kerning(face: &Face, names: &[Option<String>], font: &mut Font) {
     let count = face.number_of_glyphs();
     let mut reader = KerningReader::new(names);
+    // Every pair a lookup touches, with the sum over all lookups. Only needed
+    // when more than one lookup kerns, to correct the overlaps.
+    let mut totals: Option<GlyphPairs> = None;
     if let Some(gpos) = face.tables().gpos {
-        let mut lookups: Vec<u16> = gpos
+        let mut indices: Vec<u16> = gpos
             .features
             .into_iter()
-            .filter(|feature| feature.tag == Tag::from_bytes(b"kern"))
+            .filter(|feature| {
+                KERNING_FEATURES
+                    .iter()
+                    .any(|tag| feature.tag == Tag::from_bytes(tag))
+            })
             .flat_map(|feature| feature.lookup_indices)
             .collect();
-        lookups.sort_unstable();
-        lookups.dedup();
-        for lookup in lookups.into_iter().filter_map(|index| gpos.lookups.get(index)) {
-            // A first glyph that a class subtable covers is done for this
-            // lookup; later subtables never see it.
-            let mut claimed = HashSet::new();
-            for index in 0..lookup.subtables.len() {
-                match lookup.subtables.get::<PositioningSubtable>(index) {
-                    Some(PositioningSubtable::Pair(PairAdjustment::Format1 { coverage, sets })) => {
-                        for first in (0..count).filter(|first| !claimed.contains(first)) {
-                            let Some(set) = coverage.get(GlyphId(first)).and_then(|i| sets.get(i))
-                            else {
-                                continue;
-                            };
-                            for second in 0..count {
-                                if let Some((record, _)) = set.get(GlyphId(second)) {
-                                    reader.glyph_pair(first, second, record.x_advance);
-                                }
-                            }
-                        }
-                    }
-                    Some(PositioningSubtable::Pair(PairAdjustment::Format2 {
-                        coverage,
-                        classes,
-                        matrix,
-                    })) => {
-                        let mut firsts: BTreeMap<u16, Vec<u16>> = BTreeMap::new();
-                        let mut seconds: BTreeMap<u16, Vec<u16>> = BTreeMap::new();
-                        for gid in 0..count {
-                            let glyph = GlyphId(gid);
-                            if coverage.contains(glyph) && claimed.insert(gid) {
-                                firsts.entry(classes.0.get(glyph)).or_default().push(gid);
-                            }
-                            // Class 0 on the right is every glyph not listed.
-                            match classes.1.get(glyph) {
-                                0 => {}
-                                class => seconds.entry(class).or_default().push(gid),
-                            }
-                        }
-                        for (first, lefts) in &firsts {
-                            let row: Vec<(&[u16], i16)> = seconds
-                                .iter()
-                                .filter_map(|(second, rights)| {
-                                    let (record, _) = matrix.get((*first, *second))?;
-                                    (record.x_advance != 0)
-                                        .then_some((rights.as_slice(), record.x_advance))
-                                })
-                                .collect();
-                            if row.is_empty() {
-                                continue;
-                            }
-                            let lefts = reader.sides(0, lefts);
-                            for (rights, value) in row {
-                                let rights = reader.sides(1, rights);
-                                for left in &lefts {
-                                    for right in &rights {
-                                        reader.add(left.clone(), right.clone(), value);
-                                    }
-                                }
-                            }
-                        }
-                    }
-                    _ => {}
+        // A lookup shared by two features still runs once.
+        indices.sort_unstable();
+        indices.dedup();
+        let lookups: Vec<_> = indices
+            .into_iter()
+            .filter_map(|index| gpos.lookups.get(index))
+            .filter(|lookup| {
+                (0..lookup.subtables.len()).any(|index| {
+                    matches!(
+                        lookup.subtables.get::<PositioningSubtable>(index),
+                        Some(PositioningSubtable::Pair(_))
+                    )
+                })
+            })
+            .collect();
+        if lookups.len() > 1 {
+            totals = Some(GlyphPairs::new());
+        }
+        for lookup in &lookups {
+            reader.next_lookup();
+            let flat = read_pair_lookup(lookup, count, &mut reader, totals.is_some());
+            if let Some(totals) = totals.as_mut() {
+                for (key, value) in flat {
+                    *totals.entry(key).or_default() += value;
                 }
             }
         }
     }
     // Zeros alone are no kerning: the old table may still have some.
-    if reader.pairs.values().all(|value| *value == 0) {
+    if reader.pairs.values().all(|(value, _)| *value == 0) {
         reader.pairs.clear();
-        for subtable in face.tables().kern.into_iter().flat_map(|kern| kern.subtables) {
+        totals = None;
+        for subtable in face
+            .tables()
+            .kern
+            .into_iter()
+            .flat_map(|kern| kern.subtables)
+        {
             if !subtable.horizontal || subtable.variable || subtable.has_cross_stream {
                 continue;
             }
@@ -302,21 +286,321 @@ fn import_kerning(face: &Face, names: &[Option<String>], font: &mut Font) {
             }
         }
     }
-    reader.finish(font);
+    reader.finish(font, totals.as_ref());
+}
+
+/// Reads the pair subtables of one lookup into `reader`. With `flatten` it
+/// also returns the value of every glyph pair the lookup touches.
+fn read_pair_lookup(
+    lookup: &ttf_parser::opentype_layout::Lookup,
+    count: u16,
+    reader: &mut KerningReader,
+    flatten: bool,
+) -> GlyphPairs {
+    let mut flat = GlyphPairs::new();
+    // A first glyph that a class subtable covers is done for this lookup;
+    // later subtables never see it.
+    let mut claimed = HashSet::new();
+    for index in 0..lookup.subtables.len() {
+        match lookup.subtables.get::<PositioningSubtable>(index) {
+            Some(PositioningSubtable::Pair(PairAdjustment::Format1 { coverage, sets })) => {
+                for first in (0..count).filter(|first| !claimed.contains(first)) {
+                    let Some(set) = coverage.get(GlyphId(first)).and_then(|i| sets.get(i)) else {
+                        continue;
+                    };
+                    for second in 0..count {
+                        if let Some((record, _)) = set.get(GlyphId(second)) {
+                            reader.glyph_pair(first, second, record.x_advance);
+                            if flatten {
+                                flat.entry((first, second))
+                                    .or_insert(i32::from(record.x_advance));
+                            }
+                        }
+                    }
+                }
+            }
+            Some(PositioningSubtable::Pair(PairAdjustment::Format2 {
+                coverage,
+                classes,
+                matrix,
+            })) => {
+                let mut firsts: BTreeMap<u16, Vec<u16>> = BTreeMap::new();
+                let mut seconds: BTreeMap<u16, Vec<u16>> = BTreeMap::new();
+                for gid in 0..count {
+                    let glyph = GlyphId(gid);
+                    if coverage.contains(glyph) && claimed.insert(gid) {
+                        firsts.entry(classes.0.get(glyph)).or_default().push(gid);
+                    }
+                    // Class 0 on the right is every glyph the class
+                    // definition leaves out; it kerns like any other class.
+                    // `.notdef` never follows a real glyph in text.
+                    if gid != 0 {
+                        seconds.entry(classes.1.get(glyph)).or_default().push(gid);
+                    }
+                }
+                for (first, lefts) in &firsts {
+                    let row: Vec<(&[u16], i16)> = seconds
+                        .iter()
+                        .filter_map(|(second, rights)| {
+                            let (record, _) = matrix.get((*first, *second))?;
+                            (record.x_advance != 0).then_some((rights.as_slice(), record.x_advance))
+                        })
+                        .collect();
+                    if row.is_empty() {
+                        continue;
+                    }
+                    if flatten {
+                        for (rights, value) in &row {
+                            for left in lefts {
+                                for right in *rights {
+                                    flat.entry((*left, *right)).or_insert(i32::from(*value));
+                                }
+                            }
+                        }
+                    }
+                    let lefts = reader.sides(0, lefts);
+                    for (rights, value) in row {
+                        let rights = reader.sides(1, rights);
+                        for left in &lefts {
+                            for right in &rights {
+                                reader.add(left.clone(), right.clone(), value);
+                            }
+                        }
+                    }
+                }
+            }
+            _ => {}
+        }
+    }
+    flat
+}
+
+/// The marks of one mark class and where each one attaches.
+type MarkClass = BTreeMap<u16, P>;
+
+/// Turns the attachment lookups of `GPOS` back into anchors: a mark gets
+/// `_top`, the glyph it sits on `top`, a ligature `top_1`, `top_2` …
+///
+/// OpenType keeps no anchor names, only numbered classes. A class is named
+/// after where its marks attach (`top`, `bottom` or `center`), and a class of
+/// another lookup with the same marks at the same places gets the same name,
+/// so that the `mark` and `mkmk` lookups of one anchor meet again.
+fn import_anchors(face: &Face, names: &[Option<String>], font: &mut Font) {
+    let Some(gpos) = face.tables().gpos else {
+        return;
+    };
+    let mut reader = AnchorReader {
+        classes: Vec::new(),
+        anchors: BTreeMap::new(),
+        marks: BTreeSet::new(),
+        x_height: font.masters[0].x_height,
+    };
+    let mut indices: Vec<u16> = gpos
+        .features
+        .into_iter()
+        .flat_map(|feature| feature.lookup_indices)
+        .collect();
+    indices.sort_unstable();
+    indices.dedup();
+    for lookup in indices
+        .into_iter()
+        .filter_map(|index| gpos.lookups.get(index))
+    {
+        for index in 0..lookup.subtables.len() {
+            match lookup.subtables.get::<PositioningSubtable>(index) {
+                Some(PositioningSubtable::MarkToBase(table)) => {
+                    let names = reader.mark_classes(&table.mark_coverage, &table.marks, face);
+                    reader.attach(&table.base_coverage, &table.anchors, &names, face);
+                }
+                Some(PositioningSubtable::MarkToMark(table)) => {
+                    let names = reader.mark_classes(&table.mark1_coverage, &table.marks, face);
+                    reader.attach(&table.mark2_coverage, &table.mark2_matrix, &names, face);
+                }
+                Some(PositioningSubtable::MarkToLigature(table)) => {
+                    let names = reader.mark_classes(&table.mark_coverage, &table.marks, face);
+                    for glyph in 0..face.number_of_glyphs() {
+                        let Some(matrix) = table
+                            .ligature_coverage
+                            .get(GlyphId(glyph))
+                            .and_then(|index| table.ligature_array.get(index))
+                        else {
+                            continue;
+                        };
+                        // One row per component, numbered from 1.
+                        for component in 0..matrix.rows {
+                            for (class, name) in names.iter().enumerate() {
+                                if let Some(at) = matrix.get(component, class as u16) {
+                                    let name = format!("{name}_{}", component + 1);
+                                    reader.add(
+                                        glyph,
+                                        name,
+                                        point(f32::from(at.x), f32::from(at.y)),
+                                    );
+                                }
+                            }
+                        }
+                    }
+                }
+                _ => {}
+            }
+        }
+    }
+    let index: HashMap<&str, usize> = font
+        .runes
+        .iter()
+        .enumerate()
+        .map(|(index, rune)| (rune.name.as_str(), index))
+        .collect();
+    let mut found = Vec::new();
+    for (glyph, anchors) in reader.anchors {
+        if let Some(&rune) = names
+            .get(usize::from(glyph))
+            .and_then(Option::as_ref)
+            .and_then(|name| index.get(name.as_str()))
+        {
+            found.push((rune, reader.marks.contains(&glyph), anchors));
+        }
+    }
+    for (rune, is_mark, anchors) in found {
+        let rune = &mut font.runes[rune];
+        // Only marks are placed by mark anchors when the font is exported.
+        if is_mark && rune.category != Category::Mark {
+            rune.category = Category::Mark;
+            rune.sub_category.clear();
+        }
+        if let Some(layer) = rune.layers.first_mut() {
+            layer.anchors.extend(anchors);
+        }
+    }
+}
+
+struct AnchorReader {
+    /// Every named class so far.
+    classes: Vec<(String, MarkClass)>,
+    anchors: BTreeMap<u16, Vec<Anchor>>,
+    /// Glyphs that attach to others as marks.
+    marks: BTreeSet<u16>,
+    x_height: f64,
+}
+
+impl AnchorReader {
+    /// Names the classes of one subtable and gives its marks their `_name`.
+    fn mark_classes(
+        &mut self,
+        coverage: &ttf_parser::opentype_layout::Coverage,
+        marks: &MarkArray,
+        face: &Face,
+    ) -> Vec<String> {
+        let mut classes: BTreeMap<u16, MarkClass> = BTreeMap::new();
+        for glyph in 0..face.number_of_glyphs() {
+            let Some((class, at)) = coverage
+                .get(GlyphId(glyph))
+                .and_then(|index| marks.get(index))
+            else {
+                continue;
+            };
+            classes
+                .entry(class)
+                .or_default()
+                .insert(glyph, point(f32::from(at.x), f32::from(at.y)));
+        }
+        let count = classes
+            .keys()
+            .next_back()
+            .map_or(0, |last| usize::from(*last) + 1);
+        let mut names: Vec<String> = Vec::with_capacity(count);
+        for class in 0..count as u16 {
+            let marks = classes.remove(&class).unwrap_or_default();
+            let name = self.class_name(&marks, &names);
+            for (glyph, at) in &marks {
+                self.marks.insert(*glyph);
+                self.add(*glyph, format!("_{name}"), *at);
+            }
+            names.push(name);
+        }
+        names
+    }
+
+    /// An earlier class that holds some of these marks at the same places is
+    /// the same anchor; otherwise the marks' height picks a new name.
+    fn class_name(&mut self, marks: &MarkClass, taken: &[String]) -> String {
+        let same = self.classes.iter_mut().find(|(name, known)| {
+            !taken.contains(name)
+                && marks.iter().any(|(glyph, _)| known.contains_key(glyph))
+                && marks
+                    .iter()
+                    .all(|(glyph, at)| known.get(glyph).is_none_or(|known| known == at))
+        });
+        if let Some((name, known)) = same {
+            known.extend(marks.iter().map(|(glyph, at)| (*glyph, *at)));
+            return name.clone();
+        }
+        let height = if marks.is_empty() {
+            0.0
+        } else {
+            marks.values().map(|at| at.y).sum::<f64>() / marks.len() as f64
+        };
+        let base = if height >= self.x_height * 0.5 {
+            "top"
+        } else if height <= self.x_height * 0.15 {
+            "bottom"
+        } else {
+            "center"
+        };
+        let mut name = base.to_string();
+        let mut number = 1;
+        while self.classes.iter().any(|(known, _)| *known == name) || taken.contains(&name) {
+            name = format!("{base}.{number}");
+            number += 1;
+        }
+        self.classes.push((name.clone(), marks.clone()));
+        name
+    }
+
+    /// Gives every glyph of `coverage` the anchors of its matrix row.
+    fn attach(
+        &mut self,
+        coverage: &ttf_parser::opentype_layout::Coverage,
+        matrix: &AnchorMatrix,
+        names: &[String],
+        face: &Face,
+    ) {
+        for glyph in 0..face.number_of_glyphs() {
+            let Some(row) = coverage.get(GlyphId(glyph)) else {
+                continue;
+            };
+            for (class, name) in names.iter().enumerate() {
+                if let Some(at) = matrix.get(row, class as u16) {
+                    self.add(glyph, name.clone(), point(f32::from(at.x), f32::from(at.y)));
+                }
+            }
+        }
+    }
+
+    /// The first position of a name on a glyph counts.
+    fn add(&mut self, glyph: u16, name: String, pos: P) {
+        let anchors = self.anchors.entry(glyph).or_default();
+        if !anchors.iter().any(|anchor| anchor.name == name) {
+            anchors.push(Anchor { name, pos });
+        }
+    }
 }
 
 /// One side of a kerning pair: a rune name, or a group name with `true`.
 type Side = (String, bool);
 
 /// Collects kerning in the order the font applies it and turns OpenType
-/// classes into kerning groups. The first value for a pair wins.
+/// classes into kerning groups. Inside one lookup the first value for a pair
+/// wins; the values of separate lookups add up.
 struct KerningReader<'a> {
     names: &'a [Option<String>],
     /// The group of each glyph and the glyphs of each group, for the first
     /// (left) and the second (right) side.
     groups: [HashMap<u16, String>; 2],
     members: [BTreeMap<String, BTreeSet<u16>>; 2],
-    pairs: BTreeMap<(Side, Side), i16>,
+    /// The value of each pair and the lookup that last changed it.
+    pairs: BTreeMap<(Side, Side), (i32, usize)>,
+    lookup: usize,
 }
 
 impl<'a> KerningReader<'a> {
@@ -326,7 +610,13 @@ impl<'a> KerningReader<'a> {
             groups: Default::default(),
             members: Default::default(),
             pairs: BTreeMap::new(),
+            lookup: 0,
         }
+    }
+
+    /// Starts the next lookup: its values add to those read so far.
+    fn next_lookup(&mut self) {
+        self.lookup += 1;
     }
 
     fn name(&self, gid: u16) -> Option<&'a String> {
@@ -336,7 +626,18 @@ impl<'a> KerningReader<'a> {
     /// A zero is kept for now: it is an exception that keeps a later group
     /// value from the pair. `finish` drops the zeros that override nothing.
     fn add(&mut self, left: Side, right: Side, value: i16) {
-        self.pairs.entry((left, right)).or_insert(value);
+        use std::collections::btree_map::Entry;
+        let (lookup, value) = (self.lookup, i32::from(value));
+        match self.pairs.entry((left, right)) {
+            Entry::Vacant(entry) => {
+                entry.insert((value, lookup));
+            }
+            Entry::Occupied(mut entry) if entry.get().1 != lookup => {
+                let sum = entry.get().0 + value;
+                entry.insert((sum, lookup));
+            }
+            Entry::Occupied(_) => {}
+        }
     }
 
     fn glyph_pair(&mut self, first: u16, second: u16, value: i16) {
@@ -381,7 +682,10 @@ impl<'a> KerningReader<'a> {
         sides
     }
 
-    fn finish(self, font: &mut Font) {
+    /// Writes groups and pairs to `font`. `totals`, when given, holds the
+    /// true value of every pair that several lookups touch; pairs the groups
+    /// cannot express get an exception of their own.
+    fn finish(mut self, font: &mut Font, totals: Option<&GlyphPairs>) {
         let index: HashMap<&str, usize> = font
             .runes
             .iter()
@@ -404,20 +708,82 @@ impl<'a> KerningReader<'a> {
                 rune.right_group = group;
             }
         }
-        let (zeros, values): (Vec<KerningPair>, Vec<KerningPair>) = self
-            .pairs
+        let (zeros, values): (Vec<KerningPair>, Vec<KerningPair>) = std::mem::take(&mut self.pairs)
             .into_iter()
-            .map(|(((left, left_is_group), (right, right_is_group)), value)| KerningPair {
-                left,
-                right,
-                value: f64::from(value),
-                left_is_group,
-                right_is_group,
-            })
+            .map(
+                |(((left, left_is_group), (right, right_is_group)), (value, _))| KerningPair {
+                    left,
+                    right,
+                    value: f64::from(value),
+                    left_is_group,
+                    right_is_group,
+                },
+            )
             .partition(|pair| pair.value == 0.0);
         font.kerning = values.into();
         // Only a zero that overrides a group value is an exception.
         for pair in zeros {
+            font.set_kerning_entry(pair);
+        }
+        let Some(totals) = totals else {
+            return;
+        };
+        // Where lookups overlap on different levels (a group pair in one, a
+        // glyph pair in another), the structure above keeps only the most
+        // specific value. Compare with the summed values and add exceptions.
+        let entries: HashMap<(&str, bool, &str, bool), f64> = font
+            .kerning
+            .iter()
+            .map(|pair| {
+                (
+                    (
+                        pair.left.as_str(),
+                        pair.left_is_group,
+                        pair.right.as_str(),
+                        pair.right_is_group,
+                    ),
+                    pair.value,
+                )
+            })
+            .collect();
+        let resolve = |left: u16, right: u16| -> Option<f64> {
+            let (left_name, right_name) = (self.name(left)?, self.name(right)?);
+            let left_group = self.groups[0].get(&left);
+            let right_group = self.groups[1].get(&right);
+            let mut keys = vec![(left_name.as_str(), false, right_name.as_str(), false)];
+            if let Some(group) = right_group {
+                keys.push((left_name.as_str(), false, group.as_str(), true));
+            }
+            if let Some(group) = left_group {
+                keys.push((group.as_str(), true, right_name.as_str(), false));
+            }
+            if let (Some(left), Some(right)) = (left_group, right_group) {
+                keys.push((left.as_str(), true, right.as_str(), true));
+            }
+            Some(
+                keys.iter()
+                    .find_map(|key| entries.get(key).copied())
+                    .unwrap_or(0.0),
+            )
+        };
+        let mut corrections: Vec<_> = totals
+            .iter()
+            .filter_map(|(&(left, right), &value)| {
+                if resolve(left, right)? == f64::from(value) {
+                    return None;
+                }
+                Some(KerningPair {
+                    left: self.name(left)?.clone(),
+                    right: self.name(right)?.clone(),
+                    value: f64::from(value),
+                    left_is_group: false,
+                    right_is_group: false,
+                })
+            })
+            .collect();
+        drop(entries);
+        corrections.sort_by(|a, b| (&a.left, &a.right).cmp(&(&b.left, &b.right)));
+        for pair in corrections {
             font.set_kerning_entry(pair);
         }
     }
@@ -666,6 +1032,127 @@ mod tests {
                 }
             }
         }
+    }
+
+    /// The advance of every two-letter text, as a shaper applies the font.
+    fn pair_advances(bytes: &[u8], chars: &[char]) -> Vec<(char, char, i32)> {
+        let face = rustybuzz::Face::from_slice(bytes, 0).expect("shaper reads the font");
+        let mut out = Vec::new();
+        for &a in chars {
+            for &b in chars {
+                let mut buffer = rustybuzz::UnicodeBuffer::new();
+                buffer.push_str(&format!("{a}{b}"));
+                buffer.guess_segment_properties();
+                let shaped = rustybuzz::shape(&face, &[], buffer);
+                let total = shaped.glyph_positions().iter().map(|p| p.x_advance).sum();
+                out.push((a, b, total));
+            }
+        }
+        out
+    }
+
+    fn letters(font: &Font) -> Vec<char> {
+        font.runes
+            .iter()
+            .filter(|rune| rune.export && rune.category == crate::model::Category::Letter)
+            .filter_map(|rune| rune.unicode.and_then(char::from_u32))
+            .take(24)
+            .collect()
+    }
+
+    /// Exports, imports and exports again; both fonts must kern alike.
+    fn assert_kerning_round_trips(font: &Font) {
+        let chars = letters(font);
+        assert!(chars.len() > 5);
+        let before = crate::opentype::build_otf(font, 0).unwrap();
+        let imported = import_bytes(&before, "Kerning").unwrap();
+        let after = crate::opentype::build_otf(&imported, 0).unwrap();
+        let (before, after) = (
+            pair_advances(&before, &chars),
+            pair_advances(&after, &chars),
+        );
+        let differences: Vec<_> = before
+            .iter()
+            .zip(&after)
+            .filter(|(a, b)| a != b)
+            .take(10)
+            .collect();
+        assert!(differences.is_empty(), "{differences:?}");
+    }
+
+    /// The default kerning is written as the value against class 0, the class
+    /// of every glyph no class names. It must survive the import (#37).
+    #[test]
+    fn kerning_against_class_zero_is_imported() {
+        let mut font = build_demo_font();
+        font.default_kerning = -12.0;
+        for name in ["H", "I"] {
+            let rune = font
+                .runes
+                .iter_mut()
+                .find(|rune| rune.name == name)
+                .unwrap();
+            rune.right_group = "stem".to_string();
+        }
+        font.kerning.push(KerningPair {
+            left: "stem".to_string(),
+            right: "o".to_string(),
+            value: -20.0,
+            left_is_group: true,
+            right_is_group: false,
+        });
+        font.kerning.push(KerningPair {
+            left: "T".to_string(),
+            right: "o".to_string(),
+            value: -60.0,
+            left_is_group: false,
+            right_is_group: false,
+        });
+        assert_kerning_round_trips(&font);
+        let bytes = crate::opentype::build_otf(&font, 0).unwrap();
+        let imported = import_bytes(&bytes, "Kerning").unwrap();
+        assert_eq!(imported.kerning_value("E", "L"), -12.0);
+        assert_eq!(imported.kerning_value("A", "o"), -40.0);
+        assert_eq!(imported.kerning_value("T", "o"), -60.0);
+    }
+
+    /// Pair lookups outside `kern` count, and separate lookups add up (#37).
+    #[test]
+    fn kerning_from_several_lookups_adds_up() {
+        let mut font = build_demo_font();
+        font.kerning.push(KerningPair {
+            left: "T".to_string(),
+            right: "o".to_string(),
+            value: -60.0,
+            left_is_group: false,
+            right_is_group: false,
+        });
+        for name in ["H", "I", "L"] {
+            let rune = font
+                .runes
+                .iter_mut()
+                .find(|rune| rune.name == name)
+                .unwrap();
+            rune.left_group = "straight".to_string();
+        }
+        font.kerning.push(KerningPair {
+            left: "straight".to_string(),
+            right: "o".to_string(),
+            value: -10.0,
+            left_is_group: true,
+            right_is_group: false,
+        });
+        font.features.push(crate::model::FontFeature {
+            tag: "dist".to_string(),
+            code: "pos T o -15; pos H o 4; pos [L I] [o n] -7;".to_string(),
+        });
+        assert_kerning_round_trips(&font);
+        let bytes = crate::opentype::build_otf(&font, 0).unwrap();
+        let imported = import_bytes(&bytes, "Kerning").unwrap();
+        assert_eq!(imported.kerning_value("T", "o"), -75.0);
+        assert_eq!(imported.kerning_value("H", "o"), -6.0);
+        assert_eq!(imported.kerning_value("L", "o"), -17.0);
+        assert_eq!(imported.kerning_value("L", "n"), -7.0);
     }
 
     #[test]

@@ -1405,7 +1405,7 @@ fn missing_anchor_and_degenerate_scale_stay_finite() {
 /// 100/800) and gravecomb (_top at 50/500).
 fn accent_font() -> Font {
     let mut font = Font::new("Accents");
-    let mut add = |font: &mut Font, name: &str, width: f64, anchors: &[(&str, f64, f64)]| {
+    let add = |font: &mut Font, name: &str, width: f64, anchors: &[(&str, f64, f64)]| {
         let id = font.take_id();
         let mut rune = Rune::new(id, name, None);
         let mut layer = Layer::new_master(font.take_id(), "Regular", 0, width);
@@ -1508,4 +1508,60 @@ fn components_without_anchors_follow_the_advance_and_manual_ones_stay() {
     // Saved files only mention the flag where it is set.
     let json = serde_json::to_string(&Component::new("A")).unwrap();
     assert!(!json.contains("automatic"), "{json}");
+}
+
+/// Roadmap 19: a layer keeps its own note through JSON, an empty note is not
+/// written, and documents from before the field load with none.
+#[test]
+fn layer_notes_survive_json_and_old_files_have_none() {
+    let layer = Layer {
+        note: "Bowl too dark in the bold".to_string(),
+        ..Layer::new_master(9, "Bold", 1, 520.0)
+    };
+    let json = serde_json::to_value(&layer).unwrap();
+    assert_eq!(json["note"], "Bowl too dark in the bold");
+    let loaded: Layer = serde_json::from_value(json.clone()).unwrap();
+    assert_eq!(loaded.note, layer.note);
+
+    let mut old = json;
+    old.as_object_mut().unwrap().remove("note");
+    let loaded: Layer = serde_json::from_value(old).unwrap();
+    assert!(loaded.note.is_empty());
+    let plain = serde_json::to_value(Layer::new_master(1, "Regular", 0, 500.0)).unwrap();
+    assert!(plain.get("note").is_none(), "empty notes stay out of the file");
+}
+
+/// Alternative names travel with the rune; documents from before the field
+/// load without any.
+#[test]
+fn alternative_names_survive_json_and_old_files_have_none() {
+    let mut rune = Rune::new(4, "adieresis", Some(0xE4));
+    rune.alt_names = vec!["a.umlaut".to_string(), "uni00E4".to_string()];
+    let json = serde_json::to_value(&rune).unwrap();
+    let loaded: Rune = serde_json::from_value(json.clone()).unwrap();
+    assert_eq!(loaded.alt_names, rune.alt_names);
+    let mut old = json;
+    old.as_object_mut().unwrap().remove("altNames");
+    old.as_object_mut().unwrap().remove("alt_names");
+    let loaded: Rune = serde_json::from_value(old).unwrap();
+    assert!(loaded.alt_names.is_empty());
+}
+
+/// Roadmap 8: without zones set by hand every vertical metric gets one, the
+/// overshoot follows the units per em, and old documents have none set.
+#[test]
+fn automatic_alignment_zones_follow_the_metrics() {
+    let master = Master::regular(1);
+    let zones: Vec<(f64, f64)> = master.zones(1000.0).iter().map(|zone| (zone.position, zone.size)).collect();
+    assert_eq!(zones, [(-250.0, -16.0), (0.0, -16.0), (500.0, 16.0), (700.0, 16.0), (750.0, 16.0)]);
+    assert_eq!(Master::default_overshoot(2048.0), 33.0);
+    let mut json = serde_json::to_value(&master).unwrap();
+    assert!(json.get("alignmentZones").is_none());
+    json.as_object_mut().unwrap().remove("alignmentZones");
+    let loaded: Master = serde_json::from_value(json).unwrap();
+    assert!(loaded.alignment_zones.is_empty());
+    let mut set = master.clone();
+    set.alignment_zones = vec![AlignmentZone { position: 480.0, size: 12.0 }];
+    let loaded: Master = serde_json::from_value(serde_json::to_value(&set).unwrap()).unwrap();
+    assert_eq!(loaded.zones(1000.0), set.alignment_zones);
 }

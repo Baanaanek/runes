@@ -20,6 +20,8 @@ pub enum TextTarget {
     Unicode(u64),
     ProductionName(u64),
     Tags(u64),
+    /// Alternative names, separated by commas.
+    AltNames(u64),
     Note(u64),
     LeftGroup(u64),
     RightGroup(u64),
@@ -31,6 +33,8 @@ pub enum TextTarget {
     LayerName(u64, u64),
     /// Where an intermediate or alternate layer applies.
     LayerCondition(u64, u64),
+    /// The note of one layer.
+    LayerNote(u64, u64),
 }
 
 #[derive(Clone, Debug)]
@@ -56,6 +60,7 @@ impl TextTarget {
                 .join(" "),
             Self::ProductionName(id) => rune(id)?.production_name.clone(),
             Self::Tags(id) => rune(id)?.tags.join(", "),
+            Self::AltNames(id) => rune(id)?.alt_names.join(", "),
             Self::Note(id) => rune(id)?.note.clone(),
             Self::LeftGroup(id) => rune(id)?.left_group.clone(),
             Self::RightGroup(id) => rune(id)?.right_group.clone(),
@@ -67,6 +72,7 @@ impl TextTarget {
             }
             Self::LayerName(rune, layer) => doc.layer(rune, layer)?.name.clone(),
             Self::LayerCondition(rune, layer) => doc.layer(rune, layer)?.condition.clone(),
+            Self::LayerNote(rune, layer) => doc.layer(rune, layer)?.note.clone(),
         })
     }
 
@@ -102,6 +108,19 @@ impl TextTarget {
                     }
                 }
                 doc.edit_rune_as(StepName::new("Tags"), id, |rune| rune.tags = tags);
+            }
+            Self::AltNames(id) => {
+                let Some(own) = doc.rune(id).map(|rune| rune.name.clone()) else {
+                    return Ok(());
+                };
+                let mut names: Vec<String> = Vec::new();
+                let separators = |c: char| c == ',' || c.is_whitespace();
+                for name in text.split(separators).filter(|name| !name.is_empty()) {
+                    if name != own && !names.iter().any(|known| known == name) {
+                        names.push(name.to_string());
+                    }
+                }
+                doc.edit_rune_as(StepName::new("Other Names"), id, |rune| rune.alt_names = names);
             }
             Self::Note(id) => {
                 doc.edit_rune_as(StepName::new("Note"), id, |rune| rune.note = text.trim_end().to_string());
@@ -141,6 +160,10 @@ impl TextTarget {
                 if !doc.set_layer_condition(rune, layer, text) {
                     return Err(tr!("{} is no place in the design space", text.trim()));
                 }
+            }
+            Self::LayerNote(rune, layer) => {
+                let note = text.trim_end().to_string();
+                doc.edit_layer_as(StepName::new("Layer Note"), rune, layer, |layer| layer.note = note);
             }
         }
         Ok(())

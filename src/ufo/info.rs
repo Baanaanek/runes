@@ -1,7 +1,7 @@
 //! `fontinfo.plist`: names, metrics and everything that Runes keeps as custom
 //! parameters.
 
-use crate::model::{CustomParameter, Font, Master};
+use crate::model::{AlignmentZone, CustomParameter, Font, Master};
 use crate::opentype::Style;
 
 use super::plist::Plist;
@@ -104,7 +104,33 @@ pub fn write(font: &Font, master: &Master, style: &Style) -> Plist {
             entries.push(("openTypeOS2Panose".to_string(), Plist::Array(digits)));
         }
     }
+    // Zones set by hand; automatic ones follow from the metrics anyway.
+    if !master.alignment_zones.is_empty() {
+        let (blues, others) = crate::opentype::blue_values(&master.alignment_zones);
+        for (key, values) in [("postscriptBlueValues", blues), ("postscriptOtherBlues", others)] {
+            let values = values.into_iter().map(|value| Plist::from(f64::from(value))).collect();
+            entries.push((key.to_string(), Plist::Array(values)));
+        }
+    }
     Plist::Dict(entries)
+}
+
+/// Alignment zones from the edge lists of a UFO. A zone that ends at or
+/// below the baseline hangs down from its upper edge; the others reach up.
+fn zones(info: &Plist) -> Vec<AlignmentZone> {
+    let mut zones = Vec::new();
+    for (key, below) in [("postscriptBlueValues", false), ("postscriptOtherBlues", true)] {
+        let edges: Vec<f64> = info.get(key).map_or(&[][..], Plist::items).iter().filter_map(Plist::number).collect();
+        for pair in edges.chunks_exact(2) {
+            let (bottom, top) = (pair[0].min(pair[1]), pair[0].max(pair[1]));
+            zones.push(if below || top <= 0.0 {
+                AlignmentZone { position: top, size: bottom - top }
+            } else {
+                AlignmentZone { position: bottom, size: top - bottom }
+            });
+        }
+    }
+    zones
 }
 
 fn width_class(width: f64) -> f64 {
@@ -154,6 +180,7 @@ pub fn read(info: &Plist, fallback: &str, font: &mut Font) -> String {
     master.x_height = number("xHeight").unwrap_or(upem * 0.5);
     master.cap_height = number("capHeight").unwrap_or(upem * 0.7);
     master.italic_angle = number("italicAngle").unwrap_or(0.0);
+    master.alignment_zones = zones(info);
     master.weight = number("openTypeOS2WeightClass").unwrap_or(400.0);
     let class = number("openTypeOS2WidthClass").unwrap_or(5.0).clamp(1.0, 9.0);
     master.width = WIDTHS[class as usize - 1];

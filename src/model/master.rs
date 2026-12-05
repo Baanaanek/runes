@@ -18,6 +18,27 @@ pub struct Master {
     /// default to each axis's default coordinate.
     #[serde(default)]
     pub custom_axis_values: Vec<f64>,
+    /// Alignment zones set by hand. Empty means automatic: see `zones`.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub alignment_zones: Vec<AlignmentZone>,
+}
+
+/// A band in which hinting keeps overshooting curves on the line they
+/// overshoot (PostScript `BlueValues` and `OtherBlues`). The zone reaches
+/// from `position` by `size`: upwards for a positive size (x-height, cap
+/// height), downwards for a negative one (baseline, descender).
+#[derive(Clone, Copy, Debug, PartialEq, Serialize, Deserialize)]
+pub struct AlignmentZone {
+    pub position: f64,
+    pub size: f64,
+}
+
+impl AlignmentZone {
+    /// The lower and the upper edge.
+    pub fn edges(self) -> (f64, f64) {
+        let other = self.position + self.size;
+        (self.position.min(other), self.position.max(other))
+    }
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -86,7 +107,37 @@ impl Master {
             descender: -250.0,
             italic_angle: 0.0,
             custom_axis_values: Vec::new(),
+            alignment_zones: Vec::new(),
         }
+    }
+
+    /// The overshoot of the automatic zones: 16 units for 1000 per em.
+    pub fn default_overshoot(units_per_em: f64) -> f64 {
+        (units_per_em * 0.016).round().max(1.0)
+    }
+
+    /// The zones that apply, from bottom to top: those set by hand, or else
+    /// one per vertical metric with the usual overshoot, reaching below the
+    /// baseline and the descender and above the other lines.
+    pub fn zones(&self, units_per_em: f64) -> Vec<AlignmentZone> {
+        let mut zones = if self.alignment_zones.is_empty() {
+            let overshoot = Self::default_overshoot(units_per_em);
+            let mut zones = vec![
+                AlignmentZone { position: self.descender, size: -overshoot },
+                AlignmentZone { position: 0.0, size: -overshoot },
+            ];
+            for line in [self.x_height, self.cap_height, self.ascender] {
+                if line > 0.0 && !zones.iter().any(|zone| zone.position == line) {
+                    zones.push(AlignmentZone { position: line, size: overshoot });
+                }
+            }
+            zones
+        } else {
+            self.alignment_zones.clone()
+        };
+        zones.retain(|zone| zone.position.is_finite() && zone.size.is_finite());
+        zones.sort_by(|a, b| a.edges().0.total_cmp(&b.edges().0));
+        zones
     }
 }
 

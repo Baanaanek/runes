@@ -155,6 +155,10 @@ pub fn show(app: &mut RunesApp, ctx: &egui::Context) {
             // In the handbook, Esc first clears a search, then closes.
             match &mut app.modal {
                 Modal::Handbook(state) if !state.query.is_empty() => state.clear_search(),
+                Modal::Handbook(_) if app.handbook_return.is_some() => {
+                    app.modal = app.handbook_return.take().map_or(Modal::None, |modal| *modal);
+                    return;
+                }
                 _ => {
                     app.pending_action = None;
                     app.modal = Modal::None;
@@ -164,6 +168,11 @@ pub fn show(app: &mut RunesApp, ctx: &egui::Context) {
         }
     }
     let modal = std::mem::replace(&mut app.modal, Modal::None);
+    let in_handbook = matches!(modal, Modal::Handbook(_));
+    if !in_handbook {
+        // A dialog opened some other way: nothing waits for the handbook.
+        app.handbook_return = None;
+    }
     match modal {
         Modal::None => {}
         Modal::NewDocument(state) => new_document::show(app, ctx, state),
@@ -180,6 +189,48 @@ pub fn show(app: &mut RunesApp, ctx: &egui::Context) {
         }
         Modal::About => info::about(app, ctx),
         Modal::Updates => updates::show(app, ctx),
+    }
+    if in_handbook && matches!(app.modal, Modal::None) {
+        // The handbook closed: back to the dialog that asked for it.
+        if let Some(previous) = app.handbook_return.take() {
+            app.modal = *previous;
+        }
+    }
+    let request = ctx.data_mut(|data| {
+        let id = Id::new(HELP_REQUEST);
+        let request = data.get_temp::<(HandbookGuide, &'static str)>(id);
+        data.remove::<(HandbookGuide, &'static str)>(id);
+        request
+    });
+    if let Some((guide, topic)) = request {
+        // The dialog stays as it is, unsaved drafts included, until the
+        // handbook closes again.
+        let previous = std::mem::replace(&mut app.modal, Modal::Handbook(HandbookState::at_step(guide, topic)));
+        if !matches!(previous, Modal::None | Modal::Handbook(_)) {
+            app.handbook_return = Some(Box::new(previous));
+        }
+    }
+}
+
+/// The handbook step a dialog's help button asked for in this frame.
+const HELP_REQUEST: &str = "dialog-help-request";
+
+/// A quiet "Handbook" button that opens the guide at `topic`, the English
+/// title of one of its steps. The dialog waits behind the handbook.
+fn help_button(ui: &mut Ui, guide: HandbookGuide, topic: &'static str) {
+    let response = widgets::button(ui, t("Handbook"), widgets::ButtonKind::Ghost);
+    crate::ui::hits::record(ui, "dialog.help", response.rect);
+    if response.clicked() {
+        ui.ctx().data_mut(|data| data.insert_temp(Id::new(HELP_REQUEST), (guide, topic)));
+    }
+}
+
+/// The guide a help button opens: the one of the current workspace.
+fn help_guide(lite: bool) -> HandbookGuide {
+    if lite {
+        HandbookGuide::Lite
+    } else {
+        HandbookGuide::Runes
     }
 }
 

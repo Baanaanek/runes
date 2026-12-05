@@ -68,6 +68,21 @@ pub(super) fn show(app: &mut RunesApp, ctx: &egui::Context, mut state: FontInfoS
     app.modal = Modal::FontInfo(state);
 }
 
+/// The handbook step that explains a tab of Font Info.
+pub(super) fn font_info_topic(tab: usize, lite: bool) -> &'static str {
+    if lite {
+        return "The Font Info tabs Lite shows";
+    }
+    match tab {
+        1 => "Add and manage masters",
+        2 => "Interpolate between two masters",
+        3 => "Set up a variable design space",
+        5 => "Features: GSUB and GPOS code",
+        6 | 7 => "Custom parameters and notes",
+        _ => "What Font Info changes and when",
+    }
+}
+
 struct FontInfoResult {
     apply: bool,
     close: bool,
@@ -142,6 +157,8 @@ fn font_info_body(ui: &mut Ui, state: &mut FontInfoState, lite: bool, units: f64
             if widgets::button(ui, t("Cancel"), widgets::ButtonKind::Secondary).clicked() {
                 close = true;
             }
+            // The tab row is full in German; the footer has room.
+            help_button(ui, help_guide(lite), font_info_topic(state.tab, lite));
         });
     });
     FontInfoResult { apply, close }

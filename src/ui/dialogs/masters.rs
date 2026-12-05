@@ -154,6 +154,9 @@ pub(super) fn masters_tab(ui: &mut Ui, font: &mut Font, selected_master: &mut us
             ui.end_row();
         });
 
+    ui.add_space(theme::space::MD);
+    alignment_zones(ui, font, index);
+
     if !custom_axes.is_empty() {
         ui.add_space(theme::space::MD);
         widgets::section_label_icon(ui, Icon::Master, t("Design space position"));
@@ -226,6 +229,86 @@ pub(super) fn masters_tab(ui: &mut Ui, font: &mut Font, selected_master: &mut us
                 .collect();
         }
     }
+}
+
+/// Roadmap 8: the alignment zones of one master, automatic or set by hand.
+fn alignment_zones(ui: &mut Ui, font: &mut Font, index: usize) {
+    let units = font.units_per_em;
+    let Some(master) = font.masters.get_mut(index) else {
+        return;
+    };
+    widgets::section_label_icon(ui, Icon::VerticalMetrics, t("Alignment zones"));
+    let automatic = master.alignment_zones.is_empty();
+    ui.label(
+        egui::RichText::new(if automatic {
+            t("Automatic: one zone at every vertical metric, as deep as the usual overshoot.")
+        } else {
+            t("Set by hand. A positive size reaches up, a negative one down.")
+        })
+        .font(theme::font(theme::type_scale::MICRO))
+        .color(ink::faint()),
+    );
+    ui.add_space(theme::space::XS);
+    if automatic {
+        let zones: Vec<String> = master
+            .zones(units)
+            .iter()
+            .map(|zone| format!("{} {:+}", zone.position, zone.size))
+            .collect();
+        ui.label(
+            egui::RichText::new(zones.join("   "))
+                .font(theme::font_mono(theme::type_scale::MICRO))
+                .color(ink::muted()),
+        );
+        ui.add_space(theme::space::XS);
+        let edit = widgets::button(ui, t("Edit zones"), widgets::ButtonKind::Secondary);
+        crate::ui::hits::record(ui, "fontinfo.zones.edit", edit.rect);
+        if edit.clicked() {
+            master.alignment_zones = master.zones(units);
+        }
+        return;
+    }
+    let mut remove = None;
+    egui::Grid::new("master-zones")
+        .num_columns(5)
+        .spacing(Vec2::new(14.0, 6.0))
+        .show(ui, |ui| {
+            for (number, zone) in master.alignment_zones.iter_mut().enumerate() {
+                widgets::field_label(ui, t("Position"));
+                let position = widgets::number_input(ui, &mut zone.position, t("units"), 80.0);
+                crate::ui::hits::record(ui, format!("fontinfo.zone.{number}.position"), position.rect);
+                widgets::field_label(ui, t("Size"));
+                let size = widgets::number_input(ui, &mut zone.size, t("units"), 80.0);
+                crate::ui::hits::record(ui, format!("fontinfo.zone.{number}.size"), size.rect);
+                let delete = widgets::icon_button(ui, Icon::Trash, 20.0, t("Remove zone"));
+                crate::ui::hits::record(ui, format!("fontinfo.zone.{number}.remove"), delete.rect);
+                if delete.clicked() {
+                    remove = Some(number);
+                }
+                ui.end_row();
+            }
+        });
+    if let Some(number) = remove {
+        master.alignment_zones.remove(number);
+    }
+    ui.add_space(theme::space::XS);
+    ui.horizontal(|ui| {
+        let add = widgets::button(ui, t("Add zone"), widgets::ButtonKind::Secondary);
+        crate::ui::hits::record(ui, "fontinfo.zones.add", add.rect);
+        if add.clicked() {
+            let top = master.zones(units).iter().map(|zone| zone.edges().1).fold(0.0, f64::max);
+            let overshoot = crate::model::Master::default_overshoot(units);
+            master.alignment_zones.push(crate::model::AlignmentZone {
+                position: (top + 2.0 * overshoot).round(),
+                size: overshoot,
+            });
+        }
+        let reset = widgets::button(ui, t("Automatic zones"), widgets::ButtonKind::Ghost);
+        crate::ui::hits::record(ui, "fontinfo.zones.automatic", reset.rect);
+        if reset.clicked() {
+            master.alignment_zones.clear();
+        }
+    });
 }
 
 pub(super) fn interpolation_tab(ui: &mut Ui, state: &mut FontInfoState) {

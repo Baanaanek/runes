@@ -74,3 +74,26 @@ fn about_closes_with_one_click_on_close() {
         assert!(hits::get("about.close").is_none());
     }
 }
+
+/// Every step a dialog's Handbook button names exists in the guide it opens,
+/// so renaming a step cannot silently send the button to the start.
+#[test]
+fn help_buttons_name_existing_handbook_steps() {
+    use super::{font_info, HandbookGuide};
+    let has = |guide: HandbookGuide, title: &str| guide.steps().iter().any(|step| step.title == title);
+    for tab in 0..8 {
+        assert!(has(HandbookGuide::Runes, font_info::font_info_topic(tab, false)), "tab {tab}");
+        assert!(has(HandbookGuide::Lite, font_info::font_info_topic(tab, true)), "lite tab {tab}");
+    }
+    for title in [
+        "Export a variable font",
+        "Export a static TrueType or CFF font",
+        "Settings, language and the workspace choice",
+        "Python plug-ins",
+    ] {
+        assert!(has(HandbookGuide::Runes, title), "{title}");
+    }
+    for title in ["Export a static font", "Return to the complete editor"] {
+        assert!(has(HandbookGuide::Lite, title), "{title}");
+    }
+}

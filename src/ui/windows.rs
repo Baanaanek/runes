@@ -420,7 +420,10 @@ fn paint_rows(ui: &mut Ui, rows: &[ProofRow], inset: f32) {
             let metrics = row.font.master_at(row.master);
             let baseline = top + (metrics.ascender * 1.05 * row.scale) as f32;
             for placed in row.proof.lines.first().map_or(&[][..], |line| &line.runes[..]) {
-                let origin = Pos2::new(rect.left() + inset + (placed.x * row.scale) as f32, baseline);
+                let origin = Pos2::new(
+                    rect.left() + inset + (placed.x * row.scale) as f32,
+                    baseline - (placed.y * row.scale) as f32,
+                );
                 let view = ViewTransform::new(origin, row.scale as f32);
                 draw_rune(ui.painter(), row.font, &row.font.runes[placed.rune], row.master, &view, ink::text_strong());
             }
@@ -446,7 +449,10 @@ fn paint_proof(ui: &mut Ui, font: &Font, master: usize, proof: &Proof, scale: f6
         }
         let baseline = top + (metrics.ascender * 1.075 * scale) as f32;
         for placed in &line.runes {
-            let origin = Pos2::new(rect.left() + inset + (placed.x * scale) as f32, baseline);
+            let origin = Pos2::new(
+                rect.left() + inset + (placed.x * scale) as f32,
+                baseline - (placed.y * scale) as f32,
+            );
             let view = ViewTransform::new(origin, scale as f32);
             draw_rune(ui.painter(), font, &font.runes[placed.rune], master, &view, ink::text_strong());
         }
