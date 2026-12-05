@@ -42,6 +42,11 @@ kein Asset und kein Icon übernommen.
   Tastenkürzel stellen den Knopf mit um. Abgesichert durch Logiktests
   (jedes Werkzeug in genau einer Gruppe, Alternativen nur aus der eigenen
   Gruppe) und den egui-Rechtsklicktest.
+- **Raster: Abstand und Unterteilung — Status: umgesetzt (5. Dezember).**
+  Font Info → Schrift bietet „Grid spacing“ und „parts“ (Unterteilung). Die
+  Zeichenfläche zeichnet die feineren Unterteilungslinien, sobald sie sichtbar
+  sind; das Pixel-Werkzeug verwendet denselben Rasterabstand. Eigenständig in
+  der Art von Glyphs 4 umgesetzt, ohne Code oder Assets zu übernehmen.
 - **Symbol-Icon:** Das unklare Paragraphenzeichen wurde durch einen klar
   lesbaren sechsstrahligen Asterisk ersetzt.
 - **Marken-Icon:** Über dem Punktekreis sitzt jetzt der fehlende Akzent.
@@ -287,6 +292,41 @@ weiter oben unter „In dieser Phase bereits umgesetzt“.
 31. **Plug-in-API mit UI-Erweiterungen** statt nur Datei-Ein-/Ausgabe.
 32. **Linux-Desktop-Unterstützung** (Debian-Paket existiert, ist aber nicht
     als unterstütztes Ziel getestet).
+
+### Weitere bestätigte Lücken (Stand 1.0.1)
+
+Die folgenden Funktionen wurden beim Abgleich mit Glyphs 4 geprüft und sind in
+Runes 1.0.1 noch nicht vorhanden. Sie ergänzen die Nummern 1–32; die Reihenfolge
+ist keine Priorisierung. Die Formulierungen beschreiben eigenständige
+Umsetzungen in der Art von Glyphs 4, nicht die Übernahme von Code oder Assets.
+
+- **Variable Strichstärke (Pen Points):** Striche mit über die Kontur
+  veränderlicher Breite; der vorhandene Strich-Filter nutzt eine feste Breite.
+- **Drehgriff an der Auswahlbox; Fit Curve mit Griffausgleich und
+  Tunnification:** Die Auswahlbox selbst hat keinen Drehgriff; Drehen geht nur
+  über das Werkzeug. „Fit Curve“ setzt glatte Griffe, gleicht sie aber nicht
+  aus und bietet keine Tunnification.
+- **CFF2 für variable Schriften:** Der variable Export schreibt derzeit nur
+  TrueType-`glyf`/`gvar`; CFF2 fehlt.
+- **Icon-Sets (`.glyphsicons`) und PNG-/PDF-Bildexport:** Runes exportiert
+  einzelne Runen als SVG, aber keine Icon-Sets und keine PNG-/PDF-Bilder.
+- **SVG-Farbfonts und `sbix`:** Neben COLRv0/CPAL fehlen SVG-Farbfonts und
+  Bitmap-Farbfonts über `sbix`.
+- **Smart Components mit eigenen Glyphenachsen:** Smart Components nutzen
+  Anker und Semantik, aber keine pro Komponente definierten Achsen.
+- **Achsen-Partikel:** Partikel als eigene Ebene für Achsenvarianten fehlen.
+- **Schriftweite vertikale Metriken:** Ascender, Descender, Cap-Height und
+  x-Height liegen pro Master; eine schriftweite Einstellung fehlt.
+- **Python-IDE:** Plug-ins laufen über Datei-Ein-/Ausgabe; Breakpoints,
+  Autocomplete und Ruff-/Pyright-Prüfungen fehlen.
+- **`.glyphs`-Export:** Der Import aus Glyphs 2/3 ist vorhanden, der Export
+  nicht.
+- **Designspace-Regeln (`<rules>`):** Achsen, Master und Instanzen werden
+  geschrieben, bedingte Regeln nicht.
+- **SF-Symbols-Export:** Ein Export in das SF-Symbols-Format fehlt.
+- **Textvorschau: erweiterte Satzoptionen:** Die vorhandene Vorschau deckt
+  Beispieltext, Kerning, Ligaturen, Wasserfall und Designraum-Positionen ab;
+  Spationierung, Zeilenhöhe, Ausrichtung und Feature-Schalter fehlen.
 
 ### D — Marke, Icons und Oberflächenpolitur
 
