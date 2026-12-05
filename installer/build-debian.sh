@@ -14,7 +14,7 @@ install -m 0644 installer/runes.desktop "$stage/runes.desktop"
 install -m 0644 README.md LICENSE "$stage/"
 # Licenses of the fonts and icons embedded in the binary.
 mkdir -p "$stage/licenses"
-install -m 0644 assets/fonts/Inter-OFL.txt assets/fonts/Lucide-LICENSE.txt \n  assets/fonts/NotoEmoji-OFL.txt "$stage/licenses/"
+install -m 0644 assets/fonts/Inter-OFL.txt assets/fonts/Lucide-LICENSE.txt assets/fonts/NotoEmoji-OFL.txt "$stage/licenses/"
 
 tar -C dist -czf "$stage.tar.gz" "$(basename "$stage")"
 echo "Wrote $stage.tar.gz"
