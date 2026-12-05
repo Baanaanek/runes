@@ -12,7 +12,7 @@ fonts, and export TrueType, OpenType CFF, WOFF2, WOFF, UFO or SVG.
 
 ![The font view of Runes with the sample typeface Runes Grotesk](docs/screenshots/font-view.png)
 
-Version 1.0.1 · Windows (Linux builds, not yet officially supported) ·
+Version 1.1.0 · Windows (Linux builds, not yet officially supported) ·
 Interface in German, English and Dutch
 
 ## Features
@@ -50,19 +50,20 @@ Interface in German, English and Dutch
 - Export a variable TrueType font, a single style or a whole family.
 
 **Proofing**
-- Text preview (Ctrl+Shift+T) with line wrapping, kerning, ligatures, a
-  waterfall and any location in the design space.
+- Text preview (Ctrl+Shift+T) with line wrapping, kerning, ligatures, marks
+  placed on their anchors, a waterfall and any location in the design space.
 - *Check Font* finds open, duplicate and wrongly oriented contours, missing
   extremes, incompatible masters, broken components, feature-code errors and
   more; many issues are fixed with one click.
-- Search the font view by name, Unicode value or character, and filter by
-  category, script, status and tag.
+- Search the font view by name, other names, Unicode value or character, and
+  filter by category, script, status and tag. Notes per glyph and per layer.
 
 **Import & export**
 - Feature code for `GSUB` and `GPOS`; kerning, mark anchors, ligatures and
   features from names like `a.ss01` are generated on export.
-- Manual TrueType hinting and color fonts with `COLR`/`CPAL`.
-- Import OpenType (including kerning), UFO, designspace and Glyphs sources
+- Manual TrueType hinting, alignment zones per master (written to CFF fonts
+  as `BlueValues`) and color fonts with `COLR`/`CPAL`.
+- Import OpenType (including kerning and mark anchors), UFO, designspace and Glyphs sources
   (`.glyphs`, `.glyphspackage`, versions 2 and 3); Python plug-ins.
 
 **Interface**
@@ -71,7 +72,7 @@ Interface in German, English and Dutch
 - **Runes Lite**: the same app with production features hidden, for everyday
   drawing and spacing.
 - Built-in, searchable handbook (Help → Handbook) with separate guides for
-  Runes and Runes Lite.
+  Runes and Runes Lite; the main dialogs open it at the matching step.
 - A history window lists every step by name; click to jump back to any
   earlier state.
 - Recovery of unsaved work after a crash.

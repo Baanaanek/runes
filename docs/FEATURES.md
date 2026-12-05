@@ -85,7 +85,8 @@ Anwendung (Hilfe → Handbuch).
 
   ![Font View im neuen UI-Redesign mit grüner Einzelauswahl](font-view-v2.png)
 - Filter nach Kategorie, Unterkategorie und Script, Volltextsuche über Name,
-  Unicode (auch zusätzliche Unicode-Werte), Tags und das Zeichen selbst.
+  Unicode (auch zusätzliche Unicode-Werte), weitere Namen, Tags und das
+  Zeichen selbst.
 - Status-Filter: Gezeichnet, Nicht gezeichnet, Master passen nicht, Nicht
   exportiert, Groß- und Kleinbuchstaben; dazu eine Liste aller vergebenen Tags.
 - Grid- und Listenansicht, Zoom, Duplizieren, Löschen. Strg-Klick nimmt eine
@@ -329,6 +330,10 @@ Anwendung (Hilfe → Handbuch).
   Entfernen verschwinden nur die Ebenen dieses Masters. Der letzte Master
   bleibt geschützt. Namen, vertikale Metriken, Gewicht, Breite und Kursivwinkel
   werden im selben transaktionalen Schritt übernommen.
+- Ausrichtungszonen: Jeder Master hat automatische Zonen an Unterlänge,
+  Grundlinie, x-Höhe, Versalhöhe und Oberlänge oder von Hand gesetzte
+  (Master → „Ausrichtungszonen“). Der CFF-Export schreibt sie als
+  `BlueValues`/`OtherBlues`, UFO als `postscriptBlueValues`.
 - Interpolation: Zwei Master werden an einer Position zwischen 0 und 100 %
   linear verschmolzen. Die Vorschau zeigt eine echte Rune aus der aktuellen
   Mischung; „Interpolierten Master erstellen“ legt daraus einen normalen
@@ -404,7 +409,8 @@ Anwendung (Hilfe → Handbuch).
 ## Textvorschau und Schriftprüfung
 - „Fenster → Textvorschau“ (Strg+Umschalt+T) setzt Text mit Zeilenumbruch,
   optionalem Kerning und Runen nach Name (`/A.alt`) und bleibt neben der
-  Zeichnung offen. Bei mehreren Mastern zeigen Achsenregler und Chips für
+  Zeichnung offen. Marken sitzen an den Ankern ihrer Basis (`_top` auf
+  `top`), auch gestapelt und auf Ligaturen. Bei mehreren Mastern zeigen Achsenregler und Chips für
   Master und Instanzen jede Stelle im Designraum.
 - „Fenster → Schrift prüfen“ findet unter anderem offene, doppelte und falsch
   laufende Konturen, fehlende Extrempunkte, unpassende Master, doppelte Namen
@@ -474,9 +480,12 @@ Anwendung (Hilfe → Handbuch).
   Dateidialog als neues, ungespeichertes Dokument geöffnet. CFF-, CFF2- und
   TrueType-Umrisse, zusammengesetzte Glyphen, Unicode-Zuordnung, horizontale
   Vorschübe sowie Name-/Metrikdaten werden übernommen, dazu das Kerning aus
-  den Paar-Lookups des `kern`-Features in `GPOS`, ersatzweise aus der alten
-  `kern`-Tabelle; Klassenpaare werden zu Kerning-Gruppen. UFO-Import liest
-  GLIF-Konturen, Komponenten, Gruppen und Kerning aus dem Standard-Layer.
+  den Paar-Lookups der Features `kern` und `dist` in `GPOS`, ersatzweise aus
+  der alten `kern`-Tabelle; Klassenpaare werden zu Kerning-Gruppen, auch
+  gegen Klasse 0. Anker aus `mark`, `mkmk` und Ligatur-Lookups werden
+  übernommen. UFO-Import liest GLIF-Konturen, Komponenten, Gruppen und
+  Kerning aus dem Standard-Layer; doppelte Glyphennamen brechen mit einer
+  Meldung ab, Glyphen in mehreren Kerning-Gruppen ergeben eine Warnung.
 - Glyphs-Import: Quelldateien aus Glyphs 2 und 3 (`.glyphs`,
   `.glyphspackage`) öffnen als neues, ungespeichertes Dokument mit Schriftinfo,
   Achsen samt „Axis Location“, Mastern und ihren Metriken, Zwischen- und
