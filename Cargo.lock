@@ -2409,7 +2409,7 @@ dependencies = [
 
 [[package]]
 name = "runes"
-version = "1.1.1"
+version = "1.2.0-beta.1"
 dependencies = [
  "chrono",
  "eframe",
@@ -2427,7 +2427,7 @@ dependencies = [
 
 [[package]]
 name = "runes-webfont"
-version = "0.1.0"
+version = "1.2.0-beta.1"
 dependencies = [
  "brotli",
  "flate2",

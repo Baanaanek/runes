@@ -315,8 +315,8 @@ fn runes_document_roundtrips_after_cff_and_ufo_exports() {
     let mut ui = Ui::new();
     ui.open_demo();
     ui.open_edit("A");
-    ui.app.screenshot_scroll_inspector = Some(300.0);
     ui.frame();
+    ui.scroll_into_view("Sicherungsebene hinzufügen");
     ui.click("Sicherungsebene hinzufügen");
     let rune_id = ui.app.editor.current().unwrap().rune_id;
     let backup_id = ui

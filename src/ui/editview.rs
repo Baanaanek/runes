@@ -1450,6 +1450,14 @@ fn draw_nodes(
                     egui::StrokeKind::Inside,
                 );
             }
+            if node.locked {
+                // A locked node keeps its outline; a dot in the middle marks it.
+                painter.circle_filled(
+                    center,
+                    1.7,
+                    if selected { ink::accent_dark() } else { ink::node_corner() },
+                );
+            }
             if ni == 0 && path.closed && path.nodes.len() > 1 {
                 let next = view.to_screen(path.nodes[1].pos);
                 let delta = next - center;

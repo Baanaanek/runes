@@ -117,6 +117,14 @@ fn interpolate_path(a: &RPath, b: &RPath, t: f64) -> Result<RPath, &'static str>
             hin: mix_point(a_node.hin, b_node.hin, t),
             hout: mix_point(a_node.hout, b_node.hout, t),
             smooth: a_node.smooth && b_node.smooth,
+            // A lock or orientation that only one master has says nothing
+            // about the shape in between.
+            locked: a_node.locked && b_node.locked,
+            orientation: if a_node.orientation == b_node.orientation {
+                a_node.orientation
+            } else {
+                NodeOrientation::Left
+            },
         })
         .collect();
     Ok(RPath {

@@ -54,6 +54,32 @@ pub fn font_panel(app: &mut RunesApp, ui: &mut Ui) {
         .scroll_bar_visibility(egui::scroll_area::ScrollBarVisibility::AlwaysVisible)
         .show(ui, |ui| {
             ui.set_max_width(crate::ui::fontview::content_width(ui.available_width()));
+            // The labels of the field column below, named once: the column is
+            // measured from exactly these, so no label can outgrow it and run
+            // under its field.
+            let name_label = t("Name");
+            let unicode_label = t("Unicode");
+            let kerning_label = t("Kerning");
+            let category_label = t("Category");
+            // Lite hides the last three rows, so it does not pay for their
+            // labels in the column.
+            let (tags_label, export_name_label, other_names_label) = if lite {
+                ("", "", "")
+            } else {
+                (t("Tags"), t("Export name"), t("Other names"))
+            };
+            let label_width = label_column(
+                ui,
+                &[
+                    name_label,
+                    unicode_label,
+                    kerning_label,
+                    category_label,
+                    tags_label,
+                    export_name_label,
+                    other_names_label,
+                ],
+            );
             preview_card(ui, &font, &rune, master, lite);
 
             ui.add_space(theme::space::LG);
@@ -69,10 +95,10 @@ pub fn font_panel(app: &mut RunesApp, ui: &mut Ui) {
             });
 
             for (icon, label, target, hint, hit) in [
-                (Icon::Text, t("Name"), TextTarget::RuneName(id), t("Rune name"), "inspector.rune_name"),
-                (Icon::Hash, t("Unicode"), TextTarget::Unicode(id), "0041", "inspector.unicode"),
+                (Icon::Text, name_label, TextTarget::RuneName(id), t("Rune name"), "inspector.rune_name"),
+                (Icon::Hash, unicode_label, TextTarget::Unicode(id), "0041", "inspector.unicode"),
             ] {
-                labelled_icon(ui, icon, label, |ui| {
+                labelled_icon(ui, icon, label, label_width, |ui| {
                     let response = fields::text(app, ui, target, hint, field_width(ui, 1));
                     crate::ui::hits::record(ui, hit, response.rect);
                 });
@@ -83,7 +109,7 @@ pub fn font_panel(app: &mut RunesApp, ui: &mut Ui) {
             }
 
             ui.add_space(theme::space::XS);
-            labelled_icon(ui, Icon::Kerning, t("Kerning"), |ui| {
+            labelled_icon(ui, Icon::Kerning, kerning_label, label_width, |ui| {
                 let width = field_width(ui, 2);
                 for (target, hint, hit) in [
                     (TextTarget::LeftGroup(id), t("left group"), "inspector.left_group"),
@@ -111,7 +137,7 @@ pub fn font_panel(app: &mut RunesApp, ui: &mut Ui) {
 
             ui.add_space(theme::space::MD);
             let mut category = rune.category;
-            labelled_icon(ui, Icon::Tag, t("Category"), |ui| {
+            labelled_icon(ui, Icon::Tag, category_label, label_width, |ui| {
                 let options: Vec<_> = crate::model::Category::ALL
                     .iter()
                     .map(|option| (*option, option.label().to_string()))
@@ -150,27 +176,27 @@ pub fn font_panel(app: &mut RunesApp, ui: &mut Ui) {
                 for (icon, label, target, hint, hit) in [
                     (
                         Icon::Tag,
-                        t("Tags"),
+                        tags_label,
                         TextTarget::Tags(id),
                         t("separated by commas"),
                         "inspector.tags",
                     ),
                     (
                         Icon::Export,
-                        t("Export name"),
+                        export_name_label,
                         TextTarget::ProductionName(id),
                         t("automatic"),
                         "inspector.production_name",
                     ),
                     (
                         Icon::Text,
-                        t("Other names"),
+                        other_names_label,
                         TextTarget::AltNames(id),
                         t("separated by commas"),
                         "inspector.alt_names",
                     ),
                 ] {
-                    labelled_icon(ui, icon, label, |ui| {
+                    labelled_icon(ui, icon, label, label_width, |ui| {
                         let response = fields::text(app, ui, target, hint, field_width(ui, 1));
                         crate::ui::hits::record(ui, hit, response.rect);
                     });
@@ -1926,9 +1952,41 @@ fn field_width(ui: &Ui, count: usize) -> f32 {
         .max(theme::space::XXXL)
 }
 
-fn labelled_icon(ui: &mut Ui, icon: Icon, label: &str, add: impl FnOnce(&mut Ui)) {
+/// Room a label needs beside its icon: the icon column, the text and a gap
+/// before the field. Never narrower than the column was before.
+fn label_room(text_width: f32) -> f32 {
+    (LABEL_ICON_INSET + text_width + theme::space::XS).max(LABEL_COLUMN_MIN)
+}
+
+const LABEL_ICON_INSET: f32 = 15.0;
+const LABEL_COLUMN_MIN: f32 = 62.0;
+
+/// Width of the label column: measured from the labels the section shows, with
+/// the same font and the same layout path that paints them, so a long label
+/// such as "Weitere Namen" still ends before its field.
+fn label_column(ui: &Ui, labels: &[&str]) -> f32 {
+    let font = theme::font(theme::type_scale::CAPTION);
+    let widest = labels
+        .iter()
+        .map(|label| {
+            ui.painter()
+                .layout_no_wrap(label.to_string(), font.clone(), ink::muted())
+                .size()
+                .x
+        })
+        .fold(0.0f32, f32::max);
+    label_room(widest)
+}
+
+fn labelled_icon(
+    ui: &mut Ui,
+    icon: Icon,
+    label: &str,
+    width: f32,
+    add: impl FnOnce(&mut Ui),
+) {
     ui.horizontal(|ui| {
-        let (rect, _) = ui.allocate_exact_size(Vec2::new(62.0, 20.0), Sense::hover());
+        let (rect, _) = ui.allocate_exact_size(Vec2::new(width, 20.0), Sense::hover());
         icons::paint(
             ui.painter(),
             Rect::from_center_size(
@@ -1939,8 +1997,9 @@ fn labelled_icon(ui: &mut Ui, icon: Icon, label: &str, add: impl FnOnce(&mut Ui)
             ink::icon_muted(),
             1.5,
         );
-        ui.painter().text(
-            Pos2::new(rect.left() + 15.0, rect.center().y),
+        // Clipped to the column: a label can never reach under its field.
+        ui.painter().with_clip_rect(rect).text(
+            Pos2::new(rect.left() + LABEL_ICON_INSET, rect.center().y),
             Align2::LEFT_CENTER,
             label,
             theme::font(theme::type_scale::CAPTION),

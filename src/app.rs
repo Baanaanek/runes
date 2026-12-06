@@ -691,6 +691,11 @@ impl RunesApp {
                 _ => theme::Appearance::Light,
             };
             app.prepare_screenshot_scene();
+            // `RUNES_VIEW=updates-live` asks GitHub for real; the capture waits
+            // for the answer and shows it.
+            if std::env::var("RUNES_VIEW").as_deref() == Ok("updates-live") {
+                app.updater.check(&cc.egui_ctx, false);
+            }
             // Captures at another interface scale (RUNES_ZOOM=1.25 or 1.5),
             // to check sizes and alignment the way scaled displays show them.
             if let Some(zoom) = std::env::var("RUNES_ZOOM")

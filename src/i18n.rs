@@ -1506,6 +1506,10 @@ const DE: &[(&str, &str)] = &[
     ("The UFO contains the glyph name {} more than once.", "Das UFO enthält den Glyphennamen {} mehr als einmal."),
     ("{} is in the kerning groups {} and {}; only {} is used.", "{} steht in den Kerning-Gruppen {} und {}; nur {} wird verwendet."),
     ("{} imported from UFO with {} warnings. {}", "{} aus UFO importiert, mit {} Warnungen. {}"),
+    (
+        "{} imported from Glyphs with {} warnings. {}",
+        "{} aus Glyphs importiert, mit {} Warnungen. {}",
+    ),
     ("The UFO has no glyph layer.", "Das UFO hat keine Glyphenebene."),
     ("The designspace does not contain any masters.", "Der Designspace enthält keine Master."),
     ("{} has a different number of units per em than the other masters.", "{} hat eine andere Zahl von Einheiten pro Geviert als die übrigen Master."),
@@ -1523,6 +1527,10 @@ const DE: &[(&str, &str)] = &[
     ("Glyphs format {} is not supported.", "Das Glyphs-Format {} wird nicht unterstützt."),
     ("The Glyphs source has no master.", "Die Glyphs-Quelldatei hat keinen Master."),
     ("The Glyphs source contains no glyphs.", "Die Glyphs-Quelldatei enthält keine Glyphen."),
+    (
+        "Vertical kerning is not supported and was not imported.",
+        "Vertikales Kerning wird nicht unterstützt und wurde nicht importiert.",
+    ),
     ("{} plug-in", "{} Plug-in"),
     ("{} plug-ins", "{} Plug-ins"),
     ("Put a .py file in the plug-in folder, then reload.", "Lege eine .py-Datei in den Plug-in-Ordner und lade dann neu."),

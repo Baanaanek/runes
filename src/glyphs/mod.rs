@@ -12,10 +12,11 @@ use crate::designspace::{parse_position, parse_range, DesignSpace};
 use crate::i18n::t;
 use crate::model::{
     Affine, Anchor, Category, Component, CustomAxis, CustomParameter, Font, FontFeature,
-    KerningPair, Layer, LayerKind, Master, MetricKey, RPath, Rune, RuneColor, Shape, P,
+    KerningPair, Layer, LayerKind, Master, MetricKey, NodeOrientation, RPath, Rune, RuneColor, Shape,
+    P,
 };
 use crate::tr;
-use crate::ufo::{read_points, PointKind};
+use crate::ufo::{read_points, PointKind, StoredPoint};
 
 pub mod plist;
 
@@ -54,6 +55,12 @@ const TEXTS: [(&str, &[&str]); 7] = [
 
 /// Opens a `.glyphs` file or a `.glyphspackage` folder.
 pub fn import(path: &Path) -> Result<Font, String> {
+    import_reporting(path).map(|(font, _)| font)
+}
+
+/// Like [`import`], and also returns what the source contains but Runes cannot
+/// keep, such as vertical kerning.
+pub fn import_reporting(path: &Path) -> Result<(Font, Vec<String>), String> {
     let fallback = path
         .file_stem()
         .map(|name| name.to_string_lossy().to_string())
@@ -63,7 +70,7 @@ pub fn import(path: &Path) -> Result<Font, String> {
     } else {
         read_plist(path)?
     };
-    from_plist(&root, &fallback)
+    from_plist_reporting(&root, &fallback)
 }
 
 fn could_not_read(path: &Path, error: impl std::fmt::Display) -> String {
@@ -154,6 +161,17 @@ struct Context {
 
 /// Turns a parsed source into a font.
 pub fn from_plist(root: &Plist, fallback: &str) -> Result<Font, String> {
+    from_plist_reporting(root, fallback).map(|(font, _)| font)
+}
+
+/// Like [`from_plist`], and also returns what the import had to leave out.
+pub fn from_plist_reporting(root: &Plist, fallback: &str) -> Result<(Font, Vec<String>), String> {
+    let mut warnings = Vec::new();
+    let font = read_font(root, fallback, &mut warnings)?;
+    Ok((font, warnings))
+}
+
+fn read_font(root: &Plist, fallback: &str, warnings: &mut Vec<String>) -> Result<Font, String> {
     if !matches!(root, Plist::Dict(_)) {
         return Err(t("The file is not a Glyphs source.").to_string());
     }
@@ -211,12 +229,24 @@ pub fn from_plist(root: &Plist, fallback: &str) -> Result<Font, String> {
     if font.runes.is_empty() {
         return Err(t("The Glyphs source contains no glyphs.").to_string());
     }
-    // Runes keeps one set of kerning for all masters. The first master's
-    // kerning is taken over; the other masters' values are lost.
+    // Runes keeps one set of kerning for all masters. The first master's LTR
+    // and RTL kerning is taken over; the other masters' values are lost.
+    // Vertical kerning has no place in that one table and is not read.
     let kerning = root.get(if version3 { "kerningLTR" } else { "kerning" });
     let first = masters[0].text_at("id").unwrap_or_default();
     if let Some(pairs) = kerning.and_then(|kerning| kerning.get(first)) {
-        read_kerning(pairs, &mut font);
+        read_kerning(pairs, &mut font, false);
+    }
+    // Glyphs 2 usually keeps right-to-left kerning in the same `kerning`
+    // table, with the usual group prefixes. A separate `kerningRTL` table is
+    // read the same way in both formats, like glyphsLib does.
+    if let Some(pairs) = root.get("kerningRTL").and_then(|kerning| kerning.get(first)) {
+        read_kerning(pairs, &mut font, true);
+    }
+    // Runes has a single horizontal kerning table. Vertical kerning has no
+    // place in it, so say that it stays behind instead of dropping it quietly.
+    if has_vertical_kerning(root) {
+        warnings.push(t("Vertical kerning is not supported and was not imported.").to_string());
     }
     font.features = read_features(root, version3);
     font.repair();
@@ -623,11 +653,14 @@ fn read_glyph(glyph: &Plist, name: &str, context: &Context, font: &mut Font) -> 
         _ => RuneColor::None,
     };
     // A group on the right side of a glyph is used where the glyph stands on
-    // the left of a pair, and that is what Runes calls the left group.
-    let (left, right) = if context.version3 {
+    // the left of a pair, and that is what Runes calls the left group. RTL
+    // scripts keep that group on the other side in Glyphs.
+    let (left, right) = if !context.version3 {
+        ("rightKerningGroup", "leftKerningGroup")
+    } else if groups_face_left_to_right(&rune) {
         ("kernRight", "kernLeft")
     } else {
-        ("rightKerningGroup", "leftKerningGroup")
+        ("kernLeft", "kernRight")
     };
     rune.left_group = text(left).unwrap_or_default().to_string();
     rune.right_group = text(right).unwrap_or_default().to_string();
@@ -804,7 +837,7 @@ fn fill_layer(source: &Plist, version3: bool, layer: &mut Layer) {
     };
     for shape in shapes {
         if shape.get("nodes").is_some() {
-            if let Some(path) = read_path(shape, version3) {
+            for path in read_path(shape, version3) {
                 layer.shapes.push(Shape::Path { path });
             }
         } else if let Some(component) = read_component(shape) {
@@ -829,57 +862,149 @@ fn braced_numbers(text: &str) -> Option<Vec<f64>> {
         .collect()
 }
 
-fn read_path(shape: &Plist, version3: bool) -> Option<RPath> {
+/// The segment a Glyphs node names, before it becomes a node. `Move` is not a
+/// segment but the start of a further subpath.
+#[derive(Clone, Copy, Debug, PartialEq)]
+enum GlyphsKind {
+    Move,
+    Line,
+    Curve,
+    Quadratic,
+    Control,
+}
+
+impl GlyphsKind {
+    fn point_kind(self) -> PointKind {
+        match self {
+            GlyphsKind::Move | GlyphsKind::Line => PointKind::Line,
+            GlyphsKind::Curve => PointKind::Curve,
+            GlyphsKind::Quadratic => PointKind::Quadratic,
+            GlyphsKind::Control => PointKind::Control,
+        }
+    }
+}
+
+/// A Glyphs node with every flag its type string carries.
+#[derive(Clone, Copy, Debug)]
+struct GlyphsPoint {
+    pos: P,
+    kind: GlyphsKind,
+    smooth: bool,
+    locked: bool,
+    orientation: NodeOrientation,
+}
+
+impl GlyphsPoint {
+    fn stored(&self) -> StoredPoint {
+        StoredPoint {
+            pos: self.pos,
+            // A move node is the first point of an open contour.
+            kind: self.kind.point_kind(),
+            smooth: self.smooth,
+            locked: self.locked,
+            orientation: self.orientation,
+        }
+    }
+}
+
+/// Reads one Glyphs path. A path can hold move nodes that start further
+/// subpaths; each becomes a contour of its own, because a Runes path is one
+/// contour. What Glyphs calls a move is the first node of an open contour.
+fn read_path(shape: &Plist, version3: bool) -> Vec<RPath> {
     // Glyphs always writes the flag; without it a path counts as closed.
     let closed = shape.number_at("closed").is_none_or(|value| value != 0.0);
-    let mut points: Vec<(P, PointKind, bool)> = shape
-        .get("nodes")?
+    let Some(nodes) = shape.get("nodes") else {
+        return Vec::new();
+    };
+    let points: Vec<GlyphsPoint> = nodes
         .items()
         .iter()
         .filter_map(|node| if version3 { node_3(node) } else { node_2(node) })
         .collect();
-    // A closed contour starts with its last node; control points at the front
-    // belong to the segment that leaves it.
-    if closed && !points.is_empty() {
-        points.rotate_right(1);
+    let mut pieces: Vec<Vec<GlyphsPoint>> = vec![Vec::new()];
+    for point in points {
+        if point.kind == GlyphsKind::Move && pieces.last().is_some_and(|piece| !piece.is_empty()) {
+            pieces.push(Vec::new());
+        }
+        if let Some(piece) = pieces.last_mut() {
+            piece.push(point);
+        }
     }
-    read_points(points, closed)
+    let split = pieces.len() > 1;
+    pieces
+        .into_iter()
+        .filter(|piece| !piece.is_empty())
+        .filter_map(|piece| {
+            let mut stored: Vec<StoredPoint> = piece.iter().map(GlyphsPoint::stored).collect();
+            // A path with move nodes is a group of open subpaths.
+            let piece_closed = closed && !split;
+            // A closed contour starts with its last node; control points at the
+            // front belong to the segment that leaves it.
+            if piece_closed {
+                stored.rotate_right(1);
+            }
+            read_points(stored, piece_closed)
+        })
+        .collect()
 }
 
 /// `"354 0 LINE SMOOTH"`, possibly followed by user data.
-fn node_2(node: &Plist) -> Option<(P, PointKind, bool)> {
+fn node_2(node: &Plist) -> Option<GlyphsPoint> {
     let mut words = node.text()?.split_whitespace();
     let x: f64 = words.next()?.parse().ok()?;
     let y: f64 = words.next()?.parse().ok()?;
     let kind = match words.next()? {
-        "LINE" => PointKind::Line,
-        "CURVE" => PointKind::Curve,
-        "QCURVE" => PointKind::Quadratic,
-        "OFFCURVE" => PointKind::Control,
+        "LINE" => GlyphsKind::Line,
+        "CURVE" => GlyphsKind::Curve,
+        "QCURVE" => GlyphsKind::Quadratic,
+        "OFFCURVE" => GlyphsKind::Control,
         _ => return None,
     };
     let smooth = words.next() == Some("SMOOTH");
-    (x.is_finite() && y.is_finite()).then_some((P::new(x, y), kind, smooth))
+    (x.is_finite() && y.is_finite()).then_some(GlyphsPoint {
+        pos: P::new(x, y),
+        kind,
+        smooth,
+        locked: false,
+        orientation: NodeOrientation::Left,
+    })
 }
 
-/// `(354,0,l)`; a trailing `s` marks a smooth node.
-fn node_3(node: &Plist) -> Option<(P, PointKind, bool)> {
-    let [x, y, kind, ..] = node.items() else {
+/// `(354,0,l)`. The type string carries the flags: `s` smooth, `R` right and
+/// `C` centre orientation, `X` locked. Glyphs 4's extra curve types (`u`, `h`,
+/// `r`) have no segment of their own in Runes and are kept as curves instead of
+/// being dropped. The characters are read one by one instead of assuming a
+/// fixed position, so a flag before the type cannot lose the node.
+fn node_3(node: &Plist) -> Option<GlyphsPoint> {
+    let [x, y, field, ..] = node.items() else {
         return None;
     };
-    let kind = kind.text()?;
-    let (base, smooth) = match kind.strip_suffix('s') {
-        Some(base) if !base.is_empty() => (base, true),
-        _ => (kind, false),
+    let mut point = GlyphsPoint {
+        pos: P::new(x.number()?, y.number()?),
+        kind: GlyphsKind::Line,
+        smooth: false,
+        locked: false,
+        orientation: NodeOrientation::Left,
     };
-    let kind = match base {
-        "l" => PointKind::Line,
-        "c" => PointKind::Curve,
-        "q" => PointKind::Quadratic,
-        "o" => PointKind::Control,
-        _ => return None,
-    };
-    Some((P::new(x.number()?, y.number()?), kind, smooth))
+    let mut kind: Option<GlyphsKind> = None;
+    for flag in field.text()?.chars() {
+        match flag {
+            'm' => kind = kind.or(Some(GlyphsKind::Move)),
+            'l' => kind = kind.or(Some(GlyphsKind::Line)),
+            'c' => kind = kind.or(Some(GlyphsKind::Curve)),
+            'q' => kind = kind.or(Some(GlyphsKind::Quadratic)),
+            'o' => kind = kind.or(Some(GlyphsKind::Control)),
+            'u' | 'h' | 'r' => kind = kind.or(Some(GlyphsKind::Curve)),
+            's' => point.smooth = true,
+            'R' => point.orientation = NodeOrientation::Right,
+            'C' => point.orientation = NodeOrientation::Center,
+            'X' => point.locked = true,
+            // A tangent connection changes nothing Runes stores.
+            _ => {}
+        }
+    }
+    point.kind = kind?;
+    Some(point)
 }
 
 /// Glyphs 2 writes the matrix; Glyphs 3 writes position, angle, scale and
@@ -919,7 +1044,13 @@ fn read_component(shape: &Plist) -> Option<Component> {
                 tx: 0.0,
                 ty: 0.0,
             };
-            let matrix = Affine::translate(x, y).mul(rotation).mul(slant).mul(Affine::scale(sx, sy));
+            // Points are scaled first, then rotated, then slanted, then
+            // moved; glyphsLib's `composeGlyphs3Transform` builds the same
+            // translate · skew · rotate · scale order.
+            let matrix = Affine::translate(x, y)
+                .mul(slant)
+                .mul(rotation)
+                .mul(Affine::scale(sx, sy));
             // Rotations by right angles should not leave 6e-17 behind.
             let clean = |value: f64| (value * 1e9).round() / 1e9 + 0.0;
             Affine {
@@ -939,23 +1070,96 @@ fn read_component(shape: &Plist) -> Option<Component> {
 // Kerning and features
 // ---------------------------------------------------------------------------
 
-fn read_kerning(pairs: &Plist, font: &mut Font) {
+/// Right-to-left kerning keeps the logical pair order, but `@MMK_R_` marks
+/// the group on the left of a pair and `@MMK_L_` the group on its right.
+/// Glyphs writes the two tables side by side, see glyphsLib's
+/// `builder/kerning.py`.
+fn read_kerning(pairs: &Plist, font: &mut Font, rtl: bool) {
+    let (left_prefix, right_prefix) = if rtl {
+        (RIGHT_GROUP, LEFT_GROUP)
+    } else {
+        (LEFT_GROUP, RIGHT_GROUP)
+    };
+    // One table cannot hold an LTR and an RTL value for the same names. The
+    // LTR table was read first, so an RTL pair never replaces existing LTR
+    // kerning. The keys are collected once; scanning the whole table for every
+    // pair would be quadratic on fonts with tens of thousands of pairs.
+    let key = |pair: &KerningPair| {
+        (pair.left.clone(), pair.right.clone(), pair.left_is_group, pair.right_is_group)
+    };
+    let mut seen: HashSet<(String, String, bool, bool)> =
+        font.kerning.iter().map(key).collect();
     for (first, seconds) in pairs.entries() {
-        let left = first.strip_prefix(LEFT_GROUP).filter(|name| !name.is_empty());
+        let left = first.strip_prefix(left_prefix).filter(|name| !name.is_empty());
         for (second, value) in seconds.entries() {
             let Some(value) = value.number() else {
                 continue;
             };
-            let right = second.strip_prefix(RIGHT_GROUP).filter(|name| !name.is_empty());
-            font.kerning.push(KerningPair {
+            let right = second.strip_prefix(right_prefix).filter(|name| !name.is_empty());
+            let pair = KerningPair {
                 left: left.unwrap_or(first).to_string(),
                 right: right.unwrap_or(second).to_string(),
                 value,
                 left_is_group: left.is_some(),
                 right_is_group: right.is_some(),
-            });
+            };
+            if seen.insert(key(&pair)) {
+                font.kerning.push(pair);
+            }
         }
     }
+}
+
+/// Whether the source carries vertical kerning that Runes would lose: a
+/// `kerningVertical` table with at least one value, in any master. The table is
+/// nested master -> left name -> right name -> value.
+fn has_vertical_kerning(root: &Plist) -> bool {
+    let Some(vertical) = root.get("kerningVertical") else {
+        return false;
+    };
+    vertical
+        .entries()
+        .iter()
+        .any(|(_, master)| master.entries().iter().any(|(_, pairs)| !pairs.entries().is_empty()))
+}
+
+/// Glyphs stores the group of the pair's left side in `kernRight`, which is
+/// the usual case. For Arabic and Hebrew glyphs it stores it in `kernLeft`
+/// instead, except for numbers; see glyphsLib's `builder/groups.py`.
+fn groups_face_left_to_right(rune: &Rune) -> bool {
+    if rune.category == Category::Number {
+        return true;
+    }
+    // Arabic-Indic and extended Arabic-Indic digits are numbers, even when
+    // their names carry the script tag. Numbers keep the LTR mapping.
+    if matches!(rune.unicode, Some(0x0660..=0x0669 | 0x06F0..=0x06F9)) {
+        return true;
+    }
+    if rune.script.eq_ignore_ascii_case("arabic") || rune.script.eq_ignore_ascii_case("hebrew")
+    {
+        return false;
+    }
+    // Forms such as `hah-ar.init` have no Unicode value; their writing system
+    // is the tag before the first suffix.
+    let base = rune.name.split('.').next().unwrap_or_default();
+    if let Some(tag) = base.rsplit('-').next() {
+        if tag.eq_ignore_ascii_case("ar") || tag.eq_ignore_ascii_case("hb") {
+            return false;
+        }
+    }
+    let Some(cp) = rune.unicode else {
+        return true;
+    };
+    !matches!(
+        cp,
+        0x0590..=0x05FF
+            | 0x0600..=0x06FF
+            | 0x0750..=0x077F
+            | 0x08A0..=0x08FF
+            | 0xFB1D..=0xFB4F
+            | 0xFB50..=0xFDFF
+            | 0xFE70..=0xFEFF
+    )
 }
 
 /// Code that is switched off in Glyphs stays visible but has no effect.

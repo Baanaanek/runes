@@ -968,6 +968,10 @@ impl RunesApp {
         if view == "about" {
             self.modal = Modal::About;
         }
+        if view == "updates-live" {
+            // The dialog shows the result of the real check started in `RunesApp::new`.
+            self.modal = Modal::Updates;
+        }
         if view == "updates" {
             // A made-up newer release; captures never go online.
             let next = crate::update::Version::current();
@@ -1068,6 +1072,11 @@ impl RunesApp {
         let Some(path) = self.screenshot_path.clone() else {
             return;
         };
+        // A live update check has to answer before the picture is taken.
+        if self.updater.busy() {
+            ctx.request_repaint();
+            return;
+        }
         self.screenshot_frames += 1;
         if self.screenshot_frames > 2 && !self.screenshot_requested {
             ctx.send_viewport_cmd(egui::ViewportCommand::Screenshot(egui::UserData::default()));

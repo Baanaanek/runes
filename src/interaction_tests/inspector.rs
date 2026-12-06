@@ -289,8 +289,8 @@ fn hints_and_color_layers_are_editable_in_the_inspector() {
     ui.open_demo();
     ui.open_edit("H");
     let rune_id = ui.app.editor.current().unwrap().rune_id;
-    ui.app.screenshot_scroll_inspector = Some(520.0);
     ui.frame();
+    ui.scroll_into_view("inspector.hint.add_v");
 
     assert!(ui.layer().hints.is_empty());
     ui.click("inspector.hint.add_v");
@@ -343,8 +343,8 @@ fn layer_mask_toggles_clips_undoes_and_survives_reload() {
     let tab = ui.app.editor.current().unwrap().clone();
     let rune_id = tab.rune_id;
 
-    ui.app.screenshot_scroll_inspector = Some(300.0);
     ui.frame();
+    ui.scroll_into_view("Sicherungsebene hinzufügen");
     ui.click("Sicherungsebene hinzufügen");
     let backup_id = ui
         .app
@@ -447,8 +447,8 @@ fn background_image_loads_toggles_removes_and_persists() {
     ui.open_demo();
     ui.open_edit("A");
     // The image controls live at the end of the inspector.
-    ui.app.screenshot_scroll_inspector = Some(460.0);
     ui.frame();
+    ui.scroll_into_view(crate::i18n::t("Load image…"));
 
     let stamp = std::time::SystemTime::now()
         .duration_since(std::time::UNIX_EPOCH)
@@ -791,6 +791,43 @@ fn each_layer_keeps_its_own_note() {
     ui.key(Key::Z, command());
     ui.frame();
     assert!(ui.layer().note.is_empty(), "one undo step takes it back");
+}
+
+
+/// Issue #52: a long label of the inspector's field column ended under its
+/// field ("Weitere Namen" was cut off by the input). Every label of that
+/// column must end before its field starts and stay unclipped.
+#[test]
+fn long_inspector_labels_stay_before_their_fields() {
+    let mut ui = Ui::new();
+    ui.open_demo();
+    let id = font(&ui).rune_by_name("A").unwrap().id;
+    ui.app.font_view.selected = vec![id];
+    ui.settle();
+    for (label, hit) in [
+        ("Tags", "inspector.tags"),
+        ("PS-Name", "inspector.production_name"),
+        ("Weitere Namen", "inspector.alt_names"),
+    ] {
+        ui.scroll_into_view(hit);
+        ui.frame();
+        let painted = ui
+            .top_text(label)
+            .unwrap_or_else(|| panic!("{label:?} is not painted"));
+        let field = hits::get(hit).unwrap_or_else(|| panic!("{hit} has no field"));
+        assert!(
+            painted.rect.right() <= field.left() - 0.5,
+            "{label:?} ends at {} while its field starts at {}",
+            painted.rect.right(),
+            field.left()
+        );
+        assert!(
+            painted.visible.width() + 1.0 >= painted.rect.width(),
+            "{label:?} is clipped: {} of {} wide",
+            painted.visible.width(),
+            painted.rect.width()
+        );
+    }
 }
 
 /// Other names are typed into the Inspector like tags; the rune's own name

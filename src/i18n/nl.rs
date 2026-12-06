@@ -1231,6 +1231,10 @@ pub const NL: &[(&str, &str)] = &[
     ("The UFO contains the glyph name {} more than once.", "De UFO bevat de glyphnaam {} meer dan eens."),
     ("{} is in the kerning groups {} and {}; only {} is used.", "{} staat in de kerninggroepen {} en {}; alleen {} wordt gebruikt."),
     ("{} imported from UFO with {} warnings. {}", "{} geïmporteerd uit UFO, met {} waarschuwingen. {}"),
+    (
+        "{} imported from Glyphs with {} warnings. {}",
+        "{} geïmporteerd uit Glyphs, met {} waarschuwingen. {}",
+    ),
     ("The UFO has no glyph layer.", "De UFO heeft geen glyphlaag."),
     ("The designspace does not contain any masters.", "De designspace bevat geen masters."),
     (
@@ -1251,6 +1255,10 @@ pub const NL: &[(&str, &str)] = &[
     ("Glyphs format {} is not supported.", "Glyphs-formaat {} wordt niet ondersteund."),
     ("The Glyphs source has no master.", "De Glyphs-bron heeft geen master."),
     ("The Glyphs source contains no glyphs.", "De Glyphs-bron bevat geen glyphs."),
+    (
+        "Vertical kerning is not supported and was not imported.",
+        "Verticaal kerning wordt niet ondersteund en is niet geïmporteerd.",
+    ),
     ("{} plug-in", "{} plug-in"),
     ("{} plug-ins", "{} plug-ins"),
     (

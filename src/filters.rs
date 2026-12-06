@@ -234,12 +234,14 @@ pub fn round_corners(path: &RPath, radius: f64, selected: &[usize]) -> RPath {
                 hin: arriving(before),
                 hout: tip.sub(a).mul(KAPPA),
                 smooth: true,
+                ..Node::corner(0.0, 0.0)
             });
             nodes.push(Node {
                 pos: b,
                 hin: tip.sub(b).mul(KAPPA),
                 hout: leaving(after),
                 smooth: true,
+                ..Node::corner(0.0, 0.0)
             });
         } else {
             let mut node = path.nodes[index].clone();

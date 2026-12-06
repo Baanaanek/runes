@@ -185,6 +185,7 @@ fn arc_nodes(cx: f64, cy: f64, rx: f64, ry: f64, degrees: &[f64]) -> Vec<Node> {
                 hin,
                 hout,
                 smooth: i > 0 && i + 1 < count,
+                ..Node::corner(0.0, 0.0)
             }
         })
         .collect()

@@ -740,6 +740,7 @@ impl Sources {
                     hin: round(before.hin),
                     hout: round(here.hout),
                     smooth,
+                    ..Node::corner(0.0, 0.0)
                 }
             })
             .collect();
