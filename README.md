@@ -12,7 +12,7 @@ fonts, and export TrueType, OpenType CFF, WOFF2, WOFF, UFO or SVG.
 
 ![The font view of Runes with the sample typeface Runes Grotesk](docs/screenshots/font-view.png)
 
-Version 1.1.1 · Windows (Linux builds, not yet officially supported) ·
+Version 1.1.2 · Windows (Linux builds, not yet officially supported) ·
 Interface in German, English and Dutch
 
 ## Features
