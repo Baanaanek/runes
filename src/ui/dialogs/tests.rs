@@ -14,7 +14,11 @@ impl Driver {
     fn new() -> Self {
         let ctx = egui::Context::default();
         let app = RunesApp::headless(&ctx, Preferences::default());
-        let mut driver = Self { ctx, app, time: 1.0 };
+        let mut driver = Self {
+            ctx,
+            app,
+            time: 1.0,
+        };
         driver.frame(Vec::new());
         driver
     }
@@ -80,10 +84,17 @@ fn about_closes_with_one_click_on_close() {
 #[test]
 fn help_buttons_name_existing_handbook_steps() {
     use super::{font_info, HandbookGuide};
-    let has = |guide: HandbookGuide, title: &str| guide.steps().iter().any(|step| step.title == title);
+    let has =
+        |guide: HandbookGuide, title: &str| guide.steps().iter().any(|step| step.title == title);
     for tab in 0..8 {
-        assert!(has(HandbookGuide::Runes, font_info::font_info_topic(tab, false)), "tab {tab}");
-        assert!(has(HandbookGuide::Lite, font_info::font_info_topic(tab, true)), "lite tab {tab}");
+        assert!(
+            has(HandbookGuide::Runes, font_info::font_info_topic(tab, false)),
+            "tab {tab}"
+        );
+        assert!(
+            has(HandbookGuide::Lite, font_info::font_info_topic(tab, true)),
+            "lite tab {tab}"
+        );
     }
     for title in [
         "Export a variable font",

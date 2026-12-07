@@ -134,12 +134,18 @@ mod tests {
         let before = font.clone();
         font.scale_to_units(2000.0);
         assert_eq!(font.units_per_em, 2000.0);
-        assert_eq!(font.masters[0].cap_height, before.masters[0].cap_height * 2.0);
+        assert_eq!(
+            font.masters[0].cap_height,
+            before.masters[0].cap_height * 2.0
+        );
         assert_eq!(font.kerning[0].value, before.kerning[0].value * 2.0);
         assert_eq!(font.custom_parameters[0].value, "1800");
         assert_eq!(font.custom_parameters[1].value, "400");
         let (old, new) = (&before.runes[a], &font.runes[a]);
-        assert_eq!((new.lsb_key.as_str(), new.width_key.as_str()), ("=H-40", "=H"));
+        assert_eq!(
+            (new.lsb_key.as_str(), new.width_key.as_str()),
+            ("=H-40", "=H")
+        );
         assert_eq!(new.layers[0].anchors[0].pos, P::new(600.0, 1400.0));
         assert_eq!(new.layers[0].width, old.layers[0].width * 2.0);
         for (old, new) in before.runes.iter().zip(&font.runes) {

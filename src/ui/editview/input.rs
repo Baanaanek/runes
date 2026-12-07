@@ -15,8 +15,8 @@ use crate::drawing::{
 use crate::edits::selection_box;
 use crate::i18n::t;
 use crate::model::{
-    Affine, Font, Guide, GuideAxis, Layer, Master, MetricField, Node, RPath, Shape,
-    VerticalMetric, P,
+    Affine, Font, Guide, GuideAxis, Layer, Master, MetricField, Node, RPath, Shape, VerticalMetric,
+    P,
 };
 use crate::render::ViewTransform;
 use crate::tr;
@@ -186,7 +186,11 @@ impl EditorState {
         if (tab.rune_id, tab.layer_id) != (pen.rune_id, pen.layer_id) {
             return None;
         }
-        match doc.layer(pen.rune_id, pen.layer_id)?.shapes.get(pen.shape)? {
+        match doc
+            .layer(pen.rune_id, pen.layer_id)?
+            .shapes
+            .get(pen.shape)?
+        {
             Shape::Path { path } if !path.closed && !path.nodes.is_empty() => {
                 Some((pen.shape, path))
             }
@@ -259,8 +263,16 @@ impl Scene<'_> {
 pub(super) fn box_grips((min, max): (P, P)) -> Vec<P> {
     let middle = min.lerp(max, 0.5);
     let flat = (max.x - min.x < 1e-6, max.y - min.y < 1e-6);
-    let xs = if flat.0 { vec![middle.x] } else { vec![min.x, middle.x, max.x] };
-    let ys = if flat.1 { vec![middle.y] } else { vec![min.y, middle.y, max.y] };
+    let xs = if flat.0 {
+        vec![middle.x]
+    } else {
+        vec![min.x, middle.x, max.x]
+    };
+    let ys = if flat.1 {
+        vec![middle.y]
+    } else {
+        vec![min.y, middle.y, max.y]
+    };
     let mut grips = Vec::new();
     for y in ys {
         for x in &xs {
@@ -301,7 +313,8 @@ pub(super) fn handle_input(app: &mut RunesApp, ui: &mut Ui, response: &egui::Res
         if !response.contains_pointer() {
             return;
         }
-        let space = !ui.ctx().wants_keyboard_input() && ui.input(|input| input.key_down(Key::Space));
+        let space =
+            !ui.ctx().wants_keyboard_input() && ui.input(|input| input.key_down(Key::Space));
         let pressed = |button| ui.input(|input| input.pointer.button_pressed(button));
         if pressed(PointerButton::Secondary) {
             select_for_menu(app, &tab, &view, pointer.font);
@@ -392,7 +405,10 @@ fn keyboard(app: &mut RunesApp, ui: &mut Ui) {
     let (direction, modifiers) = ui.input(|input| {
         let mut direction = P::ZERO;
         for event in &input.events {
-            if let egui::Event::Key { key, pressed: true, .. } = event {
+            if let egui::Event::Key {
+                key, pressed: true, ..
+            } = event
+            {
                 let step = match key {
                     Key::ArrowLeft => P::new(-1.0, 0.0),
                     Key::ArrowRight => P::new(1.0, 0.0),
@@ -475,7 +491,11 @@ fn navigate(app: &mut RunesApp, ui: &mut Ui, response: &egui::Response, rect: Re
         return;
     }
     let (scroll, zoom, hover) = ui.input(|input| {
-        (input.smooth_scroll_delta, input.zoom_delta(), input.pointer.hover_pos())
+        (
+            input.smooth_scroll_delta,
+            input.zoom_delta(),
+            input.pointer.hover_pos(),
+        )
     });
     if zoom != 1.0 {
         if let Some(hover) = hover {
@@ -740,7 +760,11 @@ fn press(
                     doc.add_guide(tab.rune_id, tab.layer_id, guide)?
                 }
             };
-            let axis = doc.layer(tab.rune_id, tab.layer_id)?.guides.get(index)?.axis;
+            let axis = doc
+                .layer(tab.rune_id, tab.layer_id)?
+                .guides
+                .get(index)?
+                .axis;
             app.editor.current_mut()?.guide = Some(index);
             Some((Kind::Guide { index, axis }, created))
         }
@@ -842,7 +866,9 @@ fn press_select(
     let locks = metric_key_locks(scene.font, tab.rune_id);
     if let Some(edge) = hit_metric(&scene, pos, locks) {
         let value = match edge {
-            MetricEdge::Left => scene.font.metric_value(layer, scene.master, MetricField::Lsb),
+            MetricEdge::Left => scene
+                .font
+                .metric_value(layer, scene.master, MetricField::Lsb),
             MetricEdge::Right => layer.width,
         };
         let center = tab.center;
@@ -875,7 +901,12 @@ fn press_select(
                 }
             });
             app.editor.select(vec![from, to]);
-            return changed.then_some((Kind::Marquee { kept: vec![from, to] }, false));
+            return changed.then_some((
+                Kind::Marquee {
+                    kept: vec![from, to],
+                },
+                false,
+            ));
         }
         select_keys(app, tab, &[from, to], additive);
         return Some((Kind::Move { grabbed: None }, false));
@@ -898,7 +929,11 @@ fn press_select(
 /// unless it already belongs to the selection, so the context menu acts on
 /// what was clicked. Empty space keeps the selection.
 fn select_for_menu(app: &mut RunesApp, tab: &ViewTab, view: &ViewTransform, pos: P) {
-    let Some(layer) = app.doc.as_ref().and_then(|doc| doc.layer(tab.rune_id, tab.layer_id)) else {
+    let Some(layer) = app
+        .doc
+        .as_ref()
+        .and_then(|doc| doc.layer(tab.rune_id, tab.layer_id))
+    else {
         return;
     };
     if !layer.visible {
@@ -968,11 +1003,16 @@ fn double_click(app: &mut RunesApp, tab: &ViewTab, view: &ViewTransform, pos: P)
             return;
         }
         if let Some(doc) = app.doc.as_mut() {
-            doc.edit_layer_as(StepName::new("Node Type"), tab.rune_id, tab.layer_id, |layer| {
-                if let Some(Shape::Path { path }) = layer.shapes.get_mut(shape) {
-                    path.toggle_smooth(node);
-                }
-            });
+            doc.edit_layer_as(
+                StepName::new("Node Type"),
+                tab.rune_id,
+                tab.layer_id,
+                |layer| {
+                    if let Some(Shape::Path { path }) = layer.shapes.get_mut(shape) {
+                        path.toggle_smooth(node);
+                    }
+                },
+            );
         }
         app.editor.select(vec![(shape, node)]);
     } else if let Some(hit) = closest_on_outline(layer, pos, scene.units(OUTLINE_REACH)) {
@@ -982,8 +1022,9 @@ fn double_click(app: &mut RunesApp, tab: &ViewTab, view: &ViewTransform, pos: P)
         };
         let all = (0..nodes).map(|node| (hit.shape, node)).collect();
         app.editor.select(all);
-    } else if let Some(Shape::Component { component }) =
-        scene.component(pos).and_then(|shape| layer.shapes.get(shape))
+    } else if let Some(Shape::Component { component }) = scene
+        .component(pos)
+        .and_then(|shape| layer.shapes.get(shape))
     {
         if let Some(base) = doc.font.rune_by_name(&component.base).map(|rune| rune.id) {
             app.open_in_editor(base);
@@ -1003,17 +1044,19 @@ fn press_pen(
 ) -> Option<(Kind, bool)> {
     let doc = app.doc.as_ref()?;
     let layer = doc.layer(tab.rune_id, tab.layer_id)?;
-    let active = app
-        .editor
-        .open_pen_path(doc)
-        .map(|(shape, path)| (shape, path.nodes.len(), path.nodes[path.nodes.len() - 1].pos));
+    let active = app.editor.open_pen_path(doc).map(|(shape, path)| {
+        (
+            shape,
+            path.nodes.len(),
+            path.nodes[path.nodes.len() - 1].pos,
+        )
+    });
     let hit = hit_node(layer, view, pointer.font);
     let reach = OUTLINE_REACH / f64::from(view.scale.max(0.001));
     let outline = closest_on_outline(layer, pointer.font, reach);
     let open_end = |shape: usize, node: usize| match layer.shapes.get(shape) {
-        Some(Shape::Path { path }) => {
-            (!path.closed && (node == 0 || node + 1 == path.nodes.len())).then_some(path.nodes.len())
-        }
+        Some(Shape::Path { path }) => (!path.closed && (node == 0 || node + 1 == path.nodes.len()))
+            .then_some(path.nodes.len()),
         _ => None,
     };
     let pen = |shape| {
@@ -1052,20 +1095,28 @@ fn press_pen(
             if shape != other && open_end(other, node).is_some() =>
         {
             let target = if other < shape { shape - 1 } else { shape };
-            let changed = app.doc.as_mut()?.edit_layer(tab.rune_id, tab.layer_id, |layer| {
-                let Shape::Path { path: mut joined } = layer.shapes.remove(other) else {
-                    return;
-                };
-                if node != 0 {
-                    joined.reverse();
-                }
-                if let Some(Shape::Path { path }) = layer.shapes.get_mut(target) {
-                    path.nodes.append(&mut joined.nodes);
-                }
-            });
+            let changed = app
+                .doc
+                .as_mut()?
+                .edit_layer(tab.rune_id, tab.layer_id, |layer| {
+                    let Shape::Path { path: mut joined } = layer.shapes.remove(other) else {
+                        return;
+                    };
+                    if node != 0 {
+                        joined.reverse();
+                    }
+                    if let Some(Shape::Path { path }) = layer.shapes.get_mut(target) {
+                        path.nodes.append(&mut joined.nodes);
+                    }
+                });
             app.editor.pen_path = None;
             app.editor.select(vec![(target, count)]);
-            changed.then_some((Kind::Marquee { kept: vec![(target, count)] }, false))
+            changed.then_some((
+                Kind::Marquee {
+                    kept: vec![(target, count)],
+                },
+                false,
+            ))
         }
         // An open contour is continued at its end.
         (None, Some((shape, node))) if open_end(shape, node).is_some() => {
@@ -1106,12 +1157,17 @@ fn press_pen(
             let pos = pos.round_to(UNIT);
             let node = Node::corner(pos.x, pos.y);
             let (shape, index, changed) = match active {
-                Some((shape, count, _)) => {
-                    (shape, count, edit_path(app, tab, shape, |path| path.nodes.push(node)))
-                }
+                Some((shape, count, _)) => (
+                    shape,
+                    count,
+                    edit_path(app, tab, shape, |path| path.nodes.push(node)),
+                ),
                 None => {
                     let path = RPath::new(vec![node], false);
-                    let shape = app.doc.as_mut()?.add_path(tab.rune_id, tab.layer_id, path)?;
+                    let shape = app
+                        .doc
+                        .as_mut()?
+                        .add_path(tab.rune_id, tab.layer_id, path)?;
                     app.editor.pen_path = pen(shape);
                     (shape, 0, true)
                 }
@@ -1145,8 +1201,16 @@ fn constrain(vector: P) -> P {
     let along = direction.mul(vector.dot(direction));
     // Keep horizontal and vertical lines exactly on their coordinate.
     P::new(
-        if direction.x.abs() < 1e-9 { 0.0 } else { along.x },
-        if direction.y.abs() < 1e-9 { 0.0 } else { along.y },
+        if direction.x.abs() < 1e-9 {
+            0.0
+        } else {
+            along.x
+        },
+        if direction.y.abs() < 1e-9 {
+            0.0
+        } else {
+            along.y
+        },
     )
 }
 
@@ -1197,7 +1261,12 @@ fn follower_handles(
         // A handle pointing against the dragged one turns the other way
         // round, so its tip still moves in the same direction.
         let turn = if alignment(handle) < 0.0 { -turn } else { turn };
-        followers.push((shape, node, outgoing, handle.rotate(turn).mul(factor).round_to(UNIT)));
+        followers.push((
+            shape,
+            node,
+            outgoing,
+            handle.rotate(turn).mul(factor).round_to(UNIT),
+        ));
     }
     followers
 }
@@ -1236,7 +1305,10 @@ fn update(
             y: None,
         })
     };
-    let everything = app.editor.current().is_some_and(|tab| tab.selection.is_empty());
+    let everything = app
+        .editor
+        .current()
+        .is_some_and(|tab| tab.selection.is_empty());
     match drag.kind.clone() {
         Kind::Pan { center } => {
             let tab = app.editor.current_mut()?;
@@ -1356,7 +1428,11 @@ fn update(
                     }
                 }
             });
-            readout(format!("{:.0} · {:.1}°", handle.len(), handle.angle().to_degrees()))
+            readout(format!(
+                "{:.0} · {:.1}°",
+                handle.len(),
+                handle.angle().to_degrees()
+            ))
         }
         Kind::Pen {
             shape,
@@ -1386,7 +1462,11 @@ fn update(
                     path.set_handle(node, true, handle, HandleMode::Symmetric);
                 }
             });
-            readout(format!("{:.0} · {:.1}°", handle.len(), handle.angle().to_degrees()))
+            readout(format!(
+                "{:.0} · {:.1}°",
+                handle.len(),
+                handle.angle().to_degrees()
+            ))
         }
         Kind::Pencil => {
             let points = app.editor.pencil.as_mut()?;
@@ -1432,7 +1512,8 @@ fn update(
             let (x, y) = match grip {
                 Some(grip) => {
                     let span = grip.sub(origin);
-                    let ratio = |now: f64, span: f64| if span.abs() < 1e-6 { 1.0 } else { now / span };
+                    let ratio =
+                        |now: f64, span: f64| if span.abs() < 1e-6 { 1.0 } else { now / span };
                     let now = span.add(pos.sub(drag.start));
                     let (x, y) = (ratio(now.x, span.x), ratio(now.y, span.y));
                     match (modifiers.shift, span.x.abs() < 1e-6, span.y.abs() < 1e-6) {
@@ -1440,7 +1521,11 @@ fn update(
                         (true, false, true) => (x, x),
                         (true, true, false) => (y, y),
                         (true, ..) => {
-                            let factor = if (x - 1.0).abs() > (y - 1.0).abs() { x } else { y };
+                            let factor = if (x - 1.0).abs() > (y - 1.0).abs() {
+                                x
+                            } else {
+                                y
+                            };
                             (factor, factor)
                         }
                     }
@@ -1564,10 +1649,13 @@ fn finish(app: &mut RunesApp, drag: Drag, view: &ViewTransform) {
                 }
                 let count = path.nodes.len();
                 let shape = named(app, DRAW_PATH, |app| {
-                    app.doc.as_mut()?.add_path(drag.rune_id, drag.layer_id, path)
+                    app.doc
+                        .as_mut()?
+                        .add_path(drag.rune_id, drag.layer_id, path)
                 });
                 if let Some(shape) = shape {
-                    app.editor.select((0..count).map(|node| (shape, node)).collect());
+                    app.editor
+                        .select((0..count).map(|node| (shape, node)).collect());
                 }
             }
             return;
@@ -1582,8 +1670,12 @@ fn finish(app: &mut RunesApp, drag: Drag, view: &ViewTransform) {
                 .map(|layer| layer.full_selection());
             if let Some(selection) = drawn {
                 app.editor.tool = Tool::Select;
-                app.editor
-                    .select(selection.into_iter().filter(|key| key.0 == shapes).collect());
+                app.editor.select(
+                    selection
+                        .into_iter()
+                        .filter(|key| key.0 == shapes)
+                        .collect(),
+                );
             }
         }
         _ => {}
@@ -1609,7 +1701,10 @@ impl SnapLines {
     fn new(layer: &Layer, master: &Master, moving: &[(usize, usize)]) -> Self {
         let mut lines = Self {
             x: vec![0.0, layer.width],
-            y: VerticalMetric::ALL.iter().map(|metric| metric.value(master)).collect(),
+            y: VerticalMetric::ALL
+                .iter()
+                .map(|metric| metric.value(master))
+                .collect(),
         };
         lines.y.push(0.0);
         for guide in &layer.guides {
@@ -1668,7 +1763,11 @@ fn primitive_box(start: P, end: P, modifiers: Modifiers) -> (P, P) {
         let side = size.x.abs().max(size.y.abs());
         size = P::new(side.copysign(size.x), side.copysign(size.y));
     }
-    let opposite = if modifiers.alt { start.sub(size) } else { start };
+    let opposite = if modifiers.alt {
+        start.sub(size)
+    } else {
+        start
+    };
     let end = start.add(size);
     (
         P::new(opposite.x.min(end.x), opposite.y.min(end.y)),
@@ -1711,7 +1810,11 @@ mod tests {
         assert_eq!((min, max), (P::new(50.0, 80.0), P::new(150.0, 120.0)));
         let ellipse = primitive(Tool::Ellipse, P::ZERO, P::new(100.0, 50.0));
         assert_eq!(ellipse.bbox(), Some((P::ZERO, P::new(100.0, 50.0))));
-        assert_eq!(ellipse.nodes[0].hin, P::new(28.0, 0.0), "handles are on the grid");
+        assert_eq!(
+            ellipse.nodes[0].hin,
+            P::new(28.0, 0.0),
+            "handles are on the grid"
+        );
         assert!(ellipse.signed_area() > 0.0);
     }
 
@@ -1726,7 +1829,10 @@ mod tests {
         }
         let handle = hit_handle(&layer, &view, P::new(40.0, 0.0), &[(0, 0)]);
         assert_eq!(handle, Some((0, 0, true)));
-        assert_eq!(hit_handle(&layer, &view, P::new(40.0, 0.0), &[(0, 1)]), None);
+        assert_eq!(
+            hit_handle(&layer, &view, P::new(40.0, 0.0), &[(0, 1)]),
+            None
+        );
         // A copy lying exactly on its original is the one under the pointer.
         let copy = layer.shapes[0].clone();
         layer.shapes.push(copy);

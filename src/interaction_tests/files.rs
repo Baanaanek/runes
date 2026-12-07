@@ -14,7 +14,10 @@ fn dropped_and_passed_files_open_like_any_other() {
     ui.app.open_path(ttf.clone());
     assert_eq!(font(&ui).family_name, "Dropped");
     let doc = ui.app.doc.as_ref().unwrap();
-    assert!(doc.path.is_none() && doc.dirty, "saving must not overwrite the font");
+    assert!(
+        doc.path.is_none() && doc.dirty,
+        "saving must not overwrite the font"
+    );
     let _ = std::fs::remove_file(&ttf);
 }
 
@@ -117,7 +120,8 @@ fn project_file_roundtrip_through_the_app_restores_complete_state() {
         .unwrap()
         .width_key = "=H+20".to_string();
     font.kerning.clear();
-    font.kerning.push(crate::model::KerningPair::glyph("A", "V", -70.0));
+    font.kerning
+        .push(crate::model::KerningPair::glyph("A", "V", -70.0));
 
     font.sync_sidebearings();
     let path = sample_path("app-complete.runes");
@@ -137,7 +141,10 @@ fn project_file_roundtrip_through_the_app_restores_complete_state() {
     assert_eq!(reopened.active_master, bold);
     assert_eq!(reopened.path.as_deref(), Some(path.as_path()));
     assert!(!reopened.dirty);
-    assert_eq!(reopened.font.rune_by_name("A").unwrap().tags, vec!["app-roundtrip"]);
+    assert_eq!(
+        reopened.font.rune_by_name("A").unwrap().tags,
+        vec!["app-roundtrip"]
+    );
     assert_eq!(reopened.font.kerning.len(), 1);
     let _ = std::fs::remove_file(path);
 }
@@ -145,7 +152,12 @@ fn project_file_roundtrip_through_the_app_restores_complete_state() {
 const UNSAVED_NOTE: &str = "unsaved work";
 
 fn note(ui: &Ui) -> &str {
-    &ui.app.doc.as_ref().expect("the document is still open").font.note
+    &ui.app
+        .doc
+        .as_ref()
+        .expect("the document is still open")
+        .font
+        .note
 }
 
 fn a_new_empty_document_opens(ui: &Ui) {
@@ -181,8 +193,18 @@ fn push_action(ui: &mut Ui, action: Action) {
 fn commands_that_drop_unsaved_work_ask_first() {
     type Trigger = fn(&mut Ui);
     let commands: [(&str, Trigger, &str, Option<fn(&Ui)>); 7] = [
-        ("Ctrl+N", |ui| ui.key(Key::N, command()), "NewAscii", Some(a_new_empty_document_opens)),
-        ("Ctrl+Shift+W", |ui| ui.key(Key::W, command_shift()), "CloseDocument", Some(the_document_is_closed)),
+        (
+            "Ctrl+N",
+            |ui| ui.key(Key::N, command()),
+            "NewAscii",
+            Some(a_new_empty_document_opens),
+        ),
+        (
+            "Ctrl+Shift+W",
+            |ui| ui.key(Key::W, command_shift()),
+            "CloseDocument",
+            Some(the_document_is_closed),
+        ),
         (
             "New from Rune Sets",
             |ui| push_action(ui, Action::NewFromSets),
@@ -199,9 +221,24 @@ fn commands_that_drop_unsaved_work_ask_first() {
             "NewFromSets",
             None,
         ),
-        ("Import OpenType", |ui| push_action(ui, Action::ImportOpenType), "ImportOpenType", None),
-        ("Import UFO", |ui| push_action(ui, Action::ImportUfo), "ImportUfo", None),
-        ("Import Glyphs", |ui| push_action(ui, Action::ImportGlyphs), "ImportGlyphs", None),
+        (
+            "Import OpenType",
+            |ui| push_action(ui, Action::ImportOpenType),
+            "ImportOpenType",
+            None,
+        ),
+        (
+            "Import UFO",
+            |ui| push_action(ui, Action::ImportUfo),
+            "ImportUfo",
+            None,
+        ),
+        (
+            "Import Glyphs",
+            |ui| push_action(ui, Action::ImportGlyphs),
+            "ImportGlyphs",
+            None,
+        ),
     ];
     for (name, trigger, pending, discarded) in commands {
         // Cancel for every command; Discard where its outcome stays in Runes
@@ -222,7 +259,11 @@ fn commands_that_drop_unsaved_work_ask_first() {
                 format!("Some({pending})"),
                 "{name} waits"
             );
-            assert_eq!(note(&ui), UNSAVED_NOTE, "{name} keeps the document until a decision");
+            assert_eq!(
+                note(&ui),
+                UNSAVED_NOTE,
+                "{name} keeps the document until a decision"
+            );
             match choice {
                 Some(outcome) => {
                     ui.click("Verwerfen");
@@ -383,14 +424,7 @@ fn bundled_example_opens_saves_reloads_and_keeps_contours_selectable() {
 fn invalid_runes_file_keeps_the_document_and_old_files_still_migrate() {
     let mut ui = Ui::new();
     ui.open_demo();
-    let family = ui
-        .app
-        .doc
-        .as_ref()
-        .unwrap()
-        .font
-        .family_name
-        .clone();
+    let family = ui.app.doc.as_ref().unwrap().font.family_name.clone();
 
     let corrupt = sample_path("corrupt.runes");
     std::fs::write(&corrupt, "{\"format_version\":3,\"font\":").unwrap();
@@ -445,13 +479,13 @@ fn file_open_errors_keep_the_document_and_explain_each_case() {
 
     let missing = sample_path("missing-open.runes");
     let damaged = sample_path("damaged-open.runes");
-    std::fs::write(&damaged, "{\"format\":\"runes-document\",\"format_version\":4").unwrap();
-    let wrong = sample_path("wrong-open.runes");
     std::fs::write(
-        &wrong,
-        "{\"format\":\"not-runes\",\"format_version\":4}",
+        &damaged,
+        "{\"format\":\"runes-document\",\"format_version\":4",
     )
     .unwrap();
+    let wrong = sample_path("wrong-open.runes");
+    std::fs::write(&wrong, "{\"format\":\"not-runes\",\"format_version\":4}").unwrap();
     let future = sample_path("future-open.runes");
     std::fs::write(
         &future,
@@ -471,7 +505,10 @@ fn file_open_errors_keep_the_document_and_explain_each_case() {
         };
         // Each case has its own explanation, and the dialog shows it.
         let message = error.message();
-        assert!(messages.insert(message.clone()), "{message:?} is shared by two cases");
+        assert!(
+            messages.insert(message.clone()),
+            "{message:?} is shared by two cases"
+        );
         assert!(
             ui.texts().iter().any(|text| text.text == message),
             "the dialog shows {message:?}"
@@ -542,10 +579,7 @@ fn file_menu_save_uses_the_existing_path_and_asks_before_replacing_edits() {
         "the current project is still open"
     );
     ui.click("Verwerfen");
-    assert_eq!(
-        ui.app.doc.as_ref().unwrap().font.family_name,
-        "Replacement"
-    );
+    assert_eq!(ui.app.doc.as_ref().unwrap().font.family_name, "Replacement");
     assert_eq!(
         ui.app.doc.as_ref().unwrap().path.as_deref(),
         Some(replacement.as_path())

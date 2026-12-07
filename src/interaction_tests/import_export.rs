@@ -7,7 +7,12 @@ use super::*;
 fn release_audit_full_journey_survives_restart_and_exports() {
     use ttf_parser::Face;
 
-    fn collect_diffs(a: &serde_json::Value, b: &serde_json::Value, path: &str, out: &mut Vec<String>) {
+    fn collect_diffs(
+        a: &serde_json::Value,
+        b: &serde_json::Value,
+        path: &str,
+        out: &mut Vec<String>,
+    ) {
         if out.len() >= 6 || a == b {
             return;
         }
@@ -110,7 +115,10 @@ fn release_audit_full_journey_survives_restart_and_exports() {
     assert_eq!(reopened.path.as_deref(), Some(project.as_path()));
     assert!(!reopened.dirty);
     assert!(second.app.editor.tabs.is_empty(), "stale tabs were cleared");
-    assert!(second.app.font_view.selected.is_empty(), "old selection was cleared");
+    assert!(
+        second.app.font_view.selected.is_empty(),
+        "old selection was cleared"
+    );
 
     second.open_edit("period");
     assert!((second.node_pos(0, 0).x - edited.x).abs() < 1e-9);
@@ -146,7 +154,10 @@ fn release_audit_full_journey_survives_restart_and_exports() {
         width.round(),
         "exported advance matches the restored layer width"
     );
-    assert!(!second.app.doc.as_ref().unwrap().dirty, "export is read-only");
+    assert!(
+        !second.app.doc.as_ref().unwrap().dirty,
+        "export is read-only"
+    );
 
     let _ = std::fs::remove_file(project);
     let _ = std::fs::remove_file(exported);
@@ -161,12 +172,36 @@ fn open_type_export_dialog_writes_a_static_ttf_and_document_roundtrips() {
     ui.click("fontinfo.tab.exports");
     ui.click("fontinfo.export.metadata");
     ui.click(crate::i18n::t("Done"));
-    assert!(!ui.app.doc.as_ref().unwrap().font.export_settings.include_metadata);
+    assert!(
+        !ui.app
+            .doc
+            .as_ref()
+            .unwrap()
+            .font
+            .export_settings
+            .include_metadata
+    );
 
     ui.key(Key::Z, command());
-    assert!(ui.app.doc.as_ref().unwrap().font.export_settings.include_metadata);
+    assert!(
+        ui.app
+            .doc
+            .as_ref()
+            .unwrap()
+            .font
+            .export_settings
+            .include_metadata
+    );
     ui.key(Key::Z, command_shift());
-    assert!(!ui.app.doc.as_ref().unwrap().font.export_settings.include_metadata);
+    assert!(
+        !ui.app
+            .doc
+            .as_ref()
+            .unwrap()
+            .font
+            .export_settings
+            .include_metadata
+    );
 
     let document_path = sample_path("open-type-export.runes");
     ui.app.dialogs.set_save(&document_path);
@@ -175,7 +210,15 @@ fn open_type_export_dialog_writes_a_static_ttf_and_document_roundtrips() {
     ui.app.open_path(document_path.clone());
     ui.frame();
     assert!(!ui.app.doc.as_ref().unwrap().dirty);
-    assert!(!ui.app.doc.as_ref().unwrap().font.export_settings.include_metadata);
+    assert!(
+        !ui.app
+            .doc
+            .as_ref()
+            .unwrap()
+            .font
+            .export_settings
+            .include_metadata
+    );
 
     ui.app.actions.push(Action::ExportFont);
     ui.frame();
@@ -229,19 +272,20 @@ fn cff_export_and_open_type_import_work_through_the_real_dialogs() {
     let doc = ui.app.doc.as_ref().expect("imported document");
     assert!(doc.dirty, "an imported font is unsaved");
     assert!(doc.font.rune_by_name("A").is_some());
-    assert!(ui
-        .app
-        .doc
-        .as_ref()
-        .unwrap()
-        .font
-        .rune_by_name("A")
-        .unwrap()
-        .master_layer(0)
-        .unwrap()
-        .shapes
-        .len()
-        > 0);
+    assert!(
+        ui.app
+            .doc
+            .as_ref()
+            .unwrap()
+            .font
+            .rune_by_name("A")
+            .unwrap()
+            .master_layer(0)
+            .unwrap()
+            .shapes
+            .len()
+            > 0
+    );
     let _ = std::fs::remove_file(&otf_path);
 }
 
@@ -295,7 +339,12 @@ glyphs = (
     assert!(doc.path.is_none(), "saving must not overwrite the source");
     assert_eq!(doc.font.family_name, "Moved \"Over\"");
     assert_eq!(doc.font.masters.len(), 2);
-    let names: Vec<&str> = doc.font.runes.iter().map(|rune| rune.name.as_str()).collect();
+    let names: Vec<&str> = doc
+        .font
+        .runes
+        .iter()
+        .map(|rune| rune.name.as_str())
+        .collect();
     assert_eq!(names, ["H", "Hbar"]);
     let h = doc.font.rune_by_name("H").unwrap();
     assert_eq!(h.unicode, Some(0x48));
@@ -305,8 +354,15 @@ glyphs = (
     // A broken source leaves the open document alone and says why.
     std::fs::write(&path, "{ familyName = ;").unwrap();
     ui.app.open_path(path.clone());
-    assert_eq!(ui.app.doc.as_ref().unwrap().font.family_name, "Moved \"Over\"");
-    assert!(ui.app.toast.as_ref().is_some_and(|(text, _)| text.contains("Zeile 1")));
+    assert_eq!(
+        ui.app.doc.as_ref().unwrap().font.family_name,
+        "Moved \"Over\""
+    );
+    assert!(ui
+        .app
+        .toast
+        .as_ref()
+        .is_some_and(|(text, _)| text.contains("Zeile 1")));
     let _ = std::fs::remove_file(&path);
 }
 
@@ -335,8 +391,9 @@ fn runes_document_roundtrips_after_cff_and_ufo_exports() {
 
     let expected_font = ui.app.doc.as_ref().unwrap().font.clone();
     let dirty_before = ui.app.doc.as_ref().unwrap().dirty;
-    let expected =
-        DocumentFile::wrap(expected_font.clone()).to_json().expect("serialize before export");
+    let expected = DocumentFile::wrap(expected_font.clone())
+        .to_json()
+        .expect("serialize before export");
 
     let otf = sample_path("after-exports.otf");
     ui.app.actions.push(Action::ExportFont);
@@ -485,17 +542,24 @@ fn variable_export_dialog_writes_fvar_gvar_and_document_roundtrips() {
         );
     }
     let mut face = ttf_parser::Face::parse(&bytes, 0).expect("variable font parses");
-    let axes: Vec<String> =
-        face.variation_axes().into_iter().map(|axis| axis.tag.to_string()).collect();
+    let axes: Vec<String> = face
+        .variation_axes()
+        .into_iter()
+        .map(|axis| axis.tag.to_string())
+        .collect();
     assert_eq!(axes, ["wght", "wdth", "CSTM"]);
     let glyph = face.glyph_index('A').expect("A mapping");
     let regular = face.glyph_hor_advance(glyph).unwrap();
     let outline = face.glyph_bounding_box(glyph).unwrap();
     for (tag, value) in [(b"wght", 700.0), (b"wdth", 125.0), (b"CSTM", 1.0)] {
-        face.set_variation(ttf_parser::Tag::from_bytes(tag), value).unwrap();
+        face.set_variation(ttf_parser::Tag::from_bytes(tag), value)
+            .unwrap();
     }
     assert_eq!(face.glyph_hor_advance(glyph), Some(regular + 40));
-    assert_eq!(face.glyph_bounding_box(glyph).unwrap().x_min, outline.x_min + 110);
+    assert_eq!(
+        face.glyph_bounding_box(glyph).unwrap().x_min,
+        outline.x_min + 110
+    );
     assert!(!ui.app.doc.as_ref().unwrap().dirty, "export is read-only");
 
     let reopened = Document::open(&document_path).expect("reopen variable document");

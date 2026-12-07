@@ -35,7 +35,10 @@ impl Value {
     }
 
     fn write(&self, format: u16, out: &mut Vec<u8>) {
-        for (bit, value) in [self.x, self.y, self.advance, self.advance_y].into_iter().enumerate() {
+        for (bit, value) in [self.x, self.y, self.advance, self.advance_y]
+            .into_iter()
+            .enumerate()
+        {
             if format & (1 << bit) != 0 {
                 out.i16(value);
             }
@@ -56,7 +59,10 @@ impl Anchor {
     fn build(&self) -> Result<Vec<u8>, String> {
         let mut out = Table::default();
         let varies = self.vary_x.is_some() || self.vary_y.is_some();
-        out.bytes.u16(if varies { 3 } else { 1 }).i16(self.x).i16(self.y);
+        out.bytes
+            .u16(if varies { 3 } else { 1 })
+            .i16(self.x)
+            .i16(self.y);
         if varies {
             for index in [self.vary_x, self.vary_y] {
                 match index {
@@ -201,7 +207,11 @@ impl Layout {
     }
 
     /// `mark_sets` collects the glyph sets that end up in `GDEF`.
-    pub fn build(&self, substitution: bool, mark_sets: &mut Vec<Glyphs>) -> Result<Vec<u8>, String> {
+    pub fn build(
+        &self,
+        substitution: bool,
+        mark_sets: &mut Vec<Glyphs>,
+    ) -> Result<Vec<u8>, String> {
         let (features, scripts) = self.feature_indices();
         let mut feature_list = Table::default();
         feature_list.bytes.u16(small(features.len())?);
@@ -219,8 +229,10 @@ impl Layout {
                     table.bytes.u16(0);
                 }
             }
-            let others: Vec<_> =
-                languages.iter().filter(|(tag, _)| **tag != DEFAULT_LANGUAGE).collect();
+            let others: Vec<_> = languages
+                .iter()
+                .filter(|(tag, _)| **tag != DEFAULT_LANGUAGE)
+                .collect();
             table.bytes.u16(small(others.len())?);
             for (language, indices) in others {
                 table.bytes.raw(language);
@@ -258,13 +270,15 @@ impl Layout {
     /// not mention a feature inherit it from their script, and scripts inherit
     /// from the default, so no text loses its kerning by naming its language.
     #[allow(clippy::type_complexity)]
-    fn feature_indices(
-        &self,
-    ) -> (Vec<Feature>, BTreeMap<[u8; 4], BTreeMap<[u8; 4], Vec<u16>>>) {
+    fn feature_indices(&self) -> (Vec<Feature>, BTreeMap<[u8; 4], BTreeMap<[u8; 4], Vec<u16>>>) {
         let conditional = self.conditional.as_ref().map(|conditional| conditional.tag);
         let mut systems = self.systems.clone();
         // Every script needs an entry for text without a language.
-        for (script, _) in self.systems.keys().chain([&(DEFAULT_SCRIPT, DEFAULT_LANGUAGE)]) {
+        for (script, _) in self
+            .systems
+            .keys()
+            .chain([&(DEFAULT_SCRIPT, DEFAULT_LANGUAGE)])
+        {
             systems.entry((*script, DEFAULT_LANGUAGE)).or_default();
         }
         let complete: Systems = systems
@@ -307,7 +321,10 @@ impl Layout {
                 .filter(|(_, feature)| used.get(&feature.tag) == Some(&feature.lookups))
                 .map(|(index, _)| index as u16)
                 .collect();
-            scripts.entry(*script).or_default().insert(*language, indices);
+            scripts
+                .entry(*script)
+                .or_default()
+                .insert(*language, indices);
         }
         (features, scripts)
     }
@@ -415,7 +432,10 @@ fn language_system(indices: &[u16]) -> Result<Vec<u8>, String> {
 }
 
 fn feature_variations(conditional: &Conditional, features: &[Feature]) -> Result<Vec<u8>, String> {
-    let Some(feature) = features.iter().position(|feature| feature.tag == conditional.tag) else {
+    let Some(feature) = features
+        .iter()
+        .position(|feature| feature.tag == conditional.tag)
+    else {
         return Ok(Vec::new());
     };
     let mut out = Vec::new();
@@ -567,7 +587,11 @@ fn split<T: Clone>(
     }
     let half = map.len() / 2;
     let part = |skip: usize, take: usize| -> BTreeMap<u16, T> {
-        map.iter().skip(skip).take(take).map(|(key, value)| (*key, value.clone())).collect()
+        map.iter()
+            .skip(skip)
+            .take(take)
+            .map(|(key, value)| (*key, value.clone()))
+            .collect()
     };
     let mut tables = split(&part(0, half), least, build)?;
     tables.extend(split(&part(half, map.len()), least, build)?);
@@ -576,7 +600,10 @@ fn split<T: Clone>(
 
 fn single(map: &BTreeMap<u16, u16>) -> Result<Vec<u8>, String> {
     let mut out = Table::default();
-    let deltas: BTreeSet<u16> = map.iter().map(|(from, to)| to.wrapping_sub(*from)).collect();
+    let deltas: BTreeSet<u16> = map
+        .iter()
+        .map(|(from, to)| to.wrapping_sub(*from))
+        .collect();
     if deltas.len() == 1 {
         out.bytes.u16(1);
         out.link(coverage(map.keys()));
@@ -613,7 +640,9 @@ fn sequences(map: &BTreeMap<u16, Vec<u16>>) -> Result<Vec<u8>, String> {
 fn ligatures(map: &BTreeMap<Vec<u16>, u16>) -> Result<Vec<Vec<u8>>, String> {
     let mut sets: BTreeMap<u16, Vec<(Vec<u16>, u16)>> = BTreeMap::new();
     for (glyphs, ligature) in map {
-        sets.entry(glyphs[0]).or_default().push((glyphs.clone(), *ligature));
+        sets.entry(glyphs[0])
+            .or_default()
+            .push((glyphs.clone(), *ligature));
     }
     for set in sets.values_mut() {
         // The first match wins, so `f f i` has to come before `f f`.
@@ -662,14 +691,20 @@ fn context(rule: &Context) -> Result<Vec<u8>, String> {
 }
 
 fn position(map: &BTreeMap<u16, Value>) -> Result<Vec<u8>, String> {
-    let format = map.values().fold(0, |format, value| format | value.format());
+    let format = map
+        .values()
+        .fold(0, |format, value| format | value.format());
     let mut out = Table::default();
     let equal = map.values().all(|value| Some(value) == map.values().next());
     out.bytes.u16(if equal { 1 } else { 2 });
     out.link(coverage(map.keys()));
     out.bytes.u16(format);
     if equal {
-        map.values().next().copied().unwrap_or_default().write(format, &mut out.bytes);
+        map.values()
+            .next()
+            .copied()
+            .unwrap_or_default()
+            .write(format, &mut out.bytes);
     } else {
         out.bytes.u16(small(map.len())?);
         for value in map.values() {
@@ -679,9 +714,7 @@ fn position(map: &BTreeMap<u16, Value>) -> Result<Vec<u8>, String> {
     out.finish()
 }
 
-fn glyph_pairs(
-    pairs: &BTreeMap<(u16, u16), (Value, Value)>,
-) -> Result<Vec<Vec<u8>>, String> {
+fn glyph_pairs(pairs: &BTreeMap<(u16, u16), (Value, Value)>) -> Result<Vec<Vec<u8>>, String> {
     if pairs.is_empty() {
         return Ok(Vec::new());
     }
@@ -740,7 +773,9 @@ fn class_pairs(classes: &ClassPairs) -> Result<Vec<Vec<u8>>, String> {
         rights.push(unfilled);
     }
     let all = || classes.pairs.iter();
-    let first = all().fold(classes.fill.format(), |format, (.., value, _)| format | value.format());
+    let first = all().fold(classes.fill.format(), |format, (.., value, _)| {
+        format | value.format()
+    });
     let second = all().fold(0, |format, (.., value)| format | value.format());
     let first = if first | second == 0 { 4 } else { first };
     let size = 2 * (first.count_ones() + second.count_ones()) as usize;
@@ -779,7 +814,9 @@ fn class_pairs(classes: &ClassPairs) -> Result<Vec<Vec<u8>>, String> {
                 .collect();
             out.link(class_definition(&first_classes));
             out.link(second_definition.clone());
-            out.bytes.u16(small(lefts.len())?).u16(small(rights.len() + 1)?);
+            out.bytes
+                .u16(small(lefts.len())?)
+                .u16(small(rights.len() + 1)?);
             for left in 0..lefts.len() {
                 for right in 0..=rights.len() {
                     // Class 0 holds every glyph no class names.
@@ -800,9 +837,7 @@ fn class_pairs(classes: &ClassPairs) -> Result<Vec<Vec<u8>>, String> {
         .collect()
 }
 
-fn cursive(
-    map: &BTreeMap<u16, (Option<Anchor>, Option<Anchor>)>,
-) -> Result<Vec<u8>, String> {
+fn cursive(map: &BTreeMap<u16, (Option<Anchor>, Option<Anchor>)>) -> Result<Vec<u8>, String> {
     let mut out = Table::default();
     out.bytes.u16(1);
     out.link(coverage(map.keys()));
@@ -911,7 +946,12 @@ pub fn gdef(
     }
     let definition = class_definition(classes);
     let header = 12 + if minor >= 2 { 2 } else { 0 } + if minor >= 3 { 4 } else { 0 };
-    out.u16(1).u16(minor).u16(small(header)?).u16(0).u16(0).u16(0);
+    out.u16(1)
+        .u16(minor)
+        .u16(small(header)?)
+        .u16(0)
+        .u16(0)
+        .u16(0);
     let after = header + definition.len();
     if minor >= 2 {
         out.u16(if sets.is_empty() { 0 } else { small(after)? });
@@ -952,7 +992,12 @@ mod tests {
     fn large_tables_use_extension_lookups() {
         let pairs = (0..200u16)
             .flat_map(|left| (0..200u16).map(move |right| (left, right)))
-            .map(|key| (key, (Value::advance((key.0 + key.1) as i16), Value::default())))
+            .map(|key| {
+                (
+                    key,
+                    (Value::advance((key.0 + key.1) as i16), Value::default()),
+                )
+            })
             .collect();
         let mut layout = Layout::default();
         layout.lookups.push(Lookup::new(Rules::Pair {
@@ -967,7 +1012,10 @@ mod tests {
         let table = layout.build(false, &mut Vec::new()).unwrap();
         let lookup_list = usize::from(u16::from_be_bytes([table[8], table[9]]));
         let lookup = lookup_list
-            + usize::from(u16::from_be_bytes([table[lookup_list + 2], table[lookup_list + 3]]));
+            + usize::from(u16::from_be_bytes([
+                table[lookup_list + 2],
+                table[lookup_list + 3],
+            ]));
         assert_eq!(table[lookup + 1], 9, "extension positioning");
         assert!(table[lookup + 5] > 1, "several subtables");
     }

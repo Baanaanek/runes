@@ -47,11 +47,7 @@ fn reverse_direction_swaps_open_endpoints_without_moving_curves() {
     let mut path = RPath::new(
         vec![
             Node::curve(P::new(0.0, 0.0), P::ZERO, P::new(30.0, 0.0)),
-            Node::curve(
-                P::new(100.0, 0.0),
-                P::new(-20.0, 30.0),
-                P::new(20.0, 30.0),
-            ),
+            Node::curve(P::new(100.0, 0.0), P::new(-20.0, 30.0), P::new(20.0, 30.0)),
             Node::curve(P::new(200.0, 0.0), P::new(-30.0, 0.0), P::ZERO),
         ],
         false,
@@ -80,10 +76,7 @@ fn reverse_direction_needs_a_real_contour() {
     single.reverse_direction();
     assert_eq!(single, before);
 
-    let mut two_closed = RPath::new(
-        vec![Node::corner(0.0, 0.0), Node::corner(100.0, 0.0)],
-        true,
-    );
+    let mut two_closed = RPath::new(vec![Node::corner(0.0, 0.0), Node::corner(100.0, 0.0)], true);
     assert!(!two_closed.can_reverse_direction());
     let before = two_closed.clone();
     two_closed.reverse_direction();
@@ -371,8 +364,16 @@ fn kerning_resolves_exceptions_before_groups() {
     font.set_kerning_entry(KerningPair::glyph("T", "o", -60.0));
     font.set_kerning_entry(KerningPair::group_pair("Round", "Round", -40.0));
 
-    font.runes.iter_mut().find(|r| r.name == "T").unwrap().left_group = "Round".into();
-    font.runes.iter_mut().find(|r| r.name == "o").unwrap().right_group = "Round".into();
+    font.runes
+        .iter_mut()
+        .find(|r| r.name == "T")
+        .unwrap()
+        .left_group = "Round".into();
+    font.runes
+        .iter_mut()
+        .find(|r| r.name == "o")
+        .unwrap()
+        .right_group = "Round".into();
 
     assert_eq!(
         font.kerning_value("T", "o"),
@@ -444,11 +445,24 @@ fn default_kerning_fills_pairs_without_a_rule_but_not_marks_or_spaces() {
         rune.category = category;
         font.add_rune(rune);
     }
-    font.runes.iter_mut().find(|r| r.name == "blank").unwrap().layers[0].width = 0.0;
-    font.runes.iter_mut().find(|r| r.name == "o").unwrap().right_group = "Round".into();
+    font.runes
+        .iter_mut()
+        .find(|r| r.name == "blank")
+        .unwrap()
+        .layers[0]
+        .width = 0.0;
+    font.runes
+        .iter_mut()
+        .find(|r| r.name == "o")
+        .unwrap()
+        .right_group = "Round".into();
     font.set_kerning("T", "o", -60.0);
     font.set_kerning_entry(KerningPair::group_pair("Round", "Round", -40.0));
-    font.runes.iter_mut().find(|r| r.name == "A").unwrap().left_group = "Round".into();
+    font.runes
+        .iter_mut()
+        .find(|r| r.name == "A")
+        .unwrap()
+        .left_group = "Round".into();
 
     // Without a default nothing changes.
     assert_eq!(font.kerning_value("o", "T"), 0.0);
@@ -473,19 +487,24 @@ fn default_kerning_fills_pairs_without_a_rule_but_not_marks_or_spaces() {
     map.remove("default_kerning");
     let old: Font = serde_json::from_value(serde_json::Value::Object(map)).unwrap();
     assert_eq!(old.default_kerning, 0.0);
-    assert!(serde_json::to_value(&old).unwrap().get("default_kerning").is_none());
+    assert!(serde_json::to_value(&old)
+        .unwrap()
+        .get("default_kerning")
+        .is_none());
 }
 
 #[test]
 fn kerning_group_flags_are_optional_in_the_file() {
-    let old: KerningPair =
-        serde_json::from_str(r#"{"left":"A","right":"V","value":-80}"#).unwrap();
+    let old: KerningPair = serde_json::from_str(r#"{"left":"A","right":"V","value":-80}"#).unwrap();
     assert!(!old.left_is_group && !old.right_is_group);
     assert!(!old.is_group());
 
     let group = KerningPair::group_pair("Round", "Round", -40.0);
     let json = serde_json::to_value(&group).unwrap();
-    assert_eq!(json.get("leftIsGroup"), Some(&serde_json::Value::Bool(true)));
+    assert_eq!(
+        json.get("leftIsGroup"),
+        Some(&serde_json::Value::Bool(true))
+    );
     let loaded: KerningPair = serde_json::from_value(json).unwrap();
     assert_eq!(loaded, group);
 
@@ -505,9 +524,13 @@ fn vertical_metric_accessors_cover_all_master_fields_and_roundtrip() {
     }
     // Keys are stored and labels shown: each must name one metric.
     let keys: std::collections::HashSet<_> = VerticalMetric::ALL.iter().map(|m| m.key()).collect();
-    let labels: std::collections::HashSet<_> = VerticalMetric::ALL.iter().map(|m| m.label()).collect();
+    let labels: std::collections::HashSet<_> =
+        VerticalMetric::ALL.iter().map(|m| m.label()).collect();
     assert!(!keys.contains("") && !labels.contains(""));
-    assert_eq!((keys.len(), labels.len()), (VerticalMetric::ALL.len(), VerticalMetric::ALL.len()));
+    assert_eq!(
+        (keys.len(), labels.len()),
+        (VerticalMetric::ALL.len(), VerticalMetric::ALL.len())
+    );
     let loaded: Master = serde_json::from_value(serde_json::to_value(&master).unwrap()).unwrap();
     assert_eq!(loaded, master);
 }
@@ -659,9 +682,10 @@ fn master_management_adds_duplicates_removes_reorders_and_roundtrips() {
     assert_eq!(loaded.master_order.len(), 2);
     assert_eq!(loaded.masters[0].id, duplicate_id);
     assert_eq!(loaded.masters[0].name, "Regular copy");
-    assert!(loaded.runes.iter().all(|rune| {
-        rune.master_layer(0).is_some() && rune.master_layer(1).is_some()
-    }));
+    assert!(loaded
+        .runes
+        .iter()
+        .all(|rune| { rune.master_layer(0).is_some() && rune.master_layer(1).is_some() }));
 
     let mut single = Font::new("Single");
     assert!(!single.remove_master(0), "the last master stays");
@@ -677,7 +701,12 @@ fn interpolation_blends_geometry_metrics_anchors_and_roundtrips() {
         .unwrap()
         .width;
     let regular_ascender = font.masters[0].ascender;
-    let regular_x = match &font.rune_by_name("A").unwrap().master_layer(0).unwrap().shapes[0]
+    let regular_x = match &font
+        .rune_by_name("A")
+        .unwrap()
+        .master_layer(0)
+        .unwrap()
+        .shapes[0]
     {
         Shape::Path { path } => path.nodes[0].pos.x,
         Shape::Component { .. } => panic!("demo A starts with a path"),
@@ -777,10 +806,7 @@ fn interpolation_rejects_incompatible_layers_without_changing_the_font() {
     assert!(error.contains('A'), "error names the rune: {error}");
     assert_eq!(font.masters.len(), masters_before);
     assert_eq!(font.next_id, next_id_before);
-    assert_eq!(
-        font.rune_by_name("A").unwrap().layers.len(),
-        layers_before
-    );
+    assert_eq!(font.rune_by_name("A").unwrap().layers.len(), layers_before);
     assert!(font.interpolate_master(0, 0, 0.5, "Nope").is_err());
 }
 
@@ -824,7 +850,10 @@ fn variable_space_normalizes_axes_instances_and_roundtrips() {
     assert_eq!(loaded.instances, font.instances);
 
     assert!(font.remove_custom_axis(axis));
-    assert!(font.instances.iter().all(|instance| instance.axes.is_empty()));
+    assert!(font
+        .instances
+        .iter()
+        .all(|instance| instance.axes.is_empty()));
 
     let mut old: serde_json::Value = serde_json::from_str(&json).unwrap();
     old["format_version"] = serde_json::json!(1);
@@ -915,7 +944,10 @@ fn current_format_roundtrips_active_master_and_optional_container_fields() {
     let mut old: serde_json::Value = serde_json::from_str(&json).unwrap();
     old["format_version"] = serde_json::json!(3);
     old.as_object_mut().unwrap().remove("active_master");
-    assert_eq!(DocumentFile::parse(&old.to_string()).unwrap().active_master, 0);
+    assert_eq!(
+        DocumentFile::parse(&old.to_string()).unwrap().active_master,
+        0
+    );
 }
 
 #[test]
@@ -996,8 +1028,7 @@ fn lite_export_keeps_only_the_visible_lite_view() {
         value: "yes".to_string(),
     });
     font.add_instance();
-    font.kerning
-        .push(KerningPair::group_pair("A", "V", -40.0));
+    font.kerning.push(KerningPair::group_pair("A", "V", -40.0));
     let glyph_pair = KerningPair::glyph("A", "V", -70.0);
     font.kerning.push(glyph_pair.clone());
     let rune_id = font.rune_by_name("A").unwrap().id;
@@ -1190,7 +1221,10 @@ fn metric_keys_apply_offsets_and_follow_chains() {
         .unwrap()
         .width_key = "=I".into();
     let report = font.apply_metric_keys();
-    assert_eq!(report.changed, 1, "only H changes; A already resolves to 202");
+    assert_eq!(
+        report.changed, 1,
+        "only H changes; A already resolves to 202"
+    );
     assert_eq!(metric(&font, "H", MetricField::Width), 182.0);
     assert_eq!(metric(&font, "A", MetricField::Width), 202.0);
 }
@@ -1217,7 +1251,10 @@ fn metric_keys_apply_lsb_and_report_unknown_or_cyclic_keys() {
     let width = metric(&font, "A", MetricField::Width);
     let report = font.apply_metric_keys();
     assert_eq!(report.changed, 0);
-    assert_eq!(report.unresolved, 3, "cycle on A, cycle on H, bad syntax on A");
+    assert_eq!(
+        report.unresolved, 3,
+        "cycle on A, cycle on H, bad syntax on A"
+    );
     assert_eq!(metric(&font, "A", MetricField::Width), width);
     assert_eq!(metric(&font, "H", MetricField::Width), 580.0);
     assert_eq!(metric(&font, "A", MetricField::Lsb), 40.0);
@@ -1270,7 +1307,10 @@ fn changing_the_category_drops_a_stale_subcategory() {
     rune.category = Category::Mark;
     rune.sub_category = "Spacing".to_string();
     rune.set_category(Category::Mark);
-    assert_eq!(rune.sub_category, "Spacing", "same category keeps the value");
+    assert_eq!(
+        rune.sub_category, "Spacing",
+        "same category keeps the value"
+    );
     rune.set_category(Category::Letter);
     assert_eq!(rune.category, Category::Letter);
     assert!(rune.sub_category.is_empty());
@@ -1298,10 +1338,20 @@ fn plain_components_keep_the_exact_transform() {
     let parent = component_layer(Vec::new());
     let component = Component {
         base: "part".to_string(),
-        transform: Affine { a: 2.0, b: 0.0, c: 1.0, d: 1.0, tx: 7.0, ty: 9.0 },
+        transform: Affine {
+            a: 2.0,
+            b: 0.0,
+            c: 1.0,
+            d: 1.0,
+            tx: 7.0,
+            ty: 9.0,
+        },
         ..Component::default()
     };
-    assert_eq!(component.resolved_transform(&base, &parent), component.transform);
+    assert_eq!(
+        component.resolved_transform(&base, &parent),
+        component.transform
+    );
 }
 
 #[test]
@@ -1312,7 +1362,14 @@ fn cap_and_corner_components_keep_shape_and_anchor_position() {
         pos: anchor,
     }]);
     let parent = component_layer(Vec::new());
-    let transform = Affine { a: 2.0, b: 0.0, c: 1.0, d: 1.0, tx: 5.0, ty: 7.0 };
+    let transform = Affine {
+        a: 2.0,
+        b: 0.0,
+        c: 1.0,
+        d: 1.0,
+        tx: 5.0,
+        ty: 7.0,
+    };
     for semantic in [ComponentSemantic::Cap, ComponentSemantic::Corner] {
         let component = Component {
             base: "part".to_string(),
@@ -1388,11 +1445,25 @@ fn missing_anchor_and_degenerate_scale_stay_finite() {
         base: "part".to_string(),
         semantic: ComponentSemantic::Cap,
         anchor: "missing".to_string(),
-        transform: Affine { a: 0.0, b: 0.0, c: 0.0, d: 0.0, tx: 3.0, ty: 4.0 },
+        transform: Affine {
+            a: 0.0,
+            b: 0.0,
+            c: 0.0,
+            d: 0.0,
+            tx: 3.0,
+            ty: 4.0,
+        },
         ..Component::default()
     };
     let resolved = component.resolved_transform(&base, &parent);
-    for value in [resolved.a, resolved.b, resolved.c, resolved.d, resolved.tx, resolved.ty] {
+    for value in [
+        resolved.a,
+        resolved.b,
+        resolved.c,
+        resolved.d,
+        resolved.tx,
+        resolved.ty,
+    ] {
         assert!(value.is_finite());
     }
     let placed = resolved.apply(P::new(50.0, 50.0));
@@ -1409,16 +1480,26 @@ fn accent_font() -> Font {
         let id = font.take_id();
         let mut rune = Rune::new(id, name, None);
         let mut layer = Layer::new_master(font.take_id(), "Regular", 0, width);
-        layer.shapes.push(Shape::Path { path: RPath::rectangle(0.0, 0.0, width.max(100.0), 100.0) });
+        layer.shapes.push(Shape::Path {
+            path: RPath::rectangle(0.0, 0.0, width.max(100.0), 100.0),
+        });
         layer.anchors = anchors
             .iter()
-            .map(|(name, x, y)| Anchor { name: name.to_string(), pos: P::new(*x, *y) })
+            .map(|(name, x, y)| Anchor {
+                name: name.to_string(),
+                pos: P::new(*x, *y),
+            })
             .collect();
         rune.layers.push(layer);
         font.runes.push(rune);
     };
     add(&mut font, "A", 600.0, &[("top", 300.0, 700.0)]);
-    add(&mut font, "acutecomb", 0.0, &[("_top", 100.0, 500.0), ("top", 100.0, 800.0)]);
+    add(
+        &mut font,
+        "acutecomb",
+        0.0,
+        &[("_top", 100.0, 500.0), ("top", 100.0, 800.0)],
+    );
     add(&mut font, "gravecomb", 0.0, &[("_top", 50.0, 500.0)]);
     font
 }
@@ -1429,7 +1510,10 @@ fn composite(font: &mut Font, name: &str, parts: &[&str]) {
     let mut layer = Layer::new_master(font.take_id(), "Regular", 0, 0.0);
     for part in parts {
         layer.shapes.push(Shape::Component {
-            component: Component { automatic: true, ..Component::new(*part) },
+            component: Component {
+                automatic: true,
+                ..Component::new(*part)
+            },
         });
     }
     rune.layers.push(layer);
@@ -1442,7 +1526,9 @@ fn offsets(font: &Font, name: &str) -> Vec<(f64, f64)> {
         .shapes
         .iter()
         .filter_map(|shape| match shape {
-            Shape::Component { component } => Some((component.transform.tx, component.transform.ty)),
+            Shape::Component { component } => {
+                Some((component.transform.tx, component.transform.ty))
+            }
             _ => None,
         })
         .collect()
@@ -1455,7 +1541,13 @@ fn automatic_components_sit_on_the_anchors_and_follow_them() {
     assert!(font.align_components());
     // _top (100, 500) of the acute lands on top (300, 700) of the A.
     assert_eq!(offsets(&font, "Aacute"), [(0.0, 0.0), (200.0, 200.0)]);
-    let width = |font: &Font| font.rune_by_name("Aacute").unwrap().master_layer(0).unwrap().width;
+    let width = |font: &Font| {
+        font.rune_by_name("Aacute")
+            .unwrap()
+            .master_layer(0)
+            .unwrap()
+            .width
+    };
     assert_eq!(width(&font), 600.0);
     assert!(!font.align_components(), "aligned layers stay put");
 
@@ -1478,10 +1570,26 @@ fn stacked_accents_sit_on_each_other_and_composites_nest() {
     composite(&mut font, "Aacute", &["A", "acutecomb"]);
     composite(&mut font, "Aacute_grave", &["Aacute", "gravecomb"]);
     font.align_components();
-    assert_eq!(offsets(&font, "Aacutegrave"), [(0.0, 0.0), (200.0, 200.0), (250.0, 500.0)]);
+    assert_eq!(
+        offsets(&font, "Aacutegrave"),
+        [(0.0, 0.0), (200.0, 200.0), (250.0, 500.0)]
+    );
     assert_eq!(offsets(&font, "Aacute_grave"), [(0.0, 0.0), (250.0, 500.0)]);
-    let anchors = font.offered_anchors(font.rune_by_name("Aacute").unwrap().master_layer(0).unwrap(), 0);
-    assert_eq!(anchors.iter().find(|anchor| anchor.name == "top").unwrap().pos, P::new(300.0, 1000.0));
+    let anchors = font.offered_anchors(
+        font.rune_by_name("Aacute")
+            .unwrap()
+            .master_layer(0)
+            .unwrap(),
+        0,
+    );
+    assert_eq!(
+        anchors
+            .iter()
+            .find(|anchor| anchor.name == "top")
+            .unwrap()
+            .pos,
+        P::new(300.0, 1000.0)
+    );
 }
 
 #[test]
@@ -1528,7 +1636,10 @@ fn layer_notes_survive_json_and_old_files_have_none() {
     let loaded: Layer = serde_json::from_value(old).unwrap();
     assert!(loaded.note.is_empty());
     let plain = serde_json::to_value(Layer::new_master(1, "Regular", 0, 500.0)).unwrap();
-    assert!(plain.get("note").is_none(), "empty notes stay out of the file");
+    assert!(
+        plain.get("note").is_none(),
+        "empty notes stay out of the file"
+    );
 }
 
 /// Alternative names travel with the rune; documents from before the field
@@ -1552,8 +1663,21 @@ fn alternative_names_survive_json_and_old_files_have_none() {
 #[test]
 fn automatic_alignment_zones_follow_the_metrics() {
     let master = Master::regular(1);
-    let zones: Vec<(f64, f64)> = master.zones(1000.0).iter().map(|zone| (zone.position, zone.size)).collect();
-    assert_eq!(zones, [(-250.0, -16.0), (0.0, -16.0), (500.0, 16.0), (700.0, 16.0), (750.0, 16.0)]);
+    let zones: Vec<(f64, f64)> = master
+        .zones(1000.0)
+        .iter()
+        .map(|zone| (zone.position, zone.size))
+        .collect();
+    assert_eq!(
+        zones,
+        [
+            (-250.0, -16.0),
+            (0.0, -16.0),
+            (500.0, 16.0),
+            (700.0, 16.0),
+            (750.0, 16.0)
+        ]
+    );
     assert_eq!(Master::default_overshoot(2048.0), 33.0);
     let mut json = serde_json::to_value(&master).unwrap();
     assert!(json.get("alignmentZones").is_none());
@@ -1561,7 +1685,10 @@ fn automatic_alignment_zones_follow_the_metrics() {
     let loaded: Master = serde_json::from_value(json).unwrap();
     assert!(loaded.alignment_zones.is_empty());
     let mut set = master.clone();
-    set.alignment_zones = vec![AlignmentZone { position: 480.0, size: 12.0 }];
+    set.alignment_zones = vec![AlignmentZone {
+        position: 480.0,
+        size: 12.0,
+    }];
     let loaded: Master = serde_json::from_value(serde_json::to_value(&set).unwrap()).unwrap();
     assert_eq!(loaded.zones(1000.0), set.alignment_zones);
 }

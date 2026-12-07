@@ -104,9 +104,7 @@ pub fn rune_svg(font: &Font, rune: &Rune, master: usize) -> String {
                 "  <clipPath id=\"{id}\" clipPathUnits=\"userSpaceOnUse\">"
             ));
             if !mask_data.is_empty() {
-                defs.push_str(&format!(
-                    "<path d=\"{mask_data}\" clip-rule=\"nonzero\"/>"
-                ));
+                defs.push_str(&format!("<path d=\"{mask_data}\" clip-rule=\"nonzero\"/>"));
             }
             defs.push_str("</clipPath>\n");
             content = format!("    <g clip-path=\"url(#{id})\">\n{content}    </g>\n");

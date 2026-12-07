@@ -153,14 +153,16 @@ fn handbook_search_row(ui: &mut Ui, state: &mut HandbookState, focus: bool) -> b
                 state.opened = None;
             }
             if state.opened.is_some() && !state.query.trim().is_empty() {
-                let back = widgets::button(ui, t("Back to results"), widgets::ButtonKind::Secondary);
+                let back =
+                    widgets::button(ui, t("Back to results"), widgets::ButtonKind::Secondary);
                 crate::ui::hits::record(ui, "handbook.search.back", back.rect);
                 if back.clicked() {
                     state.opened = None;
                 }
             }
             let width = ui.available_width() - theme::space::XXS;
-            let field = widgets::search_input(ui, &mut state.query, t("Search the handbook…"), width);
+            let field =
+                widgets::search_input(ui, &mut state.query, t("Search the handbook…"), width);
             crate::ui::hits::record(ui, "handbook.search", field.rect);
             if focus {
                 field.request_focus();

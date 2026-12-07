@@ -108,7 +108,11 @@ fn the_inspector_moves_resizes_turns_and_aligns() {
     let (inner, _) = ui.layer().shapes[1].bbox().unwrap();
     type_number(&mut ui, "selection.x", &["0"]);
     assert_eq!(ui.layer().shapes[1].bbox().unwrap().0.x, 0.0);
-    assert_eq!(ui.layer().shapes[0], original.shapes[0], "only the selection moves");
+    assert_eq!(
+        ui.layer().shapes[0],
+        original.shapes[0],
+        "only the selection moves"
+    );
     assert!(inner.x > 0.0);
     ui.app.editor.select(ui.layer().full_selection());
     ui.frame();
@@ -130,7 +134,10 @@ fn components_are_found_added_and_placed_in_the_inspector() {
     ui.click("component.search");
     ui.type_text("o");
     ui.frame();
-    assert!(hits::get("component.pick.A").is_none(), "A cannot contain itself");
+    assert!(
+        hits::get("component.pick.A").is_none(),
+        "A cannot contain itself"
+    );
     ui.click("component.pick.o");
     assert_eq!(ui.layer().shapes.len(), shapes + 1);
     assert_eq!(selection(&ui), [(shapes, 0)]);
@@ -140,7 +147,10 @@ fn components_are_found_added_and_placed_in_the_inspector() {
         crate::model::Shape::Component { component } => component.transform,
         _ => panic!("no component"),
     };
-    assert_eq!((placed(&ui).tx, placed(&ui).a, placed(&ui).d), (40.0, 0.5, 1.0));
+    assert_eq!(
+        (placed(&ui).tx, placed(&ui).a, placed(&ui).d),
+        (40.0, 0.5, 1.0)
+    );
     ui.key(Key::Z, command());
     assert_eq!((placed(&ui).tx, placed(&ui).a), (40.0, 1.0));
 }
@@ -150,7 +160,10 @@ fn layers_between_the_masters_are_added_and_moved() {
     let mut ui = Ui::new();
     ui.open_demo();
     ui.open_edit("o");
-    assert!(hits::get("layer.add_intermediate").is_none(), "one master has no between");
+    assert!(
+        hits::get("layer.add_intermediate").is_none(),
+        "one master has no between"
+    );
     {
         let font = &mut ui.app.doc.as_mut().unwrap().font;
         font.axes.weight = true;
@@ -177,7 +190,11 @@ fn layers_between_the_masters_are_added_and_moved() {
     assert_eq!(ui.layer().name, "Open");
     ui.key(Key::Z, command());
     ui.key(Key::Z, command());
-    assert_eq!(ui.layer().kind, crate::model::LayerKind::Master, "the tab finds another layer");
+    assert_eq!(
+        ui.layer().kind,
+        crate::model::LayerKind::Master,
+        "the tab finds another layer"
+    );
 }
 
 #[test]
@@ -236,7 +253,10 @@ fn anchor_editor_places_moves_deletes_and_persists_anchors() {
     );
     ui.frame();
     ui.key(Key::Backspace, Modifiers::default());
-    assert!(ui.layer().anchors.is_empty(), "Backspace removes the anchor");
+    assert!(
+        ui.layer().anchors.is_empty(),
+        "Backspace removes the anchor"
+    );
     ui.key(Key::Z, command());
     assert_eq!(ui.layer().anchors.len(), 1);
     ui.click_at(
@@ -279,8 +299,14 @@ fn contour_rows_select_paths_in_the_inspector() {
         crate::model::Shape::Path { path } => path.nodes.len(),
         _ => panic!("expected a path"),
     };
-    assert_eq!(tab.selection, (0..nodes).map(|node| (1, node)).collect::<Vec<_>>());
-    assert!(!ui.app.doc.as_ref().unwrap().dirty, "selection is not an edit");
+    assert_eq!(
+        tab.selection,
+        (0..nodes).map(|node| (1, node)).collect::<Vec<_>>()
+    );
+    assert!(
+        !ui.app.doc.as_ref().unwrap().dirty,
+        "selection is not an edit"
+    );
 }
 
 #[test]
@@ -296,10 +322,7 @@ fn hints_and_color_layers_are_editable_in_the_inspector() {
     ui.click("inspector.hint.add_v");
     ui.click("inspector.hint.add_h");
     assert_eq!(ui.layer().hints.len(), 2);
-    assert_eq!(
-        ui.layer().hints[0].axis,
-        crate::model::HintAxis::Vertical
-    );
+    assert_eq!(ui.layer().hints[0].axis, crate::model::HintAxis::Vertical);
     ui.click("inspector.hint.remove.0");
     assert_eq!(ui.layer().hints.len(), 1);
     assert!(ui.app.doc.as_mut().unwrap().undo());
@@ -508,7 +531,19 @@ fn automatic_alignment_tracks_a_dragged_source_and_locks_keyed_handles() {
     ui.click("metric.width_key");
     ui.type_text("=H");
     ui.key(Key::Tab, Modifiers::default());
-    assert_eq!(ui.app.doc.as_ref().unwrap().font.rune_by_name("A").unwrap().master_layer(0).unwrap().width, 580.0);
+    assert_eq!(
+        ui.app
+            .doc
+            .as_ref()
+            .unwrap()
+            .font
+            .rune_by_name("A")
+            .unwrap()
+            .master_layer(0)
+            .unwrap()
+            .width,
+        580.0
+    );
 
     // Drag the source edge: the keyed A follows in the same undo step.
     ui.open_edit("H");
@@ -520,17 +555,62 @@ fn automatic_alignment_tracks_a_dragged_source_and_locks_keyed_handles() {
         Pos2::new(right.x + 40.0, right.y),
         Modifiers::default(),
     );
-    let followed = ui.app.doc.as_ref().unwrap().font.rune_by_name("A").unwrap().master_layer(0).unwrap().width;
+    let followed = ui
+        .app
+        .doc
+        .as_ref()
+        .unwrap()
+        .font
+        .rune_by_name("A")
+        .unwrap()
+        .master_layer(0)
+        .unwrap()
+        .width;
     assert!((followed - (source_width + 40.0 / view.scale as f64)).abs() < 1.5);
     assert_eq!(
-        ui.app.doc.as_ref().unwrap().font.rune_by_name("H").unwrap().master_layer(0).unwrap().width,
+        ui.app
+            .doc
+            .as_ref()
+            .unwrap()
+            .font
+            .rune_by_name("H")
+            .unwrap()
+            .master_layer(0)
+            .unwrap()
+            .width,
         followed
     );
 
     ui.key(Key::Z, command());
-    assert!((ui.app.doc.as_ref().unwrap().font.rune_by_name("A").unwrap().master_layer(0).unwrap().width - source_width).abs() < 1e-9);
+    assert!(
+        (ui.app
+            .doc
+            .as_ref()
+            .unwrap()
+            .font
+            .rune_by_name("A")
+            .unwrap()
+            .master_layer(0)
+            .unwrap()
+            .width
+            - source_width)
+            .abs()
+            < 1e-9
+    );
     ui.key(Key::Z, command_shift());
-    assert_eq!(ui.app.doc.as_ref().unwrap().font.rune_by_name("A").unwrap().master_layer(0).unwrap().width, followed);
+    assert_eq!(
+        ui.app
+            .doc
+            .as_ref()
+            .unwrap()
+            .font
+            .rune_by_name("A")
+            .unwrap()
+            .master_layer(0)
+            .unwrap()
+            .width,
+        followed
+    );
 
     // A keyed metric edge is locked: dragging it must not change width.
     ui.open_edit("A");
@@ -541,7 +621,19 @@ fn automatic_alignment_tracks_a_dragged_source_and_locks_keyed_handles() {
         Pos2::new(locked.x + 60.0, locked.y),
         Modifiers::default(),
     );
-    assert_eq!(ui.app.doc.as_ref().unwrap().font.rune_by_name("A").unwrap().master_layer(0).unwrap().width, followed);
+    assert_eq!(
+        ui.app
+            .doc
+            .as_ref()
+            .unwrap()
+            .font
+            .rune_by_name("A")
+            .unwrap()
+            .master_layer(0)
+            .unwrap()
+            .width,
+        followed
+    );
 }
 
 fn sidebearing(ui: &Ui, name: &str) -> f64 {
@@ -554,7 +646,16 @@ fn sidebearing(ui: &Ui, name: &str) -> f64 {
 fn inspector_fields_commit_and_survive_a_changed_selection() {
     let mut ui = Ui::new();
     ui.open_demo();
-    let id = |ui: &Ui, name: &str| ui.app.doc.as_ref().unwrap().font.rune_by_name(name).unwrap().id;
+    let id = |ui: &Ui, name: &str| {
+        ui.app
+            .doc
+            .as_ref()
+            .unwrap()
+            .font
+            .rune_by_name(name)
+            .unwrap()
+            .id
+    };
     let (a, h) = (id(&ui, "A"), id(&ui, "H"));
     ui.app.font_view.selected = vec![a];
     ui.frame();
@@ -598,7 +699,15 @@ fn inspector_fields_commit_and_survive_a_changed_selection() {
 fn number_fields_accept_signs_and_count_as_one_step() {
     let mut ui = Ui::new();
     ui.open_demo();
-    let h = ui.app.doc.as_ref().unwrap().font.rune_by_name("H").unwrap().id;
+    let h = ui
+        .app
+        .doc
+        .as_ref()
+        .unwrap()
+        .font
+        .rune_by_name("H")
+        .unwrap()
+        .id;
     ui.app.font_view.selected = vec![h];
     ui.frame();
     let before = sidebearing(&ui, "H");
@@ -621,7 +730,15 @@ fn number_fields_accept_signs_and_count_as_one_step() {
 fn metric_keys_edit_apply_undo_and_persist_through_the_ui() {
     let mut ui = Ui::new();
     ui.open_demo();
-    let h_id = ui.app.doc.as_ref().unwrap().font.rune_by_name("H").unwrap().id;
+    let h_id = ui
+        .app
+        .doc
+        .as_ref()
+        .unwrap()
+        .font
+        .rune_by_name("H")
+        .unwrap()
+        .id;
     {
         let doc = ui.app.doc.as_mut().unwrap();
         let layer = doc.active_layer_id(h_id).unwrap();
@@ -659,13 +776,47 @@ fn metric_keys_edit_apply_undo_and_persist_through_the_ui() {
     // explicitly return to the canvas before testing document undo.
     ui.click("Auswahl (V)");
     ui.key(Key::Z, command());
-    assert_eq!(ui.app.doc.as_ref().unwrap().font.rune_by_name("A").unwrap().lsb_key, "");
+    assert_eq!(
+        ui.app
+            .doc
+            .as_ref()
+            .unwrap()
+            .font
+            .rune_by_name("A")
+            .unwrap()
+            .lsb_key,
+        ""
+    );
     assert_ne!(sidebearing(&ui, "A"), 40.0);
     ui.key(Key::Z, command());
-    assert_eq!(ui.app.doc.as_ref().unwrap().font.rune_by_name("A").unwrap().master_layer(0).unwrap().width, 600.0);
+    assert_eq!(
+        ui.app
+            .doc
+            .as_ref()
+            .unwrap()
+            .font
+            .rune_by_name("A")
+            .unwrap()
+            .master_layer(0)
+            .unwrap()
+            .width,
+        600.0
+    );
     ui.key(Key::Z, command_shift());
     ui.key(Key::Z, command_shift());
-    assert_eq!(ui.app.doc.as_ref().unwrap().font.rune_by_name("A").unwrap().master_layer(0).unwrap().width, 202.0);
+    assert_eq!(
+        ui.app
+            .doc
+            .as_ref()
+            .unwrap()
+            .font
+            .rune_by_name("A")
+            .unwrap()
+            .master_layer(0)
+            .unwrap()
+            .width,
+        202.0
+    );
     assert_eq!(sidebearing(&ui, "A"), 40.0);
 
     // A source edit is picked up by the explicit apply button, as one undo step.
@@ -682,9 +833,33 @@ fn metric_keys_edit_apply_undo_and_persist_through_the_ui() {
             .width = 500.0;
     }
     ui.click(crate::i18n::t("Align keys"));
-    assert_eq!(ui.app.doc.as_ref().unwrap().font.rune_by_name("A").unwrap().master_layer(0).unwrap().width, 520.0);
+    assert_eq!(
+        ui.app
+            .doc
+            .as_ref()
+            .unwrap()
+            .font
+            .rune_by_name("A")
+            .unwrap()
+            .master_layer(0)
+            .unwrap()
+            .width,
+        520.0
+    );
     ui.key(Key::Z, command());
-    assert_eq!(ui.app.doc.as_ref().unwrap().font.rune_by_name("A").unwrap().master_layer(0).unwrap().width, 202.0);
+    assert_eq!(
+        ui.app
+            .doc
+            .as_ref()
+            .unwrap()
+            .font
+            .rune_by_name("A")
+            .unwrap()
+            .master_layer(0)
+            .unwrap()
+            .width,
+        202.0
+    );
     ui.key(Key::Z, command_shift());
 
     // Saving and reopening keeps keys and resolved metrics.
@@ -714,7 +889,10 @@ fn a_single_contour_aligns_with_the_rune_from_the_inspector() {
     let (low, high) = ui.layer().shapes[1].bbox().unwrap();
     ui.click("selection.align_left");
     let (left, right) = ui.layer().shapes[1].bbox().unwrap();
-    assert_eq!(left.x, 0.0, "the counter moves to the left edge of the rune");
+    assert_eq!(
+        left.x, 0.0,
+        "the counter moves to the left edge of the rune"
+    );
     assert!((right.x - left.x - (high.x - low.x)).abs() < 1e-9 && left.y == low.y);
     assert_eq!(ui.layer().shapes[0], original.shapes[0]);
     ui.key(Key::Z, command());
@@ -730,7 +908,11 @@ fn automatic_alignment_is_switched_per_component_in_the_inspector() {
         let crate::model::Shape::Component { component } = &ui.layer().shapes[index] else {
             panic!("colon is made of components");
         };
-        (component.automatic, component.transform.tx, component.transform.ty)
+        (
+            component.automatic,
+            component.transform.tx,
+            component.transform.ty,
+        )
     };
     assert_eq!(offset(&ui, 1), (false, 0.0, 260.0));
 
@@ -753,9 +935,14 @@ fn the_node_type_of_several_nodes_switches_at_once_in_the_inspector() {
         _ => panic!("the o is a path"),
     };
     let count = nodes(&original).len();
-    assert!(nodes(&original).iter().all(|node| node.smooth), "the o is round");
+    assert!(
+        nodes(&original).iter().all(|node| node.smooth),
+        "the o is round"
+    );
     let chosen: Vec<usize> = (0..count).step_by(2).collect();
-    ui.app.editor.select(chosen.iter().map(|node| (0, *node)).collect());
+    ui.app
+        .editor
+        .select(chosen.iter().map(|node| (0, *node)).collect());
     ui.frame();
 
     ui.click("selection.node_corner");
@@ -764,9 +951,16 @@ fn the_node_type_of_several_nodes_switches_at_once_in_the_inspector() {
         assert_eq!(node.smooth, !chosen.contains(&index), "node {index}");
     }
     ui.click("selection.node_smooth");
-    assert_eq!(*ui.layer(), original, "smooth again with the handles they had");
+    assert_eq!(
+        *ui.layer(),
+        original,
+        "smooth again with the handles they had"
+    );
     ui.key(Key::Z, command());
-    assert!(chosen.iter().all(|index| !nodes(ui.layer())[*index].smooth), "one undo step each");
+    assert!(
+        chosen.iter().all(|index| !nodes(ui.layer())[*index].smooth),
+        "one undo step each"
+    );
     ui.key(Key::Z, command());
     assert_eq!(*ui.layer(), original);
 }
@@ -792,7 +986,6 @@ fn each_layer_keeps_its_own_note() {
     ui.frame();
     assert!(ui.layer().note.is_empty(), "one undo step takes it back");
 }
-
 
 /// Issue #52: a long label of the inspector's field column ended under its
 /// field ("Weitere Namen" was cut off by the input). Every label of that

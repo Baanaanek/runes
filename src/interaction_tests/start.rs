@@ -87,7 +87,10 @@ fn new_document_can_start_with_latin_extended_d_via_search() {
     ui.click("newdoc.search");
     ui.type_text("Latin Extended-D");
     ui.frame();
-    assert!(hits::get("newdoc.set.latin-ext-d").is_some(), "search finds the set");
+    assert!(
+        hits::get("newdoc.set.latin-ext-d").is_some(),
+        "search finds the set"
+    );
     assert!(
         hits::get("newdoc.set.basic-latin").is_none(),
         "non-matching sets are filtered out"
@@ -143,10 +146,7 @@ fn new_document_set_tiles_do_not_overlap() {
     assert!(tiles.len() >= 5, "the picker shows multiple set tiles");
     for (index, (name, rect)) in tiles.iter().enumerate() {
         for (other_name, other) in tiles.iter().skip(index + 1) {
-            assert!(
-                !rect.intersects(*other),
-                "{name} overlaps {other_name}"
-            );
+            assert!(!rect.intersects(*other), "{name} overlaps {other_name}");
         }
     }
 }
@@ -181,7 +181,9 @@ fn sample_font_card_can_be_removed_and_brought_back() {
 
     ui.click("menu.file");
     assert!(
-        ui.texts().iter().all(|painted| !painted.text.contains("Beispielschrift")),
+        ui.texts()
+            .iter()
+            .all(|painted| !painted.text.contains("Beispielschrift")),
         "the File menu does not offer the sample font"
     );
     ui.key(Key::Escape, Modifiers::default());
@@ -217,13 +219,29 @@ fn recent_documents_survive_a_restart_open_from_the_start_window_and_drop_missin
     ui.app.prefs = Preferences::load_from(&profile);
     ui.app.open_path(file.clone());
     ui.app.open_path(ufo.clone());
-    let names: Vec<String> = ui.app.prefs.recent.iter().map(|entry| entry.name.clone()).collect();
-    assert_eq!(names, ["Recent Source", "Recent Probe"], "imports are recent documents too");
+    let names: Vec<String> = ui
+        .app
+        .prefs
+        .recent
+        .iter()
+        .map(|entry| entry.name.clone())
+        .collect();
+    assert_eq!(
+        names,
+        ["Recent Source", "Recent Probe"],
+        "imports are recent documents too"
+    );
 
     // Second session: both tiles are on the start window and open on click.
     let ctx = egui::Context::default();
     let app = RunesApp::headless(&ctx, Preferences::load_from(&profile));
-    let mut ui = Ui { ctx, app, time: 1.0, screen: SCREEN, shapes: Vec::new() };
+    let mut ui = Ui {
+        ctx,
+        app,
+        time: 1.0,
+        screen: SCREEN,
+        shapes: Vec::new(),
+    };
     ui.app.prefs.persist = true;
     ui.frame();
     assert!(hits::get("start.recent.Recent Source").is_some());
@@ -241,7 +259,10 @@ fn recent_documents_survive_a_restart_open_from_the_start_window_and_drop_missin
     ui.frame();
     ui.click("start.recent.Recent Probe");
     ui.frame();
-    assert!(matches!(ui.app.modal, Modal::FileError(_)), "the missing file is explained");
+    assert!(
+        matches!(ui.app.modal, Modal::FileError(_)),
+        "the missing file is explained"
+    );
     let names: Vec<String> = Preferences::load_from(&profile)
         .recent
         .iter()
@@ -281,7 +302,10 @@ fn file_menu_switches_between_recent_projects_and_clears_the_list() {
     ui.click("menu.recent.Menu First");
     ui.frame();
     let doc = ui.app.doc.as_ref().expect("a project is open");
-    assert_eq!(doc.font.family_name, "Menu First", "the menu switches projects");
+    assert_eq!(
+        doc.font.family_name, "Menu First",
+        "the menu switches projects"
+    );
     assert_eq!(doc.path.as_deref(), Some(paths[0].as_path()));
 
     ui.click("menu.file");

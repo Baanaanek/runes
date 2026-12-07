@@ -23,8 +23,12 @@ fn left_of(direction: P) -> P {
 /// Direction in which the outline leaves node `from` and arrives at node `to`.
 fn directions(path: &RPath, from: usize, to: usize) -> Option<(P, P)> {
     let [p0, p1, p2, p3] = path.segment_points(from, to);
-    let start = unit(p1.sub(p0)).or_else(|| unit(p2.sub(p0))).or_else(|| unit(p3.sub(p0)))?;
-    let end = unit(p3.sub(p2)).or_else(|| unit(p3.sub(p1))).or_else(|| unit(p3.sub(p0)))?;
+    let start = unit(p1.sub(p0))
+        .or_else(|| unit(p2.sub(p0)))
+        .or_else(|| unit(p3.sub(p0)))?;
+    let end = unit(p3.sub(p2))
+        .or_else(|| unit(p3.sub(p1)))
+        .or_else(|| unit(p3.sub(p0)))?;
     Some((start, end))
 }
 
@@ -181,7 +185,9 @@ fn offset_samples(curve: &[P; 4], start: P, end: P, offset: P) -> Vec<(f64, P)> 
         .map(|step| {
             let t = step as f64 / SAMPLES as f64;
             let direction = unit(bezier_slope(curve, t))
-                .or_else(|| unit(bezier(curve, (t + 1e-3).min(1.0)).sub(bezier(curve, (t - 1e-3).max(0.0)))))
+                .or_else(|| {
+                    unit(bezier(curve, (t + 1e-3).min(1.0)).sub(bezier(curve, (t - 1e-3).max(0.0))))
+                })
                 .unwrap_or(if t < 0.5 { start } else { end });
             (t, bezier(curve, t).add(shift(direction, offset)))
         })
@@ -223,7 +229,10 @@ fn fit_handles(curve: &[P; 4], q0: P, q3: P, start: P, end: P, samples: &[(f64, 
         _ => {
             let old = curve[0].dist(curve[3]);
             let ratio = if old > 1e-6 { chord / old } else { 1.0 };
-            (curve[0].dist(curve[1]) * ratio, curve[2].dist(curve[3]) * ratio)
+            (
+                curve[0].dist(curve[1]) * ratio,
+                curve[2].dist(curve[3]) * ratio,
+            )
         }
     };
     [q0, q0.add(start.mul(alpha)), q3.sub(end.mul(beta)), q3]
@@ -275,8 +284,26 @@ fn offset_bezier(
         let middle = unit(bezier_slope(&curve, 0.5));
         if let (true, Some(middle)) = (error > tolerance, middle) {
             let (first, second) = split_bezier(&curve, 0.5);
-            offset_bezier(first, start, middle, offset, tolerance, split, depth + 1, out);
-            offset_bezier(second, middle, end, offset, tolerance, split, depth + 1, out);
+            offset_bezier(
+                first,
+                start,
+                middle,
+                offset,
+                tolerance,
+                split,
+                depth + 1,
+                out,
+            );
+            offset_bezier(
+                second,
+                middle,
+                end,
+                offset,
+                tolerance,
+                split,
+                depth + 1,
+                out,
+            );
             return;
         }
     }
@@ -332,7 +359,13 @@ fn round_join(center: P, a: P, b: P, offset: P) -> Vec<Node> {
 /// Also says whether every segment still runs the way its source does. A
 /// segment that turned round means the meeting points folded the outline
 /// over, which only the exact offset can resolve.
-fn offset_raw(path: &RPath, offset: P, join: Join, keep_compatible: bool, exact: bool) -> (RPath, bool) {
+fn offset_raw(
+    path: &RPath,
+    offset: P,
+    join: Join,
+    keep_compatible: bool,
+    exact: bool,
+) -> (RPath, bool) {
     let mut path = path.clone();
     path.merge_coincident_nodes(1e-6);
     let count = path.nodes.len();
@@ -363,7 +396,16 @@ fn offset_raw(path: &RPath, offset: P, join: Join, keep_compatible: bool, exact:
                 vec![[a, a, b, b]]
             } else {
                 let mut out = Vec::new();
-                offset_bezier(curve, start, end, offset, tolerance, !keep_compatible, 0, &mut out);
+                offset_bezier(
+                    curve,
+                    start,
+                    end,
+                    offset,
+                    tolerance,
+                    !keep_compatible,
+                    0,
+                    &mut out,
+                );
                 out
             }
         })
@@ -374,7 +416,8 @@ fn offset_raw(path: &RPath, offset: P, join: Join, keep_compatible: bool, exact:
     let mut spans: Vec<(usize, usize)> = Vec::with_capacity(count);
     for index in 0..count {
         let source = &path.nodes[index];
-        let arriving = (path.closed || index > 0).then(|| (index + segments.len() - 1) % segments.len());
+        let arriving =
+            (path.closed || index > 0).then(|| (index + segments.len() - 1) % segments.len());
         let leaving = (path.closed || index + 1 < count).then_some(index);
         let arriving_end = arriving.map(|segment| pieces[segment][pieces[segment].len() - 1]);
         let leaving_start = leaving.map(|segment| pieces[segment][0]);
@@ -402,7 +445,11 @@ fn offset_raw(path: &RPath, offset: P, join: Join, keep_compatible: bool, exact:
                     let corner = source.pos;
                     match along {
                         Some(along) if along <= 0.0 && exact => {
-                            vec![Node::corner(e.x, e.y), Node::corner(corner.x, corner.y), Node::corner(s.x, s.y)]
+                            vec![
+                                Node::corner(e.x, e.y),
+                                Node::corner(corner.x, corner.y),
+                                Node::corner(s.x, s.y),
+                            ]
                         }
                         Some(along) if along <= 0.0 => {
                             let meet = e.add(a.mul(along));
@@ -419,9 +466,8 @@ fn offset_raw(path: &RPath, offset: P, join: Join, keep_compatible: bool, exact:
                             match (join, within) {
                                 (Join::Miter, Some(meet)) => vec![point(meet)],
                                 (Join::Miter, None) if keep_compatible && !exact => {
-                                    let towards = meet
-                                        .and_then(|meet| unit(meet.sub(corner)))
-                                        .unwrap_or(a);
+                                    let towards =
+                                        meet.and_then(|meet| unit(meet.sub(corner))).unwrap_or(a);
                                     vec![point(corner.add(towards.mul(limit)))]
                                 }
                                 (Join::Round, _) => round_join(corner, a, b, offset),
@@ -474,7 +520,11 @@ fn offset_raw(path: &RPath, offset: P, join: Join, keep_compatible: bool, exact:
 /// nothing. Otherwise `exact` is cleaned: loops, turned-over parts and
 /// bridges across narrow places go, and a part the offset eats up
 /// disappears. `positive` names the winding of the filled area.
-fn settle(quick: Vec<(RPath, bool)>, exact: impl FnOnce() -> Vec<RPath>, positive: bool) -> Vec<RPath> {
+fn settle(
+    quick: Vec<(RPath, bool)>,
+    exact: impl FnOnce() -> Vec<RPath>,
+    positive: bool,
+) -> Vec<RPath> {
     let upright = quick.iter().all(|(_, upright)| *upright);
     let paths: Vec<RPath> = quick.into_iter().map(|(path, _)| path).collect();
     if paths.is_empty() || paths.iter().any(|path| !path.closed) {
@@ -566,8 +616,14 @@ pub fn offset_curve(path: &RPath, settings: OffsetCurveSettings) -> Vec<RPath> {
         // dimensions of the drawing.
         let (low, high) = match (settings.auto_stroke, outward) {
             (false, _) => placed,
-            (true, true) => (P::new(-horizontal * 0.5, -vertical), P::new(horizontal * 0.5, 0.0)),
-            (true, false) => (P::new(-horizontal * 0.5, 0.0), P::new(horizontal * 0.5, vertical)),
+            (true, true) => (
+                P::new(-horizontal * 0.5, -vertical),
+                P::new(horizontal * 0.5, 0.0),
+            ),
+            (true, false) => (
+                P::new(-horizontal * 0.5, 0.0),
+                P::new(horizontal * 0.5, vertical),
+            ),
         };
         // Both rings wind so that the stroke between them counts positive.
         let rings = |exact: bool| {
@@ -591,16 +647,26 @@ pub fn offset_curve(path: &RPath, settings: OffsetCurveSettings) -> Vec<RPath> {
             .map(|(min, max)| (min.y + max.y) * 0.5)
             .unwrap_or(0.0);
         if center <= 0.0 {
-            (P::new(-horizontal * 0.5, -vertical), P::new(horizontal * 0.5, 0.0))
+            (
+                P::new(-horizontal * 0.5, -vertical),
+                P::new(horizontal * 0.5, 0.0),
+            )
         } else {
-            (P::new(-horizontal * 0.5, 0.0), P::new(horizontal * 0.5, vertical))
+            (
+                P::new(-horizontal * 0.5, 0.0),
+                P::new(horizontal * 0.5, vertical),
+            )
         }
     } else {
         placed
     };
     let segments = source.segments();
-    let first = segments.first().and_then(|(from, to)| directions(&source, *from, *to));
-    let last = segments.last().and_then(|(from, to)| directions(&source, *from, *to));
+    let first = segments
+        .first()
+        .and_then(|(from, to)| directions(&source, *from, *to));
+    let last = segments
+        .last()
+        .and_then(|(from, to)| directions(&source, *from, *to));
     let (Some((start, _)), Some((_, end))) = (first, last) else {
         return vec![source];
     };
@@ -608,12 +674,17 @@ pub fn offset_curve(path: &RPath, settings: OffsetCurveSettings) -> Vec<RPath> {
         let (right, right_fine) = side(high, exact);
         let (mut left, left_fine) = side(low, exact);
         left.reverse();
-        open_stroke(right, left, start, end, settings.cap).map(|outline| (outline, right_fine && left_fine))
+        open_stroke(right, left, start, end, settings.cap)
+            .map(|outline| (outline, right_fine && left_fine))
     };
     let Some(quick) = outline(false) else {
         return vec![source];
     };
-    settle(vec![quick], || outline(true).map(|(path, _)| path).into_iter().collect(), true)
+    settle(
+        vec![quick],
+        || outline(true).map(|(path, _)| path).into_iter().collect(),
+        true,
+    )
 }
 
 /// Turns a line into the outline of a stroke along it.
@@ -678,7 +749,10 @@ pub fn round_corners(path: &RPath, radius: f64, selected: &[usize]) -> RPath {
         let (Some(before), Some(after)) = (into(index), out_of(index)) else {
             return false;
         };
-        let angle = match (directions(path, before.0, before.1), directions(path, after.0, after.1)) {
+        let angle = match (
+            directions(path, before.0, before.1),
+            directions(path, after.0, after.1),
+        ) {
             (Some((_, arriving)), Some((leaving, _))) => arriving.dot(leaving),
             _ => 1.0,
         };
@@ -702,14 +776,31 @@ pub fn round_corners(path: &RPath, radius: f64, selected: &[usize]) -> RPath {
             if is_line {
                 // Evenly spread handles make the cuts on a line exact.
                 let (start, end) = (curve[0], curve[3]);
-                curve = [start, start.lerp(end, 1.0 / 3.0), start.lerp(end, 2.0 / 3.0), end];
+                curve = [
+                    start,
+                    start.lerp(end, 1.0 / 3.0),
+                    start.lerp(end, 2.0 / 3.0),
+                    end,
+                ];
             }
             let length = curve_length(&curve);
             // Two rounded ends share the segment.
-            let share = if corner[from] && corner[to] { 0.5 } else { 0.95 };
+            let share = if corner[from] && corner[to] {
+                0.5
+            } else {
+                0.95
+            };
             let cut = radius.min(length * share);
-            let low = if corner[from] { param_at(&curve, cut) } else { 0.0 };
-            let high = if corner[to] { param_at(&curve, length - cut) } else { 1.0 };
+            let low = if corner[from] {
+                param_at(&curve, cut)
+            } else {
+                0.0
+            };
+            let high = if corner[to] {
+                param_at(&curve, length - cut)
+            } else {
+                1.0
+            };
             Cut {
                 curve: part_of(&curve, low, high.max(low)),
                 is_line,
@@ -719,10 +810,28 @@ pub fn round_corners(path: &RPath, radius: f64, selected: &[usize]) -> RPath {
 
     let mut nodes: Vec<Node> = Vec::new();
     for index in 0..count {
-        let before = segments.iter().position(|segment| segment.1 == index).map(|at| &cuts[at]);
-        let after = segments.iter().position(|segment| segment.0 == index).map(|at| &cuts[at]);
-        let arriving = |cut: &Cut| if cut.is_line { P::ZERO } else { cut.curve[2].sub(cut.curve[3]) };
-        let leaving = |cut: &Cut| if cut.is_line { P::ZERO } else { cut.curve[1].sub(cut.curve[0]) };
+        let before = segments
+            .iter()
+            .position(|segment| segment.1 == index)
+            .map(|at| &cuts[at]);
+        let after = segments
+            .iter()
+            .position(|segment| segment.0 == index)
+            .map(|at| &cuts[at]);
+        let arriving = |cut: &Cut| {
+            if cut.is_line {
+                P::ZERO
+            } else {
+                cut.curve[2].sub(cut.curve[3])
+            }
+        };
+        let leaving = |cut: &Cut| {
+            if cut.is_line {
+                P::ZERO
+            } else {
+                cut.curve[1].sub(cut.curve[0])
+            }
+        };
         if let (true, Some(before), Some(after)) = (corner[index], before, after) {
             let tip = path.nodes[index].pos;
             let (a, b) = (before.curve[3], after.curve[0]);
@@ -751,7 +860,11 @@ pub fn round_corners(path: &RPath, radius: f64, selected: &[usize]) -> RPath {
 }
 
 fn at(curve: &[P; 4], t: f64) -> P {
-    let (a, b, c) = (curve[0].lerp(curve[1], t), curve[1].lerp(curve[2], t), curve[2].lerp(curve[3], t));
+    let (a, b, c) = (
+        curve[0].lerp(curve[1], t),
+        curve[1].lerp(curve[2], t),
+        curve[2].lerp(curve[3], t),
+    );
     a.lerp(b, t).lerp(b.lerp(c, t), t)
 }
 
@@ -773,7 +886,11 @@ fn param_at(curve: &[P; 4], length: f64) -> f64 {
         let t = |step: usize| step as f64 / LENGTH_STEPS as f64;
         let part = at(curve, t(step)).dist(at(curve, t(step + 1)));
         if walked + part >= length {
-            let inside = if part > 0.0 { (length - walked) / part } else { 0.0 };
+            let inside = if part > 0.0 {
+                (length - walked) / part
+            } else {
+                0.0
+            };
             return (step as f64 + inside.clamp(0.0, 1.0)) / LENGTH_STEPS as f64;
         }
         walked += part;
@@ -783,8 +900,11 @@ fn param_at(curve: &[P; 4], length: f64) -> f64 {
 
 fn part_of(curve: &[P; 4], from: f64, to: f64) -> [P; 4] {
     let split = |curve: &[P; 4], t: f64| {
-        let (a, b, c) =
-            (curve[0].lerp(curve[1], t), curve[1].lerp(curve[2], t), curve[2].lerp(curve[3], t));
+        let (a, b, c) = (
+            curve[0].lerp(curve[1], t),
+            curve[1].lerp(curve[2], t),
+            curve[2].lerp(curve[3], t),
+        );
         let (d, e) = (a.lerp(b, t), b.lerp(c, t));
         let middle = d.lerp(e, t);
         ([curve[0], a, d, middle], [middle, e, c, curve[3]])
@@ -814,25 +934,41 @@ pub fn simplify(path: &RPath, tolerance: f64) -> RPath {
     let count = path.nodes.len();
     let keeps = |index: usize| {
         let node = &path.nodes[index];
-        let extreme = [(node.pos.x, min.x), (node.pos.x, max.x), (node.pos.y, min.y), (node.pos.y, max.y)]
-            .iter()
-            .any(|(value, limit)| (value - limit).abs() < 1e-6);
+        let extreme = [
+            (node.pos.x, min.x),
+            (node.pos.x, max.x),
+            (node.pos.y, min.y),
+            (node.pos.y, max.y),
+        ]
+        .iter()
+        .any(|(value, limit)| (value - limit).abs() < 1e-6);
         let next_to_line = path
             .segments()
             .iter()
             .any(|&(from, to)| (from == index || to == index) && is_line(from, to));
-        !node.smooth || extreme || next_to_line || (!path.closed && (index == 0 || index + 1 == count))
+        !node.smooth
+            || extreme
+            || next_to_line
+            || (!path.closed && (index == 0 || index + 1 == count))
     };
     let mut fixed: Vec<usize> = (0..count).filter(|index| keeps(*index)).collect();
     if fixed.is_empty() {
         fixed.push(0);
     }
     let mut nodes: Vec<Node> = Vec::new();
-    let pieces = if path.closed { fixed.len() } else { fixed.len() - 1 };
+    let pieces = if path.closed {
+        fixed.len()
+    } else {
+        fixed.len() - 1
+    };
     for piece in 0..pieces {
         let from = fixed[piece];
         let to = fixed[(piece + 1) % fixed.len()];
-        let steps = if to > from { to - from } else { to + count - from };
+        let steps = if to > from {
+            to - from
+        } else {
+            to + count - from
+        };
         let mut first = path.nodes[from].clone();
         first.hout = P::ZERO;
         match nodes.last_mut() {
@@ -840,7 +976,11 @@ pub fn simplify(path: &RPath, tolerance: f64) -> RPath {
             _ => nodes.push(first),
         }
         let through: Vec<usize> = (0..=steps).map(|step| (from + step) % count).collect();
-        let old = || through.windows(2).map(|pair| path.segment_points(pair[0], pair[1]));
+        let old = || {
+            through
+                .windows(2)
+                .map(|pair| path.segment_points(pair[0], pair[1]))
+        };
         let curves = if steps == 1 {
             old().collect()
         } else {
@@ -852,7 +992,11 @@ pub fn simplify(path: &RPath, tolerance: f64) -> RPath {
             let end = old().last().and_then(|c| unit(c[2].sub(c[3])));
             let fitted = fit_points(&points, start, end, tolerance);
             // A fit that needs as many curves is no improvement.
-            if fitted.len() < steps { fitted } else { old().collect() }
+            if fitted.len() < steps {
+                fitted
+            } else {
+                old().collect()
+            }
         };
         let line = steps == 1 && is_line(from, to);
         for [a, b, c, d] in curves {
@@ -891,7 +1035,11 @@ fn drop_nodes_in_lines(path: &mut RPath, tolerance: f64) {
         }
         let (before, after) = ((index + count - 1) % count, (index + 1) % count);
         let lines = path.is_line_segment(before, index) && path.is_line_segment(index, after);
-        let (a, b, node) = (path.nodes[before].pos, path.nodes[after].pos, path.nodes[index].pos);
+        let (a, b, node) = (
+            path.nodes[before].pos,
+            path.nodes[after].pos,
+            path.nodes[index].pos,
+        );
         let along = unit(b.sub(a));
         let distance = along.map_or(f64::INFINITY, |along| left_of(along).dot(node.sub(a)).abs());
         let between = node.sub(a).dot(b.sub(node)) >= 0.0;
@@ -923,7 +1071,10 @@ mod tests {
     fn offsetting_keeps_the_structure_and_the_shape() {
         let square = RPath::rectangle(0.0, 0.0, 100.0, 100.0);
         let bigger = offset_path(&square, 10.0);
-        assert_eq!(bigger.bbox(), Some((P::new(-10.0, -10.0), P::new(110.0, 110.0))));
+        assert_eq!(
+            bigger.bbox(),
+            Some((P::new(-10.0, -10.0), P::new(110.0, 110.0)))
+        );
         assert_eq!(bigger.nodes.len(), 4);
         assert_eq!(offset_path(&bigger, -10.0).bbox(), square.bbox());
 
@@ -938,7 +1089,11 @@ mod tests {
         }
         // A hairpin must not shoot off into the distance.
         let spike = RPath::new(
-            vec![Node::corner(0.0, 0.0), Node::corner(500.0, 1.0), Node::corner(0.0, 2.0)],
+            vec![
+                Node::corner(0.0, 0.0),
+                Node::corner(500.0, 1.0),
+                Node::corner(0.0, 2.0),
+            ],
             true,
         );
         let (_, max) = offset_path(&spike, 10.0).bbox().unwrap();
@@ -957,7 +1112,10 @@ mod tests {
             },
         );
         assert_eq!(wider.len(), 1);
-        assert_eq!(wider[0].bbox(), Some((P::new(-10.0, -20.0), P::new(110.0, 120.0))));
+        assert_eq!(
+            wider[0].bbox(),
+            Some((P::new(-10.0, -20.0), P::new(110.0, 120.0)))
+        );
         assert_eq!(wider[0].nodes.len(), 4);
 
         let smaller = offset_curve(
@@ -968,7 +1126,10 @@ mod tests {
                 ..Default::default()
             },
         );
-        assert_eq!(smaller[0].bbox(), Some((P::new(5.0, 10.0), P::new(95.0, 90.0))));
+        assert_eq!(
+            smaller[0].bbox(),
+            Some((P::new(5.0, 10.0), P::new(95.0, 90.0)))
+        );
     }
 
     #[test]
@@ -999,13 +1160,21 @@ mod tests {
         let (min, max) = auto
             .iter()
             .flat_map(|path| path.bbox())
-            .reduce(|(min, max), (a, b)| (P::new(min.x.min(a.x), min.y.min(a.y)), P::new(max.x.max(b.x), max.y.max(b.y))))
+            .reduce(|(min, max), (a, b)| {
+                (
+                    P::new(min.x.min(a.x), min.y.min(a.y)),
+                    P::new(max.x.max(b.x), max.y.max(b.y)),
+                )
+            })
             .unwrap();
         assert_eq!(min, P::new(-10.0, 0.0));
         assert_eq!(max, P::new(110.0, 100.0));
         assert!((area(&auto) - 7200.0).abs() < 1e-6, "{}", area(&auto));
 
-        let line = RPath::new(vec![Node::corner(0.0, 0.0), Node::corner(200.0, 0.0)], false);
+        let line = RPath::new(
+            vec![Node::corner(0.0, 0.0), Node::corner(200.0, 0.0)],
+            false,
+        );
         let open = offset_curve(
             &line,
             OffsetCurveSettings {
@@ -1015,7 +1184,10 @@ mod tests {
                 ..Default::default()
             },
         );
-        assert_eq!(open[0].bbox(), Some((P::new(0.0, -10.0), P::new(200.0, 10.0))));
+        assert_eq!(
+            open[0].bbox(),
+            Some((P::new(0.0, -10.0), P::new(200.0, 10.0)))
+        );
         let left = offset_curve(
             &line,
             OffsetCurveSettings {
@@ -1026,7 +1198,10 @@ mod tests {
                 ..Default::default()
             },
         );
-        assert_eq!(left[0].bbox(), Some((P::new(0.0, 0.0), P::new(200.0, 20.0))));
+        assert_eq!(
+            left[0].bbox(),
+            Some((P::new(0.0, 0.0), P::new(200.0, 20.0)))
+        );
         let right = offset_curve(
             &line,
             OffsetCurveSettings {
@@ -1037,7 +1212,10 @@ mod tests {
                 ..Default::default()
             },
         );
-        assert_eq!(right[0].bbox(), Some((P::new(0.0, -20.0), P::new(200.0, 0.0))));
+        assert_eq!(
+            right[0].bbox(),
+            Some((P::new(0.0, -20.0), P::new(200.0, 0.0)))
+        );
     }
 
     /// Flattened points of a path, for measuring.
@@ -1100,7 +1278,10 @@ mod tests {
     }
 
     fn polygon(points: &[(f64, f64)]) -> RPath {
-        RPath::new(points.iter().map(|&(x, y)| Node::corner(x, y)).collect(), true)
+        RPath::new(
+            points.iter().map(|&(x, y)| Node::corner(x, y)).collect(),
+            true,
+        )
     }
 
     fn offset_by(path: &RPath, distance: f64, join: Join, keep_compatible: bool) -> Vec<RPath> {
@@ -1170,17 +1351,32 @@ mod tests {
         let pi = std::f64::consts::PI;
         for (join, expected, nodes) in [
             (Join::Miter, 120.0 * 120.0, 4),
-            (Join::Round, 100.0 * 100.0 + 4.0 * 100.0 * 10.0 + pi * 100.0, 8),
-            (Join::Bevel, 100.0 * 100.0 + 4.0 * 100.0 * 10.0 + 4.0 * 50.0, 8),
+            (
+                Join::Round,
+                100.0 * 100.0 + 4.0 * 100.0 * 10.0 + pi * 100.0,
+                8,
+            ),
+            (
+                Join::Bevel,
+                100.0 * 100.0 + 4.0 * 100.0 * 10.0 + 4.0 * 50.0,
+                8,
+            ),
         ] {
             let result = offset_by(&square, 10.0, join, true);
             assert_eq!(result.len(), 1);
             assert_eq!(result[0].nodes.len(), nodes, "{join:?}");
-            assert!((area(&result) - expected).abs() < 1.0, "{join:?} {}", area(&result));
+            assert!(
+                (area(&result) - expected).abs() < 1.0,
+                "{join:?} {}",
+                area(&result)
+            );
         }
         // The inside of a corner is never rounded: shrinking stays square.
         let smaller = offset_by(&square, -10.0, Join::Round, true);
-        assert_eq!(smaller[0].bbox(), Some((P::new(10.0, 10.0), P::new(90.0, 90.0))));
+        assert_eq!(
+            smaller[0].bbox(),
+            Some((P::new(10.0, 10.0), P::new(90.0, 90.0)))
+        );
         assert_eq!(smaller[0].nodes.len(), 4);
         // Beyond the miter limit a spike is cut off, or kept at the limit
         // while the outline stays compatible.
@@ -1274,28 +1470,55 @@ mod tests {
                 ..Default::default()
             },
         );
-        assert!((area(&negative) - 8000.0).abs() < 1e-6, "{}", area(&negative));
+        assert!(
+            (area(&negative) - 8000.0).abs() < 1e-6,
+            "{}",
+            area(&negative)
+        );
         // A tight open hook does not fold over itself.
         let hook = RPath::new(
-            vec![Node::corner(0.0, 0.0), Node::corner(100.0, 0.0), Node::corner(100.0, 10.0), Node::corner(0.0, 10.0)],
+            vec![
+                Node::corner(0.0, 0.0),
+                Node::corner(100.0, 0.0),
+                Node::corner(100.0, 10.0),
+                Node::corner(0.0, 10.0),
+            ],
             false,
         );
         let folded = expand_stroke(&hook, 30.0, Cap::Butt);
         assert_eq!(crossings(&folded), 0);
-        assert!(folded.iter().all(|path| path.signed_area() > 0.0 || winding(&folded, P::new(50.0, 5.0)) == 1));
+        assert!(folded
+            .iter()
+            .all(|path| path.signed_area() > 0.0 || winding(&folded, P::new(50.0, 5.0)) == 1));
     }
 
     #[test]
     fn strokes_have_their_width_and_caps() {
-        let line = RPath::new(vec![Node::corner(0.0, 0.0), Node::corner(200.0, 0.0)], false);
+        let line = RPath::new(
+            vec![Node::corner(0.0, 0.0), Node::corner(200.0, 0.0)],
+            false,
+        );
         let butt = expand_stroke(&line, 40.0, Cap::Butt);
-        assert_eq!(butt[0].bbox(), Some((P::new(0.0, -20.0), P::new(200.0, 20.0))));
+        assert_eq!(
+            butt[0].bbox(),
+            Some((P::new(0.0, -20.0), P::new(200.0, 20.0)))
+        );
         let square = expand_stroke(&line, 40.0, Cap::Square);
-        assert_eq!(square[0].bbox(), Some((P::new(-20.0, -20.0), P::new(220.0, 20.0))));
+        assert_eq!(
+            square[0].bbox(),
+            Some((P::new(-20.0, -20.0), P::new(220.0, 20.0)))
+        );
         let round = expand_stroke(&line, 40.0, Cap::Round);
         let expected = 200.0 * 40.0 + std::f64::consts::PI * 400.0;
-        assert!((area(&round) - expected).abs() < 15.0, "{} {expected}", area(&round));
-        assert!(round[0].nodes.iter().all(|node| node.smooth || !node.hout.is_zero()));
+        assert!(
+            (area(&round) - expected).abs() < 15.0,
+            "{} {expected}",
+            area(&round)
+        );
+        assert!(round[0]
+            .nodes
+            .iter()
+            .all(|node| node.smooth || !node.hout.is_zero()));
         let ring = expand_stroke(&RPath::rectangle(0.0, 0.0, 100.0, 100.0), 20.0, Cap::Butt);
         assert!((area(&ring) - (120.0 * 120.0 - 80.0 * 80.0)).abs() < 1e-6);
         assert!(expand_stroke(&line, 0.0, Cap::Butt).is_empty());
@@ -1307,7 +1530,11 @@ mod tests {
         let round = round_corners(&square, 20.0, &[]);
         assert_eq!(round.nodes.len(), 8);
         let expected = 10_000.0 - (4.0 - std::f64::consts::PI) * 400.0;
-        assert!((round.signed_area() - expected).abs() < 1.0, "{}", round.signed_area());
+        assert!(
+            (round.signed_area() - expected).abs() < 1.0,
+            "{}",
+            round.signed_area()
+        );
         assert_eq!(round.bbox(), square.bbox());
         let one = round_corners(&square, 20.0, &[2]);
         assert_eq!(one.nodes.len(), 5);
@@ -1315,7 +1542,11 @@ mod tests {
         // The largest possible radius turns the square into a circle.
         let full = round_corners(&square, 500.0, &[]);
         assert!((full.signed_area() - std::f64::consts::PI * 2500.0).abs() < 10.0);
-        assert_eq!(round_corners(&round, 20.0, &[]), round, "smooth nodes are no corners");
+        assert_eq!(
+            round_corners(&round, 20.0, &[]),
+            round,
+            "smooth nodes are no corners"
+        );
     }
 
     #[test]
@@ -1334,7 +1565,10 @@ mod tests {
         let mut square = RPath::rectangle(0.0, 0.0, 100.0, 100.0);
         square.split_segment(0, 0.5);
         square.split_segment(4, 0.5);
-        assert_eq!(simplify(&square, 1.0), RPath::rectangle(0.0, 0.0, 100.0, 100.0));
+        assert_eq!(
+            simplify(&square, 1.0),
+            RPath::rectangle(0.0, 0.0, 100.0, 100.0)
+        );
         let open = RPath::new(vec![Node::corner(0.0, 0.0), Node::corner(9.0, 0.0)], false);
         assert_eq!(simplify(&open, 1.0), open);
     }

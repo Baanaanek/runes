@@ -48,8 +48,14 @@ impl ViewTransform {
     /// spare for strokes.
     pub fn font_area(&self, rect: Rect) -> (P, P) {
         let rect = rect.expand(4.0);
-        let (a, b) = (self.to_font(rect.left_top()), self.to_font(rect.right_bottom()));
-        (P::new(a.x.min(b.x), a.y.min(b.y)), P::new(a.x.max(b.x), a.y.max(b.y)))
+        let (a, b) = (
+            self.to_font(rect.left_top()),
+            self.to_font(rect.right_bottom()),
+        );
+        (
+            P::new(a.x.min(b.x), a.y.min(b.y)),
+            P::new(a.x.max(b.x), a.y.max(b.y)),
+        )
     }
 }
 
@@ -136,7 +142,11 @@ pub fn flatten_path(path: &RPath, upem: f64) -> Vec<P> {
 /// from its chords, and |B''| never exceeds six times the larger second
 /// difference of the control points.
 fn curve_steps([p0, p1, p2, p3]: [P; 4], tolerance: f64) -> usize {
-    let bend = p0.sub(p1.mul(2.0)).add(p2).len().max(p1.sub(p2.mul(2.0)).add(p3).len());
+    let bend = p0
+        .sub(p1.mul(2.0))
+        .add(p2)
+        .len()
+        .max(p1.sub(p2.mul(2.0)).add(p3).len());
     let steps = (0.75 * bend / tolerance.max(1e-9)).sqrt().ceil();
     if steps.is_finite() {
         (steps as usize).clamp(1, MAX_CURVE_STEPS)
@@ -239,7 +249,9 @@ pub fn view_contours(
     view: &ViewTransform,
     clip: Rect,
 ) -> Vec<Contour> {
-    flat_contours(font, layer, master, |path| flatten_for_view(path, view, clip))
+    flat_contours(font, layer, master, |path| {
+        flatten_for_view(path, view, clip)
+    })
 }
 
 /// Flattens all shapes of a layer including components.
@@ -800,7 +812,10 @@ mod tests {
         ];
         let mut ys = Vec::new();
         edge_crossings(&[&rising, &falling], 0.0, 100.0, &mut ys);
-        assert!(ys.iter().any(|y| (y - 50.0).abs() < 1.0), "crossings at {ys:?}");
+        assert!(
+            ys.iter().any(|y| (y - 50.0).abs() < 1.0),
+            "crossings at {ys:?}"
+        );
         // Each half of the split band is one span covering both strokes'
         // union, so nothing is painted outside the X.
         for (y0, y1) in [(0.0, 50.0), (50.0, 100.0)] {
@@ -842,10 +857,27 @@ mod tests {
     fn a_crossbar_over_a_notch_is_no_counter() {
         // A "U" open at the top with a bar laid across both stems: the bar's
         // first corner lies inside a stem, but the bar overlaps the outline.
-        let u = [(0.0, 0.0), (600.0, 0.0), (600.0, 700.0), (400.0, 700.0), (400.0, 200.0), (200.0, 200.0), (200.0, 700.0), (0.0, 700.0)];
-        let bar = [(100.0, 400.0), (500.0, 400.0), (500.0, 500.0), (100.0, 500.0)];
+        let u = [
+            (0.0, 0.0),
+            (600.0, 0.0),
+            (600.0, 700.0),
+            (400.0, 700.0),
+            (400.0, 200.0),
+            (200.0, 200.0),
+            (200.0, 700.0),
+            (0.0, 700.0),
+        ];
+        let bar = [
+            (100.0, 400.0),
+            (500.0, 400.0),
+            (500.0, 500.0),
+            (100.0, 500.0),
+        ];
         let path = |points: &[(f64, f64)]| FontShape::Path {
-            path: RPath::new(points.iter().map(|&(x, y)| Node::corner(x, y)).collect(), true),
+            path: RPath::new(
+                points.iter().map(|&(x, y)| Node::corner(x, y)).collect(),
+                true,
+            ),
         };
         let mut font = Font::new("Test");
         let mut rune = Rune::new(font.take_id(), "A", Some(65));
@@ -858,8 +890,14 @@ mod tests {
         assert!(crate::check::turned_contours(&font, &font.runes[0].layers[0]).is_empty());
 
         // The same bar inside the bowl, clear of the outline, is a counter.
-        font.runes[0].layers[0].shapes[1] = path(&[(250.0, 300.0), (350.0, 300.0), (350.0, 400.0), (250.0, 400.0)]);
-        font.runes[0].layers[0].shapes[0] = path(&[(0.0, 0.0), (600.0, 0.0), (600.0, 700.0), (0.0, 700.0)]);
+        font.runes[0].layers[0].shapes[1] = path(&[
+            (250.0, 300.0),
+            (350.0, 300.0),
+            (350.0, 400.0),
+            (250.0, 400.0),
+        ]);
+        font.runes[0].layers[0].shapes[0] =
+            path(&[(0.0, 0.0), (600.0, 0.0), (600.0, 700.0), (0.0, 700.0)]);
         let contours = layer_contours(&font, &font.runes[0].layers[0], 0);
         assert_eq!(contours[1].kind(), ContourKind::Counter);
     }
@@ -938,7 +976,10 @@ mod tests {
         let (rmin, rmax) = rigid[0].bbox();
         let rigid_w = rmax.x - rmin.x;
         let rigid_h = rmax.y - rmin.y;
-        assert!((rigid_w - rigid_h).abs() < 0.01, "cap distorted: {rigid_w} x {rigid_h}");
+        assert!(
+            (rigid_w - rigid_h).abs() < 0.01,
+            "cap distorted: {rigid_w} x {rigid_h}"
+        );
 
         let mut rune = Rune::new(font.take_id(), "plain", None);
         let mut plain_layer = Layer::new_master(font.take_id(), "Regular", 0, 500.0);
@@ -987,7 +1028,10 @@ mod tests {
         };
         assert!(points.iter().all(|p| on_edge(*p)), "{points:?}");
         for corner in corners {
-            assert!(points.iter().any(|p| p.dist(corner) < 1e-6), "{corner:?} in {points:?}");
+            assert!(
+                points.iter().any(|p| p.dist(corner) < 1e-6),
+                "{corner:?} in {points:?}"
+            );
         }
     }
 
@@ -1021,7 +1065,11 @@ mod tests {
             ],
             false,
         );
-        bend.nodes.push(Node::curve(P::new(700.0, 20.0), P::new(-10.0, 300.0), P::ZERO));
+        bend.nodes.push(Node::curve(
+            P::new(700.0, 20.0),
+            P::new(-10.0, 300.0),
+            P::ZERO,
+        ));
         let paths = [RPath::ellipse(250.0, 250.0, 230.0, 260.0), bend];
         for scale in [0.03_f32, 0.08, 0.5, 2.0, 12.0] {
             let view = ViewTransform::new(Pos2::ZERO, scale);
@@ -1102,14 +1150,24 @@ mod tests {
         let cell = Rect::from_min_size(Pos2::new(40.0, 10.0), egui::vec2(100.0, 100.0));
         let view = rune_transform(&font, &rune, 0, cell, 3.0);
         let em = em_transform(&font, 0, cell, 3.0);
-        let (left, right) = (view.to_screen(P::new(0.0, 0.0)), view.to_screen(P::new(500.0, 0.0)));
+        let (left, right) = (
+            view.to_screen(P::new(0.0, 0.0)),
+            view.to_screen(P::new(500.0, 0.0)),
+        );
         assert!(((left.x + right.x) * 0.5 - cell.center().x).abs() < 0.01);
-        assert_eq!((view.scale, left.y), (em.scale, em.origin.y), "the em box sets size and baseline");
+        assert_eq!(
+            (view.scale, left.y),
+            (em.scale, em.origin.y),
+            "the em box sets size and baseline"
+        );
 
         // Too wide for the cell: it shrinks until the advance fits.
         rune.layers[0].width = 3000.0;
         let view = rune_transform(&font, &rune, 0, cell, 3.0);
-        let (left, right) = (view.to_screen(P::new(0.0, 0.0)), view.to_screen(P::new(3000.0, 0.0)));
+        let (left, right) = (
+            view.to_screen(P::new(0.0, 0.0)),
+            view.to_screen(P::new(3000.0, 0.0)),
+        );
         assert!(left.x >= cell.left() + 2.99 && right.x <= cell.right() - 2.99);
 
         // No width: the drawing itself is centred.

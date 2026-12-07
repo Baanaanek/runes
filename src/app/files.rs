@@ -45,7 +45,8 @@ impl RunesApp {
     /// opened again from the start window.
     fn remember_import(&mut self, path: &std::path::Path, font: &Font) {
         self.prefs.touch(path, &font.family_name);
-        self.recent_fonts.insert(path.to_path_buf(), Some(font.clone()));
+        self.recent_fonts
+            .insert(path.to_path_buf(), Some(font.clone()));
     }
 
     /// Makes a document the open one and forgets the state of the last one.

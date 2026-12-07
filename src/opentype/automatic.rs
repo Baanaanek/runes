@@ -137,13 +137,19 @@ pub fn tables(
         .then(|| compiled.positions.build(false, &mut mark_sets))
         .transpose()?;
     let classes = glyph_classes(&set.glyphs);
-    let needed = !mark_sets.is_empty() || !store.is_empty() || classes.values().any(|class| *class > 1);
-    let gdef = needed.then(|| gdef(&classes, &mark_sets, &store)).transpose()?;
+    let needed =
+        !mark_sets.is_empty() || !store.is_empty() || classes.values().any(|class| *class > 1);
+    let gdef = needed
+        .then(|| gdef(&classes, &mark_sets, &store))
+        .transpose()?;
     Ok(LayoutTables {
         gsub,
         gpos,
         gdef,
-        context: compiled.substitutions.context().max(compiled.positions.context()),
+        context: compiled
+            .substitutions
+            .context()
+            .max(compiled.positions.context()),
     })
 }
 
@@ -170,7 +176,11 @@ fn glyph_classes(glyphs: &[Glyph]) -> BTreeMap<u16, u16> {
 }
 
 fn has_base_anchor(glyph: &Glyph) -> bool {
-    glyph.default_source().anchors.iter().any(|anchor| !anchor.name.starts_with('_'))
+    glyph
+        .default_source()
+        .anchors
+        .iter()
+        .any(|anchor| !anchor.name.starts_with('_'))
 }
 
 // ---------------------------------------------------------------------------
@@ -193,7 +203,12 @@ pub fn substitutions(glyphs: &[Glyph]) -> Vec<(String, String)> {
         .collect();
     let by_code: BTreeMap<u32, &str> = names
         .values()
-        .flat_map(|glyph| glyph.unicodes.iter().map(|code| (*code, glyph.name.as_str())))
+        .flat_map(|glyph| {
+            glyph
+                .unicodes
+                .iter()
+                .map(|code| (*code, glyph.name.as_str()))
+        })
         .collect();
     let mut rules: BTreeMap<String, Vec<String>> = BTreeMap::new();
     let mut localized: BTreeMap<(&str, String), Vec<String>> = BTreeMap::new();
@@ -208,7 +223,8 @@ pub fn substitutions(glyphs: &[Glyph]) -> Vec<(String, String)> {
                 .or_default()
                 .push(format!("sub {} by {name};", parts.join(" ")));
         }
-        let Some((base, suffix)) = name.rsplit_once('.').filter(|(base, _)| !base.is_empty()) else {
+        let Some((base, suffix)) = name.rsplit_once('.').filter(|(base, _)| !base.is_empty())
+        else {
             continue;
         };
         let Some(original) = names.get(base) else {
@@ -221,7 +237,10 @@ pub fn substitutions(glyphs: &[Glyph]) -> Vec<(String, String)> {
             } else {
                 &glyph.script
             });
-            localized.entry((script, language.to_uppercase())).or_default().push(rule);
+            localized
+                .entry((script, language.to_uppercase()))
+                .or_default()
+                .push(rule);
             continue;
         }
         let lower = original
@@ -348,7 +367,9 @@ fn fractions(names: &BTreeMap<&str, &Glyph>) -> Option<Vec<String>> {
         glyphs.map(|glyphs| format!("[{}]", glyphs.join(" ")))
     };
     let (figures, numerators, denominators) = (class("")?, class(".numr")?, class(".dnom")?);
-    let slash = ["fraction", "slash"].into_iter().find(|name| names.contains_key(name))?;
+    let slash = ["fraction", "slash"]
+        .into_iter()
+        .find(|name| names.contains_key(name))?;
     let mut rules = vec![format!(
         "lookup NUMERATORS {{ sub {figures} by {numerators}; }} NUMERATORS;"
     )];
@@ -389,7 +410,11 @@ fn kerning(font: &Font, glyphs: &[Glyph], ids: &BTreeMap<&str, u16>) -> Vec<Look
             .iter()
             .enumerate()
             .filter(|(_, glyph)| {
-                let own = if left { &glyph.left_group } else { &glyph.right_group };
+                let own = if left {
+                    &glyph.left_group
+                } else {
+                    &glyph.right_group
+                };
                 !name.is_empty() && own == name
             })
             .map(|(index, _)| index as u16)
@@ -416,7 +441,9 @@ fn kerning(font: &Font, glyphs: &[Glyph], ids: &BTreeMap<&str, u16>) -> Vec<Look
         .collect();
     let mut single = BTreeMap::new();
     let mut classes = Vec::new();
-    for (left_is_group, right_is_group) in [(true, true), (true, false), (false, true), (false, false)] {
+    for (left_is_group, right_is_group) in
+        [(true, true), (true, false), (false, true), (false, false)]
+    {
         for pair in font.kerning.iter() {
             if (pair.left_is_group, pair.right_is_group) != (left_is_group, right_is_group) {
                 continue;
@@ -436,7 +463,9 @@ fn kerning(font: &Font, glyphs: &[Glyph], ids: &BTreeMap<&str, u16>) -> Vec<Look
                 // listed one by one instead.
                 let split = |glyphs: Glyphs| -> (Glyphs, Glyphs) {
                     if filled {
-                        glyphs.into_iter().partition(|glyph| excluded.contains(glyph))
+                        glyphs
+                            .into_iter()
+                            .partition(|glyph| excluded.contains(glyph))
                     } else {
                         (Glyphs::new(), glyphs)
                     }
@@ -445,7 +474,10 @@ fn kerning(font: &Font, glyphs: &[Glyph], ids: &BTreeMap<&str, u16>) -> Vec<Look
                 let one_by_one = alone
                     .iter()
                     .flat_map(|a| apart.iter().chain(&right).map(move |b| (*a, *b)))
-                    .chain(left.iter().flat_map(|a| apart.iter().map(move |b| (*a, *b))));
+                    .chain(
+                        left.iter()
+                            .flat_map(|a| apart.iter().map(move |b| (*a, *b))),
+                    );
                 for key in one_by_one {
                     single.insert(key, (value, Value::default()));
                 }
@@ -510,12 +542,19 @@ fn anchor(glyph: &Glyph, name: &str, store: &mut Store) -> Result<Option<Anchor>
         ..Anchor::default()
     };
     if glyph.sources.len() > 1 {
-        let positions: Vec<_> =
-            (0..glyph.sources.len()).map(|source| position(source).unwrap_or(default)).collect();
-        let locations: Vec<Vec<f64>> =
-            glyph.sources.iter().map(|source| source.location.clone()).collect();
+        let positions: Vec<_> = (0..glyph.sources.len())
+            .map(|source| position(source).unwrap_or(default))
+            .collect();
+        let locations: Vec<Vec<f64>> = glyph
+            .sources
+            .iter()
+            .map(|source| source.location.clone())
+            .collect();
         let axes = [
-            positions.iter().map(|position| position.x).collect::<Vec<f64>>(),
+            positions
+                .iter()
+                .map(|position| position.x)
+                .collect::<Vec<f64>>(),
             positions.iter().map(|position| position.y).collect(),
         ];
         let varying = deltas(&locations, &axes)?;
@@ -535,13 +574,21 @@ fn mark_classes(
     store: &mut Store,
 ) -> Result<BTreeMap<String, BTreeMap<u16, Anchor>>, String> {
     let mut classes: BTreeMap<String, BTreeMap<u16, Anchor>> = BTreeMap::new();
-    for (index, glyph) in set.glyphs.iter().enumerate().filter(|(_, glyph)| glyph.is_mark()) {
+    for (index, glyph) in set
+        .glyphs
+        .iter()
+        .enumerate()
+        .filter(|(_, glyph)| glyph.is_mark())
+    {
         for named in &glyph.default_source().anchors {
             let Some(target) = named.name.strip_prefix('_').filter(|name| !name.is_empty()) else {
                 continue;
             };
             if let Some(position) = anchor(glyph, &named.name, store)? {
-                classes.entry(target.to_string()).or_default().insert(index as u16, position);
+                classes
+                    .entry(target.to_string())
+                    .or_default()
+                    .insert(index as u16, position);
             }
         }
     }
@@ -563,13 +610,19 @@ fn marks(set: &GlyphSet, store: &mut Store) -> Result<Vec<Lookup>, String> {
                 .anchors
                 .iter()
                 .filter_map(|anchor| {
-                    anchor.name.strip_prefix(name.as_str())?.strip_prefix('_')?.parse().ok()
+                    anchor
+                        .name
+                        .strip_prefix(name.as_str())?
+                        .strip_prefix('_')?
+                        .parse()
+                        .ok()
                 })
                 .max()
                 .unwrap_or(0usize)
                 .min(99);
             if components > 0 {
-                let count = components.max(ligature_parts(&glyph.name).map_or(0, |parts| parts.len()));
+                let count =
+                    components.max(ligature_parts(&glyph.name).map_or(0, |parts| parts.len()));
                 let anchors = (1..=count)
                     .map(|number| anchor(glyph, &format!("{name}_{number}"), store))
                     .collect::<Result<Vec<_>, _>>()?;
@@ -600,7 +653,12 @@ fn marks_on_marks(set: &GlyphSet, store: &mut Store) -> Result<Vec<Lookup>, Stri
     let mut lookups = Vec::new();
     for (name, marks) in mark_classes(set, store)? {
         let mut bases = BTreeMap::new();
-        for (index, glyph) in set.glyphs.iter().enumerate().filter(|(_, glyph)| glyph.is_mark()) {
+        for (index, glyph) in set
+            .glyphs
+            .iter()
+            .enumerate()
+            .filter(|(_, glyph)| glyph.is_mark())
+        {
             if let Some(position) = anchor(glyph, &name, store)? {
                 bases.insert(index as u16, vec![Some(position)]);
             }
@@ -648,11 +706,7 @@ fn cursive(set: &GlyphSet, store: &mut Store) -> Result<Vec<Lookup>, String> {
 
 /// Replaces glyphs inside parts of the design space. Where ranges overlap, the
 /// lookups of all of them apply; the earlier condition has precedence.
-fn add_alternates(
-    layout: &mut Layout,
-    set: &GlyphSet,
-    space: &DesignSpace,
-) -> Result<(), String> {
+fn add_alternates(layout: &mut Layout, set: &GlyphSet, space: &DesignSpace) -> Result<(), String> {
     if set.alternates.is_empty() {
         return Ok(());
     }
@@ -669,8 +723,11 @@ fn add_alternates(
     }
     // `rvrn` has to run before all other lookups.
     move_to_front(layout, lookups.len());
-    let boxes: Vec<Vec<(f64, f64)>> =
-        set.alternates.iter().map(|alternate| region(alternate, space)).collect();
+    let boxes: Vec<Vec<(f64, f64)>> = set
+        .alternates
+        .iter()
+        .map(|alternate| region(alternate, space))
+        .collect();
     let mut combinations: Vec<(Vec<usize>, Vec<(f64, f64)>)> =
         vec![(Vec::new(), vec![(-1.0, 1.0); space.axes.len()])];
     for (index, region) in boxes.iter().enumerate() {
@@ -717,7 +774,13 @@ fn add_alternates(
 fn move_to_front(layout: &mut Layout, count: usize) {
     let old = layout.lookups.len() - count;
     layout.lookups.rotate_right(count);
-    let moved = |index: usize| if index < old { index + count } else { index - old };
+    let moved = |index: usize| {
+        if index < old {
+            index + count
+        } else {
+            index - old
+        }
+    };
     for lookup in &mut layout.lookups {
         if let Rules::Context(rules) = &mut lookup.rules {
             for (_, target) in rules.iter_mut().flat_map(|rule| &mut rule.actions) {
@@ -725,7 +788,11 @@ fn move_to_front(layout: &mut Layout, count: usize) {
             }
         }
     }
-    for lookups in layout.systems.values_mut().flat_map(|features| features.values_mut()) {
+    for lookups in layout
+        .systems
+        .values_mut()
+        .flat_map(|features| features.values_mut())
+    {
         for index in lookups {
             *index = moved(*index);
         }
@@ -740,7 +807,11 @@ fn region(alternate: &Alternate, space: &DesignSpace) -> Vec<(f64, f64)> {
         let definition = &space.axes[*axis];
         let limits: &mut (f64, f64) = &mut region[*axis];
         if let Some(min) = min.filter(|min| *min > definition.min) {
-            limits.0 = if min > definition.max { 2.0 } else { limits.0.max(definition.normalize(min)) };
+            limits.0 = if min > definition.max {
+                2.0
+            } else {
+                limits.0.max(definition.normalize(min))
+            };
         }
         if let Some(max) = max.filter(|max| *max <= definition.max) {
             limits.1 = if max <= definition.min {

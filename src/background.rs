@@ -93,10 +93,8 @@ fn load(ctx: &egui::Context, path: &Path) -> Result<(TextureHandle, [u32; 2]), S
     if size[0] == 0 || size[1] == 0 {
         return Err(format!("{}: the image is empty", path.display()));
     }
-    let pixels = ColorImage::from_rgba_unmultiplied(
-        [size[0] as usize, size[1] as usize],
-        image.as_raw(),
-    );
+    let pixels =
+        ColorImage::from_rgba_unmultiplied([size[0] as usize, size[1] as usize], image.as_raw());
     let texture = ctx.load_texture(
         format!("background:{}", path.display()),
         pixels,

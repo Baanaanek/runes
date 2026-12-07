@@ -20,7 +20,11 @@ pub fn localized_rune_name(name: &str, lang: Lang) -> Option<String> {
     if label == base {
         return None;
     }
-    Some(if suffix.is_empty() { label } else { format!("{label} {suffix}") })
+    Some(if suffix.is_empty() {
+        label
+    } else {
+        format!("{label} {suffix}")
+    })
 }
 
 fn base_label(base: &str, lang: Lang) -> Option<String> {
@@ -136,7 +140,11 @@ const MARKS: &[(&str, &str, &str)] = &[
     ("macronbelow", "Makron unten", "macron onder"),
     ("linebelow", "Linie unten", "lijn onder"),
     ("ringbelow", "Ring unten", "ring onder"),
-    ("circumflexbelow", "Zirkumflex unten", "accent circonflexe onder"),
+    (
+        "circumflexbelow",
+        "Zirkumflex unten",
+        "accent circonflexe onder",
+    ),
     ("tildebelow", "Tilde unten", "tilde onder"),
     ("brevebelow", "Brevis unten", "breve onder"),
     ("dieresisbelow", "Trema unten", "trema onder"),
@@ -261,23 +269,55 @@ const WHOLE: &[(&str, &str, &str)] = &[
     ("space", "Leerzeichen", "spatie"),
     ("nbspace", "geschütztes Leerzeichen", "harde spatie"),
     ("exclam", "Ausrufezeichen", "uitroepteken"),
-    ("exclamdown", "umgekehrtes Ausrufezeichen", "omgekeerd uitroepteken"),
+    (
+        "exclamdown",
+        "umgekehrtes Ausrufezeichen",
+        "omgekeerd uitroepteken",
+    ),
     ("question", "Fragezeichen", "vraagteken"),
-    ("questiondown", "umgekehrtes Fragezeichen", "omgekeerd vraagteken"),
-    ("quotedbl", "gerades Anführungszeichen", "recht aanhalingsteken"),
+    (
+        "questiondown",
+        "umgekehrtes Fragezeichen",
+        "omgekeerd vraagteken",
+    ),
+    (
+        "quotedbl",
+        "gerades Anführungszeichen",
+        "recht aanhalingsteken",
+    ),
     ("quotesingle", "gerader Apostroph", "rechte apostrof"),
     ("quoteleft", "Anführung links", "aanhalingsteken links"),
     ("quoteright", "Anführung rechts", "aanhalingsteken rechts"),
     ("quotesinglbase", "Anführung unten", "aanhalingsteken onder"),
-    ("quotedblleft", "Doppelanführung links", "dubbel aanhalingsteken links"),
-    ("quotedblright", "Doppelanführung rechts", "dubbel aanhalingsteken rechts"),
-    ("quotedblbase", "Doppelanführung unten", "dubbel aanhalingsteken onder"),
+    (
+        "quotedblleft",
+        "Doppelanführung links",
+        "dubbel aanhalingsteken links",
+    ),
+    (
+        "quotedblright",
+        "Doppelanführung rechts",
+        "dubbel aanhalingsteken rechts",
+    ),
+    (
+        "quotedblbase",
+        "Doppelanführung unten",
+        "dubbel aanhalingsteken onder",
+    ),
     ("guillemetleft", "Guillemet links", "guillemet links"),
     ("guillemetright", "Guillemet rechts", "guillemet rechts"),
     ("guillemotleft", "Guillemet links", "guillemet links"),
     ("guillemotright", "Guillemet rechts", "guillemet rechts"),
-    ("guilsinglleft", "einfaches Guillemet links", "enkel guillemet links"),
-    ("guilsinglright", "einfaches Guillemet rechts", "enkel guillemet rechts"),
+    (
+        "guilsinglleft",
+        "einfaches Guillemet links",
+        "enkel guillemet links",
+    ),
+    (
+        "guilsinglright",
+        "einfaches Guillemet rechts",
+        "enkel guillemet rechts",
+    ),
     ("comma", "Komma", "komma"),
     ("period", "Punkt", "punt"),
     ("colon", "Doppelpunkt", "dubbele punt"),
@@ -296,8 +336,16 @@ const WHOLE: &[(&str, &str, &str)] = &[
     ("brokenbar", "unterbrochener Strich", "onderbroken streep"),
     ("parenleft", "Klammer auf", "haakje openen"),
     ("parenright", "Klammer zu", "haakje sluiten"),
-    ("bracketleft", "eckige Klammer auf", "vierkant haakje openen"),
-    ("bracketright", "eckige Klammer zu", "vierkant haakje sluiten"),
+    (
+        "bracketleft",
+        "eckige Klammer auf",
+        "vierkant haakje openen",
+    ),
+    (
+        "bracketright",
+        "eckige Klammer zu",
+        "vierkant haakje sluiten",
+    ),
     ("braceleft", "geschweifte Klammer auf", "accolade openen"),
     ("braceright", "geschweifte Klammer zu", "accolade sluiten"),
     ("ampersand", "Und-Zeichen", "ampersand"),
@@ -427,7 +475,15 @@ mod tests {
 
     #[test]
     fn unknown_names_stay_as_they_are() {
-        for name in [".notdef", "uni0E3F", "myGlyph", "leftArrowCurvingRight", "A.alt", "alef-hb", ""] {
+        for name in [
+            ".notdef",
+            "uni0E3F",
+            "myGlyph",
+            "leftArrowCurvingRight",
+            "A.alt",
+            "alef-hb",
+            "",
+        ] {
             assert_eq!(localized_rune_name(name, Lang::De), None, "{name}");
             assert_eq!(localized_rune_name(name, Lang::Nl), None, "{name}");
         }

@@ -21,7 +21,10 @@ pub enum Plist {
 
 impl Plist {
     pub fn get(&self, key: &str) -> Option<&Plist> {
-        self.entries().iter().find(|(name, _)| name == key).map(|(_, value)| value)
+        self.entries()
+            .iter()
+            .find(|(name, _)| name == key)
+            .map(|(_, value)| value)
     }
 
     pub fn entries(&self) -> &[(String, Plist)] {
@@ -48,8 +51,11 @@ impl Plist {
     pub fn number(&self) -> Option<f64> {
         let text = self.text()?.trim();
         // `inf` and `nan` would parse, but they are names, not numbers.
-        let numeric = text.starts_with(|ch: char| ch.is_ascii_digit() || matches!(ch, '-' | '+' | '.'));
-        text.parse().ok().filter(|value: &f64| numeric && value.is_finite())
+        let numeric =
+            text.starts_with(|ch: char| ch.is_ascii_digit() || matches!(ch, '-' | '+' | '.'));
+        text.parse()
+            .ok()
+            .filter(|value: &f64| numeric && value.is_finite())
     }
 
     pub fn text_at(&self, key: &str) -> Option<&str> {
@@ -71,7 +77,12 @@ pub struct ParseError {
 
 impl std::fmt::Display for ParseError {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        f.write_str(&tr!("Line {}, column {}: {}", self.line, self.column, self.message))
+        f.write_str(&tr!(
+            "Line {}, column {}: {}",
+            self.line,
+            self.column,
+            self.message
+        ))
     }
 }
 
@@ -147,7 +158,9 @@ impl Parser<'_> {
                     match self.text[self.at + 2..].find("*/") {
                         Some(end) => self.at += end + 4,
                         None => {
-                            return Err(self.error_at(start, t("The comment is not closed.").to_string()))
+                            return Err(
+                                self.error_at(start, t("The comment is not closed.").to_string())
+                            )
                         }
                     }
                 }
@@ -247,12 +260,18 @@ impl Parser<'_> {
             self.at += 1;
         }
         if digits.len() % 2 != 0 {
-            return Err(self.error_at(start, t("The data has an odd number of digits.").to_string()));
+            return Err(self.error_at(
+                start,
+                t("The data has an odd number of digits.").to_string(),
+            ));
         }
         self.at += 1;
         let value = |digit: u8| (digit as char).to_digit(16).unwrap_or(0) as u8;
         Ok(Plist::Data(
-            digits.chunks(2).map(|pair| (value(pair[0]) << 4) | value(pair[1])).collect(),
+            digits
+                .chunks(2)
+                .map(|pair| (value(pair[0]) << 4) | value(pair[1]))
+                .collect(),
         ))
     }
 
@@ -330,8 +349,10 @@ impl Parser<'_> {
                             continue;
                         }
                         0xdc00..=0xdfff => match high.take() {
-                            Some(high) => char::from_u32(0x10000 + ((high - 0xd800) << 10) + (value - 0xdc00))
-                                .unwrap_or('\u{fffd}'),
+                            Some(high) => {
+                                char::from_u32(0x10000 + ((high - 0xd800) << 10) + (value - 0xdc00))
+                                    .unwrap_or('\u{fffd}')
+                            }
                             None => '\u{fffd}',
                         },
                         _ => char::from_u32(value).unwrap_or('\u{fffd}'),
@@ -396,15 +417,24 @@ mod tests {
 
     #[test]
     fn bare_text_covers_names_and_numbers() {
-        let value = parse("(.notdef, a.sc, uni00C4, 0041, -10, 12.5, -.5, +3, 1e3, inf, nan, @MMK_L_A, a/b)").unwrap();
+        let value = parse(
+            "(.notdef, a.sc, uni00C4, 0041, -10, 12.5, -.5, +3, 1e3, inf, nan, @MMK_L_A, a/b)",
+        )
+        .unwrap();
         let items: Vec<&str> = value.items().iter().filter_map(Plist::text).collect();
         assert_eq!(
             items,
-            [".notdef", "a.sc", "uni00C4", "0041", "-10", "12.5", "-.5", "+3", "1e3", "inf", "nan", "@MMK_L_A", "a/b"]
+            [
+                ".notdef", "a.sc", "uni00C4", "0041", "-10", "12.5", "-.5", "+3", "1e3", "inf",
+                "nan", "@MMK_L_A", "a/b"
+            ]
         );
         let numbers: Vec<Option<f64>> = value.items().iter().map(Plist::number).collect();
         assert_eq!(numbers[3], Some(41.0));
-        assert_eq!(numbers[4..9], [Some(-10.0), Some(12.5), Some(-0.5), Some(3.0), Some(1000.0)]);
+        assert_eq!(
+            numbers[4..9],
+            [Some(-10.0), Some(12.5), Some(-0.5), Some(3.0), Some(1000.0)]
+        );
         assert_eq!(numbers[0], None);
         assert_eq!((numbers[9], numbers[10]), (None, None));
     }
@@ -421,7 +451,10 @@ mod tests {
 
     #[test]
     fn hex_data_becomes_bytes() {
-        assert_eq!(parse("<0fbd 7a1C>").unwrap(), Plist::Data(vec![0x0f, 0xbd, 0x7a, 0x1c]));
+        assert_eq!(
+            parse("<0fbd 7a1C>").unwrap(),
+            Plist::Data(vec![0x0f, 0xbd, 0x7a, 0x1c])
+        );
         assert_eq!(parse("<>").unwrap(), Plist::Data(Vec::new()));
         assert_eq!(error("<abc>"), (1, 1));
         assert_eq!(error("(\n <ax>)"), (2, 4));
@@ -429,7 +462,9 @@ mod tests {
 
     #[test]
     fn comments_are_skipped() {
-        let value = parse("// head\n{ /* a = 2; */ a = 1; // tail\n b = (1 /*x*/, 2); }\n/* end */").unwrap();
+        let value =
+            parse("// head\n{ /* a = 2; */ a = 1; // tail\n b = (1 /*x*/, 2); }\n/* end */")
+                .unwrap();
         assert_eq!(value.number_at("a"), Some(1.0));
         assert_eq!(value.get("b").unwrap().items().len(), 2);
         assert_eq!(parse("\u{feff}{a=1;}").unwrap().number_at("a"), Some(1.0));
@@ -459,9 +494,18 @@ mod tests {
     #[test]
     fn errors_are_translated() {
         crate::i18n::set_lang(crate::i18n::Lang::En);
-        assert_eq!(parse("(1 2)").unwrap_err().to_string(), "Line 1, column 4: \",\" expected.");
+        assert_eq!(
+            parse("(1 2)").unwrap_err().to_string(),
+            "Line 1, column 4: \",\" expected."
+        );
         crate::i18n::set_lang(crate::i18n::Lang::De);
-        assert_eq!(parse("(1 2)").unwrap_err().to_string(), "Zeile 1, Spalte 4: „,“ erwartet.");
-        assert_eq!(parse("{").unwrap_err().to_string(), "Zeile 1, Spalte 2: Die Datei endet zu früh.");
+        assert_eq!(
+            parse("(1 2)").unwrap_err().to_string(),
+            "Zeile 1, Spalte 4: „,“ erwartet."
+        );
+        assert_eq!(
+            parse("{").unwrap_err().to_string(),
+            "Zeile 1, Spalte 2: Die Datei endet zu früh."
+        );
     }
 }

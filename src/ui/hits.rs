@@ -21,13 +21,15 @@ pub fn begin_frame() {
 
 pub fn record(ui: &Ui, name: impl Into<String>, rect: Rect) {
     HITS.with(|hits| {
-        hits.borrow_mut().insert(name.into(), (rect, ui.clip_rect()));
+        hits.borrow_mut()
+            .insert(name.into(), (rect, ui.clip_rect()));
     });
 }
 
 pub fn record_raw(name: impl Into<String>, rect: Rect) {
     HITS.with(|hits| {
-        hits.borrow_mut().insert(name.into(), (rect, Rect::EVERYTHING));
+        hits.borrow_mut()
+            .insert(name.into(), (rect, Rect::EVERYTHING));
     });
 }
 

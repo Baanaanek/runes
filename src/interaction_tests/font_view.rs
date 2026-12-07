@@ -64,7 +64,11 @@ fn sidebar_outline_nests_categories_and_scripts() {
     ui.open_demo();
 
     ui.click("sidebar.category.letter.expand");
-    assert!(ui.app.font_view.expanded.contains(&"category.letter".to_string()));
+    assert!(ui
+        .app
+        .font_view
+        .expanded
+        .contains(&"category.letter".to_string()));
     assert!(
         hits::get("sidebar.category.letter.Latin").is_some(),
         "an open category lists its scripts"
@@ -83,7 +87,11 @@ fn sidebar_outline_nests_categories_and_scripts() {
     assert!(ui.app.font_view.script.is_none());
 
     ui.click("sidebar.script.Latin.expand");
-    assert!(ui.app.font_view.expanded.contains(&"script.Latin".to_string()));
+    assert!(ui
+        .app
+        .font_view
+        .expanded
+        .contains(&"script.Latin".to_string()));
     assert!(
         hits::get("sidebar.script.Latin.letter").is_some(),
         "an open writing system lists its categories"
@@ -197,7 +205,10 @@ fn select_all_and_ranges_follow_the_filter() {
         let chosen = font.runes.iter().filter(|rune| selected.contains(&rune.id));
         chosen.map(|rune| rune.name.clone()).collect()
     };
-    assert!(!names.is_empty() && names.iter().all(|name| name.contains("period")), "{names:?}");
+    assert!(
+        !names.is_empty() && names.iter().all(|name| name.contains("period")),
+        "{names:?}"
+    );
 
     let visible = [1, 2, 3, 4, 5, 6];
     let mut view = crate::app::FontViewState::new();
@@ -227,8 +238,16 @@ fn a_double_click_opens_exactly_the_clicked_rune_in_grid_and_list() {
         ui.double_click(open);
         assert_eq!(ui.app.mode, Mode::Edit, "view {view}");
         let tab = ui.app.editor.current().unwrap();
-        let opened = font(&ui).runes.iter().find(|r| r.id == tab.rune_id).unwrap();
-        assert_eq!((opened.name.as_str(), opened.unicode), ("period", Some(0x2E)), "view {view}");
+        let opened = font(&ui)
+            .runes
+            .iter()
+            .find(|r| r.id == tab.rune_id)
+            .unwrap();
+        assert_eq!(
+            (opened.name.as_str(), opened.unicode),
+            ("period", Some(0x2E)),
+            "view {view}"
+        );
     }
 }
 
@@ -241,12 +260,24 @@ fn accented_letters_are_built_with_a_shortcut() {
         let mark = doc.add_rune("dieresiscomb", Some(0x308));
         let layer = doc.rune(mark).unwrap().layers[0].id;
         doc.add_rectangle(mark, layer, 0.0, 560.0, 80.0, 80.0);
-        vec![doc.add_rune("odieresis", Some(0xF6)), doc.add_rune("Adieresis", Some(0xC4))]
+        vec![
+            doc.add_rune("odieresis", Some(0xF6)),
+            doc.add_rune("Adieresis", Some(0xC4)),
+        ]
     };
     ui.app.font_view.selected = ids.clone();
     ui.frame();
     ui.key(Key::D, command_shift());
-    let built = |id: &u64| font(&ui).runes.iter().find(|rune| rune.id == *id).unwrap().layers[0].shapes.len();
+    let built = |id: &u64| {
+        font(&ui)
+            .runes
+            .iter()
+            .find(|rune| rune.id == *id)
+            .unwrap()
+            .layers[0]
+            .shapes
+            .len()
+    };
     assert_eq!(ids.iter().map(built).collect::<Vec<_>>(), [2, 2]);
     assert_eq!(font(&ui).runes.len(), 15, "nothing was duplicated");
 }
@@ -262,7 +293,11 @@ fn rune_sets_are_added_to_an_open_font_without_repeating_characters() {
     ui.frame();
     ui.click("newdoc.set.basic-latin");
     ui.click("Runen hinzufügen");
-    assert_eq!(font(&ui).runes.len(), 95, "A, H, o and the others are there already");
+    assert_eq!(
+        font(&ui).runes.len(),
+        95,
+        "A, H, o and the others are there already"
+    );
     assert_eq!(ui.app.font_view.selected.len(), 95 - known);
     assert_eq!(ui.app.font_view.status, None, "the new runes are visible");
     ui.key(Key::Z, command());
@@ -289,7 +324,11 @@ fn the_sidebar_filters_by_status_and_tag() {
     assert!(hits::get("sidebar.status.Incompatible").is_none());
     ui.click("sidebar.tag.todo");
     assert_eq!(shown(&ui), [empty]);
-    ui.app.doc.as_mut().unwrap().edit_rune(empty, |rune| rune.tags.clear());
+    ui.app
+        .doc
+        .as_mut()
+        .unwrap()
+        .edit_rune(empty, |rune| rune.tags.clear());
     ui.frame();
     assert_eq!(ui.app.font_view.tag, None);
     ui.app.font_view.status = Some(Status::Uppercase);
@@ -312,7 +351,11 @@ fn the_font_view_header_duplicates_and_switches_masters() {
     ui.app.font_view.selected = vec![a];
     ui.frame();
     ui.click(duplicate);
-    assert_eq!(font(&ui).runes.len(), before + 1, "the header button duplicates");
+    assert_eq!(
+        font(&ui).runes.len(),
+        before + 1,
+        "the header button duplicates"
+    );
 
     // With a second master the header offers a switch between them.
     let doc = ui.app.doc.as_mut().unwrap();

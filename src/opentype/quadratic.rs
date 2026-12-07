@@ -48,7 +48,10 @@ pub fn convert(sources: &[&RPath], tolerance: f64) -> Option<Vec<Contour>> {
                 }
             })
             .collect();
-        for (controls, contour) in spline_controls(&cubics, tolerance).iter().zip(&mut contours) {
+        for (controls, contour) in spline_controls(&cubics, tolerance)
+            .iter()
+            .zip(&mut contours)
+        {
             contour.extend(controls.iter().map(|control| point(*control, false)));
         }
     }
@@ -147,8 +150,21 @@ fn fits(p0: P, p1: P, p2: P, p3: P, tolerance: f64, depth: usize) -> bool {
         return false;
     }
     let slope = p3.add(p2).sub(p1).sub(p0).mul(0.125);
-    fits(p0, p0.lerp(p1, 0.5), middle.sub(slope), middle, tolerance, depth + 1)
-        && fits(middle, middle.add(slope), p2.lerp(p3, 0.5), p3, tolerance, depth + 1)
+    fits(
+        p0,
+        p0.lerp(p1, 0.5),
+        middle.sub(slope),
+        middle,
+        tolerance,
+        depth + 1,
+    ) && fits(
+        middle,
+        middle.add(slope),
+        p2.lerp(p3, 0.5),
+        p3,
+        tolerance,
+        depth + 1,
+    )
 }
 
 /// Splits a cubic into equal parameter ranges.
@@ -258,7 +274,11 @@ mod tests {
             .zip(&contours[1])
             .all(|(a, b)| a.on_curve == b.on_curve));
         let triangle = RPath::new(
-            vec![Node::corner(0.0, 0.0), Node::corner(9.0, 0.0), Node::corner(0.0, 9.0)],
+            vec![
+                Node::corner(0.0, 0.0),
+                Node::corner(9.0, 0.0),
+                Node::corner(0.0, 9.0),
+            ],
             true,
         );
         assert!(convert(&[&light, &triangle], 0.6).is_none());
@@ -267,9 +287,21 @@ mod tests {
     #[test]
     fn bounds_follow_the_curve_instead_of_the_control_point() {
         let contour = vec![
-            Point { x: 0, y: 0, on_curve: true },
-            Point { x: 50, y: 100, on_curve: false },
-            Point { x: 100, y: 0, on_curve: true },
+            Point {
+                x: 0,
+                y: 0,
+                on_curve: true,
+            },
+            Point {
+                x: 50,
+                y: 100,
+                on_curve: false,
+            },
+            Point {
+                x: 100,
+                y: 0,
+                on_curve: true,
+            },
         ];
         assert_eq!(bounds(&[contour]), Some((0, 0, 100, 50)));
     }

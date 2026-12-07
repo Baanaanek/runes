@@ -121,10 +121,20 @@ pub fn t(key: &'static str) -> &'static str {
     let table = match lang() {
         Lang::En => return key,
         Lang::De => GERMAN.get_or_init(|| {
-            handbook_de::DE.iter().rev().chain(DE.iter().rev()).copied().collect()
+            handbook_de::DE
+                .iter()
+                .rev()
+                .chain(DE.iter().rev())
+                .copied()
+                .collect()
         }),
         Lang::Nl => DUTCH.get_or_init(|| {
-            handbook_nl::NL.iter().rev().chain(nl::NL.iter().rev()).copied().collect()
+            handbook_nl::NL
+                .iter()
+                .rev()
+                .chain(nl::NL.iter().rev())
+                .copied()
+                .collect()
         }),
     };
     table.get(key).copied().unwrap_or(key)
@@ -139,7 +149,10 @@ pub(crate) fn has_german(key: &str) -> bool {
 /// Whether the tables have a Dutch text for `key`.
 #[cfg(test)]
 pub(crate) fn has_dutch(key: &str) -> bool {
-    nl::NL.iter().chain(handbook_nl::NL).any(|(english, _)| *english == key)
+    nl::NL
+        .iter()
+        .chain(handbook_nl::NL)
+        .any(|(english, _)| *english == key)
 }
 
 /// Singular/plural helper for short nouns.
@@ -1824,8 +1837,14 @@ mod tests {
                         "missing German shortcut translation for {shortcut:?}"
                     );
                 }
-                for key in [step.section, step.title, step.body].into_iter().chain(step.shortcut) {
-                    assert!(has_dutch(key), "missing Dutch handbook translation for {key:?}");
+                for key in [step.section, step.title, step.body]
+                    .into_iter()
+                    .chain(step.shortcut)
+                {
+                    assert!(
+                        has_dutch(key),
+                        "missing Dutch handbook translation for {key:?}"
+                    );
                 }
             }
         }
@@ -1847,7 +1866,10 @@ mod tests {
         assert_eq!(t("No such key"), "No such key");
         set_lang(Lang::De);
         assert_eq!(t("File"), "Datei");
-        assert_eq!(Lang::ALL.map(Lang::native_name), ["Deutsch", "English", "Nederlands"]);
+        assert_eq!(
+            Lang::ALL.map(Lang::native_name),
+            ["Deutsch", "English", "Nederlands"]
+        );
         assert!(Lang::Nl.wants_latin1() && !Lang::En.wants_latin1());
         let json = serde_json::to_string(&Lang::Nl).unwrap();
         assert_eq!(json, "\"nl\"");
@@ -1859,7 +1881,9 @@ mod tests {
         let mut found = Vec::new();
         let mut rest = text;
         while let Some(open) = rest.find('{') {
-            let Some(close) = rest[open..].find('}') else { break };
+            let Some(close) = rest[open..].find('}') else {
+                break;
+            };
             found.push(&rest[open..open + close + 1]);
             rest = &rest[open + close + 1..];
         }

@@ -152,8 +152,14 @@ fn proof_window(app: &mut RunesApp, ui: &mut Ui) {
     ui.horizontal_wrapped(|ui| {
         ui.spacing_mut().item_spacing.x = theme::space::XS;
         let mut samples = vec![
-            (t("Sentence"), t("The quick brown fox jumps over the lazy dog.").to_string()),
-            (t("Alphabet"), "ABCDEFGHIJKLMNOPQRSTUVWXYZ\nabcdefghijklmnopqrstuvwxyz".to_string()),
+            (
+                t("Sentence"),
+                t("The quick brown fox jumps over the lazy dog.").to_string(),
+            ),
+            (
+                t("Alphabet"),
+                "ABCDEFGHIJKLMNOPQRSTUVWXYZ\nabcdefghijklmnopqrstuvwxyz".to_string(),
+            ),
             (t("Figures"), "0123456789 10:45 3,14 2026".to_string()),
         ];
         if !current.is_empty() && app.mode == Mode::Edit {
@@ -178,7 +184,9 @@ fn proof_window(app: &mut RunesApp, ui: &mut Ui) {
         let response = widgets::checkbox(ui, &mut state.ligatures, t("Ligatures"));
         crate::ui::hits::record(ui, "proof.ligatures", response.rect);
     });
-    let space = (font.masters.len() > 1).then(|| font.design_space().ok()).flatten();
+    let space = (font.masters.len() > 1)
+        .then(|| font.design_space().ok())
+        .flatten();
     if space.is_none() && state.layout == ProofLayout::Styles {
         state.layout = ProofLayout::Text;
     }
@@ -202,7 +210,11 @@ fn proof_window(app: &mut RunesApp, ui: &mut Ui) {
     });
     if let Some(space) = &space {
         if state.location.len() != space.axes.len() {
-            state.location = space.masters.get(master).cloned().unwrap_or_else(|| space.default_location());
+            state.location = space
+                .masters
+                .get(master)
+                .cloned()
+                .unwrap_or_else(|| space.default_location());
         }
         for (value, axis) in state.location.iter_mut().zip(&space.axes) {
             ui.horizontal(|ui| {
@@ -215,7 +227,11 @@ fn proof_window(app: &mut RunesApp, ui: &mut Ui) {
                 *value = value.clamp(axis.min, axis.max);
                 let slider = egui::Slider::new(value, axis.min..=axis.max).max_decimals(1);
                 let response = widgets::slider(ui, slider);
-                crate::ui::hits::record(ui, format!("proof.axis.{}", axis.tag_text()), response.rect);
+                crate::ui::hits::record(
+                    ui,
+                    format!("proof.axis.{}", axis.tag_text()),
+                    response.rect,
+                );
             });
         }
         ui.horizontal_wrapped(|ui| {
@@ -246,18 +262,30 @@ fn proof_window(app: &mut RunesApp, ui: &mut Ui) {
     let mut problem = None;
     let interpolated = match &space {
         Some(space) => {
-            let current = state.instance.as_ref().is_some_and(|(source, location, text, _)| {
-                *location == state.location && *text == state.text && source == font
-            });
+            let current = state
+                .instance
+                .as_ref()
+                .is_some_and(|(source, location, text, _)| {
+                    *location == state.location && *text == state.text && source == font
+                });
             if !current {
                 let plain = set_text(font, master, &state.text, false, false, f64::INFINITY);
                 let joined = set_text(font, master, &state.text, false, true, f64::INFINITY);
-                let runes = plain.lines.iter().chain(&joined.lines).flat_map(|line| &line.runes);
-                let names: Vec<&str> =
-                    runes.map(|placed| font.runes[placed.rune].name.as_str()).collect();
+                let runes = plain
+                    .lines
+                    .iter()
+                    .chain(&joined.lines)
+                    .flat_map(|line| &line.runes);
+                let names: Vec<&str> = runes
+                    .map(|placed| font.runes[placed.rune].name.as_str())
+                    .collect();
                 let result = font.at_location(space, &state.location, Some(&names));
-                state.instance =
-                    Some((font.clone(), state.location.clone(), state.text.clone(), result));
+                state.instance = Some((
+                    font.clone(),
+                    state.location.clone(),
+                    state.text.clone(),
+                    result,
+                ));
             }
             match state.instance.as_ref().map(|instance| &instance.3) {
                 Some(Ok(font)) => Some(font),
@@ -281,7 +309,11 @@ fn proof_window(app: &mut RunesApp, ui: &mut Ui) {
     // Characters the font lacks are missing in every instance alike.
     let missing = set_text(font, master, &state.text, false, false, f64::INFINITY).missing;
     if !missing.is_empty() {
-        caption(ui, &tr!("Not in this font: {}", missing.join(" ")), ink::faint());
+        caption(
+            ui,
+            &tr!("Not in this font: {}", missing.join(" ")),
+            ink::faint(),
+        );
     }
     ui.add_space(theme::space::SM);
 
@@ -289,18 +321,39 @@ fn proof_window(app: &mut RunesApp, ui: &mut Ui) {
     let scale = state.size / upem;
     let area = ui.available_size().max(Vec2::new(100.0, 80.0));
     let inset = theme::space::MD;
-    let first_line = state.text.lines().find(|line| !line.trim().is_empty()).unwrap_or_default().to_string();
+    let first_line = state
+        .text
+        .lines()
+        .find(|line| !line.trim().is_empty())
+        .unwrap_or_default()
+        .to_string();
     match state.layout {
         ProofLayout::Text => {
             let room = f64::from(area.x - 2.0 * inset - theme::space::LG) / scale;
-            let proof = set_text(shown, shown_master, &state.text, state.kerning, state.ligatures, room);
+            let proof = set_text(
+                shown,
+                shown_master,
+                &state.text,
+                state.kerning,
+                state.ligatures,
+                room,
+            );
             ScrollArea::vertical()
                 .id_salt("proof-lines")
                 .auto_shrink([false, false])
-                .show(ui, |ui| paint_proof(ui, shown, shown_master, &proof, scale, inset));
+                .show(ui, |ui| {
+                    paint_proof(ui, shown, shown_master, &proof, scale, inset)
+                });
         }
         ProofLayout::Waterfall => {
-            let proof = set_text(shown, shown_master, &first_line, state.kerning, state.ligatures, f64::INFINITY);
+            let proof = set_text(
+                shown,
+                shown_master,
+                &first_line,
+                state.kerning,
+                state.ligatures,
+                f64::INFINITY,
+            );
             let rows: Vec<ProofRow> = WATERFALL
                 .iter()
                 .map(|size| ProofRow {
@@ -325,15 +378,20 @@ fn proof_window(app: &mut RunesApp, ui: &mut Ui) {
             if !current {
                 let plain = set_text(font, master, &first_line, false, false, f64::INFINITY);
                 let joined = set_text(font, master, &first_line, false, true, f64::INFINITY);
-                let runes = plain.lines.iter().chain(&joined.lines).flat_map(|line| &line.runes);
-                let names: Vec<&str> = runes.map(|placed| font.runes[placed.rune].name.as_str()).collect();
-                let masters = font.masters.iter().zip(&space.masters);
-                let masters = masters.map(|(master, location)| (master.name.clone(), location.clone()));
-                let instances = font
-                    .instances
+                let runes = plain
+                    .lines
                     .iter()
-                    .enumerate()
-                    .map(|(index, instance)| (instance.name.clone(), font.instance_location(space, index)));
+                    .chain(&joined.lines)
+                    .flat_map(|line| &line.runes);
+                let names: Vec<&str> = runes
+                    .map(|placed| font.runes[placed.rune].name.as_str())
+                    .collect();
+                let masters = font.masters.iter().zip(&space.masters);
+                let masters =
+                    masters.map(|(master, location)| (master.name.clone(), location.clone()));
+                let instances = font.instances.iter().enumerate().map(|(index, instance)| {
+                    (instance.name.clone(), font.instance_location(space, index))
+                });
                 let mut places: Vec<(String, Vec<f64>)> = Vec::new();
                 for (name, location) in masters.chain(instances) {
                     if !places.iter().any(|(_, known)| *known == location) {
@@ -344,11 +402,15 @@ fn proof_window(app: &mut RunesApp, ui: &mut Ui) {
                 places.sort_by(|a, b| a.1.partial_cmp(&b.1).unwrap_or(std::cmp::Ordering::Equal));
                 let styles = places
                     .into_iter()
-                    .map(|(name, location)| (name, font.at_location(space, &location, Some(&names))))
+                    .map(|(name, location)| {
+                        (name, font.at_location(space, &location, Some(&names)))
+                    })
                     .collect();
                 state.styles = Some((font.clone(), first_line.clone(), styles));
             }
-            let Some((_, _, styles)) = state.styles.as_ref() else { return };
+            let Some((_, _, styles)) = state.styles.as_ref() else {
+                return;
+            };
             let mut rows = Vec::new();
             for (name, result) in styles {
                 match result {
@@ -356,7 +418,14 @@ fn proof_window(app: &mut RunesApp, ui: &mut Ui) {
                         label: name.clone(),
                         font: style,
                         master: 0,
-                        proof: set_text(style, 0, &first_line, state.kerning, state.ligatures, f64::INFINITY),
+                        proof: set_text(
+                            style,
+                            0,
+                            &first_line,
+                            state.kerning,
+                            state.ligatures,
+                            f64::INFINITY,
+                        ),
                         scale,
                     }),
                     Err(reason) => caption(ui, &tr!("{}: {}", name, reason), ink::accent_ink()),
@@ -397,7 +466,11 @@ fn paint_rows(ui: &mut Ui, rows: &[ProofRow], inset: f32) {
     });
     let widest = widths.fold(0.0_f32, f32::max);
     let gap = theme::space::MD;
-    let height = heights.iter().map(|line| line + caption_height + gap).sum::<f32>() + 2.0 * inset;
+    let height = heights
+        .iter()
+        .map(|line| line + caption_height + gap)
+        .sum::<f32>()
+        + 2.0 * inset;
     let size = Vec2::new(
         (widest + 2.0 * inset).max(ui.available_width()),
         height.max(ui.available_height()),
@@ -415,17 +488,32 @@ fn paint_rows(ui: &mut Ui, rows: &[ProofRow], inset: f32) {
             ink::faint(),
         );
         top += caption_height;
-        let space = Rect::from_min_size(Pos2::new(rect.left(), top), Vec2::new(rect.width(), *line_height));
+        let space = Rect::from_min_size(
+            Pos2::new(rect.left(), top),
+            Vec2::new(rect.width(), *line_height),
+        );
         if ui.is_rect_visible(space.expand(*line_height * 0.5)) {
             let metrics = row.font.master_at(row.master);
             let baseline = top + (metrics.ascender * 1.05 * row.scale) as f32;
-            for placed in row.proof.lines.first().map_or(&[][..], |line| &line.runes[..]) {
+            for placed in row
+                .proof
+                .lines
+                .first()
+                .map_or(&[][..], |line| &line.runes[..])
+            {
                 let origin = Pos2::new(
                     rect.left() + inset + (placed.x * row.scale) as f32,
                     baseline - (placed.y * row.scale) as f32,
                 );
                 let view = ViewTransform::new(origin, row.scale as f32);
-                draw_rune(ui.painter(), row.font, &row.font.runes[placed.rune], row.master, &view, ink::text_strong());
+                draw_rune(
+                    ui.painter(),
+                    row.font,
+                    &row.font.runes[placed.rune],
+                    row.master,
+                    &view,
+                    ink::text_strong(),
+                );
             }
         }
         top += line_height + gap;
@@ -442,7 +530,10 @@ fn paint_proof(ui: &mut Ui, font: &Font, master: usize, proof: &Proof, scale: f6
     ui.painter().rect_filled(rect, Radius::MD, surface::paper());
     for (number, line) in proof.lines.iter().enumerate() {
         let top = rect.top() + inset + line_height * number as f32;
-        let space = Rect::from_min_size(Pos2::new(rect.left(), top), Vec2::new(rect.width(), line_height));
+        let space = Rect::from_min_size(
+            Pos2::new(rect.left(), top),
+            Vec2::new(rect.width(), line_height),
+        );
         // Tall accents may reach into the line above.
         if !ui.is_rect_visible(space.expand(line_height * 0.5)) {
             continue;
@@ -454,7 +545,14 @@ fn paint_proof(ui: &mut Ui, font: &Font, master: usize, proof: &Proof, scale: f6
                 baseline - (placed.y * scale) as f32,
             );
             let view = ViewTransform::new(origin, scale as f32);
-            draw_rune(ui.painter(), font, &font.runes[placed.rune], master, &view, ink::text_strong());
+            draw_rune(
+                ui.painter(),
+                font,
+                &font.runes[placed.rune],
+                master,
+                &view,
+                ink::text_strong(),
+            );
         }
     }
 }
@@ -463,11 +561,18 @@ fn check_window(app: &mut RunesApp, ui: &mut Ui) {
     let Some(doc) = app.doc.as_ref() else { return };
     let state = &mut app.check;
     // A drag changes the font with every frame; its result counts.
-    let stale = state.result.as_ref().is_none_or(|(font, _)| *font != doc.font);
+    let stale = state
+        .result
+        .as_ref()
+        .is_none_or(|(font, _)| *font != doc.font);
     if stale && (app.editor.drag.is_none() || state.result.is_none()) {
         state.result = Some((doc.font.clone(), check_font(&doc.font)));
     }
-    let findings = state.result.as_ref().map(|(_, found)| found.clone()).unwrap_or_default();
+    let findings = state
+        .result
+        .as_ref()
+        .map(|(_, found)| found.clone())
+        .unwrap_or_default();
     let mut groups: Vec<(Check, Vec<&Finding>)> = Vec::new();
     for finding in &findings {
         match groups.last_mut() {
@@ -475,7 +580,10 @@ fn check_window(app: &mut RunesApp, ui: &mut Ui) {
             _ => groups.push((finding.check, vec![finding])),
         }
     }
-    let errors = findings.iter().filter(|finding| finding.check.is_error()).count();
+    let errors = findings
+        .iter()
+        .filter(|finding| finding.check.is_error())
+        .count();
     let summary = if findings.is_empty() {
         t("Nothing to report. The font is ready to export.").to_string()
     } else {
@@ -555,8 +663,17 @@ fn group_header(ui: &mut Ui, check: Check, count: usize, expanded: bool) -> bool
     if response.hovered() || response.has_focus() {
         ui.painter().rect_filled(rect, Radius::SM, surface::hover());
     }
-    let at = |x: f32| Rect::from_center_size(Pos2::new(rect.left() + x, rect.center().y), Vec2::splat(14.0));
-    let chevron = if expanded { Icon::ChevronDown } else { Icon::ChevronRight };
+    let at = |x: f32| {
+        Rect::from_center_size(
+            Pos2::new(rect.left() + x, rect.center().y),
+            Vec2::splat(14.0),
+        )
+    };
+    let chevron = if expanded {
+        Icon::ChevronDown
+    } else {
+        Icon::ChevronRight
+    };
     icons::paint(ui.painter(), at(9.0), chevron, ink::icon_muted(), 1.5);
     let (icon, color) = if check.is_error() {
         (Icon::Warning, ink::danger())
@@ -573,19 +690,25 @@ fn group_header(ui: &mut Ui, check: Check, count: usize, expanded: bool) -> bool
     );
     let mut clip = rect;
     clip.max.x = count.left() - theme::space::XS;
-    ui.painter().with_clip_rect(clip.intersect(ui.clip_rect())).text(
-        Pos2::new(rect.left() + 42.0, rect.center().y),
-        Align2::LEFT_CENTER,
-        check.title(),
-        theme::font_medium(theme::type_scale::SMALL),
-        ink::text_strong(),
-    );
+    ui.painter()
+        .with_clip_rect(clip.intersect(ui.clip_rect()))
+        .text(
+            Pos2::new(rect.left() + 42.0, rect.center().y),
+            Align2::LEFT_CENTER,
+            check.title(),
+            theme::font_medium(theme::type_scale::SMALL),
+            ink::text_strong(),
+        );
     response.clicked()
 }
 
 fn finding_row(ui: &mut Ui, check: Check, index: usize, name: &str, detail: &str) -> bool {
     let clickable = !name.is_empty();
-    let sense = if clickable { Sense::click() } else { Sense::hover() };
+    let sense = if clickable {
+        Sense::click()
+    } else {
+        Sense::hover()
+    };
     let text = match (name.is_empty(), detail.is_empty()) {
         (false, false) => format!("{name} · {detail}"),
         (false, true) => name.to_string(),
@@ -647,34 +770,48 @@ fn history_window(app: &mut RunesApp, ui: &mut Ui) {
 }
 
 /// One state of the history: done, current or undone.
-fn history_row(ui: &mut Ui, index: usize, label: &str, state: std::cmp::Ordering) -> egui::Response {
+fn history_row(
+    ui: &mut Ui,
+    index: usize,
+    label: &str,
+    state: std::cmp::Ordering,
+) -> egui::Response {
     let size = Vec2::new(ui.available_width(), 26.0);
     let (rect, response) = ui.allocate_exact_size(size, Sense::click());
     crate::ui::hits::record(ui, format!("history.{index}"), rect);
     let current = state.is_eq();
     if current {
-        ui.painter().rect_filled(rect, Radius::SM, surface::selected());
+        ui.painter()
+            .rect_filled(rect, Radius::SM, surface::selected());
     } else if response.hovered() || response.has_focus() {
         ui.painter().rect_filled(rect, Radius::SM, surface::hover());
     }
     let (font, color) = match state {
         std::cmp::Ordering::Less => (theme::font(theme::type_scale::SMALL), ink::text()),
-        std::cmp::Ordering::Equal => (theme::font_medium(theme::type_scale::SMALL), ink::text_strong()),
+        std::cmp::Ordering::Equal => (
+            theme::font_medium(theme::type_scale::SMALL),
+            ink::text_strong(),
+        ),
         std::cmp::Ordering::Greater => (theme::font(theme::type_scale::SMALL), ink::faint()),
     };
     if current {
-        let dot = Rect::from_center_size(Pos2::new(rect.left() + 12.0, rect.center().y), Vec2::splat(12.0));
+        let dot = Rect::from_center_size(
+            Pos2::new(rect.left() + 12.0, rect.center().y),
+            Vec2::splat(12.0),
+        );
         icons::paint(ui.painter(), dot, Icon::Dot, ink::accent(), 1.5);
     }
     let mut clip = rect;
     clip.max.x -= theme::space::SM;
-    ui.painter().with_clip_rect(clip.intersect(ui.clip_rect())).text(
-        Pos2::new(rect.left() + 26.0, rect.center().y),
-        Align2::LEFT_CENTER,
-        label,
-        font,
-        color,
-    );
+    ui.painter()
+        .with_clip_rect(clip.intersect(ui.clip_rect()))
+        .text(
+            Pos2::new(rect.left() + 26.0, rect.center().y),
+            Align2::LEFT_CENTER,
+            label,
+            font,
+            color,
+        );
     response
 }
 
@@ -695,7 +832,8 @@ impl RunesApp {
         tab.anchor = None;
         tab.guide = None;
         tab.selection = layer.full_selection();
-        tab.selection.retain(|(shape, _)| Some(*shape) == finding.shape);
+        tab.selection
+            .retain(|(shape, _)| Some(*shape) == finding.shape);
         self.editor.set_tool(Tool::Select);
     }
 }

@@ -23,9 +23,13 @@ impl NodeOrientation {
     }
 
     pub fn from_key(key: &str) -> Option<Self> {
-        [NodeOrientation::Left, NodeOrientation::Right, NodeOrientation::Center]
-            .into_iter()
-            .find(|orientation| orientation.key() == key)
+        [
+            NodeOrientation::Left,
+            NodeOrientation::Right,
+            NodeOrientation::Center,
+        ]
+        .into_iter()
+        .find(|orientation| orientation.key() == key)
     }
 
     pub fn is_left(&self) -> bool {

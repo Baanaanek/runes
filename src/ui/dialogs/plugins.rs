@@ -3,7 +3,11 @@
 use super::*;
 
 /// The plug-ins window: lists, runs and explains scripts.
-pub(super) fn show(app: &mut RunesApp, ctx: &egui::Context, mut state: crate::plugins::PluginsState) {
+pub(super) fn show(
+    app: &mut RunesApp,
+    ctx: &egui::Context,
+    mut state: crate::plugins::PluginsState,
+) {
     let mut open = true;
     let mut run = false;
     egui::Window::new(t("Plug-ins"))
@@ -122,12 +126,8 @@ pub(super) fn show(app: &mut RunesApp, ctx: &egui::Context, mut state: crate::pl
             app.modal = Modal::Plugins(state);
             return;
         };
-        match crate::plugins::run_script(
-            &doc.font,
-            doc.active_master,
-            &script.path,
-            &state.python,
-        ) {
+        match crate::plugins::run_script(&doc.font, doc.active_master, &script.path, &state.python)
+        {
             Ok(result) => {
                 let changed = app
                     .doc

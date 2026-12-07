@@ -43,10 +43,12 @@ fn runes_lite_switches_the_workspace_and_preserves_every_hidden_document_field()
             tag: "liga".to_string(),
             code: "sub f i by fi;".to_string(),
         });
-        doc.font.custom_parameters.push(crate::model::CustomParameter {
-            name: "Test parameter".to_string(),
-            value: "kept".to_string(),
-        });
+        doc.font
+            .custom_parameters
+            .push(crate::model::CustomParameter {
+                name: "Test parameter".to_string(),
+                value: "kept".to_string(),
+            });
         doc.font
             .kerning
             .push(crate::model::KerningPair::group_pair("A", "V", -40.0));
@@ -93,7 +95,10 @@ fn runes_lite_switches_the_workspace_and_preserves_every_hidden_document_field()
         hits::get("inspector.hint.add_h").is_none(),
         "Lite hides hinting controls"
     );
-    assert!(hits::get("menu.filter").is_none(), "Lite hides the outline filters");
+    assert!(
+        hits::get("menu.filter").is_none(),
+        "Lite hides the outline filters"
+    );
     assert!(!ui.app.filter_ready(), "no filter dialog opens in Lite");
     ui.key(Key::Num1, command());
 
@@ -126,7 +131,10 @@ fn runes_lite_switches_the_workspace_and_preserves_every_hidden_document_field()
     ui.key(Key::K, command());
     ui.frame();
     assert!(hits::get("kerning.mode.group").is_none());
-    assert!(hits::get("kerning.tab.groups").is_none(), "Lite has no group view");
+    assert!(
+        hits::get("kerning.tab.groups").is_none(),
+        "Lite has no group view"
+    );
     assert!(hits::get("kerning.mode.pair").is_some());
     ui.key(Key::Num1, command());
 
@@ -160,7 +168,14 @@ fn runes_lite_switches_the_workspace_and_preserves_every_hidden_document_field()
     assert_eq!(doc.font.masters.len(), 2);
     assert_eq!(doc.font.features.len(), 1);
     assert_eq!(doc.font.custom_parameters.len(), 1);
-    assert_eq!(doc.font.kerning.iter().filter(|pair| pair.is_group()).count(), 1);
+    assert_eq!(
+        doc.font
+            .kerning
+            .iter()
+            .filter(|pair| pair.is_group())
+            .count(),
+        1
+    );
     assert_eq!(
         doc.font
             .rune_by_name("A")
@@ -208,7 +223,13 @@ fn appearance_and_workspace_chosen_in_the_preferences_survive_a_restart() {
     // The next start paints dark from its first frame.
     let ctx = egui::Context::default();
     let app = RunesApp::headless(&ctx, restarted);
-    let mut ui = Ui { ctx, app, time: 1.0, screen: SCREEN, shapes: Vec::new() };
+    let mut ui = Ui {
+        ctx,
+        app,
+        time: 1.0,
+        screen: SCREEN,
+        shapes: Vec::new(),
+    };
     ui.frame();
     assert!(crate::theme::is_dark() && ui.ctx.style().visuals.dark_mode);
     let _ = std::fs::remove_dir_all(&dir);

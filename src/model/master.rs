@@ -123,12 +123,21 @@ impl Master {
         let mut zones = if self.alignment_zones.is_empty() {
             let overshoot = Self::default_overshoot(units_per_em);
             let mut zones = vec![
-                AlignmentZone { position: self.descender, size: -overshoot },
-                AlignmentZone { position: 0.0, size: -overshoot },
+                AlignmentZone {
+                    position: self.descender,
+                    size: -overshoot,
+                },
+                AlignmentZone {
+                    position: 0.0,
+                    size: -overshoot,
+                },
             ];
             for line in [self.x_height, self.cap_height, self.ascender] {
                 if line > 0.0 && !zones.iter().any(|zone| zone.position == line) {
-                    zones.push(AlignmentZone { position: line, size: overshoot });
+                    zones.push(AlignmentZone {
+                        position: line,
+                        size: overshoot,
+                    });
                 }
             }
             zones
@@ -327,7 +336,10 @@ fn unique_axis_tag(base: &str, used: &[String]) -> String {
     }
     for number in 2..10_000 {
         let suffix = number.to_string();
-        let prefix: String = base.chars().take(4usize.saturating_sub(suffix.len())).collect();
+        let prefix: String = base
+            .chars()
+            .take(4usize.saturating_sub(suffix.len()))
+            .collect();
         let candidate = format!("{prefix}{suffix}");
         if !used.contains(&candidate) {
             return candidate;
@@ -359,11 +371,7 @@ impl Font {
         }
         for number in 2..10_000 {
             let candidate = format!("{base} {number}");
-            if !self
-                .masters
-                .iter()
-                .any(|master| master.name == candidate)
-            {
+            if !self.masters.iter().any(|master| master.name == candidate) {
                 return candidate;
             }
         }
@@ -410,9 +418,7 @@ impl Font {
                 layers = rune
                     .layers
                     .iter()
-                    .filter(|layer| {
-                        layer.master == source && layer.kind != LayerKind::Background
-                    })
+                    .filter(|layer| layer.master == source && layer.kind != LayerKind::Background)
                     .cloned()
                     .collect();
                 for layer in &mut layers {
@@ -551,11 +557,7 @@ impl Font {
     pub fn unique_instance_name(&self, base: &str) -> String {
         let base = base.trim();
         let base = if base.is_empty() { "Instance" } else { base };
-        if !self
-            .instances
-            .iter()
-            .any(|instance| instance.name == base)
-        {
+        if !self.instances.iter().any(|instance| instance.name == base) {
             return base.to_string();
         }
         for number in 2..10_000 {
@@ -588,7 +590,12 @@ impl Font {
             max: 1.0,
         };
         self.axes.custom.push(axis);
-        let default = self.axes.custom.last().map(|axis| axis.default).unwrap_or(0.0);
+        let default = self
+            .axes
+            .custom
+            .last()
+            .map(|axis| axis.default)
+            .unwrap_or(0.0);
         for master in &mut self.masters {
             master.custom_axis_values.push(default);
         }
@@ -635,11 +642,7 @@ impl Font {
                     .push(self.axes.custom[axis_index].default);
             }
             master.custom_axis_values.truncate(self.axes.custom.len());
-            for (coordinate, axis) in master
-                .custom_axis_values
-                .iter_mut()
-                .zip(&self.axes.custom)
-            {
+            for (coordinate, axis) in master.custom_axis_values.iter_mut().zip(&self.axes.custom) {
                 if !coordinate.is_finite() {
                     *coordinate = axis.default;
                 }

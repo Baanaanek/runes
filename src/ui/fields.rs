@@ -93,12 +93,15 @@ impl TextTarget {
             Self::Unicode(id) => {
                 let codes = parse_unicodes(text)
                     .ok_or_else(|| tr!("{} is not a Unicode value", text.trim()))?;
-                doc.set_unicodes(id, &codes)
-                    .map_err(|(code, owner)| tr!("U+{} already belongs to {}", format!("{code:04X}"), owner))?;
+                doc.set_unicodes(id, &codes).map_err(|(code, owner)| {
+                    tr!("U+{} already belongs to {}", format!("{code:04X}"), owner)
+                })?;
             }
             Self::ProductionName(id) => {
                 let name: String = text.split_whitespace().collect();
-                doc.edit_rune_as(StepName::new("Production Name"), id, |rune| rune.production_name = name);
+                doc.edit_rune_as(StepName::new("Production Name"), id, |rune| {
+                    rune.production_name = name
+                });
             }
             Self::Tags(id) => {
                 let mut tags: Vec<String> = Vec::new();
@@ -120,18 +123,26 @@ impl TextTarget {
                         names.push(name.to_string());
                     }
                 }
-                doc.edit_rune_as(StepName::new("Other Names"), id, |rune| rune.alt_names = names);
+                doc.edit_rune_as(StepName::new("Other Names"), id, |rune| {
+                    rune.alt_names = names
+                });
             }
             Self::Note(id) => {
-                doc.edit_rune_as(StepName::new("Note"), id, |rune| rune.note = text.trim_end().to_string());
+                doc.edit_rune_as(StepName::new("Note"), id, |rune| {
+                    rune.note = text.trim_end().to_string()
+                });
             }
             Self::LeftGroup(id) => {
                 let group = text.trim().to_string();
-                doc.edit_rune_as(StepName::new("Kerning Groups"), id, |rune| rune.left_group = group);
+                doc.edit_rune_as(StepName::new("Kerning Groups"), id, |rune| {
+                    rune.left_group = group
+                });
             }
             Self::RightGroup(id) => {
                 let group = text.trim().to_string();
-                doc.edit_rune_as(StepName::new("Kerning Groups"), id, |rune| rune.right_group = group);
+                doc.edit_rune_as(StepName::new("Kerning Groups"), id, |rune| {
+                    rune.right_group = group
+                });
             }
             Self::WidthKey(id) | Self::LsbKey(id) | Self::RsbKey(id) => {
                 let Some(rune) = doc.rune(id) else {
@@ -163,7 +174,9 @@ impl TextTarget {
             }
             Self::LayerNote(rune, layer) => {
                 let note = text.trim_end().to_string();
-                doc.edit_layer_as(StepName::new("Layer Note"), rune, layer, |layer| layer.note = note);
+                doc.edit_layer_as(StepName::new("Layer Note"), rune, layer, |layer| {
+                    layer.note = note
+                });
             }
         }
         Ok(())
@@ -174,7 +187,10 @@ impl TextTarget {
 /// character itself when it cannot be read as hexadecimal.
 pub fn parse_unicodes(text: &str) -> Option<Vec<u32>> {
     let mut codes = Vec::new();
-    for token in text.split([' ', ',', ';', '\t']).filter(|token| !token.is_empty()) {
+    for token in text
+        .split([' ', ',', ';', '\t'])
+        .filter(|token| !token.is_empty())
+    {
         let digits = token
             .strip_prefix("U+")
             .or_else(|| token.strip_prefix("u+"))
@@ -195,7 +211,13 @@ pub fn parse_unicodes(text: &str) -> Option<Vec<u32>> {
 }
 
 /// Single-line field for one document property.
-pub fn text(app: &mut RunesApp, ui: &mut Ui, target: TextTarget, hint: &str, width: f32) -> Response {
+pub fn text(
+    app: &mut RunesApp,
+    ui: &mut Ui,
+    target: TextTarget,
+    hint: &str,
+    width: f32,
+) -> Response {
     field(app, ui, target, |ui, text, id| {
         widgets::text_input_with_id(ui, text, hint, width, id)
     })
@@ -318,7 +340,9 @@ mod tests {
         assert!(TextTarget::RuneName(a).write(&mut doc, "H").is_err());
         assert_ne!(doc.rune(a).unwrap().name, "H", "names stay unique");
         assert_eq!(doc.rune(h).unwrap().name, "H");
-        assert!(TextTarget::Tags(a).write(&mut doc, "latin, caps, latin").is_ok());
+        assert!(TextTarget::Tags(a)
+            .write(&mut doc, "latin, caps, latin")
+            .is_ok());
         assert_eq!(doc.rune(a).unwrap().tags, ["latin", "caps"]);
         assert!(doc.undo() && doc.undo() && doc.undo());
         assert!(!doc.can_undo());

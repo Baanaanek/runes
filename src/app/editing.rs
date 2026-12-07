@@ -102,7 +102,11 @@ impl RunesApp {
         let Some(doc) = self.doc.as_mut() else { return };
         let report = doc.build_composites(&ids, replace);
         let message = if report.built > 0 {
-            tr!("{} {} built", report.built, t(tn(report.built, "rune", "runes")))
+            tr!(
+                "{} {} built",
+                report.built,
+                t(tn(report.built, "rune", "runes"))
+            )
         } else if report.missing.is_empty() {
             t("There is nothing to build here.").to_string()
         } else {
@@ -140,7 +144,11 @@ impl RunesApp {
                 let selected = std::mem::take(&mut self.font_view.selected);
                 let removed = doc.delete_runes(&selected);
                 if removed > 0 {
-                    self.notify(tr!("{} {} deleted", removed, t(tn(removed, "rune", "runes"))));
+                    self.notify(tr!(
+                        "{} {} deleted",
+                        removed,
+                        t(tn(removed, "rune", "runes"))
+                    ));
                 }
                 self.repair_editor_tabs();
             }
@@ -363,7 +371,10 @@ impl RunesApp {
         }
     }
 
-    pub(super) fn with_active_layer(&mut self, f: impl FnOnce(&mut Document, u64, u64, &[(usize, usize)])) {
+    pub(super) fn with_active_layer(
+        &mut self,
+        f: impl FnOnce(&mut Document, u64, u64, &[(usize, usize)]),
+    ) {
         let Some(tab) = self.editor.current().cloned() else {
             return;
         };

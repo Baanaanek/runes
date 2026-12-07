@@ -106,7 +106,10 @@ impl Store {
         let mut blocks = Vec::new();
         for (regions, rows) in &self.blocks {
             let mut block = Vec::new();
-            let wide = rows.iter().flatten().any(|delta| i8::try_from(*delta).is_err());
+            let wide = rows
+                .iter()
+                .flatten()
+                .any(|delta| i8::try_from(*delta).is_err());
             block
                 .u16(small(rows.len())?)
                 .u16(if wide { small(regions.len())? } else { 0 })
@@ -296,9 +299,9 @@ fn glyph_variations(glyph: &Glyph) -> Result<Vec<u8>, String> {
         let mut body = vec![0u8];
         pack_deltas(xs, &mut body)?;
         pack_deltas(ys, &mut body)?;
-        let implied = support.iter().all(|(start, peak, end)| {
-            *start == peak.min(0.0) && *end == peak.max(0.0)
-        });
+        let implied = support
+            .iter()
+            .all(|(start, peak, end)| *start == peak.min(0.0) && *end == peak.max(0.0));
         headers.u16(small(body.len())?);
         headers.u16(0x8000 | 0x2000 | if implied { 0 } else { 0x4000 });
         for (_, peak, _) in support {
@@ -352,7 +355,11 @@ pub fn pack_deltas(values: &[i32], out: &mut Vec<u8>) -> Result<(), String> {
             }
             1 => {
                 out.push(control);
-                out.extend(values[index..index + run].iter().map(|value| *value as i8 as u8));
+                out.extend(
+                    values[index..index + run]
+                        .iter()
+                        .map(|value| *value as i8 as u8),
+                );
             }
             _ => {
                 out.push(0x40 | control);
@@ -379,7 +386,12 @@ pub fn hvar(set: &GlyphSet, axis_count: usize) -> Result<Vec<u8>, String> {
     }
     let store = store.build()?;
     let mut out = Vec::new();
-    out.u16(1).u16(0).u32(20).u32(20 + store.len() as u32).u32(0).u32(0);
+    out.u16(1)
+        .u16(0)
+        .u32(20)
+        .u32(20 + store.len() as u32)
+        .u32(0)
+        .u32(0);
     out.raw(&store);
     out.u8(0).u8(0x3F).u16(small(map.len())?);
     for (outer, inner) in map {
@@ -407,7 +419,10 @@ pub fn mvar(font: &Font, space: &DesignSpace) -> Result<Option<Vec<u8>>, String>
     let mut store = Store::new(space.axes.len());
     let mut records = Vec::new();
     for (tag, value) in metrics {
-        let values: Vec<f64> = order.iter().map(|index| value(&font.masters[*index])).collect();
+        let values: Vec<f64> = order
+            .iter()
+            .map(|index| value(&font.masters[*index]))
+            .collect();
         let deltas = deltas(&locations, &[values])?.remove(0);
         if !deltas.is_empty() {
             let (outer, inner) = store.add(&deltas)?;
@@ -419,7 +434,8 @@ pub fn mvar(font: &Font, space: &DesignSpace) -> Result<Option<Vec<u8>>, String>
     }
     let mut out = Vec::new();
     out.u16(1).u16(0).u16(0).u16(8);
-    out.u16(small(records.len() / 8)?).u16(small(12 + records.len())?);
+    out.u16(small(records.len() / 8)?)
+        .u16(small(12 + records.len())?);
     out.raw(&records).raw(&store.build()?);
     Ok(Some(out))
 }
@@ -451,13 +467,19 @@ pub fn stat(
                 b"wght" => weight_name(position),
                 b"wdth" => width_name(position),
                 _ if regular => "Regular".to_string(),
-                _ => format!("{} {}", axis.name, crate::ui::widgets::format_number(position)),
+                _ => format!(
+                    "{} {}",
+                    axis.name,
+                    crate::ui::widgets::format_number(position)
+                ),
             };
             let mut value = Vec::new();
             // Regular and Bold are linked, so the bold button works.
             let bold = axis.tag == *b"wght" && position == 400.0 && axis.max >= 700.0;
             value.u16(if bold { 3 } else { 1 }).u16(index as u16);
-            value.u16(if regular { 2 } else { 0 }).u16(names.add(&name)?);
+            value
+                .u16(if regular { 2 } else { 0 })
+                .u16(names.add(&name)?);
             value.fixed(position);
             if bold {
                 value.fixed(700.0);
@@ -467,8 +489,14 @@ pub fn stat(
     }
     let axes_size = space.axes.len() * 8;
     let offsets_size = values.len() * 2;
-    out.u16(1).u16(2).u16(8).u16(small(space.axes.len())?).u32(20);
-    out.u16(small(values.len())?).u32((20 + axes_size) as u32).u16(2);
+    out.u16(1)
+        .u16(2)
+        .u16(8)
+        .u16(small(space.axes.len())?)
+        .u32(20);
+    out.u16(small(values.len())?)
+        .u32((20 + axes_size) as u32)
+        .u16(2);
     for (index, (axis, name)) in space.axes.iter().zip(axis_names).enumerate() {
         out.raw(&axis.tag).u16(*name).u16(index as u16);
     }

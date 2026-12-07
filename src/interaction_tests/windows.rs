@@ -75,7 +75,11 @@ fn handbook_opens_contextual_guides_and_switches_between_them() {
     for steps in [&runes, &lite] {
         let mut titles = std::collections::HashSet::new();
         for step in steps.iter() {
-            assert!(!step.title.trim().is_empty() && !step.body.trim().is_empty(), "{:?}", step.title);
+            assert!(
+                !step.title.trim().is_empty() && !step.body.trim().is_empty(),
+                "{:?}",
+                step.title
+            );
             assert!(titles.insert(step.title), "{:?} appears twice", step.title);
         }
     }
@@ -153,7 +157,10 @@ fn handbook_and_shortcuts_stay_inside_a_small_window() {
     opened.reveal = true;
     for (modal, id) in [
         (Modal::Shortcuts, "shortcuts"),
-        (Modal::Handbook(HandbookState::new(HandbookGuide::Runes)), "handbook"),
+        (
+            Modal::Handbook(HandbookState::new(HandbookGuide::Runes)),
+            "handbook",
+        ),
         (Modal::Handbook(searching), "handbook"),
         (Modal::Handbook(opened), "handbook"),
     ] {
@@ -171,7 +178,10 @@ fn handbook_and_shortcuts_stay_inside_a_small_window() {
         );
         if id == "handbook" {
             let close = ui.hit("handbook.close");
-            assert!(rect.contains_rect(close), "the close button stays reachable: {close:?}");
+            assert!(
+                rect.contains_rect(close),
+                "the close button stays reachable: {close:?}"
+            );
         }
         ui.app.modal = Modal::None;
         ui.frame();
@@ -218,7 +228,10 @@ fn handbook_search_lists_matching_steps_and_opens_them_with_marked_hits() {
     ui.click("menu.help");
     ui.click(crate::i18n::t("Handbook"));
     ui.frame();
-    assert!(hits::get("handbook.search").is_some(), "the search sits in the handbook");
+    assert!(
+        hits::get("handbook.search").is_some(),
+        "the search sits in the handbook"
+    );
 
     // Ctrl+F puts the cursor into the search; case and umlauts do not matter.
     ui.key(Key::F, command());
@@ -231,8 +244,15 @@ fn handbook_search_lists_matching_steps_and_opens_them_with_marked_hits() {
         .position(|step| step.title == "Remove overlap and fit curves")
         .unwrap();
     let result = format!("handbook.result.runes.{target}");
-    assert!(hits::get(&result).is_some(), "the overlap step is listed: {:?}", hits::keys());
-    assert!(hits::get("handbook.step.runes.0").is_none(), "results replace the steps");
+    assert!(
+        hits::get(&result).is_some(),
+        "the overlap step is listed: {:?}",
+        hits::keys()
+    );
+    assert!(
+        hits::get("handbook.step.runes.0").is_none(),
+        "results replace the steps"
+    );
     let marked = marked_hits(&ui);
     assert!(
         marked.iter().any(|text| text.contains("Überlappungen")),
@@ -251,9 +271,14 @@ fn handbook_search_lists_matching_steps_and_opens_them_with_marked_hits() {
     let step = format!("handbook.step.runes.{target}");
     let rect = ui.hit(&step);
     let clip = hits::clip(&step).unwrap();
-    assert!(clip.contains(rect.center()), "the opened step is in view: {rect:?} in {clip:?}");
     assert!(
-        marked_hits(&ui).iter().any(|text| text.contains("Überlappungen")),
+        clip.contains(rect.center()),
+        "the opened step is in view: {rect:?} in {clip:?}"
+    );
+    assert!(
+        marked_hits(&ui)
+            .iter()
+            .any(|text| text.contains("Überlappungen")),
         "the hits stay marked in the opened step"
     );
     assert!(hits::get("handbook.search.back").is_some());
@@ -266,7 +291,10 @@ fn handbook_search_lists_matching_steps_and_opens_them_with_marked_hits() {
     ui.type_text("\"entfernen Überlappungen\"");
     ui.frame();
     assert!(hits::get(&result).is_none());
-    assert!(hits::get("handbook.results.empty").is_some(), "a friendly hint instead of nothing");
+    assert!(
+        hits::get("handbook.results.empty").is_some(),
+        "a friendly hint instead of nothing"
+    );
 
     // Esc clears the search and keeps the handbook open; the next one closes it.
     ui.key(Key::Escape, Modifiers::default());
@@ -278,21 +306,31 @@ fn handbook_search_lists_matching_steps_and_opens_them_with_marked_hits() {
     ui.click("handbook.search");
     ui.type_text("arbeitsumgebung");
     ui.frame();
-    assert!(!hits::keys().iter().any(|key| key.starts_with("handbook.result.lite.")));
+    assert!(!hits::keys()
+        .iter()
+        .any(|key| key.starts_with("handbook.result.lite.")));
     ui.click("handbook.search.both");
     assert!(handbook_state(&ui).both);
-    assert!(hits::keys().iter().any(|key| key.starts_with("handbook.result.runes.")));
+    assert!(hits::keys()
+        .iter()
+        .any(|key| key.starts_with("handbook.result.runes.")));
     let lite = hits::keys()
         .into_iter()
         .find(|key| key.starts_with("handbook.result.lite."))
         .expect("the Lite guide is searched too");
     assert!(
-        ui.texts().iter().any(|text| text.text == crate::i18n::t("Runes Lite")),
+        ui.texts()
+            .iter()
+            .any(|text| text.text == crate::i18n::t("Runes Lite")),
         "results name their handbook"
     );
     ui.click(&lite);
     let state = handbook_state(&ui);
-    assert_eq!(state.guide, HandbookGuide::Lite, "a Lite result opens the Lite guide");
+    assert_eq!(
+        state.guide,
+        HandbookGuide::Lite,
+        "a Lite result opens the Lite guide"
+    );
     assert!(state.opened.is_some());
 
     ui.key(Key::Escape, Modifiers::default());
@@ -343,7 +381,10 @@ fn history_window_jumps_to_the_state_of_a_row() {
     let (mut ui, states) = edited_for_history();
     let steps = |ui: &Ui| {
         let (steps, done) = ui.app.doc.as_ref().unwrap().history();
-        (steps.iter().map(|step| step.key()).collect::<Vec<_>>(), done)
+        (
+            steps.iter().map(|step| step.key()).collect::<Vec<_>>(),
+            done,
+        )
     };
     assert_eq!(
         steps(&ui),
@@ -426,7 +467,10 @@ fn history_window_keeps_the_current_step_in_view() {
         let name = format!("history.{row}");
         hits::clip(&name).unwrap().contains(ui.hit(&name).center())
     };
-    assert!(visible(&ui, 60), "the newest step shows when the window opens");
+    assert!(
+        visible(&ui, 60),
+        "the newest step shows when the window opens"
+    );
     assert!(!visible(&ui, 0), "the list is longer than the window");
 
     ui.click("history.0");
@@ -498,7 +542,11 @@ fn dialogs_jump_into_the_handbook_and_back() {
     use crate::ui::dialogs::{HandbookGuide, HandbookState};
 
     let step = |guide: HandbookGuide, title: &str| {
-        guide.steps().iter().position(|step| step.title == title).unwrap()
+        guide
+            .steps()
+            .iter()
+            .position(|step| step.title == title)
+            .unwrap()
     };
     let mut ui = Ui::new();
     ui.open_demo();
@@ -515,7 +563,10 @@ fn dialogs_jump_into_the_handbook_and_back() {
     match &ui.app.modal {
         Modal::Handbook(state) => {
             assert_eq!(state.guide, HandbookGuide::Runes);
-            assert_eq!(state.opened, Some(step(HandbookGuide::Runes, "Add and manage masters")));
+            assert_eq!(
+                state.opened,
+                Some(step(HandbookGuide::Runes, "Add and manage masters"))
+            );
         }
         _ => panic!("the help button opens the handbook"),
     }
@@ -525,7 +576,10 @@ fn dialogs_jump_into_the_handbook_and_back() {
     match &ui.app.modal {
         Modal::FontInfo(state) => {
             assert_eq!(state.tab, 1);
-            assert_eq!(state.draft.family_name, "Draft Family", "the draft survives");
+            assert_eq!(
+                state.draft.family_name, "Draft Family",
+                "the draft survives"
+            );
         }
         _ => panic!("the font info dialog comes back"),
     }
@@ -547,7 +601,10 @@ fn dialogs_jump_into_the_handbook_and_back() {
     ));
     ui.click("handbook.close");
     ui.settle();
-    assert!(matches!(ui.app.modal, Modal::ExportFont(_)), "back to the export dialog");
+    assert!(
+        matches!(ui.app.modal, Modal::ExportFont(_)),
+        "back to the export dialog"
+    );
 
     // A title the guide lacks opens it at the start instead of failing.
     let state = HandbookState::at_step(HandbookGuide::Lite, "no such step");

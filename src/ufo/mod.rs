@@ -58,7 +58,11 @@ fn export_with(
     let target = if font.masters.len() == 1 {
         let target = if occupied {
             let style = crate::opentype::master_style(font, 0);
-            dir.join(package_name(&style.family, &style.name, &mut HashSet::new()))
+            dir.join(package_name(
+                &style.family,
+                &style.name,
+                &mut HashSet::new(),
+            ))
         } else {
             dir.to_path_buf()
         };
@@ -86,7 +90,10 @@ fn export_with(
         path.is_file() || std::fs::read_dir(path).is_ok_and(|mut entries| entries.next().is_some())
     };
     if let Some(path) = targets.iter().find(is_used) {
-        return Err(tr!("{} already exists. Choose another folder.", path.display()));
+        return Err(tr!(
+            "{} already exists. Choose another folder.",
+            path.display()
+        ));
     }
     write_staged(&files, &targets, write)?;
     Ok(target)
@@ -163,7 +170,10 @@ fn could_not_write(path: &Path, error: impl std::fmt::Display) -> String {
 }
 
 fn package_name(family: &str, style: &str, used: &mut HashSet<String>) -> String {
-    format!("{}.ufo", unique_file_stem(&format!("{family}-{style}"), used))
+    format!(
+        "{}.ufo",
+        unique_file_stem(&format!("{family}-{style}"), used)
+    )
 }
 
 /// Collects all files of one package.
@@ -179,7 +189,10 @@ fn package(font: &Font, master: usize, dir: &Path, files: &mut Files) {
     );
     let style = crate::opentype::master_style(font, master);
     let position = font.master_at(master);
-    add("fontinfo.plist", info::write(font, position, &style).document());
+    add(
+        "fontinfo.plist",
+        info::write(font, position, &style).document(),
+    );
     add(
         "layercontents.plist",
         Plist::Array(vec![Plist::Array(vec![
@@ -197,9 +210,15 @@ fn package(font: &Font, master: usize, dir: &Path, files: &mut Files) {
             continue;
         };
         let file = format!("{}.glif", ufo_file_stem(&rune.name, &mut used));
-        add(&format!("glyphs/{file}"), glif::write(font, rune, layer, master));
+        add(
+            &format!("glyphs/{file}"),
+            glif::write(font, rune, layer, master),
+        );
         contents.push((rune.name.clone(), Plist::Text(file)));
-        for (prefix, group) in [(LEFT_GROUP, &rune.left_group), (RIGHT_GROUP, &rune.right_group)] {
+        for (prefix, group) in [
+            (LEFT_GROUP, &rune.left_group),
+            (RIGHT_GROUP, &rune.right_group),
+        ] {
             if !group.trim().is_empty() {
                 groups
                     .entry(format!("{prefix}{}", group.trim()))
@@ -208,10 +227,15 @@ fn package(font: &Font, master: usize, dir: &Path, files: &mut Files) {
             }
         }
     }
-    let order = contents.iter().map(|(name, _)| Plist::from(name.as_str())).collect();
+    let order = contents
+        .iter()
+        .map(|(name, _)| Plist::from(name.as_str()))
+        .collect();
     add("glyphs/contents.plist", Plist::Dict(contents).document());
     if !groups.is_empty() {
-        let groups = groups.into_iter().map(|(name, members)| (name, Plist::Array(members)));
+        let groups = groups
+            .into_iter()
+            .map(|(name, members)| (name, Plist::Array(members)));
         add("groups.plist", Plist::Dict(groups.collect()).document());
     }
     let kerning = kerning(font);
@@ -246,7 +270,10 @@ fn lib(font: &Font, master: usize, order: Vec<Plist>) -> Plist {
         entries.push(("public.postscriptNames".to_string(), Plist::Dict(names)));
     }
     if font.default_kerning != 0.0 {
-        entries.push((DEFAULT_KERNING.to_string(), Plist::from(font.default_kerning)));
+        entries.push((
+            DEFAULT_KERNING.to_string(),
+            Plist::from(font.default_kerning),
+        ));
     }
     let position = font.master_at(master);
     entries.push((
@@ -272,12 +299,23 @@ fn kerning(font: &Font) -> Vec<(String, Plist)> {
         pairs
             .entry(name(LEFT_GROUP, &pair.left, pair.left_is_group))
             .or_default()
-            .insert(name(RIGHT_GROUP, &pair.right, pair.right_is_group), pair.value);
+            .insert(
+                name(RIGHT_GROUP, &pair.right, pair.right_is_group),
+                pair.value,
+            );
     }
     let seconds = |values: BTreeMap<String, f64>| {
-        Plist::Dict(values.into_iter().map(|(name, value)| (name, Plist::Number(value))).collect())
+        Plist::Dict(
+            values
+                .into_iter()
+                .map(|(name, value)| (name, Plist::Number(value)))
+                .collect(),
+        )
     };
-    pairs.into_iter().map(|(left, values)| (left, seconds(values))).collect()
+    pairs
+        .into_iter()
+        .map(|(left, values)| (left, seconds(values)))
+        .collect()
 }
 
 /// All feature code in one file, including the rules that Runes derives from
@@ -342,7 +380,10 @@ fn import_any(path: &Path, warnings: &mut Vec<String>) -> Result<Font, String> {
     if is_package(path) {
         return import_package(path, warnings);
     }
-    if path.extension().is_some_and(|extension| extension == "designspace") {
+    if path
+        .extension()
+        .is_some_and(|extension| extension == "designspace")
+    {
         return designspace::import(path, warnings);
     }
     let mut files: Vec<PathBuf> = std::fs::read_dir(path)
@@ -385,7 +426,9 @@ fn optional(path: &Path) -> Result<Plist, String> {
 }
 
 fn import_package(dir: &Path, warnings: &mut Vec<String>) -> Result<Font, String> {
-    let version = optional(&dir.join("metainfo.plist"))?.number_at("formatVersion").unwrap_or(3.0);
+    let version = optional(&dir.join("metainfo.plist"))?
+        .number_at("formatVersion")
+        .unwrap_or(3.0);
     if !(2.0..4.0).contains(&version) {
         return Err(tr!("UFO version {} is not supported.", version));
     }
@@ -394,7 +437,11 @@ fn import_package(dir: &Path, warnings: &mut Vec<String>) -> Result<Font, String
         .map(|name| name.to_string_lossy().to_string())
         .unwrap_or_else(|| t("Untitled").to_string());
     let mut font = Font::new(&fallback);
-    let style = info::read(&optional(&dir.join("fontinfo.plist"))?, &fallback, &mut font);
+    let style = info::read(
+        &optional(&dir.join("fontinfo.plist"))?,
+        &fallback,
+        &mut font,
+    );
     let lib = optional(&dir.join("lib.plist"))?;
     if let Some(position) = lib.get("com.runes.master") {
         let master = &mut font.masters[0];
@@ -430,8 +477,9 @@ fn import_package(dir: &Path, warnings: &mut Vec<String>) -> Result<Font, String
         // References use the name from the list, whatever the file says.
         rune.name = name;
         rune.export = !skipped.contains(rune.name.as_str());
-        rune.production_name =
-            names.and_then(|names| names.text_at(&rune.name)).unwrap_or_default();
+        rune.production_name = names
+            .and_then(|names| names.text_at(&rune.name))
+            .unwrap_or_default();
         rune.layers.push(layer);
         font.runes.push(rune);
     }
@@ -525,7 +573,10 @@ fn group_name(name: &str, left: bool) -> Option<&str> {
     } else {
         [RIGHT_GROUP, "@MMK_R_"]
     };
-    prefixes.iter().find_map(|prefix| name.strip_prefix(prefix)).filter(|name| !name.is_empty())
+    prefixes
+        .iter()
+        .find_map(|prefix| name.strip_prefix(prefix))
+        .filter(|name| !name.is_empty())
 }
 
 /// Reads groups and kerning. A glyph belongs to at most one kerning group per
@@ -569,7 +620,11 @@ fn apply_kerning(font: &mut Font, groups: &Plist, kerning: &Plist, warnings: &mu
         }
     }
     for rune in font.runes.iter_mut() {
-        let group = |left| membership.get(&(rune.name.as_str(), left)).map(|name| name.to_string());
+        let group = |left| {
+            membership
+                .get(&(rune.name.as_str(), left))
+                .map(|name| name.to_string())
+        };
         let (left, right) = (group(true), group(false));
         rune.left_group = left.unwrap_or_default();
         rune.right_group = right.unwrap_or_default();

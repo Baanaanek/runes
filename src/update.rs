@@ -218,7 +218,11 @@ impl Updater {
             let result = fetch_text(LATEST_API).and_then(|json| parse_release(&json));
             let next = match result {
                 Ok(release)
-                    if is_newer(Version::current(), Version::current_is_prerelease(), &release) =>
+                    if is_newer(
+                        Version::current(),
+                        Version::current_is_prerelease(),
+                        &release,
+                    ) =>
                 {
                     Status::Available(release)
                 }
@@ -400,9 +404,21 @@ mod tests {
         };
         // A beta of 1.2.0 still gets the final 1.2.0.
         assert!(is_newer(Version(1, 2, 0), true, &release(Version(1, 2, 0))));
-        assert!(!is_newer(Version(1, 2, 0), false, &release(Version(1, 2, 0))));
-        assert!(!is_newer(Version(1, 2, 0), true, &release(Version(1, 1, 9))));
-        assert!(is_newer(Version(1, 2, 0), false, &release(Version(1, 2, 1))));
+        assert!(!is_newer(
+            Version(1, 2, 0),
+            false,
+            &release(Version(1, 2, 0))
+        ));
+        assert!(!is_newer(
+            Version(1, 2, 0),
+            true,
+            &release(Version(1, 1, 9))
+        ));
+        assert!(is_newer(
+            Version(1, 2, 0),
+            false,
+            &release(Version(1, 2, 1))
+        ));
     }
 
     #[test]

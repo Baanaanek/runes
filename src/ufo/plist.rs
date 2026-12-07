@@ -28,7 +28,10 @@ impl From<f64> for Plist {
 
 impl Plist {
     pub fn get(&self, key: &str) -> Option<&Plist> {
-        self.entries().iter().find(|(name, _)| name == key).map(|(_, value)| value)
+        self.entries()
+            .iter()
+            .find(|(name, _)| name == key)
+            .map(|(_, value)| value)
     }
 
     pub fn entries(&self) -> &[(String, Plist)] {
@@ -71,7 +74,9 @@ impl Plist {
     pub fn parse(text: &str) -> Result<Self, String> {
         let root = xml::parse(text)?;
         let value = if root.name == "plist" {
-            root.children.first().ok_or_else(|| t("The property list is empty.").to_string())?
+            root.children
+                .first()
+                .ok_or_else(|| t("The property list is empty.").to_string())?
         } else {
             &root
         };
@@ -84,15 +89,22 @@ impl Plist {
                 let mut entries = Vec::new();
                 let mut children = element.children.iter();
                 while let Some(key) = children.next() {
-                    let value = children.next().filter(|_| key.name == "key").ok_or_else(|| {
-                        t("A property list contains a value without a key.").to_string()
-                    })?;
+                    let value = children
+                        .next()
+                        .filter(|_| key.name == "key")
+                        .ok_or_else(|| {
+                            t("A property list contains a value without a key.").to_string()
+                        })?;
                     entries.push((key.text.clone(), Self::from_element(value)?));
                 }
                 Plist::Dict(entries)
             }
             "array" => Plist::Array(
-                element.children.iter().map(Self::from_element).collect::<Result<_, _>>()?,
+                element
+                    .children
+                    .iter()
+                    .map(Self::from_element)
+                    .collect::<Result<_, _>>()?,
             ),
             "string" | "date" | "data" => Plist::Text(element.text.clone()),
             "integer" | "real" => element
@@ -103,7 +115,12 @@ impl Plist {
                 .map_err(|_| tr!("\"{}\" is not a number.", element.text.trim()))?,
             "true" => Plist::Bool(true),
             "false" => Plist::Bool(false),
-            name => return Err(tr!("The property list contains the unknown element {}.", name)),
+            name => {
+                return Err(tr!(
+                    "The property list contains the unknown element {}.",
+                    name
+                ))
+            }
         })
     }
 
@@ -143,7 +160,11 @@ impl Plist {
             Plist::Number(number) => {
                 // An integer element must not contain a fraction.
                 let text = xml::number(*number);
-                let tag = if text.contains('.') { "real" } else { "integer" };
+                let tag = if text.contains('.') {
+                    "real"
+                } else {
+                    "integer"
+                };
                 out.push_str(&format!("{indent}<{tag}>{text}</{tag}>\n"));
             }
             Plist::Bool(value) => out.push_str(&format!("{indent}<{value}/>\n")),
@@ -161,7 +182,10 @@ mod tests {
             ("a & b".to_string(), Plist::from("<text>")),
             ("whole".to_string(), Plist::from(-40.0)),
             ("half".to_string(), Plist::from(-40.5)),
-            ("list".to_string(), Plist::Array(vec![Plist::Bool(true), Plist::Bool(false)])),
+            (
+                "list".to_string(),
+                Plist::Array(vec![Plist::Bool(true), Plist::Bool(false)]),
+            ),
             ("empty".to_string(), Plist::Dict(Vec::new())),
         ]);
         let text = value.document();
@@ -172,8 +196,16 @@ mod tests {
 
     #[test]
     fn broken_lists_are_refused() {
-        for body in ["", "<dict><string>a</string></dict>", "<integer>x</integer>", "<what/>"] {
-            assert!(Plist::parse(&format!("<plist>{body}</plist>")).is_err(), "{body}");
+        for body in [
+            "",
+            "<dict><string>a</string></dict>",
+            "<integer>x</integer>",
+            "<what/>",
+        ] {
+            assert!(
+                Plist::parse(&format!("<plist>{body}</plist>")).is_err(),
+                "{body}"
+            );
         }
     }
 }

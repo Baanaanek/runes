@@ -173,9 +173,10 @@ impl RunesApp {
                 self.editor.current().is_some_and(|tab| {
                     !doc.is_locked(tab.rune_id, tab.layer_id)
                         && doc.layer(tab.rune_id, tab.layer_id).is_some_and(|layer| {
-                            layer.shapes.iter().any(|shape| {
-                                matches!(shape, crate::model::Shape::Path { .. })
-                            })
+                            layer
+                                .shapes
+                                .iter()
+                                .any(|shape| matches!(shape, crate::model::Shape::Path { .. }))
                         })
                 })
             })
@@ -237,9 +238,7 @@ impl RunesApp {
         match action {
             Action::NewAscii => self.request_pending(PendingAction::NewAscii, ctx),
             Action::NewSample => self.request_pending(PendingAction::NewSample, ctx),
-            Action::NewFromSets => {
-                self.request_pending(PendingAction::NewFromSets, ctx)
-            }
+            Action::NewFromSets => self.request_pending(PendingAction::NewFromSets, ctx),
             Action::OpenDialog => {
                 if let Some(path) = self.dialogs.pick_open() {
                     self.request_open(path, ctx);
@@ -252,12 +251,8 @@ impl RunesApp {
             }
             Action::Save => self.save(),
             Action::SaveAs => self.save_as(),
-            Action::CloseDocument => {
-                self.request_pending(PendingAction::CloseDocument, ctx)
-            }
-            Action::Quit => {
-                self.request_pending(PendingAction::Quit, ctx)
-            }
+            Action::CloseDocument => self.request_pending(PendingAction::CloseDocument, ctx),
+            Action::Quit => self.request_pending(PendingAction::Quit, ctx),
             Action::ExportSvg => self.export_svg(),
             Action::ExportUfo => self.export_ufo(),
             Action::ImportOpenType => self.request_pending(PendingAction::ImportOpenType, ctx),
@@ -310,8 +305,7 @@ impl RunesApp {
             }
             Action::ExportFont => {
                 if let Some(doc) = &self.doc {
-                    let state =
-                        ui::dialogs::ExportFontState::new(&doc.font, doc.active_master);
+                    let state = ui::dialogs::ExportFontState::new(&doc.font, doc.active_master);
                     self.modal = Modal::ExportFont(state);
                 }
             }
@@ -392,9 +386,10 @@ impl RunesApp {
             Action::Cut => {
                 // Without a selection there is nothing a cut could take away.
                 let selected = match self.mode {
-                    Mode::Edit => self.editor.current().is_some_and(|tab| {
-                        !tab.selection.is_empty() || tab.anchor.is_some()
-                    }),
+                    Mode::Edit => self
+                        .editor
+                        .current()
+                        .is_some_and(|tab| !tab.selection.is_empty() || tab.anchor.is_some()),
                     Mode::Font => !self.font_view.selected.is_empty(),
                     _ => false,
                 };
@@ -457,7 +452,8 @@ impl RunesApp {
                 } else if let (Mode::Font, Some(doc)) = (self.mode, &self.doc) {
                     // Only what the filter shows; nobody expects Delete to
                     // reach runes that are out of sight.
-                    self.font_view.selected = ui::fontview::visible_runes(&doc.font, &self.font_view);
+                    self.font_view.selected =
+                        ui::fontview::visible_runes(&doc.font, &self.font_view);
                 }
             }
             Action::Deselect => {
@@ -506,11 +502,12 @@ impl RunesApp {
                 }
             }
             Action::Handbook => {
-                self.modal = Modal::Handbook(ui::dialogs::HandbookState::new(if self.workspace_lite() {
-                    ui::dialogs::HandbookGuide::Lite
-                } else {
-                    ui::dialogs::HandbookGuide::Runes
-                }));
+                self.modal =
+                    Modal::Handbook(ui::dialogs::HandbookState::new(if self.workspace_lite() {
+                        ui::dialogs::HandbookGuide::Lite
+                    } else {
+                        ui::dialogs::HandbookGuide::Runes
+                    }));
             }
             Action::About => self.modal = Modal::About,
             Action::CheckForUpdates => {
@@ -623,7 +620,9 @@ impl RunesApp {
                     doc.boolean_paths(tab.rune_id, tab.layer_id, &shapes, op, before)
                 });
                 let Some(result) = result else {
-                    self.notify(t("The frontmost path does not overlap the other selected paths."));
+                    self.notify(t(
+                        "The frontmost path does not overlap the other selected paths.",
+                    ));
                     return;
                 };
                 let selection: Vec<(usize, usize)> = self

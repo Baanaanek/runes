@@ -38,9 +38,9 @@ impl Document {
         let mut new_selection = Vec::with_capacity(selection.len());
         for (shape, node) in selection {
             let mapped = match layer.shapes.get(*shape) {
-                Some(Shape::Path { path }) if path.can_reverse_direction() => {
-                    path.direction_reversed_index(*node).map(|index| (*shape, index))
-                }
+                Some(Shape::Path { path }) if path.can_reverse_direction() => path
+                    .direction_reversed_index(*node)
+                    .map(|index| (*shape, index)),
                 Some(Shape::Path { .. }) => Some((*shape, *node)),
                 _ => None,
             };
@@ -64,13 +64,18 @@ impl Document {
             return false;
         };
         let reverse = crate::check::turned_contours(&self.font, layer);
-        self.edit_layer_as(StepName::new("Correct Path Direction"), rune_id, layer_id, |layer| {
-            for index in reverse {
-                if let Some(Shape::Path { path }) = layer.shapes.get_mut(index) {
-                    path.reverse_direction();
+        self.edit_layer_as(
+            StepName::new("Correct Path Direction"),
+            rune_id,
+            layer_id,
+            |layer| {
+                for index in reverse {
+                    if let Some(Shape::Path { path }) = layer.shapes.get_mut(index) {
+                        path.reverse_direction();
+                    }
                 }
-            }
-        })
+            },
+        )
     }
 
     /// Joins coincident on-curve points without changing the visible curve and
@@ -83,9 +88,9 @@ impl Document {
                     path.merge_coincident_nodes(tolerance);
                 }
             }
-            layer.shapes.retain(
-                |shape| !matches!(shape, Shape::Path { path } if path.nodes.len() < 2),
-            );
+            layer
+                .shapes
+                .retain(|shape| !matches!(shape, Shape::Path { path } if path.nodes.len() < 2));
         })
     }
 
@@ -174,11 +179,16 @@ impl Document {
         shape_index: usize,
         automatic: bool,
     ) -> bool {
-        self.edit_layer_as(StepName::new("Automatic Alignment"), rune_id, layer_id, |layer| {
-            if let Some(Shape::Component { component }) = layer.shapes.get_mut(shape_index) {
-                component.automatic = automatic;
-            }
-        })
+        self.edit_layer_as(
+            StepName::new("Automatic Alignment"),
+            rune_id,
+            layer_id,
+            |layer| {
+                if let Some(Shape::Component { component }) = layer.shapes.get_mut(shape_index) {
+                    component.automatic = automatic;
+                }
+            },
+        )
     }
 
     /// Stores smart/cap/corner semantics on one component of a layer. The
@@ -255,7 +265,14 @@ impl Document {
                 None => shapes.push(shape.clone()),
             }
         }
-        if decomposed == 0 || !self.edit_layer_as(StepName::new("Decompose Components"), rune_id, layer_id, |layer| layer.shapes = shapes) {
+        if decomposed == 0
+            || !self.edit_layer_as(
+                StepName::new("Decompose Components"),
+                rune_id,
+                layer_id,
+                |layer| layer.shapes = shapes,
+            )
+        {
             return 0;
         }
         decomposed
@@ -360,16 +377,21 @@ impl Document {
     /// on the start, both nodes become one.
     pub fn close_open_paths(&mut self, rune_id: u64, layer_id: u64) -> bool {
         let tolerance = self.font.units_per_em * 0.002;
-        self.edit_layer_as(StepName::new("Close Open Paths"), rune_id, layer_id, |layer| {
-            for shape in &mut layer.shapes {
-                if let Shape::Path { path } = shape {
-                    if !path.closed && path.nodes.len() > 2 {
-                        path.closed = true;
-                        path.merge_closing_node(tolerance);
+        self.edit_layer_as(
+            StepName::new("Close Open Paths"),
+            rune_id,
+            layer_id,
+            |layer| {
+                for shape in &mut layer.shapes {
+                    if let Shape::Path { path } = shape {
+                        if !path.closed && path.nodes.len() > 2 {
+                            path.closed = true;
+                            path.merge_closing_node(tolerance);
+                        }
                     }
                 }
-            }
-        })
+            },
+        )
     }
 
     /// Moves the selection by a delta in font units.
@@ -428,7 +450,8 @@ impl Document {
     ) -> Option<Vec<usize>> {
         let (base, operand) = self.boolean_operands(rune_id, layer_id, shapes)?;
         let base_paths: Vec<RPath> = base.iter().map(|(_, path)| path.clone()).collect();
-        let combined = crate::boolean::combine(&base_paths, &operand.1, op, self.font.units_per_em)?;
+        let combined =
+            crate::boolean::combine(&base_paths, &operand.1, op, self.font.units_per_em)?;
         let mut unique: Vec<usize> = combined
             .replaced
             .iter()
@@ -613,33 +636,39 @@ impl Document {
             layer_id,
             paths: selection.to_vec(),
         };
-        self.edit_layer_with(rune_id, layer_id, Some(before), StepName::new("Delete"), |layer| {
-            let mut index = 0;
-            layer.shapes.retain_mut(|shape| {
-                let shape_index = index;
-                index += 1;
-                let nodes: std::collections::HashSet<usize> = selection
-                    .iter()
-                    .filter(|(shape, _)| *shape == shape_index)
-                    .map(|(_, node)| *node)
-                    .collect();
-                if nodes.is_empty() {
-                    return true;
-                }
-                let Shape::Path { path } = shape else {
-                    return false;
-                };
-                let mut node = 0;
-                path.nodes.retain(|_| {
-                    node += 1;
-                    !nodes.contains(&(node - 1))
+        self.edit_layer_with(
+            rune_id,
+            layer_id,
+            Some(before),
+            StepName::new("Delete"),
+            |layer| {
+                let mut index = 0;
+                layer.shapes.retain_mut(|shape| {
+                    let shape_index = index;
+                    index += 1;
+                    let nodes: std::collections::HashSet<usize> = selection
+                        .iter()
+                        .filter(|(shape, _)| *shape == shape_index)
+                        .map(|(_, node)| *node)
+                        .collect();
+                    if nodes.is_empty() {
+                        return true;
+                    }
+                    let Shape::Path { path } = shape else {
+                        return false;
+                    };
+                    let mut node = 0;
+                    path.nodes.retain(|_| {
+                        node += 1;
+                        !nodes.contains(&(node - 1))
+                    });
+                    if path.closed {
+                        path.is_fillable()
+                    } else {
+                        path.nodes.len() >= 2
+                    }
                 });
-                if path.closed {
-                    path.is_fillable()
-                } else {
-                    path.nodes.len() >= 2
-                }
-            });
-        })
+            },
+        )
     }
 }

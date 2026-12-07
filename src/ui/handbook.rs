@@ -59,11 +59,7 @@ impl HandbookGuide {
     }
 }
 
-const fn step(
-    section: &'static str,
-    title: &'static str,
-    body: &'static str,
-) -> HandbookStep {
+const fn step(section: &'static str, title: &'static str, body: &'static str) -> HandbookStep {
     HandbookStep {
         section,
         title,
@@ -872,8 +868,13 @@ mod tests {
         let hits = search(&Query::parse("remove overlap"), &[HandbookGuide::Runes]);
         assert!(!hits.is_empty());
         for hit in &hits {
-            let text = format!("{} {} {}", hit.step().section, hit.step().title, hit.step().body)
-                .to_lowercase();
+            let text = format!(
+                "{} {} {}",
+                hit.step().section,
+                hit.step().title,
+                hit.step().body
+            )
+            .to_lowercase();
             assert!(text.contains("remove") && text.contains("overlap"));
         }
         let phrase = search(&Query::parse("\"overlap merges\""), &[HandbookGuide::Runes]);
@@ -901,9 +902,14 @@ mod tests {
         );
         assert!(both.iter().any(|hit| hit.guide == HandbookGuide::Lite));
         assert!(both.iter().any(|hit| hit.guide == HandbookGuide::Runes));
-        let first_runes = both.iter().position(|hit| hit.guide == HandbookGuide::Runes).unwrap();
+        let first_runes = both
+            .iter()
+            .position(|hit| hit.guide == HandbookGuide::Runes)
+            .unwrap();
         assert!(
-            both[..first_runes].iter().all(|hit| hit.guide == HandbookGuide::Lite),
+            both[..first_runes]
+                .iter()
+                .all(|hit| hit.guide == HandbookGuide::Lite),
             "the shown guide's results come first"
         );
     }
@@ -917,7 +923,10 @@ mod tests {
         assert!(text.contains("sigma"));
         assert!(text.chars().count() <= SNIPPET_LENGTH + 2);
         assert!(!text.contains("Alpha"));
-        assert!(!query.ranges(&text).is_empty(), "the hit can be marked in the snippet");
+        assert!(
+            !query.ranges(&text).is_empty(),
+            "the hit can be marked in the snippet"
+        );
         assert_eq!(snippet(&Query::parse("alpha"), "Alpha beta"), "Alpha beta");
     }
 }

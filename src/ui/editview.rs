@@ -5,8 +5,7 @@ mod input;
 pub use input::{Drag, PenPath, Readout};
 
 use eframe::egui::{
-    self, Align, Align2, Color32, CursorIcon, Layout, Margin, Pos2, Rect, Sense,
-    Stroke, Ui, Vec2,
+    self, Align, Align2, Color32, CursorIcon, Layout, Margin, Pos2, Rect, Sense, Stroke, Ui, Vec2,
 };
 
 use crate::app::{Action, RunesApp, Tool};
@@ -50,7 +49,10 @@ pub fn show(app: &mut RunesApp, ui: &mut Ui) {
         .frame(
             egui::Frame::new()
                 .fill(surface::paper())
-                .inner_margin(Margin::symmetric(theme::space::XL as i8, theme::space::MD as i8)),
+                .inner_margin(Margin::symmetric(
+                    theme::space::XL as i8,
+                    theme::space::MD as i8,
+                )),
         )
         .show_inside(ui, |ui| toolbar(app, ui));
 
@@ -59,7 +61,10 @@ pub fn show(app: &mut RunesApp, ui: &mut Ui) {
         .frame(
             egui::Frame::new()
                 .fill(surface::paper())
-                .inner_margin(Margin::symmetric(theme::space::LG as i8, theme::space::XXS as i8)),
+                .inner_margin(Margin::symmetric(
+                    theme::space::LG as i8,
+                    theme::space::XXS as i8,
+                )),
         )
         .show_inside(ui, |ui| tab_strip(app, ui));
 
@@ -70,7 +75,10 @@ pub fn show(app: &mut RunesApp, ui: &mut Ui) {
             .frame(
                 egui::Frame::new()
                     .fill(surface::panel())
-                    .inner_margin(Margin::symmetric(theme::space::XL as i8, theme::space::LG as i8)),
+                    .inner_margin(Margin::symmetric(
+                        theme::space::XL as i8,
+                        theme::space::LG as i8,
+                    )),
             )
             .show_inside(ui, |ui| {
                 crate::ui::inspector::edit_panel(app, ui);
@@ -81,7 +89,6 @@ pub fn show(app: &mut RunesApp, ui: &mut Ui) {
         .frame(egui::Frame::new().fill(surface::canvas()))
         .show_inside(ui, |ui| canvas(app, ui));
 }
-
 
 /// Applies a choice from the toolbar's secondary-click menu. The choice is
 /// rejected unless it is one of the alternatives advertised for the current
@@ -268,8 +275,13 @@ fn toolbar(app: &mut RunesApp, ui: &mut Ui) {
         }
 
         ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
-            if widgets::panel_toggle(ui, Icon::PanelRight, app.show_inspector, t("Toggle Inspector"))
-                .clicked()
+            if widgets::panel_toggle(
+                ui,
+                Icon::PanelRight,
+                app.show_inspector,
+                t("Toggle Inspector"),
+            )
+            .clicked()
             {
                 app.show_inspector = !app.show_inspector;
             }
@@ -365,7 +377,8 @@ fn tab_strip(app: &mut RunesApp, ui: &mut Ui) {
     // Tabs that do not fit scroll sideways, with the wheel too; the active
     // one scrolls into view whenever it changes.
     let shown = ui.id().with("tab-strip-shown");
-    let reveal = ui.data(|data| data.get_temp::<(usize, usize)>(shown)) != Some((active, tabs.len()));
+    let reveal =
+        ui.data(|data| data.get_temp::<(usize, usize)>(shown)) != Some((active, tabs.len()));
     ui.data_mut(|data| data.insert_temp(shown, (active, tabs.len())));
     ui.horizontal_centered(|ui| {
         ui.spacing_mut().item_spacing.x = theme::space::XXS;
@@ -381,11 +394,12 @@ fn tab_strip(app: &mut RunesApp, ui: &mut Ui) {
                         let is_active = index == active;
                         let font = theme::font(theme::type_scale::LABEL);
                         let label = format!("{}  {}", name, unicode);
-                        let galley = ui
-                            .painter()
-                            .layout_no_wrap(label.clone(), font.clone(), ink::text());
+                        let galley =
+                            ui.painter()
+                                .layout_no_wrap(label.clone(), font.clone(), ink::text());
                         let width = galley.size().x + 46.0;
-                        let (rect, response) = ui.allocate_exact_size(Vec2::new(width, 30.0), Sense::click());
+                        let (rect, response) =
+                            ui.allocate_exact_size(Vec2::new(width, 30.0), Sense::click());
                         let focused = response.has_focus();
                         if is_active {
                             ui.painter()
@@ -486,7 +500,10 @@ fn canvas(app: &mut RunesApp, ui: &mut Ui) {
 
     // The layer that is edited decides which metrics apply.
     if let (Some(doc), Some(tab)) = (app.doc.as_mut(), app.editor.current()) {
-        if let Some(master) = doc.layer(tab.rune_id, tab.layer_id).map(|layer| layer.master) {
+        if let Some(master) = doc
+            .layer(tab.rune_id, tab.layer_id)
+            .map(|layer| layer.master)
+        {
             doc.active_master = master.min(doc.font.masters.len().saturating_sub(1));
         }
     }
@@ -542,8 +559,8 @@ fn draw_canvas(
                     });
                 if !on_point
                     && vertical_metric_handles(&view, m, width)
-                    .iter()
-                    .any(|(_, rect)| rect.contains(hover))
+                        .iter()
+                        .any(|(_, rect)| rect.contains(hover))
                 {
                     ui.ctx().set_cursor_icon(CursorIcon::ResizeVertical);
                 }
@@ -684,7 +701,15 @@ fn draw_canvas(
     if app.editor.show_nodes && visible {
         if let Some(layer) = layer {
             draw_selected_components(&clip, &view, font, layer, &tab.selection, master);
-            draw_nodes(&clip, &view, layer, &tab.selection, tab.anchor, font, master);
+            draw_nodes(
+                &clip,
+                &view,
+                layer,
+                &tab.selection,
+                tab.anchor,
+                font,
+                master,
+            );
         }
     }
     draw_tool_preview(app, ui, &clip, &view, doc, &tab, response);
@@ -736,17 +761,14 @@ fn draw_canvas(
             // Only the selected guide carries its coordinate, so the canvas
             // stays quiet while several guides are in use.
             if active {
-                let value = if horizontal {
-                    guide.pos.y
-                } else {
-                    guide.pos.x
-                };
+                let value = if horizontal { guide.pos.y } else { guide.pos.x };
                 let value = if (value - value.round()).abs() < 0.05 {
                     format!("{} {}", if horizontal { "y" } else { "x" }, value.round())
                 } else {
                     format!("{} {value:.1}", if horizontal { "y" } else { "x" })
                 };
-                let galley = clip.layout_no_wrap(value, theme::font(theme::type_scale::MICRO), ink::text());
+                let galley =
+                    clip.layout_no_wrap(value, theme::font(theme::type_scale::MICRO), ink::text());
                 let chip = Rect::from_min_size(
                     if horizontal {
                         Pos2::new(artboard.left() + 8.0, a.y - galley.size().y - 5.0)
@@ -772,27 +794,27 @@ fn draw_canvas(
     // lines mark the stem edges that export snaps to the pixel grid.
     if !app.workspace_lite() {
         if let Some(layer) = layer {
-        let color = ink::alpha(ink::accent_ink(), 130);
-        for hint in &layer.hints {
-            let targets = if hint.width > 0.0 {
-                vec![hint.position, hint.position + hint.width]
-            } else {
-                vec![hint.position]
-            };
-            for target in targets {
-                let (a, b) = match hint.axis {
-                    crate::model::HintAxis::Horizontal => (
-                        view.to_screen(P::new(-100.0, target)),
-                        view.to_screen(P::new(width + 100.0, target)),
-                    ),
-                    crate::model::HintAxis::Vertical => (
-                        view.to_screen(P::new(target, -100.0)),
-                        view.to_screen(P::new(target, m.ascender + 100.0)),
-                    ),
+            let color = ink::alpha(ink::accent_ink(), 130);
+            for hint in &layer.hints {
+                let targets = if hint.width > 0.0 {
+                    vec![hint.position, hint.position + hint.width]
+                } else {
+                    vec![hint.position]
                 };
-                dashed_line(&clip, a, b, Stroke::new(1.0_f32, color), 3.0);
+                for target in targets {
+                    let (a, b) = match hint.axis {
+                        crate::model::HintAxis::Horizontal => (
+                            view.to_screen(P::new(-100.0, target)),
+                            view.to_screen(P::new(width + 100.0, target)),
+                        ),
+                        crate::model::HintAxis::Vertical => (
+                            view.to_screen(P::new(target, -100.0)),
+                            view.to_screen(P::new(target, m.ascender + 100.0)),
+                        ),
+                    };
+                    dashed_line(&clip, a, b, Stroke::new(1.0_f32, color), 3.0);
+                }
             }
-        }
         }
     }
 
@@ -975,7 +997,10 @@ fn draw_grid(
             return;
         }
         let stroke = Stroke::new(1.0_f32, ink::alpha(ink::text(), alpha));
-        let (low, high) = (view.to_font(area.left_bottom()), view.to_font(area.right_top()));
+        let (low, high) = (
+            view.to_font(area.left_bottom()),
+            view.to_font(area.right_top()),
+        );
         let steps = |from: f64, to: f64| {
             let range = (from / spacing).ceil() as i64..=(to / spacing).floor() as i64;
             range.map(move |step| step as f64 * spacing)
@@ -1003,7 +1028,14 @@ fn draw_pixel_preview(
     metrics: &crate::model::Master,
     ppem: u32,
 ) {
-    let raster = crate::pixels::rasterize(font, layer, master, ppem, metrics.descender, metrics.ascender);
+    let raster = crate::pixels::rasterize(
+        font,
+        layer,
+        master,
+        ppem,
+        metrics.descender,
+        metrics.ascender,
+    );
     let corner = |column: usize, row: usize| {
         view.to_screen(P::new(
             raster.origin.x + column as f64 * raster.cell,
@@ -1011,7 +1043,11 @@ fn draw_pixel_preview(
         ))
     };
     let whole = Rect::from_two_pos(corner(0, 0), corner(raster.columns, raster.rows));
-    painter.rect_filled(whole, Radius::NONE, ink::alpha(surface::panel_raised(), 235));
+    painter.rect_filled(
+        whole,
+        Radius::NONE,
+        ink::alpha(surface::panel_raised(), 235),
+    );
     let dark = ink::text_strong();
     for row in 0..raster.rows {
         for column in 0..raster.columns {
@@ -1020,7 +1056,11 @@ fn draw_pixel_preview(
                 continue;
             }
             let cell = Rect::from_two_pos(corner(column, row), corner(column + 1, row + 1));
-            painter.rect_filled(cell, Radius::NONE, ink::alpha(dark, (coverage * 255.0).round() as u8));
+            painter.rect_filled(
+                cell,
+                Radius::NONE,
+                ink::alpha(dark, (coverage * 255.0).round() as u8),
+            );
         }
     }
     // Pixel edges, once they are far enough apart to be seen.
@@ -1043,7 +1083,10 @@ fn draw_pixel_preview(
                 points.push(first);
             }
         }
-        painter.add(egui::Shape::line(points, Stroke::new(1.2_f32, ink::accent_ink())));
+        painter.add(egui::Shape::line(
+            points,
+            Stroke::new(1.2_f32, ink::accent_ink()),
+        ));
     }
 }
 
@@ -1057,7 +1100,10 @@ fn draw_selected_components(
     master: usize,
 ) {
     for (shape, _) in selection {
-        for path in font.component_paths(layer, *shape, master).unwrap_or_default() {
+        for path in font
+            .component_paths(layer, *shape, master)
+            .unwrap_or_default()
+        {
             let points = render::flatten_for_view(&path, view, painter.clip_rect());
             painter.add(egui::Shape::line(
                 points.iter().map(|point| view.to_screen(*point)).collect(),
@@ -1105,7 +1151,9 @@ fn draw_tool_preview(
             else {
                 return;
             };
-            let Some(last) = path.nodes.last() else { return };
+            let Some(last) = path.nodes.last() else {
+                return;
+            };
             let target = view.to_font(pointer);
             let next = RPath::new(
                 vec![last.clone(), crate::model::Node::corner(target.x, target.y)],
@@ -1123,7 +1171,8 @@ fn draw_tool_preview(
             } else {
                 tab.selection.clone()
             };
-            let Some(area) = crate::edits::selection_box(&doc.font, layer, layer.master, &selection)
+            let Some(area) =
+                crate::edits::selection_box(&doc.font, layer, layer.master, &selection)
             else {
                 return;
             };
@@ -1352,7 +1401,11 @@ fn dashed_line(painter: &egui::Painter, a: Pos2, b: Pos2, stroke: Stroke, dash: 
 }
 
 fn chip_label(painter: &egui::Painter, center: Pos2, text: &str) {
-    let galley = painter.layout_no_wrap(text.to_string(), theme::font(theme::type_scale::MICRO), ink::on_accent());
+    let galley = painter.layout_no_wrap(
+        text.to_string(),
+        theme::font(theme::type_scale::MICRO),
+        ink::on_accent(),
+    );
     let rect = Rect::from_center_size(center, galley.size() + Vec2::new(14.0, 6.0));
     painter.rect_filled(rect, Radius::FULL, ink::text());
     painter.galley(
@@ -1455,7 +1508,11 @@ fn draw_nodes(
                 painter.circle_filled(
                     center,
                     1.7,
-                    if selected { ink::accent_dark() } else { ink::node_corner() },
+                    if selected {
+                        ink::accent_dark()
+                    } else {
+                        ink::node_corner()
+                    },
                 );
             }
             if ni == 0 && path.closed && path.nodes.len() > 1 {
@@ -1585,7 +1642,10 @@ mod tests {
         backup.kind = crate::model::LayerKind::Backup;
         rune.layers.push(backup);
         let ids = |rune: &crate::model::Rune, active| -> Vec<u64> {
-            edited_stack(rune, active, 0, false).iter().map(|layer| layer.id).collect()
+            edited_stack(rune, active, 0, false)
+                .iter()
+                .map(|layer| layer.id)
+                .collect()
         };
         assert_eq!(ids(&rune, 10), [10]);
         assert_eq!(ids(&rune, 11), [11], "an edited backup is shown alone");
@@ -1656,11 +1716,14 @@ mod tests {
         editor.set_tool(Tool::Pixel);
         assert_eq!(editor.group_tool(pens), Tool::Pixel);
         editor.set_tool(Tool::Select);
-        assert_eq!(editor.group_tool(pens), Tool::Pixel, "the group remembers it");
+        assert_eq!(
+            editor.group_tool(pens),
+            Tool::Pixel,
+            "the group remembers it"
+        );
         editor.set_tool(Tool::Pencil);
         assert_eq!(editor.group_tool(pens), Tool::Pencil);
     }
-
 }
 
 fn rgb_color(value: &str) -> Option<egui::Color32> {

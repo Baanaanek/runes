@@ -14,8 +14,8 @@ fn main() {
         // GNU ld can drop an unreferenced object from a static archive, taking
         // the icon resource with it. Link the generated resource object
         // directly so Explorer and the installer see the branded icon.
-        let resource = std::path::PathBuf::from(std::env::var("OUT_DIR").unwrap())
-            .join("resource.o");
+        let resource =
+            std::path::PathBuf::from(std::env::var("OUT_DIR").unwrap()).join("resource.o");
         if resource.exists() {
             println!("cargo:rustc-link-arg={}", resource.display());
         }

@@ -8,8 +8,7 @@ use crate::filters::Cap;
 fn footer(ui: &mut Ui, ready: bool, prefix: &str, apply: &mut bool, cancel: &mut bool) {
     ui.horizontal(|ui| {
         ui.spacing_mut().item_spacing.x = theme::space::SM;
-        let response =
-            widgets::button_enabled(ui, t("Apply"), widgets::ButtonKind::Primary, ready);
+        let response = widgets::button_enabled(ui, t("Apply"), widgets::ButtonKind::Primary, ready);
         crate::ui::hits::record(ui, format!("{prefix}.apply"), response.rect);
         if response.clicked() {
             *apply = true;
@@ -35,11 +34,7 @@ fn filter_window<'a>(title: &str, id: &str) -> egui::Window<'a> {
         .order(egui::Order::Foreground)
 }
 
-pub(super) fn round_corners(
-    app: &mut RunesApp,
-    ctx: &egui::Context,
-    mut state: RoundCornersState,
-) {
+pub(super) fn round_corners(app: &mut RunesApp, ctx: &egui::Context, mut state: RoundCornersState) {
     let mut open = true;
     let mut apply = false;
     let mut cancel = false;
@@ -181,7 +176,11 @@ pub(super) fn stroke(app: &mut RunesApp, ctx: &egui::Context, mut state: StrokeS
     filter_window(t("Stroke"), "filter-stroke")
         .open(&mut open)
         .show(ctx, |ui| {
-            caption(ui, t("Turns contours into strokes of this width"), ink::muted());
+            caption(
+                ui,
+                t("Turns contours into strokes of this width"),
+                ink::muted(),
+            );
             ui.add_space(theme::space::MD);
             egui::Grid::new("filter-stroke-fields")
                 .num_columns(2)
@@ -201,13 +200,8 @@ pub(super) fn stroke(app: &mut RunesApp, ctx: &egui::Context, mut state: StrokeS
                     (Cap::Square, Icon::LineCapSquare, t("Square"), "square"),
                     (Cap::Round, Icon::LineCapRound, t("Round"), "round"),
                 ] {
-                    let response = widgets::toggle_icon_button(
-                        ui,
-                        icon,
-                        28.0,
-                        state.cap == cap,
-                        label,
-                    );
+                    let response =
+                        widgets::toggle_icon_button(ui, icon, 28.0, state.cap == cap, label);
                     crate::ui::hits::record(ui, format!("stroke.cap.{hit}"), response.rect);
                     if response.clicked() {
                         state.cap = cap;

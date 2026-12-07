@@ -11,8 +11,8 @@ use std::path::PathBuf;
 
 use eframe::egui::{self, Event, Key, Modifiers, PointerButton, Pos2, RawInput, Rect, Vec2};
 
-use crate::clipboard::Clip;
 use crate::app::{Action, Modal, Mode, RunesApp, Tool};
+use crate::clipboard::Clip;
 use crate::document::Document;
 use crate::icons::Icon;
 use crate::model::DocumentFile;
@@ -78,7 +78,10 @@ fn icon_of(text: &str) -> Option<char> {
     if chars.next().is_some() {
         return None;
     }
-    Icon::ALL.iter().any(|icon| icon.glyph() == glyph).then_some(glyph)
+    Icon::ALL
+        .iter()
+        .any(|icon| icon.glyph() == glyph)
+        .then_some(glyph)
 }
 
 /// WCAG 2.x contrast ratio of two opaque colours.
@@ -152,7 +155,9 @@ impl Ui {
                         .filter(|c| *c != egui::Color32::PLACEHOLDER))
                     .unwrap_or(text.fallback_color);
                 Some(PaintedText {
-                    font: section.map(|s| s.format.font_id.clone()).unwrap_or_default(),
+                    font: section
+                        .map(|s| s.format.font_id.clone())
+                        .unwrap_or_default(),
                     text: text.galley.text().to_string(),
                     rect,
                     visible: rect.intersect(clip),
@@ -166,7 +171,10 @@ impl Ui {
     /// The topmost painted text that reads `text`: with a menu open, the row
     /// of the menu rather than a panel label of the same name underneath.
     fn top_text(&self, text: &str) -> Option<PaintedText> {
-        self.texts().into_iter().filter(|painted| painted.text == text).last()
+        self.texts()
+            .into_iter()
+            .filter(|painted| painted.text == text)
+            .last()
     }
 
     /// Whether an opaque fill painted later hides the text, as an open menu
@@ -214,7 +222,10 @@ impl Ui {
             .map(|(order, _)| order)
             .last()
             .unwrap_or(0);
-        let lane = Rect::from_x_y_ranges(text.rect.left() - 40.0..=text.rect.left(), text.rect.y_range());
+        let lane = Rect::from_x_y_ranges(
+            text.rect.left() - 40.0..=text.rect.left(),
+            text.rect.y_range(),
+        );
         self.texts()
             .into_iter()
             .filter(|icon| icon.order > surface && lane.contains(icon.rect.center()))
@@ -317,10 +328,9 @@ impl Ui {
     fn scroll_into_view(&mut self, name: &str) {
         for _ in 0..4 {
             let rect = self.hit(name);
-            let clip = hits::clip(name).unwrap().intersect(Rect::from_min_size(
-                Pos2::ZERO,
-                SCREEN,
-            ));
+            let clip = hits::clip(name)
+                .unwrap()
+                .intersect(Rect::from_min_size(Pos2::ZERO, SCREEN));
             if clip.shrink(2.0).contains(rect.center()) || !clip.is_positive() {
                 return;
             }
@@ -570,7 +580,10 @@ fn type_number(ui: &mut Ui, field: &str, digits: &[&str]) {
 impl Ui {
     /// Fills painted exactly over `rect`, in paint order.
     fn fills_over(&self, rect: Rect) -> Vec<egui::Color32> {
-        self.rects_over(rect).into_iter().map(|rect| rect.fill).collect()
+        self.rects_over(rect)
+            .into_iter()
+            .map(|rect| rect.fill)
+            .collect()
     }
 
     fn text(&self, text: &str) -> PaintedText {

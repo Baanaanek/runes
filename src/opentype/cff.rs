@@ -33,26 +33,38 @@ pub fn cff(
     let name_index = index(&[name.as_bytes().to_vec()])?;
     let strings_index = index(&strings)?;
     let global_subroutines = index(&[])?;
-    let charstrings: Vec<Vec<u8>> =
-        set.glyphs.iter().map(charstring).collect::<Result<_, _>>()?;
+    let charstrings: Vec<Vec<u8>> = set
+        .glyphs
+        .iter()
+        .map(charstring)
+        .collect::<Result<_, _>>()?;
     let charstrings_index = index(&charstrings)?;
     let mut charset = Vec::new();
     if strings.is_empty() {
         charset.u8(0);
     } else {
         // The names are numbered in glyph order: a single range.
-        charset.u8(2).u16(CUSTOM_STRINGS as u16).u16(small(strings.len() - 1)?);
+        charset
+            .u8(2)
+            .u16(CUSTOM_STRINGS as u16)
+            .u16(small(strings.len() - 1)?);
     }
     let private = private_dict(zones);
 
     let top = |offset: usize| {
         let charstrings = offset + charset.len();
-        top_dict(offset, charstrings, charstrings + charstrings_index.len(), private.len(), upem, extents)
+        top_dict(
+            offset,
+            charstrings,
+            charstrings + charstrings_index.len(),
+            private.len(),
+            upem,
+            extents,
+        )
     };
     // Offsets always take five bytes, so the length does not depend on them.
     let top_length = index(&[top(0)])?.len();
-    let start =
-        4 + name_index.len() + top_length + strings_index.len() + global_subroutines.len();
+    let start = 4 + name_index.len() + top_length + strings_index.len() + global_subroutines.len();
 
     let mut out = Vec::new();
     out.raw(&[1, 0, 4, 4]);
@@ -234,7 +246,10 @@ fn charstring(glyph: &Glyph) -> Result<Vec<u8>, String> {
     }
     out.push(14); // endchar
     if out.len() > usize::from(u16::MAX) {
-        return Err(tr!("{}: the outline is too complex for an OTF font", glyph.name));
+        return Err(tr!(
+            "{}: the outline is too complex for an OTF font",
+            glyph.name
+        ));
     }
     Ok(out)
 }
@@ -310,9 +325,9 @@ fn dict_real(out: &mut Vec<u8>, value: f64) {
 
 #[cfg(test)]
 mod tests {
+    use super::super::glyphs::Source;
     use super::*;
     use crate::model::{Category, Hint};
-    use super::super::glyphs::Source;
 
     fn glyph(hints: Vec<Hint>) -> Glyph {
         Glyph {
@@ -338,7 +353,11 @@ mod tests {
     #[test]
     fn closing_lines_are_implied() {
         let data = charstring(&glyph(Vec::new())).unwrap();
-        assert_eq!(data.iter().filter(|byte| **byte == 5).count(), 3, "{data:?}");
+        assert_eq!(
+            data.iter().filter(|byte| **byte == 5).count(),
+            3,
+            "{data:?}"
+        );
         assert_eq!(data.last(), Some(&14));
     }
 

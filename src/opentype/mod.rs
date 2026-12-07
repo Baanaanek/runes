@@ -24,8 +24,8 @@ pub use automatic::{
     generates as generates_code, ligature_rule, EARLY_FEATURES, LIGATURE_TAGS,
     MARKER as AUTOMATIC_CODE_MARKER,
 };
-pub use glyphs::{is_masked, resolved_rune_paths};
 pub use cff::blue_values;
+pub use glyphs::{is_masked, resolved_rune_paths};
 pub use tables::{postscript_name, version_text, Style};
 
 use glyphs::{GlyphSet, Outlines};
@@ -64,7 +64,9 @@ pub fn build_otf(font: &Font, master: usize) -> Result<Vec<u8>, String> {
 /// own name; a single one uses the name from the export settings.
 pub fn master_style(font: &Font, master: usize) -> Style {
     let name = if font.masters.len() > 1 {
-        font.masters.get(master).map_or("", |master| master.name.as_str())
+        font.masters
+            .get(master)
+            .map_or("", |master| master.name.as_str())
     } else {
         font.export_settings.style()
     };
@@ -166,7 +168,10 @@ fn build(
         Flavour::Cff => {
             let name = names.get(6).unwrap_or_default();
             let zones = master.zones(font.units_per_em);
-            result.insert(*b"CFF ", cff::cff(set, &extents, font.units_per_em.round(), &name, &zones)?);
+            result.insert(
+                *b"CFF ",
+                cff::cff(set, &extents, font.units_per_em.round(), &name, &zones)?,
+            );
             result.insert(*b"maxp", tables::maxp_cff(set)?);
         }
     }
@@ -179,7 +184,10 @@ fn build(
         let instances = variation::named_instances(font, space)?;
         let fvar = variation::fvar(space, &axis_names, &instances, &style.family, &mut names)?;
         result.insert(*b"fvar", fvar);
-        result.insert(*b"STAT", variation::stat(space, &axis_names, &instances, &mut names)?);
+        result.insert(
+            *b"STAT",
+            variation::stat(space, &axis_names, &instances, &mut names)?,
+        );
         result.insert(*b"gvar", variation::gvar(set, space.axes.len())?);
         result.insert(*b"HVAR", variation::hvar(set, space.axes.len())?);
         if let Some(mvar) = variation::mvar(font, space)? {
@@ -187,7 +195,10 @@ fn build(
         }
     }
     result.insert(*b"head", tables::head(font, style, &extents, long_loca));
-    result.insert(*b"hhea", tables::hhea(font, master, &vertical, &extents, metrics)?);
+    result.insert(
+        *b"hhea",
+        tables::hhea(font, master, &vertical, &extents, metrics)?,
+    );
     result.insert(*b"hmtx", hmtx);
     result.insert(*b"cmap", tables::cmap(&map)?);
     result.insert(*b"name", names.build()?);
@@ -195,7 +206,11 @@ fn build(
     result.insert(*b"OS/2", os2);
     let with_names = flavour == Flavour::TrueType;
     result.insert(*b"post", tables::post(set, master, &vertical, with_names)?);
-    for (tag, table) in [(b"GSUB", layout.gsub), (b"GPOS", layout.gpos), (b"GDEF", layout.gdef)] {
+    for (tag, table) in [
+        (b"GSUB", layout.gsub),
+        (b"GPOS", layout.gpos),
+        (b"GDEF", layout.gdef),
+    ] {
         if let Some(table) = table {
             result.insert(*tag, table);
         }
@@ -227,7 +242,10 @@ fn color_tables(set: &GlyphSet) -> Result<Option<(Vec<u8>, Vec<u8>)>, String> {
                 palette.len() - 1
             }
         };
-        stacks.entry(*base).or_default().push((index as u16, write::small(color)?));
+        stacks
+            .entry(*base)
+            .or_default()
+            .push((index as u16, write::small(color)?));
     }
     if stacks.is_empty() {
         return Ok(None);
@@ -240,10 +258,15 @@ fn color_tables(set: &GlyphSet) -> Result<Option<(Vec<u8>, Vec<u8>)>, String> {
     let mut colr = Vec::new();
     let mut layers = Vec::new();
     let layers_at = 14 + stacks.len() * 6;
-    colr.u16(0).u16(write::small(stacks.len())?).u32(14).u32(layers_at as u32);
+    colr.u16(0)
+        .u16(write::small(stacks.len())?)
+        .u32(14)
+        .u32(layers_at as u32);
     colr.u16(write::small(stacks.values().map(Vec::len).sum())?);
     for (base, stack) in &stacks {
-        colr.u16(*base).u16((layers.len() / 4) as u16).u16(stack.len() as u16);
+        colr.u16(*base)
+            .u16((layers.len() / 4) as u16)
+            .u16(stack.len() as u16);
         for (glyph, color) in stack {
             layers.u16(*glyph).u16(*color);
         }
@@ -273,7 +296,10 @@ fn assemble(flavour: Flavour, tables: &BTreeMap<[u8; 4], Vec<u8>>) -> Vec<u8> {
         if tag == b"head" {
             head_at = Some(offset);
         }
-        out.raw(tag).u32(checksum(data)).u32(offset as u32).u32(data.len() as u32);
+        out.raw(tag)
+            .u32(checksum(data))
+            .u32(offset as u32)
+            .u32(data.len() as u32);
         offset += data.len().next_multiple_of(4);
     }
     for data in tables.values() {

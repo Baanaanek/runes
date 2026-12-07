@@ -103,8 +103,7 @@ pub(super) fn show(app: &mut RunesApp, ctx: &egui::Context, mut state: OffsetCur
                 .add_enabled_ui(!assume_center, |ui| {
                     widgets::slider(
                         ui,
-                        egui::Slider::new(&mut settings.position, 0.0..=100.0)
-                            .show_value(false),
+                        egui::Slider::new(&mut settings.position, 0.0..=100.0).show_value(false),
                     )
                 })
                 .inner;
@@ -141,20 +140,10 @@ pub(super) fn show(app: &mut RunesApp, ctx: &egui::Context, mut state: OffsetCur
                 ] {
                     let response = ui
                         .add_enabled_ui(settings.make_stroke, |ui| {
-                            widgets::toggle_icon_button(
-                                ui,
-                                icon,
-                                28.0,
-                                settings.cap == cap,
-                                label,
-                            )
+                            widgets::toggle_icon_button(ui, icon, 28.0, settings.cap == cap, label)
                         })
                         .inner;
-                    crate::ui::hits::record(
-                        ui,
-                        format!("offset_curve.cap.{hit}"),
-                        response.rect,
-                    );
+                    crate::ui::hits::record(ui, format!("offset_curve.cap.{hit}"), response.rect);
                     if response.clicked() {
                         settings.cap = cap;
                     }
@@ -164,12 +153,8 @@ pub(super) fn show(app: &mut RunesApp, ctx: &egui::Context, mut state: OffsetCur
 
             ui.horizontal(|ui| {
                 ui.spacing_mut().item_spacing.x = theme::space::SM;
-                let response = widgets::button_enabled(
-                    ui,
-                    t("Apply"),
-                    widgets::ButtonKind::Primary,
-                    ready,
-                );
+                let response =
+                    widgets::button_enabled(ui, t("Apply"), widgets::ButtonKind::Primary, ready);
                 crate::ui::hits::record(ui, "offset_curve.apply", response.rect);
                 if response.clicked() {
                     apply = true;

@@ -1,8 +1,7 @@
 //! Shared UI building blocks: buttons, fields, chips and section headers.
 
 use eframe::egui::{
-    self, Align2, Color32, Id, Margin, Pos2, Rect, Response, Sense, Stroke, TextEdit, Ui,
-    Vec2,
+    self, Align2, Color32, Id, Margin, Pos2, Rect, Response, Sense, Stroke, TextEdit, Ui, Vec2,
 };
 
 use crate::icons::{self, Icon};
@@ -22,7 +21,9 @@ pub fn button(ui: &mut Ui, label: &str, kind: ButtonKind) -> Response {
 /// Width that `button` takes for `label`, to make room for a row of them.
 pub fn button_width(ui: &Ui, label: &str) -> f32 {
     let font = crate::theme::font_medium(type_scale::BUTTON);
-    let galley = ui.painter().layout_no_wrap(label.to_string(), font, ink::text());
+    let galley = ui
+        .painter()
+        .layout_no_wrap(label.to_string(), font, ink::text());
     galley.size().x + 2.0 * space::XL
 }
 
@@ -138,9 +139,7 @@ pub fn section_label_icon(ui: &mut Ui, icon: Icon, text: &str) {
     }
     let font = crate::theme::font_bold(type_scale::LABEL);
     let color = ink::section();
-    let galley = ui
-        .painter()
-        .layout_no_wrap(text.to_owned(), font, color);
+    let galley = ui.painter().layout_no_wrap(text.to_owned(), font, color);
     let icon_size = 12.0;
     let gap = 6.0;
     let height = galley.size().y.max(icon_size);
@@ -222,9 +221,7 @@ pub fn field_label(ui: &mut Ui, text: &str) {
 pub fn field_label_icon(ui: &mut Ui, icon: Icon, text: &str) {
     let font = crate::theme::font(type_scale::LABEL);
     let color = ink::muted();
-    let galley = ui
-        .painter()
-        .layout_no_wrap(text.to_owned(), font, color);
+    let galley = ui.painter().layout_no_wrap(text.to_owned(), font, color);
     let (rect, _) = ui.allocate_exact_size(
         Vec2::new(11.0 + 4.0 + galley.size().x, galley.size().y.max(15.0)),
         Sense::hover(),
@@ -390,7 +387,10 @@ pub fn search_input(ui: &mut Ui, value: &mut String, hint: &str, width: f32) -> 
     let (edit, text_middle) = inner.inner;
     // Roadmap 38: the magnifier follows the text row, not the frame, so the
     // two stay on one line at every scale.
-    let magnifier = Rect::from_center_size(Pos2::new(rect.left() + 16.0, text_middle), Vec2::splat(13.0));
+    let magnifier = Rect::from_center_size(
+        Pos2::new(rect.left() + 16.0, text_middle),
+        Vec2::splat(13.0),
+    );
     crate::ui::hits::record(ui, format!("search.icon.{hint}"), magnifier);
     icons::paint_ink_centered(ui.painter(), magnifier, Icon::Search, ink::icon_muted());
     // Clear button when there is text.
@@ -447,7 +447,8 @@ pub fn number_input(ui: &mut Ui, value: &mut f64, suffix: &str, width: f32) -> R
                 ui.input_mut(|input| {
                     let mut step = 0.0;
                     for (key, sign) in [(egui::Key::ArrowUp, 1.0), (egui::Key::ArrowDown, -1.0)] {
-                        step += sign * input.count_and_consume_key(egui::Modifiers::NONE, key) as f64;
+                        step +=
+                            sign * input.count_and_consume_key(egui::Modifiers::NONE, key) as f64;
                         step += 10.0
                             * sign
                             * input.count_and_consume_key(egui::Modifiers::SHIFT, key) as f64;
@@ -468,10 +469,7 @@ pub fn number_input(ui: &mut Ui, value: &mut f64, suffix: &str, width: f32) -> R
                     .char_limit(24)
                     .margin(Vec2::ZERO),
             );
-            let mut entered = response
-                .changed()
-                .then(|| evaluate_number(&text))
-                .flatten();
+            let mut entered = response.changed().then(|| evaluate_number(&text)).flatten();
             if step != 0.0 {
                 entered = Some(*value + step);
                 text = format_number(*value + step);
@@ -557,7 +555,11 @@ pub fn evaluate_number(text: &str) -> Option<f64> {
             let mut value = self.factor()?;
             while let Some(op) = self.next_is(&['*', '/']) {
                 let other = self.factor()?;
-                value = if op == '*' { value * other } else { value / other };
+                value = if op == '*' {
+                    value * other
+                } else {
+                    value / other
+                };
             }
             Some(value)
         }
@@ -625,7 +627,8 @@ pub fn checkbox(ui: &mut Ui, value: &mut bool, label: &str) -> Response {
         Vec2::splat(15.0),
     );
     if *value {
-        ui.painter().rect_filled(box_rect, Radius::SM, ink::accent_dark());
+        ui.painter()
+            .rect_filled(box_rect, Radius::SM, ink::accent_dark());
     } else {
         // Framed like the input fields, so the empty box shows on every
         // surface, cards included.
@@ -683,7 +686,10 @@ pub fn segmented_icons(ui: &mut Ui, icons_list: &[(Icon, &str)], selected: &mut 
     );
     for (index, (icon, tooltip)) in icons_list.iter().enumerate() {
         let cell = Rect::from_min_size(
-            Pos2::new(rect.left() + inset + index as f32 * size.x, rect.top() + inset),
+            Pos2::new(
+                rect.left() + inset + index as f32 * size.x,
+                rect.top() + inset,
+            ),
             size,
         );
         let response = ui.interact(cell, Id::new(("seg", index, tooltip)), Sense::click());
@@ -730,7 +736,8 @@ pub fn panel_toggle(ui: &mut Ui, icon: Icon, open: bool, tooltip: &str) -> Respo
     let focused = response.has_focus();
     let pressed = response.is_pointer_button_down_on();
     if pressed || focused {
-        ui.painter().rect_filled(rect, Radius::SM, surface::selected());
+        ui.painter()
+            .rect_filled(rect, Radius::SM, surface::selected());
     } else if hovered {
         ui.painter().rect_filled(rect, Radius::SM, surface::hover());
     }
@@ -780,9 +787,11 @@ pub fn group_icon_button(ui: &mut Ui, icon: Icon, tooltip: &str, enabled: bool) 
     let focused = enabled && response.has_focus();
     let pressed = enabled && response.is_pointer_button_down_on();
     if pressed || focused {
-        ui.painter().rect_filled(rect, Radius::FULL, surface::selected());
+        ui.painter()
+            .rect_filled(rect, Radius::FULL, surface::selected());
     } else if hovered {
-        ui.painter().rect_filled(rect, Radius::FULL, surface::hover());
+        ui.painter()
+            .rect_filled(rect, Radius::FULL, surface::hover());
     }
     let color = if !enabled {
         ink::alpha(ink::icon_muted(), 110)
@@ -951,16 +960,15 @@ pub fn rune_color(color: crate::model::RuneColor) -> Color32 {
 }
 
 pub fn badge(ui: &mut Ui, text: &str, color: Color32) {
-    let galley = ui
-        .painter()
-        .layout_no_wrap(text.to_string(), crate::theme::font(type_scale::CAPTION), color);
+    let galley = ui.painter().layout_no_wrap(
+        text.to_string(),
+        crate::theme::font(type_scale::CAPTION),
+        color,
+    );
     let size = galley.size() + Vec2::new(12.0, 5.0);
     let (rect, _) = ui.allocate_exact_size(size, Sense::hover());
-    ui.painter().rect_filled(
-        rect,
-        Radius::FULL,
-        ink::alpha(color, 26),
-    );
+    ui.painter()
+        .rect_filled(rect, Radius::FULL, ink::alpha(color, 26));
     ui.painter().text(
         rect.center(),
         Align2::CENTER_CENTER,
@@ -1055,8 +1063,10 @@ pub fn select<T: PartialEq + Copy>(
         .find(|(value, _)| value == current)
         .map(|(_, label)| label.as_str())
         .unwrap_or_default();
-    let (rect, mut response) =
-        ui.allocate_exact_size(Vec2::new(width, crate::theme::theme_row_height() + space::XXS), Sense::click());
+    let (rect, mut response) = ui.allocate_exact_size(
+        Vec2::new(width, crate::theme::theme_row_height() + space::XXS),
+        Sense::click(),
+    );
     crate::ui::hits::record(ui, id_salt, rect);
     let popup_id = Id::new(("select", id_salt));
     let open = egui::Popup::is_id_open(ui.ctx(), popup_id);

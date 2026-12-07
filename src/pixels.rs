@@ -77,7 +77,11 @@ pub fn cells_between(a: P, b: P, size: f64) -> Vec<Cell> {
     let steps = dx.abs().max(dy.abs());
     let mut cells = Vec::with_capacity(steps as usize + 1);
     for step in 0..=steps {
-        let t = if steps == 0 { 0.0 } else { step as f64 / steps as f64 };
+        let t = if steps == 0 {
+            0.0
+        } else {
+            step as f64 / steps as f64
+        };
         let cell = (
             start.0 + (dx as f64 * t).round() as i64,
             start.1 + (dy as f64 * t).round() as i64,
@@ -118,7 +122,14 @@ const MAX_CELLS: usize = 40_000;
 /// Samples a layer at `ppem` pixels per em between the vertical limits
 /// `bottom` and `top`, with pixel edges on the origin like a screen
 /// rasterizer places them. Overlapping contours count once (non-zero rule).
-pub fn rasterize(font: &Font, layer: &Layer, master: usize, ppem: u32, bottom: f64, top: f64) -> Raster {
+pub fn rasterize(
+    font: &Font,
+    layer: &Layer,
+    master: usize,
+    ppem: u32,
+    bottom: f64,
+    top: f64,
+) -> Raster {
     let cell = font.units_per_em / f64::from(ppem.max(1));
     let first_row = (bottom.min(0.0) / cell).floor() as i64;
     let last_row = (top.max(0.0) / cell).ceil() as i64;
@@ -229,9 +240,15 @@ mod tests {
         assert_eq!(cells.last(), Some(&(10, 2)));
         for pair in cells.windows(2) {
             let (a, b) = (pair[0], pair[1]);
-            assert!((a.0 - b.0).abs() <= 1 && (a.1 - b.1).abs() <= 1, "{a:?} → {b:?}");
+            assert!(
+                (a.0 - b.0).abs() <= 1 && (a.1 - b.1).abs() <= 1,
+                "{a:?} → {b:?}"
+            );
         }
-        assert_eq!(cells_between(P::new(5.0, 5.0), P::new(6.0, 6.0), 50.0), [(0, 0)]);
+        assert_eq!(
+            cells_between(P::new(5.0, 5.0), P::new(6.0, 6.0), 50.0),
+            [(0, 0)]
+        );
     }
 
     #[test]

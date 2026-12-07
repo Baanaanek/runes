@@ -28,7 +28,10 @@ impl std::fmt::Display for DocumentParseError {
                 version
             ),
             Self::UnsupportedVersion(version) => {
-                crate::tr!("The file uses an unsupported Runes format version ({}).", version)
+                crate::tr!(
+                    "The file uses an unsupported Runes format version ({}).",
+                    version
+                )
             }
             Self::NoMasters => t("The document does not contain a valid master.").to_string(),
         };

@@ -64,23 +64,15 @@ pub(super) fn unsaved_changes(app: &mut RunesApp, ctx: &egui::Context) {
             ui.set_min_width(row);
             ui.horizontal(|ui| {
                 ui.spacing_mut().item_spacing.x = theme::space::SM;
-                if widgets::button(
-                    ui,
-                    save_label,
-                    widgets::ButtonKind::Primary,
-                )
-                .clicked()
-                {
+                if widgets::button(ui, save_label, widgets::ButtonKind::Primary).clicked() {
                     save_first = true;
                 }
-                if widgets::button(ui, t("Discard"), widgets::ButtonKind::Secondary).clicked()
-                {
+                if widgets::button(ui, t("Discard"), widgets::ButtonKind::Secondary).clicked() {
                     discard = true;
                 }
                 ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
                     ui.add_space(theme::space::SM);
-                    if widgets::button(ui, t("Cancel"), widgets::ButtonKind::Ghost).clicked()
-                    {
+                    if widgets::button(ui, t("Cancel"), widgets::ButtonKind::Ghost).clicked() {
                         cancel = true;
                     }
                 });
@@ -111,7 +103,11 @@ pub(super) fn unsaved_changes(app: &mut RunesApp, ctx: &egui::Context) {
 }
 
 /// Offers the work that a window left behind when it ended unexpectedly.
-pub(super) fn recovery(app: &mut RunesApp, ctx: &egui::Context, mut entries: Vec<crate::recovery::Abandoned>) {
+pub(super) fn recovery(
+    app: &mut RunesApp,
+    ctx: &egui::Context,
+    mut entries: Vec<crate::recovery::Abandoned>,
+) {
     let mut open = true;
     let mut restore = None;
     let mut discard = None;
@@ -141,14 +137,16 @@ pub(super) fn recovery(app: &mut RunesApp, ctx: &egui::Context, mut entries: Vec
                         caption(ui, &crate::store::relative_time(entry.time), ink::faint());
                     });
                     ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
-                        let remove =
-                            widgets::button(ui, t("Discard"), widgets::ButtonKind::Ghost);
-                        crate::ui::hits::record(ui, format!("recovery.discard.{index}"), remove.rect);
+                        let remove = widgets::button(ui, t("Discard"), widgets::ButtonKind::Ghost);
+                        crate::ui::hits::record(
+                            ui,
+                            format!("recovery.discard.{index}"),
+                            remove.rect,
+                        );
                         if remove.clicked() {
                             discard = Some(index);
                         }
-                        let take =
-                            widgets::button(ui, t("Restore"), widgets::ButtonKind::Primary);
+                        let take = widgets::button(ui, t("Restore"), widgets::ButtonKind::Primary);
                         crate::ui::hits::record(ui, format!("recovery.restore.{index}"), take.rect);
                         if take.clicked() {
                             restore = Some(index);
@@ -177,7 +175,11 @@ pub(super) fn recovery(app: &mut RunesApp, ctx: &egui::Context, mut entries: Vec
 }
 
 /// Explains a file that could not be opened or saved.
-pub(super) fn file_error(app: &mut RunesApp, ctx: &egui::Context, error: crate::document::FileError) {
+pub(super) fn file_error(
+    app: &mut RunesApp,
+    ctx: &egui::Context,
+    error: crate::document::FileError,
+) {
     let mut open = true;
     let mut close = false;
     egui::Window::new(error.title())
@@ -242,8 +244,7 @@ pub(super) fn file_error(app: &mut RunesApp, ctx: &egui::Context, error: crate::
             ui.add_space(theme::space::XL);
             ui.horizontal(|ui| {
                 ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
-                    if widgets::button(ui, t("OK"), widgets::ButtonKind::Primary).clicked()
-                    {
+                    if widgets::button(ui, t("OK"), widgets::ButtonKind::Primary).clicked() {
                         close = true;
                     }
                 });

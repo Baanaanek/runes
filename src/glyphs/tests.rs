@@ -756,7 +756,8 @@ fn with_vertical(text: &str, vertical: &str) -> String {
 }
 
 fn rune<'a>(font: &'a Font, name: &str) -> &'a Rune {
-    font.rune_by_name(name).unwrap_or_else(|| panic!("{name} is missing"))
+    font.rune_by_name(name)
+        .unwrap_or_else(|| panic!("{name} is missing"))
 }
 
 fn paths(layer: &Layer) -> Vec<&RPath> {
@@ -782,7 +783,10 @@ fn components(layer: &Layer) -> Vec<&Component> {
 }
 
 fn positions(path: &RPath) -> Vec<(f64, f64)> {
-    path.nodes.iter().map(|node| (node.pos.x, node.pos.y)).collect()
+    path.nodes
+        .iter()
+        .map(|node| (node.pos.x, node.pos.y))
+        .collect()
 }
 
 fn close(a: P, b: P) -> bool {
@@ -790,14 +794,25 @@ fn close(a: P, b: P) -> bool {
 }
 
 fn special<'a>(rune: &'a Rune, kind: LayerKind) -> Vec<&'a Layer> {
-    rune.layers.iter().filter(|layer| layer.kind == kind).collect()
+    rune.layers
+        .iter()
+        .filter(|layer| layer.kind == kind)
+        .collect()
 }
 
 /// The circle of O: four smooth nodes, counter-clockwise like every outer
 /// contour, starting on the node that Glyphs stores last.
 fn assert_circle(path: &RPath) {
     assert!(path.closed);
-    assert_eq!(positions(path), [(450.0, 350.0), (250.0, 550.0), (50.0, 350.0), (250.0, 150.0)]);
+    assert_eq!(
+        positions(path),
+        [
+            (450.0, 350.0),
+            (250.0, 550.0),
+            (50.0, 350.0),
+            (250.0, 150.0)
+        ]
+    );
     assert!(path.nodes.iter().all(|node| node.smooth));
     // The handles of the closing curve end up on the first node.
     assert!(close(path.nodes[0].hin, P::new(0.0, -110.457)));
@@ -829,27 +844,52 @@ fn glyphs_3_font_info_and_masters() {
     assert_eq!(parameter("typoAscender"), Some("900"));
 
     assert!(font.axes.weight && !font.axes.width && font.axes.custom.is_empty());
-    let names: Vec<&str> = font.masters.iter().map(|master| master.name.as_str()).collect();
+    let names: Vec<&str> = font
+        .masters
+        .iter()
+        .map(|master| master.name.as_str())
+        .collect();
     assert_eq!(names, ["Light", "Bold"]);
-    assert_eq!(font.master_order, font.masters.iter().map(|master| master.id).collect::<Vec<_>>());
+    assert_eq!(
+        font.master_order,
+        font.masters
+            .iter()
+            .map(|master| master.id)
+            .collect::<Vec<_>>()
+    );
     // "Axis Location" turns the design coordinates 100 and 200 into weights.
     let light = &font.masters[0];
     assert_eq!((light.weight, light.width), (300.0, 100.0));
     assert_eq!(
-        (light.ascender, light.cap_height, light.x_height, light.descender, light.italic_angle),
+        (
+            light.ascender,
+            light.cap_height,
+            light.x_height,
+            light.descender,
+            light.italic_angle
+        ),
         (810.0, 690.0, 480.0, -210.0, 5.0)
     );
     let bold = &font.masters[1];
     assert_eq!(bold.weight, 700.0);
     assert_eq!(
-        (bold.ascender, bold.cap_height, bold.x_height, bold.descender, bold.italic_angle),
+        (
+            bold.ascender,
+            bold.cap_height,
+            bold.x_height,
+            bold.descender,
+            bold.italic_angle
+        ),
         (820.0, 700.0, 500.0, -220.0, 0.0)
     );
 
     // Variable instances are not styles; the others keep their settings.
     assert_eq!(font.instances.len(), 2);
     let regular = &font.instances[0];
-    assert_eq!((regular.name.as_str(), regular.weight, regular.active), ("Regular", 500.0, true));
+    assert_eq!(
+        (regular.name.as_str(), regular.weight, regular.active),
+        ("Regular", 500.0, true)
+    );
     let instance = &font.instances[1];
     assert_eq!((instance.name.as_str(), instance.weight), ("Bold", 700.0));
     assert!(!instance.active && instance.is_bold && !instance.is_italic);
@@ -861,10 +901,24 @@ fn glyphs_3_glyphs_and_layers() {
     let font = import_text(GLYPHS_3);
     let names: Vec<&str> = font.runes.iter().map(|rune| rune.name.as_str()).collect();
     // The second glyph named A is a damaged duplicate and is left out.
-    assert_eq!(names, ["A", "O", "Aacute", "acutecomb", "q.quadratic", "arc", "a.alt"]);
+    assert_eq!(
+        names,
+        [
+            "A",
+            "O",
+            "Aacute",
+            "acutecomb",
+            "q.quadratic",
+            "arc",
+            "a.alt"
+        ]
+    );
 
     let a = rune(&font, "A");
-    assert_eq!((a.unicode, a.extra_unicodes.as_slice()), (Some(65), &[913][..]));
+    assert_eq!(
+        (a.unicode, a.extra_unicodes.as_slice()),
+        (Some(65), &[913][..])
+    );
     // Other names come along; the glyph's own name is not one of them.
     assert_eq!(rune(&font, "O").alt_names, ["Oh"]);
     assert_eq!(a.category, Category::Letter);
@@ -874,28 +928,49 @@ fn glyphs_3_glyphs_and_layers() {
     assert_eq!(
         master.anchors,
         [
-            Anchor { name: "top".to_string(), pos: P::new(250.0, 700.0) },
-            Anchor { name: "bottom".to_string(), pos: P::ZERO },
+            Anchor {
+                name: "top".to_string(),
+                pos: P::new(250.0, 700.0)
+            },
+            Anchor {
+                name: "bottom".to_string(),
+                pos: P::ZERO
+            },
         ]
     );
-    assert_eq!(positions(paths(master)[0]), [(50.0, 0.0), (450.0, 0.0), (250.0, 700.0)]);
+    assert_eq!(
+        positions(paths(master)[0]),
+        [(50.0, 0.0), (450.0, 0.0), (250.0, 700.0)]
+    );
     assert_eq!(a.master_layer(1).unwrap().width, 540.0);
 
     let brace = special(a, LayerKind::Intermediate);
     assert_eq!(brace.len(), 1);
-    assert_eq!((brace[0].condition.as_str(), brace[0].name.as_str()), ("{500}", "{500}"));
-    assert_eq!((brace[0].master, brace[0].associated_master, brace[0].width), (0, Some(0), 550.0));
+    assert_eq!(
+        (brace[0].condition.as_str(), brace[0].name.as_str()),
+        ("{500}", "{500}")
+    );
+    assert_eq!(
+        (brace[0].master, brace[0].associated_master, brace[0].width),
+        (0, Some(0), 550.0)
+    );
     let alternates = special(a, LayerKind::Alternate);
     assert_eq!(alternates.len(), 2);
     for (master, layer) in alternates.iter().enumerate() {
         assert_eq!(layer.condition, "[wght>=600]");
-        assert_eq!((layer.master, layer.associated_master), (master, Some(master)));
+        assert_eq!(
+            (layer.master, layer.associated_master),
+            (master, Some(master))
+        );
         assert_eq!(paths(layer)[0].nodes.len(), 4);
     }
     assert_eq!(alternates[0].name, "Light [wght>=600]");
     let backup = special(a, LayerKind::Backup);
     assert_eq!(backup.len(), 1, "the layer of an unknown master is dropped");
-    assert_eq!((backup[0].name.as_str(), backup[0].master, backup[0].width), ("Mar 5 24 at 10:00", 1, 610.0));
+    assert_eq!(
+        (backup[0].name.as_str(), backup[0].master, backup[0].width),
+        ("Mar 5 24 at 10:00", 1, 610.0)
+    );
 
     // The layers work in the design space of Runes.
     let space = font.design_space().unwrap();
@@ -908,7 +983,10 @@ fn glyphs_3_glyphs_and_layers() {
     assert_eq!(o.right_group, "O");
     let contours = paths(o.master_layer(0).unwrap());
     assert_circle(contours[0]);
-    assert!((contours[1].signed_area() + 10_000.0).abs() < 1e-9, "the counter runs clockwise");
+    assert!(
+        (contours[1].signed_area() + 10_000.0).abs() < 1e-9,
+        "the counter runs clockwise"
+    );
     // Runes adds the master layers that the source does not have.
     assert!(o.master_layer(1).unwrap().shapes.is_empty());
 
@@ -922,18 +1000,47 @@ fn glyphs_3_glyphs_and_layers() {
     let arc = paths(rune(&font, "arc").master_layer(0).unwrap())[0];
     assert!(!arc.closed);
     assert_eq!(positions(arc), [(0.0, 0.0), (300.0, 0.0)]);
-    assert_eq!((arc.nodes[0].hout, arc.nodes[1].hin), (P::new(100.0, 50.0), P::new(-100.0, 50.0)));
+    assert_eq!(
+        (arc.nodes[0].hout, arc.nodes[1].hin),
+        (P::new(100.0, 50.0), P::new(-100.0, 50.0))
+    );
 
     let parts = components(rune(&font, "Aacute").master_layer(0).unwrap());
     assert_eq!(parts.len(), 3);
-    assert_eq!((parts[0].base.as_str(), parts[0].transform), ("A", Affine::IDENTITY));
+    assert_eq!(
+        (parts[0].base.as_str(), parts[0].transform),
+        ("A", Affine::IDENTITY)
+    );
     // Scaled first, then rotated and moved.
     assert_eq!(parts[1].base, "acutecomb");
-    assert_eq!(parts[1].transform, Affine { a: 0.0, b: 2.0, c: -1.0, d: 0.0, tx: 150.0, ty: 500.0 });
-    assert_eq!(parts[2].transform, Affine { a: 1.0, b: 0.0, c: 0.25, d: 1.0, tx: 10.0, ty: 20.0 });
+    assert_eq!(
+        parts[1].transform,
+        Affine {
+            a: 0.0,
+            b: 2.0,
+            c: -1.0,
+            d: 0.0,
+            tx: 150.0,
+            ty: 500.0
+        }
+    );
+    assert_eq!(
+        parts[2].transform,
+        Affine {
+            a: 1.0,
+            b: 0.0,
+            c: 0.25,
+            d: 1.0,
+            tx: 10.0,
+            ty: 20.0
+        }
+    );
 
     let mark = rune(&font, "acutecomb");
-    assert_eq!((mark.category, mark.sub_category.as_str()), (Category::Mark, "Nonspacing"));
+    assert_eq!(
+        (mark.category, mark.sub_category.as_str()),
+        (Category::Mark, "Nonspacing")
+    );
     let alt = rune(&font, "a.alt");
     assert!(!alt.export);
     assert_eq!(alt.color, RuneColor::Green);
@@ -952,13 +1059,28 @@ fn glyphs_3_kerning_and_features() {
     assert_eq!((a.left_group.as_str(), a.right_group.as_str()), ("A", "A"));
     // Only the first master's kerning is kept.
     assert_eq!(font.kerning.len(), 3);
-    assert_eq!(font.kerning_entry("A", "O", true, true).unwrap().value, -30.0);
-    assert_eq!(font.kerning_value("A", "O"), -40.0, "the exception wins over the groups");
+    assert_eq!(
+        font.kerning_entry("A", "O", true, true).unwrap().value,
+        -30.0
+    );
+    assert_eq!(
+        font.kerning_value("A", "O"),
+        -40.0,
+        "the exception wins over the groups"
+    );
     assert_eq!(font.kerning_value("T", "O"), -50.0);
     assert_eq!(font.kerning_value("O", "A"), 0.0);
 
-    let tags: Vec<&str> = font.features.iter().map(|feature| feature.tag.as_str()).collect();
-    assert_eq!(tags, ["salt", "ss01"], "Runes makes the automatic features itself");
+    let tags: Vec<&str> = font
+        .features
+        .iter()
+        .map(|feature| feature.tag.as_str())
+        .collect();
+    assert_eq!(
+        tags,
+        ["salt", "ss01"],
+        "Runes makes the automatic features itself"
+    );
     assert_eq!(
         font.features[0].code,
         "languagesystem DFLT dflt;\nlanguagesystem latn dflt;\n\n@Upper = [A O];\n\nfeature salt {\n    sub A by Aacute;\n} salt;"
@@ -983,51 +1105,120 @@ fn glyphs_2_source() {
         .map(|parameter| (parameter.name.as_str(), parameter.value.as_str()))
         .collect();
     // The font's own parameter wins over the one of the first master.
-    assert_eq!(parameters, [("vendorID", "ABCD"), ("typoLineGap", "200"), ("fsType", "8")]);
+    assert_eq!(
+        parameters,
+        [
+            ("vendorID", "ABCD"),
+            ("typoLineGap", "200"),
+            ("fsType", "8")
+        ]
+    );
 
     assert!(font.axes.weight && font.axes.width);
-    let masters: Vec<(&str, f64, f64)> =
-        font.masters.iter().map(|master| (master.name.as_str(), master.weight, master.width)).collect();
+    let masters: Vec<(&str, f64, f64)> = font
+        .masters
+        .iter()
+        .map(|master| (master.name.as_str(), master.weight, master.width))
+        .collect();
     assert_eq!(masters, [("Regular", 400.0, 100.0), ("Bold", 700.0, 100.0)]);
     let bold = &font.masters[1];
-    assert_eq!((bold.ascender, bold.cap_height, bold.x_height, bold.descender), (780.0, 710.0, 530.0, -250.0));
+    assert_eq!(
+        (
+            bold.ascender,
+            bold.cap_height,
+            bold.x_height,
+            bold.descender
+        ),
+        (780.0, 710.0, 530.0, -250.0)
+    );
     assert_eq!(bold.italic_angle, 12.0);
     assert_eq!(font.instances.len(), 1);
-    assert_eq!((font.instances[0].weight, font.instances[0].is_italic), (550.0, true));
+    assert_eq!(
+        (font.instances[0].weight, font.instances[0].is_italic),
+        (550.0, true)
+    );
 
     let a = rune(&font, "A");
     assert_eq!(a.unicode, Some(0x41));
-    assert_eq!(a.master_layer(0).unwrap().anchors[0].pos, P::new(250.0, 700.0));
+    assert_eq!(
+        a.master_layer(0).unwrap().anchors[0].pos,
+        P::new(250.0, 700.0)
+    );
     let brace = special(a, LayerKind::Intermediate);
-    assert_eq!((brace[0].condition.as_str(), brace[0].master, brace[0].width), ("{550}", 1, 520.0));
-    let conditions: Vec<&str> =
-        special(a, LayerKind::Alternate).iter().map(|layer| layer.condition.as_str()).collect();
+    assert_eq!(
+        (brace[0].condition.as_str(), brace[0].master, brace[0].width),
+        ("{550}", 1, 520.0)
+    );
+    let conditions: Vec<&str> = special(a, LayerKind::Alternate)
+        .iter()
+        .map(|layer| layer.condition.as_str())
+        .collect();
     assert_eq!(conditions, ["[wght>=600]", "[wght<500]"]);
 
     let o = rune(&font, "O");
-    assert_eq!((o.unicode, o.extra_unicodes.as_slice()), (Some(0x4F), &[0xD8][..]));
+    assert_eq!(
+        (o.unicode, o.extra_unicodes.as_slice()),
+        (Some(0x4F), &[0xD8][..])
+    );
     let contours = paths(o.master_layer(0).unwrap());
     assert_circle(contours[0]);
     assert!(!contours[1].closed);
     assert_eq!(positions(contours[1]), [(0.0, 0.0), (100.0, 100.0)]);
     // Two control points in a row have an implied on-curve point between them.
     let quadratic = contours[2];
-    assert_eq!(positions(quadratic), [(0.0, 0.0), (100.0, 50.0), (0.0, 100.0)]);
+    assert_eq!(
+        positions(quadratic),
+        [(0.0, 0.0), (100.0, 50.0), (0.0, 100.0)]
+    );
     let expected = [
-        Node { pos: P::new(0.0, 0.0), hin: P::ZERO, hout: P::new(200.0 / 3.0, 0.0), smooth: false, ..Node::corner(0.0, 0.0) },
-        Node { pos: P::new(100.0, 50.0), hin: P::new(0.0, -100.0 / 3.0), hout: P::new(0.0, 100.0 / 3.0), smooth: true, ..Node::corner(0.0, 0.0) },
-        Node { pos: P::new(0.0, 100.0), hin: P::new(200.0 / 3.0, 0.0), hout: P::ZERO, smooth: false, ..Node::corner(0.0, 0.0) },
+        Node {
+            pos: P::new(0.0, 0.0),
+            hin: P::ZERO,
+            hout: P::new(200.0 / 3.0, 0.0),
+            smooth: false,
+            ..Node::corner(0.0, 0.0)
+        },
+        Node {
+            pos: P::new(100.0, 50.0),
+            hin: P::new(0.0, -100.0 / 3.0),
+            hout: P::new(0.0, 100.0 / 3.0),
+            smooth: true,
+            ..Node::corner(0.0, 0.0)
+        },
+        Node {
+            pos: P::new(0.0, 100.0),
+            hin: P::new(200.0 / 3.0, 0.0),
+            hout: P::ZERO,
+            smooth: false,
+            ..Node::corner(0.0, 0.0)
+        },
     ];
     for (node, expected) in quadratic.nodes.iter().zip(&expected) {
-        assert!(close(node.hin, expected.hin) && close(node.hout, expected.hout), "{node:?}");
+        assert!(
+            close(node.hin, expected.hin) && close(node.hout, expected.hout),
+            "{node:?}"
+        );
         assert_eq!(node.smooth, expected.smooth);
     }
 
     let parts = components(rune(&font, "Adieresis").master_layer(0).unwrap());
     assert_eq!(parts[1].base, "dieresiscomb");
-    assert_eq!(parts[1].transform, Affine { a: 1.0, b: 0.0, c: 0.2, d: 1.0, tx: 10.0, ty: 20.0 });
+    assert_eq!(
+        parts[1].transform,
+        Affine {
+            a: 1.0,
+            b: 0.0,
+            c: 0.2,
+            d: 1.0,
+            tx: 10.0,
+            ty: 20.0
+        }
+    );
     let adieresis = rune(&font, "Adieresis");
-    assert_eq!((adieresis.category, adieresis.sub_category.as_str()), (Category::Letter, "Uppercase"));
+    assert_eq!(
+        (adieresis.category, adieresis.sub_category.as_str()),
+        (Category::Letter, "Uppercase")
+    );
     // Runes has no category for icons and keeps what Unicode says.
     let mut heart = Rune::new(0, "heart", Some(0x2665));
     crate::glyphsets::assign_unicode_info(&mut heart);
@@ -1039,7 +1230,10 @@ fn glyphs_2_source() {
     assert_eq!(a.left_group, "A");
     assert_eq!(font.kerning.len(), 2);
     assert_eq!(font.kerning_value("A", "V"), -80.0);
-    assert_eq!(font.kerning_entry("A", "V", true, true).unwrap().value, -70.0);
+    assert_eq!(
+        font.kerning_entry("A", "V", true, true).unwrap().value,
+        -70.0
+    );
 
     assert_eq!(font.features.len(), 1);
     assert_eq!(
@@ -1087,7 +1281,10 @@ fn axis_locations_map_between_and_beyond_the_masters() {
     assert_eq!(axis.value(150.0), 600.0);
     assert_eq!(axis.value(0.0), 275.0);
     assert_eq!(axis.value(250.0), 1000.0);
-    let plain = Axis { mapping: Vec::new(), ..axis };
+    let plain = Axis {
+        mapping: Vec::new(),
+        ..axis
+    };
     assert_eq!(plain.value(1.0 / 3.0), 0.333);
 }
 
@@ -1116,9 +1313,23 @@ glyphs = (
         .axes
         .custom
         .iter()
-        .map(|axis| (axis.tag.as_str(), axis.name.as_str(), axis.min, axis.default, axis.max))
+        .map(|axis| {
+            (
+                axis.tag.as_str(),
+                axis.name.as_str(),
+                axis.min,
+                axis.default,
+                axis.max,
+            )
+        })
         .collect();
-    assert_eq!(axes, [("opsz", "Optical Size", 12.0, 72.0, 72.0), ("CONT", "Contrast", 10.0, 90.0, 90.0)]);
+    assert_eq!(
+        axes,
+        [
+            ("opsz", "Optical Size", 12.0, 72.0, 72.0),
+            ("CONT", "Contrast", 10.0, 90.0, 90.0)
+        ]
+    );
     assert_eq!(font.masters[0].custom_axis_values, [12.0, 10.0]);
     let x = rune(&font, "x");
     // The weight does not vary, so Runes's design space has two axes.
@@ -1139,10 +1350,20 @@ glyphs = ({glyphname = a; layers = (
 );});
 }"#,
     );
-    let kinds: Vec<LayerKind> = rune(&font, "a").layers.iter().map(|layer| layer.kind).collect();
-    assert_eq!(kinds, [LayerKind::Master, LayerKind::Backup, LayerKind::Backup]);
+    let kinds: Vec<LayerKind> = rune(&font, "a")
+        .layers
+        .iter()
+        .map(|layer| layer.kind)
+        .collect();
+    assert_eq!(
+        kinds,
+        [LayerKind::Master, LayerKind::Backup, LayerKind::Backup]
+    );
     assert_eq!(font.masters[0].name, "Regular");
-    assert_eq!(font.masters[0].weight, 100.0, "Glyphs 2 starts its weight axis at 100");
+    assert_eq!(
+        font.masters[0].weight, 100.0,
+        "Glyphs 2 starts its weight axis at 100"
+    );
 }
 
 #[test]
@@ -1150,9 +1371,18 @@ fn broken_sources_are_refused() {
     let error = |text: &str| from_plist(&plist::parse(text).unwrap(), "x").unwrap_err();
     crate::i18n::set_lang(crate::i18n::Lang::En);
     assert_eq!(error("(1, 2)"), "The file is not a Glyphs source.");
-    assert_eq!(error("{.formatVersion = 4; fontMaster = ({id = m;});}"), "Glyphs format 4 is not supported.");
-    assert_eq!(error("{glyphs = ({glyphname = a;});}"), "The Glyphs source has no master.");
-    assert_eq!(error("{fontMaster = ({id = m;}); glyphs = ({unicode = 0041;});}"), "The Glyphs source contains no glyphs.");
+    assert_eq!(
+        error("{.formatVersion = 4; fontMaster = ({id = m;});}"),
+        "Glyphs format 4 is not supported."
+    );
+    assert_eq!(
+        error("{glyphs = ({glyphname = a;});}"),
+        "The Glyphs source has no master."
+    );
+    assert_eq!(
+        error("{fontMaster = ({id = m;}); glyphs = ({unicode = 0041;});}"),
+        "The Glyphs source contains no glyphs."
+    );
     crate::i18n::set_lang(crate::i18n::Lang::De);
 }
 
@@ -1163,7 +1393,8 @@ impl Folder {
     fn new() -> Self {
         static COUNTER: std::sync::atomic::AtomicU32 = std::sync::atomic::AtomicU32::new(0);
         let number = COUNTER.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
-        let dir = std::env::temp_dir().join(format!("runes-glyphs-{}-{number}", std::process::id()));
+        let dir =
+            std::env::temp_dir().join(format!("runes-glyphs-{}-{number}", std::process::id()));
         let _ = std::fs::remove_dir_all(&dir);
         std::fs::create_dir_all(&dir).unwrap();
         Self(dir)
@@ -1194,15 +1425,24 @@ fn files_and_packages_are_read() {
     crate::i18n::set_lang(crate::i18n::Lang::En);
     let error = import(&broken).unwrap_err();
     crate::i18n::set_lang(crate::i18n::Lang::De);
-    assert!(error.contains("Broken.glyphs") && error.contains("Line 2, column 14"), "{error}");
+    assert!(
+        error.contains("Broken.glyphs") && error.contains("Line 2, column 14"),
+        "{error}"
+    );
 
     folder.write(
         "Package.glyphspackage/fontinfo.plist",
         "{\n.formatVersion = 3;\nfamilyName = Packed;\nfontMaster = ({id = m01; name = Regular;});\nunitsPerEm = 1000;\n}",
     );
     folder.write("Package.glyphspackage/order.plist", "(\nb,\na\n)");
-    folder.write("Package.glyphspackage/glyphs/a.glyph", "{\nglyphname = a;\nlayers = ({layerId = m01; width = 510;});\nunicode = 97;\n}");
-    folder.write("Package.glyphspackage/glyphs/b.glyph", "{\nglyphname = b;\nlayers = ({layerId = m01; width = 520;});\nunicode = 98;\n}");
+    folder.write(
+        "Package.glyphspackage/glyphs/a.glyph",
+        "{\nglyphname = a;\nlayers = ({layerId = m01; width = 510;});\nunicode = 97;\n}",
+    );
+    folder.write(
+        "Package.glyphspackage/glyphs/b.glyph",
+        "{\nglyphname = b;\nlayers = ({layerId = m01; width = 520;});\nunicode = 98;\n}",
+    );
     folder.write("Package.glyphspackage/UIState.plist", "{}");
     let font = import(&folder.0.join("Package.glyphspackage")).unwrap();
     assert_eq!(font.family_name, "Packed");
@@ -1224,17 +1464,36 @@ fn real_glyphs_2_and_3_sources_give_the_same_font() {
     let metrics = |font: &Font| -> Vec<_> {
         font.masters
             .iter()
-            .map(|m| (m.name.clone(), m.weight, m.ascender, m.cap_height, m.x_height, m.descender))
+            .map(|m| {
+                (
+                    m.name.clone(),
+                    m.weight,
+                    m.ascender,
+                    m.cap_height,
+                    m.x_height,
+                    m.descender,
+                )
+            })
             .collect()
     };
     assert_eq!(metrics(&two), metrics(&three));
-    assert_eq!(metrics(&three)[0], ("Light".to_string(), 17.0, 800.0, 700.0, 470.0, -200.0));
+    assert_eq!(
+        metrics(&three)[0],
+        ("Light".to_string(), 17.0, 800.0, 700.0, 470.0, -200.0)
+    );
 
     let area = |font: &Font, layer: &Layer, master: usize| -> f64 {
-        font.placed_paths(layer, master).iter().map(|placed| placed.path.signed_area()).sum()
+        font.placed_paths(layer, master)
+            .iter()
+            .map(|placed| placed.path.signed_area())
+            .sum()
     };
     let components = |layer: &Layer| {
-        layer.shapes.iter().filter(|shape| matches!(shape, Shape::Component { .. })).count()
+        layer
+            .shapes
+            .iter()
+            .filter(|shape| matches!(shape, Shape::Component { .. }))
+            .count()
     };
     let mut layers = 0;
     // Glyphs 3's copy of the font has no "I".
@@ -1242,16 +1501,29 @@ fn real_glyphs_2_and_3_sources_give_the_same_font() {
         let other = two.rune_by_name(&rune.name).unwrap();
         assert_eq!(rune.unicode, other.unicode, "{}", rune.name);
         for master in 0..three.masters.len() {
-            let (a, b) = (rune.master_layer(master).unwrap(), other.master_layer(master).unwrap());
-            assert!((area(&three, a, master) - area(&two, b, master)).abs() < 0.5, "{}", rune.name);
-            assert_eq!((a.width, a.anchors.len(), components(a)), (b.width, b.anchors.len(), components(b)));
+            let (a, b) = (
+                rune.master_layer(master).unwrap(),
+                other.master_layer(master).unwrap(),
+            );
+            assert!(
+                (area(&three, a, master) - area(&two, b, master)).abs() < 0.5,
+                "{}",
+                rune.name
+            );
+            assert_eq!(
+                (a.width, a.anchors.len(), components(a)),
+                (b.width, b.anchors.len(), components(b))
+            );
             layers += 1;
         }
     }
     assert_eq!(layers, 33);
     for left in &two.runes {
         for right in &two.runes {
-            assert_eq!(three.kerning_value(&left.name, &right.name), two.kerning_value(&left.name, &right.name));
+            assert_eq!(
+                three.kerning_value(&left.name, &right.name),
+                two.kerning_value(&left.name, &right.name)
+            );
         }
     }
     // The source's kerning names runes this small font lacks; nothing else
@@ -1259,7 +1531,10 @@ fn real_glyphs_2_and_3_sources_give_the_same_font() {
     for font in [&two, &three] {
         let findings = crate::check::check_font(font);
         assert!(
-            findings.iter().all(|f| matches!(f.check, crate::check::Check::UnusedKerning | crate::check::Check::NoSpace)),
+            findings.iter().all(|f| matches!(
+                f.check,
+                crate::check::Check::UnusedKerning | crate::check::Check::NoSpace
+            )),
             "{:?}",
             findings.iter().map(|f| f.check).collect::<Vec<_>>()
         );
@@ -1380,7 +1655,11 @@ fn glyphs_3_node_flags_and_move_nodes_survive_import_and_export() {
 
     let flags = rune(&font, "flags").master_layer(0).unwrap();
     let path = paths(flags)[0];
-    assert_eq!(path.nodes.len(), 4, "a type string with flags loses no node");
+    assert_eq!(
+        path.nodes.len(),
+        4,
+        "a type string with flags loses no node"
+    );
     assert_eq!(
         positions(path),
         [(10.0, 0.0), (110.0, 0.0), (110.0, 100.0), (10.0, 100.0)]
@@ -1411,7 +1690,10 @@ fn glyphs_3_node_flags_and_move_nodes_survive_import_and_export() {
     let parts = paths(mixed);
     assert_eq!(parts.len(), 2);
     assert!(
-        parts[0].nodes.iter().all(|node| !node.locked && node.orientation == NodeOrientation::Left),
+        parts[0]
+            .nodes
+            .iter()
+            .all(|node| !node.locked && node.orientation == NodeOrientation::Left),
         "a contour without flags keeps none"
     );
     assert!(parts[1].nodes[0].locked);
@@ -1433,7 +1715,11 @@ fn glyphs_3_node_flags_and_move_nodes_survive_import_and_export() {
     assert_eq!(paths(flags)[0].nodes[0].orientation, NodeOrientation::Right);
     assert!(paths(flags)[0].nodes[1].locked);
     let split = rune(&back, "split").master_layer(0).unwrap();
-    assert_eq!(paths(split).len(), 2, "the split survives saving and loading");
+    assert_eq!(
+        paths(split).len(),
+        2,
+        "the split survives saving and loading"
+    );
 
     // UFO has no node flags, but an open contour starts with a move point, so
     // the split itself survives an export.
@@ -1471,7 +1757,10 @@ fn glyphs_3_node_flags_and_move_nodes_survive_import_and_export() {
     let parts = paths(mixed);
     assert_eq!(parts.len(), 2);
     assert!(
-        parts[0].nodes.iter().all(|node| !node.locked && node.orientation == NodeOrientation::Left),
+        parts[0]
+            .nodes
+            .iter()
+            .all(|node| !node.locked && node.orientation == NodeOrientation::Left),
         "flags must not move to an earlier contour"
     );
     assert!(parts[1].nodes[0].locked);
@@ -1502,7 +1791,10 @@ fn node_flags_are_absent_from_plain_files_and_tolerated_when_missing() {
     marked.orientation = NodeOrientation::Center;
     let text = serde_json::to_string(&marked).unwrap();
     let back: Node = serde_json::from_str(&text).unwrap();
-    assert!(back.locked && back.orientation == NodeOrientation::Center, "{text}");
+    assert!(
+        back.locked && back.orientation == NodeOrientation::Center,
+        "{text}"
+    );
 }
 
 /// Glyphs writes the type first, but the reader must not lose a node when a
@@ -1622,8 +1914,15 @@ fn glyphs_3_right_to_left_kerning_is_read() {
     // LTR kerning is untouched, and an RTL pair with the same names does not
     // replace it.
     assert_eq!(font.kerning.len(), 7);
-    assert_eq!(font.kerning_entry("A", "O", true, true).unwrap().value, -30.0);
-    assert_eq!(font.kerning_value("A", "O"), -40.0, "the exception wins over the groups");
+    assert_eq!(
+        font.kerning_entry("A", "O", true, true).unwrap().value,
+        -30.0
+    );
+    assert_eq!(
+        font.kerning_value("A", "O"),
+        -40.0,
+        "the exception wins over the groups"
+    );
     // RTL pairs keep their logical order; only the group prefixes are swapped.
     assert_eq!(font.kerning_value("alef-hb", "bet-hb"), -20.0);
     assert_eq!(font.kerning_value("bet-hb", "alef-hb"), 20.0);
@@ -1668,10 +1967,7 @@ fn glyphs_3_right_to_left_kerning_is_read() {
 
 #[test]
 fn vertical_kerning_is_reported_and_left_out() {
-    let text = with_vertical(
-        GLYPHS_3_RTL,
-        "m01 = {\r\nA = {\r\nO = -7;\r\n};\r\n};",
-    );
+    let text = with_vertical(GLYPHS_3_RTL, "m01 = {\r\nA = {\r\nO = -7;\r\n};\r\n};");
     let (font, warnings) = import_text_reporting(&text);
     assert_eq!(warnings.len(), 1, "one notice about the vertical table");
     assert_eq!(
@@ -1846,7 +2142,9 @@ fn right_to_left_kerning_alone_is_read() {
     assert_eq!(font.kerning_value("O", "A"), 0.0);
     // Group and exception kind survive the read.
     assert!(font.kerning_entry("A", "O", true, true).is_some());
-    assert!(font.kerning_entry("reh-ar", "swashRight", false, true).is_some());
+    assert!(font
+        .kerning_entry("reh-ar", "swashRight", false, true)
+        .is_some());
 }
 
 /// Adds a `kerningLTR` table in front of the RTL one.
@@ -1869,8 +2167,14 @@ fn left_to_right_kerning_wins_over_right_to_left_for_the_same_pair() {
     // Four RTL pairs and two LTR pairs, but the RTL group pair repeats the LTR
     // group pair, so it is not stored a second time.
     assert_eq!(font.kerning.len(), 5, "{:?}", font.kerning);
-    assert_eq!(font.kerning_entry("A", "O", true, true).unwrap().value, -30.0);
-    assert_eq!(font.kerning_entry("A", "O", false, false).unwrap().value, -40.0);
+    assert_eq!(
+        font.kerning_entry("A", "O", true, true).unwrap().value,
+        -30.0
+    );
+    assert_eq!(
+        font.kerning_entry("A", "O", false, false).unwrap().value,
+        -40.0
+    );
     assert_eq!(font.kerning_value("A", "O"), -40.0, "the exception wins");
     // The RTL pairs without an LTR twin are still there.
     assert_eq!(font.kerning_value("alef-hb", "bet-hb"), -20.0);
@@ -1887,8 +2191,14 @@ fn an_exception_and_a_group_pair_of_the_same_names_stay_separate() {
     );
     let font = import_text(&text);
     assert_eq!(font.kerning.len(), 5);
-    assert_eq!(font.kerning_entry("A", "O", false, false).unwrap().value, -40.0);
-    assert_eq!(font.kerning_entry("A", "O", true, true).unwrap().value, -35.0);
+    assert_eq!(
+        font.kerning_entry("A", "O", false, false).unwrap().value,
+        -40.0
+    );
+    assert_eq!(
+        font.kerning_entry("A", "O", true, true).unwrap().value,
+        -35.0
+    );
     assert_eq!(font.kerning_value("A", "O"), -40.0);
 }
 
@@ -1924,7 +2234,11 @@ fn vertical_kerning_in_several_masters_is_reported_once() {
         "m01 = {\r\nA = {\r\nO = -7;\r\n};\r\n};\r\nm02 = {\r\nA = {\r\nO = -8;\r\n};\r\n};\r\nm03 = {\r\n};\r\n",
     );
     let (_, warnings) = import_text_reporting(&text);
-    assert_eq!(warnings.len(), 1, "one notice for the whole import: {warnings:?}");
+    assert_eq!(
+        warnings.len(),
+        1,
+        "one notice for the whole import: {warnings:?}"
+    );
 }
 
 #[test]
@@ -2049,8 +2363,22 @@ fn glyphs_3_component_transform_slants_after_rotation() {
     }
     // The old order (rotation before slant) lands somewhere else; that is what
     // this test is here to keep from coming back.
-    let rotation = Affine { a: cos, b: sin, c: -sin, d: cos, tx: 0.0, ty: 0.0 };
-    let slant = Affine { a: 1.0, b: 0.0, c: tan_x, d: 1.0, tx: 0.0, ty: 0.0 };
+    let rotation = Affine {
+        a: cos,
+        b: sin,
+        c: -sin,
+        d: cos,
+        tx: 0.0,
+        ty: 0.0,
+    };
+    let slant = Affine {
+        a: 1.0,
+        b: 0.0,
+        c: tan_x,
+        d: 1.0,
+        tx: 0.0,
+        ty: 0.0,
+    };
     let old = Affine::translate(10.0, 20.0)
         .mul(rotation)
         .mul(slant)

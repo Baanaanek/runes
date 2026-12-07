@@ -256,10 +256,16 @@ mod tests {
         assert_eq!(font.masters.len(), 1);
         // The runes the interaction tests and documentation scenes open.
         for name in ["A", "E", "H", "T", "n", "o", "period", "colon", "space"] {
-            assert!(font.rune_by_name(name).is_some(), "{name} is part of the demo");
+            assert!(
+                font.rune_by_name(name).is_some(),
+                "{name} is part of the demo"
+            );
         }
         let mut names = std::collections::HashSet::new();
-        assert!(font.runes.iter().all(|rune| names.insert(&rune.name)), "rune names are unique");
+        assert!(
+            font.runes.iter().all(|rune| names.insert(&rune.name)),
+            "rune names are unique"
+        );
         for rune in &font.runes {
             assert_eq!(rune.layers.len(), 1, "{}", rune.name);
             assert_eq!(rune.layers[0].kind, crate::model::LayerKind::Master);

@@ -5,7 +5,9 @@ use std::collections::BTreeSet;
 use crate::check::turned_contours;
 use crate::document::{Document, SelectionSnapshot, StepName};
 use crate::drawing::{around, bounds, round_node, Selection};
-use crate::filters::{expand_stroke, offset_curve, round_corners, simplify, Cap, OffsetCurveSettings};
+use crate::filters::{
+    expand_stroke, offset_curve, round_corners, simplify, Cap, OffsetCurveSettings,
+};
 use crate::model::{Affine, Component, Font, Layer, LayerKind, RPath, Shape, P};
 
 /// Edge or middle that selected objects share after aligning them.
@@ -111,7 +113,12 @@ pub fn selection_box(
         .filter_map(|(shape, _)| font.component_paths(layer, *shape, master))
         .flatten()
         .filter_map(|path| path.bbox());
-    bounds(nodes.into_iter().chain(components).flat_map(|(min, max)| [min, max]))
+    bounds(
+        nodes
+            .into_iter()
+            .chain(components)
+            .flat_map(|(min, max)| [min, max]),
+    )
 }
 
 /// What aligning moves as one piece.
@@ -128,7 +135,11 @@ fn align_units(layer: &Layer, selection: &Selection, anchor: Option<usize>) -> V
     let selection = layer.valid_selection(selection);
     let mut units = Vec::new();
     for shape in shapes_of(&selection) {
-        let keys: Vec<(usize, usize)> = selection.iter().copied().filter(|key| key.0 == shape).collect();
+        let keys: Vec<(usize, usize)> = selection
+            .iter()
+            .copied()
+            .filter(|key| key.0 == shape)
+            .collect();
         let whole = match &layer.shapes[shape] {
             Shape::Path { path } => (0..path.nodes.len()).all(|node| keys.contains(&(shape, node))),
             Shape::Component { .. } => true,
@@ -153,14 +164,20 @@ fn unit_box(font: &Font, layer: &Layer, unit: &AlignUnit) -> Option<(P, P)> {
             Shape::Component { .. } => selection_box(font, layer, layer.master, keys),
         },
         AlignUnit::Node(key) => layer.selected_node_bounds(&[*key]),
-        AlignUnit::Anchor(index) => layer.anchors.get(*index).map(|anchor| (anchor.pos, anchor.pos)),
+        AlignUnit::Anchor(index) => layer
+            .anchors
+            .get(*index)
+            .map(|anchor| (anchor.pos, anchor.pos)),
     }
 }
 
 /// Whether the align buttons have anything to line up: several pieces, or one
 /// whole contour, component or anchor that lines up with the rune.
 pub fn can_align(layer: &Layer, selection: &Selection, anchor: Option<usize>) -> bool {
-    !matches!(align_units(layer, selection, anchor).as_slice(), [] | [AlignUnit::Node(_)])
+    !matches!(
+        align_units(layer, selection, anchor).as_slice(),
+        [] | [AlignUnit::Node(_)]
+    )
 }
 
 fn shapes_of(selection: &Selection) -> BTreeSet<usize> {
@@ -212,7 +229,14 @@ impl Document {
             return false;
         };
         let transform = transform(area);
-        let values = [transform.a, transform.b, transform.c, transform.d, transform.tx, transform.ty];
+        let values = [
+            transform.a,
+            transform.b,
+            transform.c,
+            transform.d,
+            transform.tx,
+            transform.ty,
+        ];
         if !values.iter().all(|value| value.is_finite()) {
             return false;
         }
@@ -268,9 +292,16 @@ impl Document {
         let (min, max) = match units.as_slice() {
             [AlignUnit::Node(_)] | [] => return false,
             [_] => {
-                let lowercase = rune.unicode.and_then(char::from_u32).is_some_and(char::is_lowercase);
+                let lowercase = rune
+                    .unicode
+                    .and_then(char::from_u32)
+                    .is_some_and(char::is_lowercase);
                 let master = self.font.master_at(layer.master);
-                let height = if lowercase { master.x_height } else { master.cap_height };
+                let height = if lowercase {
+                    master.x_height
+                } else {
+                    master.cap_height
+                };
                 (P::new(0.0, 0.0), P::new(layer.width, height))
             }
             _ => match bounds(boxes.iter().flat_map(|(min, max)| [*min, *max])) {
@@ -330,58 +361,66 @@ impl Document {
             None => return None,
         };
         let mut result = Vec::new();
-        let changed = self.edit_layer_with(rune_id, layer_id, Some(before), filter.step_name(), |layer| {
-            let mut shapes = Vec::with_capacity(layer.shapes.len());
-            for (index, shape) in std::mem::take(&mut layer.shapes).into_iter().enumerate() {
-                let Shape::Path { path } = shape else {
-                    shapes.push(shape);
-                    continue;
-                };
-                if !chosen.contains(&index) {
-                    shapes.push(Shape::Path { path });
-                    continue;
-                }
-                let nodes: Vec<usize> = selection
-                    .iter()
-                    .filter(|key| key.0 == index)
-                    .map(|key| key.1)
-                    .collect();
-                let filter = match filter {
-                    Filter::OffsetCurve(mut settings)
-                        if turned.contains(&index) && !settings.make_stroke =>
-                    {
-                        // Positive values still grow outwards, whatever way
-                        // the contour happens to be drawn.
-                        settings.horizontal = -settings.horizontal;
-                        settings.vertical = -settings.vertical;
-                        Filter::OffsetCurve(settings)
+        let changed = self.edit_layer_with(
+            rune_id,
+            layer_id,
+            Some(before),
+            filter.step_name(),
+            |layer| {
+                let mut shapes = Vec::with_capacity(layer.shapes.len());
+                for (index, shape) in std::mem::take(&mut layer.shapes).into_iter().enumerate() {
+                    let Shape::Path { path } = shape else {
+                        shapes.push(shape);
+                        continue;
+                    };
+                    if !chosen.contains(&index) {
+                        shapes.push(Shape::Path { path });
+                        continue;
                     }
-                    filter => filter,
-                };
-                // A stroke places itself left or right of the drawing
-                // direction, and Auto Stroke keeps the outside of a contour.
-                // Both go by the direction the contour should have.
-                let path = match filter {
-                    Filter::OffsetCurve(settings) if settings.make_stroke && turned.contains(&index) => {
-                        let mut turned_back = path.clone();
-                        turned_back.reverse_direction();
-                        turned_back
-                    }
-                    _ => path,
-                };
-                for mut outline in filtered(&path, &nodes, filter) {
-                    // What the filter leaves alone keeps its exact coordinates.
-                    if outline != path {
-                        for node in &mut outline.nodes {
-                            round_node(node, 1.0);
+                    let nodes: Vec<usize> = selection
+                        .iter()
+                        .filter(|key| key.0 == index)
+                        .map(|key| key.1)
+                        .collect();
+                    let filter = match filter {
+                        Filter::OffsetCurve(mut settings)
+                            if turned.contains(&index) && !settings.make_stroke =>
+                        {
+                            // Positive values still grow outwards, whatever way
+                            // the contour happens to be drawn.
+                            settings.horizontal = -settings.horizontal;
+                            settings.vertical = -settings.vertical;
+                            Filter::OffsetCurve(settings)
                         }
+                        filter => filter,
+                    };
+                    // A stroke places itself left or right of the drawing
+                    // direction, and Auto Stroke keeps the outside of a contour.
+                    // Both go by the direction the contour should have.
+                    let path = match filter {
+                        Filter::OffsetCurve(settings)
+                            if settings.make_stroke && turned.contains(&index) =>
+                        {
+                            let mut turned_back = path.clone();
+                            turned_back.reverse_direction();
+                            turned_back
+                        }
+                        _ => path,
+                    };
+                    for mut outline in filtered(&path, &nodes, filter) {
+                        // What the filter leaves alone keeps its exact coordinates.
+                        if outline != path {
+                            for node in &mut outline.nodes {
+                                round_node(node, 1.0);
+                            }
+                        }
+                        result.extend((0..outline.nodes.len()).map(|node| (shapes.len(), node)));
+                        shapes.push(Shape::Path { path: outline });
                     }
-                    result.extend((0..outline.nodes.len()).map(|node| (shapes.len(), node)));
-                    shapes.push(Shape::Path { path: outline });
                 }
-            }
-            layer.shapes = shapes;
-        });
+                layer.shapes = shapes;
+            },
+        );
         changed.then_some(result)
     }
 
@@ -411,13 +450,23 @@ impl Document {
         placement: Placement,
     ) -> bool {
         let transform = placement.transform();
-        let known = match self.layer(rune_id, layer_id).and_then(|layer| layer.shapes.get(shape)) {
+        let known = match self
+            .layer(rune_id, layer_id)
+            .and_then(|layer| layer.shapes.get(shape))
+        {
             Some(Shape::Component { component }) => component.transform != transform,
             _ => false,
         };
-        let finite = [transform.a, transform.b, transform.c, transform.d, transform.tx, transform.ty]
-            .iter()
-            .all(|value| value.is_finite());
+        let finite = [
+            transform.a,
+            transform.b,
+            transform.c,
+            transform.d,
+            transform.tx,
+            transform.ty,
+        ]
+        .iter()
+        .all(|value| value.is_finite());
         // A component without any size could never be selected again.
         let visible = placement.width.abs() >= 0.1 && placement.height.abs() >= 0.1;
         if !known || !finite || !visible || self.is_locked(rune_id, layer_id) {
@@ -463,7 +512,11 @@ impl Document {
         layer.associated_master = Some(space.default_master);
         layer.condition = format!(
             "{{{}}}",
-            location.iter().map(|value| format!("{value}")).collect::<Vec<_>>().join(", ")
+            location
+                .iter()
+                .map(|value| format!("{value}"))
+                .collect::<Vec<_>>()
+                .join(", ")
         );
         layer.name = layer.condition.clone();
         self.snapshot_as(StepName::new("Add Intermediate Layer"));
@@ -550,7 +603,10 @@ impl Document {
 
     pub fn rename_layer(&mut self, rune_id: u64, layer_id: u64, name: &str) -> bool {
         let name = name.trim().to_string();
-        !name.is_empty() && self.edit_layer_as(StepName::new("Rename Layer"), rune_id, layer_id, |layer| layer.name = name)
+        !name.is_empty()
+            && self.edit_layer_as(StepName::new("Rename Layer"), rune_id, layer_id, |layer| {
+                layer.name = name
+            })
     }
 }
 
@@ -615,7 +671,13 @@ mod tests {
         let mut placement = Placement::of(Affine::IDENTITY);
         placement.rotation = 90.0;
         placement.x = 10.0;
-        assert!(placement.transform().apply(P::new(5.0, 0.0)).dist(P::new(10.0, 5.0)) < 1e-9);
+        assert!(
+            placement
+                .transform()
+                .apply(P::new(5.0, 0.0))
+                .dist(P::new(10.0, 5.0))
+                < 1e-9
+        );
     }
 
     #[test]
@@ -630,12 +692,16 @@ mod tests {
 
         // Every keystroke counts from the start, and the step can be undone.
         for width in [3.0, 30.0, 300.0] {
-            assert!(doc.transform_selected(rune, layer, &[], Some("width"), |(min, max)| {
-                around(min, Affine::scale(width / (max.x - min.x), 1.0))
-            }));
+            assert!(
+                doc.transform_selected(rune, layer, &[], Some("width"), |(min, max)| {
+                    around(min, Affine::scale(width / (max.x - min.x), 1.0))
+                })
+            );
         }
         let typed = area(&doc, rune, layer);
-        assert!((typed.1.x - typed.0.x - 300.0).abs() < 1e-9 && (typed.0.x - before.0.x).abs() < 1e-9);
+        assert!(
+            (typed.1.x - typed.0.x - 300.0).abs() < 1e-9 && (typed.0.x - before.0.x).abs() < 1e-9
+        );
         doc.end_coalescing();
         assert!(doc.undo() && !doc.can_undo());
 
@@ -654,18 +720,30 @@ mod tests {
         doc.transform_selected(rune, layer, &counter, None, |area| {
             around_middle(area, Affine::scale(-1.0, 1.0))
         });
-        assert!(areas(&doc).iter().zip(&drawn).all(|(a, b)| (a - b).abs() < 1e-6));
+        assert!(areas(&doc)
+            .iter()
+            .zip(&drawn)
+            .all(|(a, b)| (a - b).abs() < 1e-6));
 
         // The ring and its counter share the left edge afterwards.
         let all = doc.layer(rune, layer).unwrap().full_selection();
         assert!(doc.align_selected(rune, layer, &all, None, Align::Left));
-        let edges: Vec<f64> = doc.layer(rune, layer).unwrap().shapes.iter()
+        let edges: Vec<f64> = doc
+            .layer(rune, layer)
+            .unwrap()
+            .shapes
+            .iter()
             .map(|shape| shape.bbox().unwrap().0.x)
             .collect();
-        assert!(edges.iter().all(|edge| (edge - edges[0]).abs() < 1e-9), "{edges:?}");
+        assert!(
+            edges.iter().all(|edge| (edge - edges[0]).abs() < 1e-9),
+            "{edges:?}"
+        );
         // Single nodes of one contour line up with each other.
         assert!(doc.align_selected(rune, layer, &[(0, 0), (0, 2)], None, Align::Bottom));
-        let Shape::Path { path } = &doc.layer(rune, layer).unwrap().shapes[0] else { panic!() };
+        let Shape::Path { path } = &doc.layer(rune, layer).unwrap().shapes[0] else {
+            panic!()
+        };
         assert_eq!(path.nodes[0].pos.y, path.nodes[2].pos.y);
     }
 
@@ -673,15 +751,21 @@ mod tests {
         let (mut doc, rune, layer) = open(name);
         doc.edit_layer(rune, layer, |layer| {
             layer.shapes = vec![
-                Shape::Path { path: RPath::rectangle(100.0, 0.0, 100.0, 100.0) },
-                Shape::Path { path: RPath::rectangle(300.0, 50.0, 80.0, 80.0) },
+                Shape::Path {
+                    path: RPath::rectangle(100.0, 0.0, 100.0, 100.0),
+                },
+                Shape::Path {
+                    path: RPath::rectangle(300.0, 50.0, 80.0, 80.0),
+                },
             ];
         });
         (doc, rune, layer)
     }
 
     fn corners(doc: &Document, rune: u64, layer: u64, shape: usize) -> Vec<P> {
-        let Shape::Path { path } = &doc.layer(rune, layer).unwrap().shapes[shape] else { panic!() };
+        let Shape::Path { path } = &doc.layer(rune, layer).unwrap().shapes[shape] else {
+            panic!()
+        };
         path.nodes.iter().map(|node| node.pos).collect()
     }
 
@@ -693,15 +777,29 @@ mod tests {
         let all = doc.layer(rune, layer).unwrap().full_selection();
         let before = doc.layer(rune, layer).unwrap().clone();
         assert!(doc.align_selected(rune, layer, &all, None, Align::Left));
-        assert_eq!(corners(&doc, rune, layer, 0), first, "the left square stays");
-        let moved: Vec<P> = second.iter().map(|pos| P::new(pos.x - 200.0, pos.y)).collect();
-        assert_eq!(corners(&doc, rune, layer, 1), moved, "the right square moves as a whole");
+        assert_eq!(
+            corners(&doc, rune, layer, 0),
+            first,
+            "the left square stays"
+        );
+        let moved: Vec<P> = second
+            .iter()
+            .map(|pos| P::new(pos.x - 200.0, pos.y))
+            .collect();
+        assert_eq!(
+            corners(&doc, rune, layer, 1),
+            moved,
+            "the right square moves as a whole"
+        );
         assert!(doc.undo());
         assert_eq!(*doc.layer(rune, layer).unwrap(), before, "one step");
         assert!(doc.align_selected(rune, layer, &all, None, Align::Top));
         assert_eq!(corners(&doc, rune, layer, 0)[0], P::new(100.0, 30.0));
         assert_eq!(corners(&doc, rune, layer, 1), second);
-        assert!(!doc.align_selected(rune, layer, &all, None, Align::Top), "nothing left to do");
+        assert!(
+            !doc.align_selected(rune, layer, &all, None, Align::Top),
+            "nothing left to do"
+        );
     }
 
     #[test]
@@ -711,9 +809,16 @@ mod tests {
         assert!(can_align(doc.layer(rune, layer).unwrap(), &selection, None));
         assert!(doc.align_selected(rune, layer, &selection, None, Align::Bottom));
         let (first, second) = (corners(&doc, rune, layer, 0), corners(&doc, rune, layer, 1));
-        assert_eq!(first[2], P::new(200.0, 50.0), "the single node drops to the others");
+        assert_eq!(
+            first[2],
+            P::new(200.0, 50.0),
+            "the single node drops to the others"
+        );
         assert_eq!(first[3], P::new(100.0, 100.0), "unselected nodes stay");
-        assert_eq!((second[0], second[2]), (P::new(300.0, 50.0), P::new(380.0, 130.0)));
+        assert_eq!(
+            (second[0], second[2]),
+            (P::new(300.0, 50.0), P::new(380.0, 130.0))
+        );
         // A single node has nothing to line up with.
         assert!(!can_align(doc.layer(rune, layer).unwrap(), &[(1, 0)], None));
         assert!(!doc.align_selected(rune, layer, &[(1, 0)], None, Align::Left));
@@ -735,20 +840,34 @@ mod tests {
         let (low, high) = edges(&doc);
         assert!((low.x + high.x - width).abs() <= 1.0 && high.x - low.x == 80.0);
         doc.align_selected(rune, layer, &square, None, Align::Top);
-        assert_eq!(edges(&doc).1.y, x_height, "a lowercase letter tops out at the x-height");
+        assert_eq!(
+            edges(&doc).1.y,
+            x_height,
+            "a lowercase letter tops out at the x-height"
+        );
         doc.align_selected(rune, layer, &square, None, Align::Bottom);
         assert_eq!(edges(&doc).0.y, 0.0);
-        assert_eq!(corners(&doc, rune, layer, 0)[0], P::new(100.0, 0.0), "the other square stays");
+        assert_eq!(
+            corners(&doc, rune, layer, 0)[0],
+            P::new(100.0, 0.0),
+            "the other square stays"
+        );
 
         // Capitals use the cap height, and an anchor lines up on its own.
         let (mut doc, rune, layer) = squares("A");
         let cap_height = doc.font.master_at(0).cap_height;
         doc.align_selected(rune, layer, &square, None, Align::Middle);
         let (low, high) = doc.layer(rune, layer).unwrap().shapes[1].bbox().unwrap();
-        assert!((low.y + high.y - cap_height).abs() <= 1.0, "{low:?} {high:?}");
+        assert!(
+            (low.y + high.y - cap_height).abs() <= 1.0,
+            "{low:?} {high:?}"
+        );
         let anchor = doc.add_anchor(rune, layer, P::new(37.0, 412.0)).unwrap();
         assert!(doc.align_selected(rune, layer, &[], Some(anchor), Align::Left));
-        assert_eq!(doc.layer(rune, layer).unwrap().anchors[anchor].pos, P::new(0.0, 412.0));
+        assert_eq!(
+            doc.layer(rune, layer).unwrap().anchors[anchor].pos,
+            P::new(0.0, 412.0)
+        );
     }
 
     #[test]
@@ -760,15 +879,26 @@ mod tests {
             vertical: 10.0,
             ..Default::default()
         };
-        let selected = doc.apply_filter(rune, layer, &[], Filter::OffsetCurve(settings)).unwrap();
+        let selected = doc
+            .apply_filter(rune, layer, &[], Filter::OffsetCurve(settings))
+            .unwrap();
         assert_eq!(selected.len(), 8);
         let after = area(&doc, rune, layer);
-        assert!((after.0.x - outer.0.x + 10.0).abs() <= 1.0, "{after:?} {outer:?}");
+        assert!(
+            (after.0.x - outer.0.x + 10.0).abs() <= 1.0,
+            "{after:?} {outer:?}"
+        );
         let hole = |doc: &Document| doc.layer(rune, layer).unwrap().shapes[1].bbox().unwrap();
         let shrunken = hole(&doc);
         doc.undo();
-        assert!((shrunken.0.x - hole(&doc).0.x - 10.0).abs() <= 1.0, "the counter shrinks");
-        assert_eq!(doc.apply_filter(rune, layer, &[], Filter::Simplify(0.0)), None);
+        assert!(
+            (shrunken.0.x - hole(&doc).0.x - 10.0).abs() <= 1.0,
+            "the counter shrinks"
+        );
+        assert_eq!(
+            doc.apply_filter(rune, layer, &[], Filter::Simplify(0.0)),
+            None
+        );
     }
 
     #[test]
@@ -777,7 +907,11 @@ mod tests {
         let shape = doc.add_component(rune, layer, "o").unwrap();
         let o = doc.font.rune_by_name("o").unwrap();
         let (o, o_layer) = (o.id, o.master_layer(0).unwrap().id);
-        assert_eq!(doc.add_component(o, o_layer, "A"), None, "A already contains o");
+        assert_eq!(
+            doc.add_component(o, o_layer, "A"),
+            None,
+            "A already contains o"
+        );
         assert_eq!(doc.add_component(o, o_layer, "o"), None);
         assert_eq!(doc.add_component(rune, layer, "missing"), None);
         let mut placement = Placement::of(Affine::IDENTITY);
@@ -816,7 +950,10 @@ mod tests {
         let alternate = doc.add_alternate_layers(rune).unwrap();
         let layers = |doc: &Document, condition: &str| {
             let rune = doc.rune(rune).unwrap();
-            rune.layers.iter().filter(|layer| layer.condition == condition).count()
+            rune.layers
+                .iter()
+                .filter(|layer| layer.condition == condition)
+                .count()
         };
         assert_eq!(layers(&doc, "[wght>=600]"), 2, "one for each master");
         assert_eq!(doc.add_alternate_layers(rune), None, "the range is taken");
@@ -827,6 +964,10 @@ mod tests {
 
         let mut single = Document::new(build_demo_font());
         let rune = single.font.runes[0].id;
-        assert_eq!(single.add_intermediate_layer(rune), None, "nothing to interpolate");
+        assert_eq!(
+            single.add_intermediate_layer(rune),
+            None,
+            "nothing to interpolate"
+        );
     }
 }
