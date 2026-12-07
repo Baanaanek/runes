@@ -23,7 +23,11 @@ impl Element {
     }
 
     pub fn number(&self, name: &str) -> Option<f64> {
-        self.attribute(name)?.trim().parse().ok().filter(|value: &f64| value.is_finite())
+        self.attribute(name)?
+            .trim()
+            .parse()
+            .ok()
+            .filter(|value: &f64| value.is_finite())
     }
 
     pub fn child(&self, name: &str) -> Option<&Element> {
@@ -104,8 +108,17 @@ impl<'a> Parser<'a> {
                 break;
             }
             let name = self.word()?;
-            self.rest = self.rest.trim_start().strip_prefix('=').ok_or_else(malformed)?.trim_start();
-            let quote = self.rest.chars().next().filter(|ch| matches!(ch, '"' | '\''));
+            self.rest = self
+                .rest
+                .trim_start()
+                .strip_prefix('=')
+                .ok_or_else(malformed)?
+                .trim_start();
+            let quote = self
+                .rest
+                .chars()
+                .next()
+                .filter(|ch| matches!(ch, '"' | '\''));
             let quote = quote.ok_or_else(malformed)?;
             self.rest = &self.rest[1..];
             let value = unescape(self.until(&quote.to_string())?);
@@ -231,7 +244,16 @@ mod tests {
 
     #[test]
     fn broken_documents_are_refused() {
-        for text in ["", "text", "<a>", "<a></b>", "<a x=1/>", "<a x=\"1/>", "<a", "<>"] {
+        for text in [
+            "",
+            "text",
+            "<a>",
+            "<a></b>",
+            "<a x=1/>",
+            "<a x=\"1/>",
+            "<a",
+            "<>",
+        ] {
             assert!(parse(text).is_err(), "{text}");
         }
         assert!(parse(&"<a>".repeat(10_000)).is_err());
@@ -243,6 +265,9 @@ mod tests {
         let root = parse(&format!("<a b=\"{0}\">{0}</a>", escape(text))).unwrap();
         assert_eq!(root.attribute("b"), Some(text));
         assert_eq!(root.text, text);
-        assert_eq!((number(-0.0), number(1.5), number(100.0)), ("0".into(), "1.5".into(), "100".into()));
+        assert_eq!(
+            (number(-0.0), number(1.5), number(100.0)),
+            ("0".into(), "1.5".into(), "100".into())
+        );
     }
 }

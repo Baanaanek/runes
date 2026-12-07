@@ -54,6 +54,32 @@ pub fn font_panel(app: &mut RunesApp, ui: &mut Ui) {
         .scroll_bar_visibility(egui::scroll_area::ScrollBarVisibility::AlwaysVisible)
         .show(ui, |ui| {
             ui.set_max_width(crate::ui::fontview::content_width(ui.available_width()));
+            // The labels of the field column below, named once: the column is
+            // measured from exactly these, so no label can outgrow it and run
+            // under its field.
+            let name_label = t("Name");
+            let unicode_label = t("Unicode");
+            let kerning_label = t("Kerning");
+            let category_label = t("Category");
+            // Lite hides the last three rows, so it does not pay for their
+            // labels in the column.
+            let (tags_label, export_name_label, other_names_label) = if lite {
+                ("", "", "")
+            } else {
+                (t("Tags"), t("Export name"), t("Other names"))
+            };
+            let label_width = label_column(
+                ui,
+                &[
+                    name_label,
+                    unicode_label,
+                    kerning_label,
+                    category_label,
+                    tags_label,
+                    export_name_label,
+                    other_names_label,
+                ],
+            );
             preview_card(ui, &font, &rune, master, lite);
 
             ui.add_space(theme::space::LG);
@@ -69,10 +95,22 @@ pub fn font_panel(app: &mut RunesApp, ui: &mut Ui) {
             });
 
             for (icon, label, target, hint, hit) in [
-                (Icon::Text, t("Name"), TextTarget::RuneName(id), t("Rune name"), "inspector.rune_name"),
-                (Icon::Hash, t("Unicode"), TextTarget::Unicode(id), "0041", "inspector.unicode"),
+                (
+                    Icon::Text,
+                    name_label,
+                    TextTarget::RuneName(id),
+                    t("Rune name"),
+                    "inspector.rune_name",
+                ),
+                (
+                    Icon::Hash,
+                    unicode_label,
+                    TextTarget::Unicode(id),
+                    "0041",
+                    "inspector.unicode",
+                ),
             ] {
-                labelled_icon(ui, icon, label, |ui| {
+                labelled_icon(ui, icon, label, label_width, |ui| {
                     let response = fields::text(app, ui, target, hint, field_width(ui, 1));
                     crate::ui::hits::record(ui, hit, response.rect);
                 });
@@ -83,11 +121,19 @@ pub fn font_panel(app: &mut RunesApp, ui: &mut Ui) {
             }
 
             ui.add_space(theme::space::XS);
-            labelled_icon(ui, Icon::Kerning, t("Kerning"), |ui| {
+            labelled_icon(ui, Icon::Kerning, kerning_label, label_width, |ui| {
                 let width = field_width(ui, 2);
                 for (target, hint, hit) in [
-                    (TextTarget::LeftGroup(id), t("left group"), "inspector.left_group"),
-                    (TextTarget::RightGroup(id), t("right group"), "inspector.right_group"),
+                    (
+                        TextTarget::LeftGroup(id),
+                        t("left group"),
+                        "inspector.left_group",
+                    ),
+                    (
+                        TextTarget::RightGroup(id),
+                        t("right group"),
+                        "inspector.right_group",
+                    ),
                 ] {
                     let response = fields::text(app, ui, target, hint, width);
                     crate::ui::hits::record(ui, hit, response.rect);
@@ -103,7 +149,9 @@ pub fn font_panel(app: &mut RunesApp, ui: &mut Ui) {
                     let response = widgets::color_swatch(ui, widgets::rune_color(color), selected);
                     if response.clicked() {
                         if let Some(doc) = app.doc.as_mut() {
-                            doc.edit_rune_as(StepName::new("Colour"), id, |rune| rune.color = color);
+                            doc.edit_rune_as(StepName::new("Colour"), id, |rune| {
+                                rune.color = color
+                            });
                         }
                     }
                 }
@@ -111,7 +159,7 @@ pub fn font_panel(app: &mut RunesApp, ui: &mut Ui) {
 
             ui.add_space(theme::space::MD);
             let mut category = rune.category;
-            labelled_icon(ui, Icon::Tag, t("Category"), |ui| {
+            labelled_icon(ui, Icon::Tag, category_label, label_width, |ui| {
                 let options: Vec<_> = crate::model::Category::ALL
                     .iter()
                     .map(|option| (*option, option.label().to_string()))
@@ -150,27 +198,27 @@ pub fn font_panel(app: &mut RunesApp, ui: &mut Ui) {
                 for (icon, label, target, hint, hit) in [
                     (
                         Icon::Tag,
-                        t("Tags"),
+                        tags_label,
                         TextTarget::Tags(id),
                         t("separated by commas"),
                         "inspector.tags",
                     ),
                     (
                         Icon::Export,
-                        t("Export name"),
+                        export_name_label,
                         TextTarget::ProductionName(id),
                         t("automatic"),
                         "inspector.production_name",
                     ),
                     (
                         Icon::Text,
-                        t("Other names"),
+                        other_names_label,
                         TextTarget::AltNames(id),
                         t("separated by commas"),
                         "inspector.alt_names",
                     ),
                 ] {
-                    labelled_icon(ui, icon, label, |ui| {
+                    labelled_icon(ui, icon, label, label_width, |ui| {
                         let response = fields::text(app, ui, target, hint, field_width(ui, 1));
                         crate::ui::hits::record(ui, hit, response.rect);
                     });
@@ -189,7 +237,15 @@ pub fn font_panel(app: &mut RunesApp, ui: &mut Ui) {
             });
 
             section_break(ui);
-            widgets::section_label_icon(ui, Icon::Layers, if lite { t("Paths") } else { t("Paths & layers") });
+            widgets::section_label_icon(
+                ui,
+                Icon::Layers,
+                if lite {
+                    t("Paths")
+                } else {
+                    t("Paths & layers")
+                },
+            );
             let (paths, points, components) = rune
                 .master_layer(master)
                 .map(|l| {
@@ -203,16 +259,32 @@ pub fn font_panel(app: &mut RunesApp, ui: &mut Ui) {
                 .unwrap_or((0, 0, 0));
             info_row_icon(ui, Icon::Node, t("Contours"), &paths.to_string());
             info_row_icon(ui, Icon::Dot, t("Points"), &points.to_string());
-            info_row_icon(ui, Icon::Component, t("Components"), &components.to_string());
+            info_row_icon(
+                ui,
+                Icon::Component,
+                t("Components"),
+                &components.to_string(),
+            );
             if !lite {
-                info_row_icon(ui, Icon::Layers, t("Layers"), &rune.layers.len().to_string());
+                info_row_icon(
+                    ui,
+                    Icon::Layers,
+                    t("Layers"),
+                    &rune.layers.len().to_string(),
+                );
             }
 
             ui.add_space(theme::space::MD);
             widgets::section_label_icon(ui, Icon::Document, t("Note"));
             let note_width = (ui.available_width() - theme::space::XXL).max(80.0);
-            let response =
-                fields::multiline(app, ui, TextTarget::Note(id), t("Add a note"), note_width, 2);
+            let response = fields::multiline(
+                app,
+                ui,
+                TextTarget::Note(id),
+                t("Add a note"),
+                note_width,
+                2,
+            );
             crate::ui::hits::record(ui, "inspector.note", response.rect);
             ui.add_space(theme::space::XL);
         });
@@ -479,11 +551,6 @@ pub fn edit_panel(app: &mut RunesApp, ui: &mut Ui) {
                 }),
         );
 
-        if let (false, Some(layer)) = (lite, &layer) {
-            section_break(ui);
-            shaping::filter_section(app, ui, &tab, layer);
-        }
-
         section_break(ui);
         ui.horizontal(|ui| {
             widgets::section_label_icon(ui, Icon::Anchor, t("Anchors"));
@@ -608,7 +675,7 @@ pub fn edit_panel(app: &mut RunesApp, ui: &mut Ui) {
                     shaping::design_space_buttons(app, ui, tab.rune_id);
                 });
             });
-    
+
             let active_layer = tab.layer_id;
             let mut toggle_mask: Option<(u64, bool)> = None;
             let mut toggle_visible: Option<(u64, bool)> = None;
@@ -815,7 +882,7 @@ pub fn edit_panel(app: &mut RunesApp, ui: &mut Ui) {
                     }
                 }
             }
-    
+
             if let Some(active) = &layer {
                 shaping::layer_properties(app, ui, tab.rune_id, active);
                 // Roadmap 19: a note per layer, beside the rune's own note.
@@ -1122,7 +1189,11 @@ fn batch_section(app: &mut RunesApp, ui: &mut Ui, ids: &[u64]) {
     }
     if let (Some((field, value)), Some(doc)) = (apply, app.doc.as_mut()) {
         let changed = doc.set_metric_for(ids, field, value);
-        app.notify(tr!("{} {} changed", changed, t(tn(changed, "rune", "runes"))));
+        app.notify(tr!(
+            "{} {} changed",
+            changed,
+            t(tn(changed, "rune", "runes"))
+        ));
     }
 
     ui.add_space(theme::space::MD);
@@ -1278,8 +1349,11 @@ fn background_section(
     ui.horizontal(|ui| {
         widgets::field_label(ui, t("Opacity"));
         let mut opacity = (image.opacity as f64 * 100.0).clamp(0.0, 100.0);
-        if widgets::slider(ui, egui::Slider::new(&mut opacity, 5.0..=100.0).show_value(false))
-            .changed()
+        if widgets::slider(
+            ui,
+            egui::Slider::new(&mut opacity, 5.0..=100.0).show_value(false),
+        )
+        .changed()
         {
             if let Some(doc) = app.doc.as_mut() {
                 doc.update_background_image(rune_id, layer_id, |image| {
@@ -1304,8 +1378,7 @@ fn background_section(
         }
         if let Ok(texture) = &texture {
             let height = texture.size[1] as f64;
-            if height > 0.0
-                && widgets::icon_button(ui, Icon::Scale, 22.0, t("Fit to em")).clicked()
+            if height > 0.0 && widgets::icon_button(ui, Icon::Scale, 22.0, t("Fit to em")).clicked()
             {
                 let scale = font.units_per_em / height;
                 let advance = layer.width;
@@ -1341,12 +1414,7 @@ fn background_section(
 }
 
 /// Width and LSB keys of the selected rune, plus a manual re-apply action.
-fn metric_keys_section(
-    app: &mut RunesApp,
-    ui: &mut Ui,
-    rune: &crate::model::Rune,
-    master: usize,
-) {
+fn metric_keys_section(app: &mut RunesApp, ui: &mut Ui, rune: &crate::model::Rune, master: usize) {
     let mut apply = false;
     ui.horizontal(|ui| {
         widgets::section_label_icon(ui, Icon::MetricKey, t("Metric keys"));
@@ -1378,7 +1446,11 @@ fn metric_keys_section(
     }
 
     for (target, label, hit) in [
-        (TextTarget::WidthKey(rune.id), t("Width key"), "metric.width_key"),
+        (
+            TextTarget::WidthKey(rune.id),
+            t("Width key"),
+            "metric.width_key",
+        ),
         (TextTarget::LsbKey(rune.id), t("LSB key"), "metric.lsb_key"),
         (TextTarget::RsbKey(rune.id), t("RSB key"), "metric.rsb_key"),
     ] {
@@ -1416,15 +1488,11 @@ fn metric_keys_section(
                 };
                 Some(match font.metric_key_state(current.id, master, field) {
                     Ok(value) => (format!("{label} → {}", metric_value(value)), false),
-                    Err(MetricKeyError::Syntax) => {
-                        (format!("{label}: {}", t("=A or =A+20")), true)
-                    }
+                    Err(MetricKeyError::Syntax) => (format!("{label}: {}", t("=A or =A+20")), true),
                     Err(MetricKeyError::UnknownTarget) => {
                         (format!("{label}: {}", t("Unknown target")), true)
                     }
-                    Err(MetricKeyError::Cycle) => {
-                        (format!("{label}: {}", t("Cyclic key")), true)
-                    }
+                    Err(MetricKeyError::Cycle) => (format!("{label}: {}", t("Cyclic key")), true),
                 })
             })
             .collect()
@@ -1437,7 +1505,11 @@ fn metric_keys_section(
                 ui.label(
                     egui::RichText::new(text)
                         .font(theme::font(theme::type_scale::MICRO))
-                        .color(if error { ink::accent_ink() } else { ink::faint() }),
+                        .color(if error {
+                            ink::accent_ink()
+                        } else {
+                            ink::faint()
+                        }),
                 );
             }
         });
@@ -1472,7 +1544,11 @@ fn vertical_metrics_section(
                     if response.changed() {
                         changed = Some((metric, values[index]));
                     }
-                    crate::ui::hits::record(ui, format!("vertical.{}", metric.key()), response.rect);
+                    crate::ui::hits::record(
+                        ui,
+                        format!("vertical.{}", metric.key()),
+                        response.rect,
+                    );
                 }
                 ui.end_row();
             }
@@ -1530,10 +1606,24 @@ fn guides_section(
             {
                 remove = true;
             }
-            if command_button(ui, Icon::GuideVertical, t("Add vertical guide"), "inspector.guide.add_v", true, 24.0) {
+            if command_button(
+                ui,
+                Icon::GuideVertical,
+                t("Add vertical guide"),
+                "inspector.guide.add_v",
+                true,
+                24.0,
+            ) {
                 add = Some(Guide::vertical(layer.width * 0.5));
             }
-            if command_button(ui, Icon::GuideHorizontal, t("Add horizontal guide"), "inspector.guide.add_h", true, 24.0) {
+            if command_button(
+                ui,
+                Icon::GuideHorizontal,
+                t("Add horizontal guide"),
+                "inspector.guide.add_h",
+                true,
+                24.0,
+            ) {
                 add = Some(Guide::horizontal(font.master_at(master).ascender));
             }
         });
@@ -1568,11 +1658,7 @@ fn guides_section(
     let mut selected = selected;
     for (index, guide) in guides.iter().enumerate() {
         let horizontal = guide.axis == GuideAxis::Horizontal;
-        let value = if horizontal {
-            guide.pos.y
-        } else {
-            guide.pos.x
-        };
+        let value = if horizontal { guide.pos.y } else { guide.pos.x };
         let value = if (value - value.round()).abs() < 0.05 {
             format!("{} {}", if horizontal { "y" } else { "x" }, value.round())
         } else {
@@ -1619,11 +1705,7 @@ fn guides_section(
         if let Some(guide) = guides.get(index) {
             ui.add_space(theme::space::XS);
             let horizontal = guide.axis == GuideAxis::Horizontal;
-            let mut value = if horizontal {
-                guide.pos.y
-            } else {
-                guide.pos.x
-            };
+            let mut value = if horizontal { guide.pos.y } else { guide.pos.x };
             ui.horizontal(|ui| {
                 widgets::field_label(ui, t("Position"));
                 if widgets::number_input(ui, &mut value, "", 80.0).changed() {
@@ -1829,10 +1911,8 @@ fn preview_card(
         .shadow(theme::shadow::card())
         .inner_margin(Margin::same(theme::space::XL as i8))
         .show(ui, |ui| {
-            let (rect, _) = ui.allocate_exact_size(
-                Vec2::new(ui.available_width(), 116.0),
-                Sense::hover(),
-            );
+            let (rect, _) =
+                ui.allocate_exact_size(Vec2::new(ui.available_width(), 116.0), Sense::hover());
             if let Some(layer) = rune.master_layer(master) {
                 if !layer.shapes.is_empty() {
                     let width = layer.width;
@@ -1926,9 +2006,35 @@ fn field_width(ui: &Ui, count: usize) -> f32 {
         .max(theme::space::XXXL)
 }
 
-fn labelled_icon(ui: &mut Ui, icon: Icon, label: &str, add: impl FnOnce(&mut Ui)) {
+/// Room a label needs beside its icon: the icon column, the text and a gap
+/// before the field. Never narrower than the column was before.
+fn label_room(text_width: f32) -> f32 {
+    (LABEL_ICON_INSET + text_width + theme::space::XS).max(LABEL_COLUMN_MIN)
+}
+
+const LABEL_ICON_INSET: f32 = 15.0;
+const LABEL_COLUMN_MIN: f32 = 62.0;
+
+/// Width of the label column: measured from the labels the section shows, with
+/// the same font and the same layout path that paints them, so a long label
+/// such as "Weitere Namen" still ends before its field.
+fn label_column(ui: &Ui, labels: &[&str]) -> f32 {
+    let font = theme::font(theme::type_scale::CAPTION);
+    let widest = labels
+        .iter()
+        .map(|label| {
+            ui.painter()
+                .layout_no_wrap(label.to_string(), font.clone(), ink::muted())
+                .size()
+                .x
+        })
+        .fold(0.0f32, f32::max);
+    label_room(widest)
+}
+
+fn labelled_icon(ui: &mut Ui, icon: Icon, label: &str, width: f32, add: impl FnOnce(&mut Ui)) {
     ui.horizontal(|ui| {
-        let (rect, _) = ui.allocate_exact_size(Vec2::new(62.0, 20.0), Sense::hover());
+        let (rect, _) = ui.allocate_exact_size(Vec2::new(width, 20.0), Sense::hover());
         icons::paint(
             ui.painter(),
             Rect::from_center_size(
@@ -1939,8 +2045,9 @@ fn labelled_icon(ui: &mut Ui, icon: Icon, label: &str, add: impl FnOnce(&mut Ui)
             ink::icon_muted(),
             1.5,
         );
-        ui.painter().text(
-            Pos2::new(rect.left() + 15.0, rect.center().y),
+        // Clipped to the column: a label can never reach under its field.
+        ui.painter().with_clip_rect(rect).text(
+            Pos2::new(rect.left() + LABEL_ICON_INSET, rect.center().y),
             Align2::LEFT_CENTER,
             label,
             theme::font(theme::type_scale::CAPTION),
@@ -2168,7 +2275,10 @@ fn empty_state(ui: &mut Ui) {
 #[allow(dead_code)]
 fn hairline_frame() -> egui::Frame {
     egui::Frame::new()
-        .inner_margin(Margin::symmetric(theme::space::XXS as i8, theme::space::XXS as i8))
+        .inner_margin(Margin::symmetric(
+            theme::space::XXS as i8,
+            theme::space::XXS as i8,
+        ))
         .stroke(Stroke::new(1.0_f32, Color32::TRANSPARENT))
 }
 

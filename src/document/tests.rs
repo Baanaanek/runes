@@ -7,11 +7,7 @@ fn hints_and_color_layers_are_undoable_and_validated() {
     let mut doc = Document::new(build_demo_font());
     let rune = doc.rune_by_name_id("H");
     let layer = doc.active_layer_id(rune).unwrap();
-    assert!(!doc.add_hint(
-        rune,
-        layer,
-        Hint::new(HintAxis::Vertical, f64::NAN, 50.0)
-    ));
+    assert!(!doc.add_hint(rune, layer, Hint::new(HintAxis::Vertical, f64::NAN, 50.0)));
     assert!(!doc.add_hint(
         rune,
         layer,
@@ -23,12 +19,7 @@ fn hints_and_color_layers_are_undoable_and_validated() {
     ));
     assert!(doc.add_hint(rune, layer, Hint::new(HintAxis::Vertical, 50.0, 82.0)));
     assert_eq!(doc.layer(rune, layer).unwrap().hints.len(), 1);
-    assert!(doc.update_hint(
-        rune,
-        layer,
-        0,
-        Hint::new(HintAxis::Vertical, 60.0, 82.0)
-    ));
+    assert!(doc.update_hint(rune, layer, 0, Hint::new(HintAxis::Vertical, 60.0, 82.0)));
     assert_eq!(doc.layer(rune, layer).unwrap().hints[0].position, 60.0);
     assert!(doc.undo());
     assert_eq!(doc.layer(rune, layer).unwrap().hints[0].position, 50.0);
@@ -227,8 +218,7 @@ fn component_semantics_are_undoable_and_roundtrip_through_a_file() {
         "top",
     ));
     let component = |doc: &Document| {
-        let Shape::Component { component } = &doc.layer(id, layer_id).unwrap().shapes[0]
-        else {
+        let Shape::Component { component } = &doc.layer(id, layer_id).unwrap().shapes[0] else {
             panic!("colon starts with a component");
         };
         component.clone()
@@ -265,10 +255,7 @@ fn component_semantics_are_undoable_and_roundtrip_through_a_file() {
     let Shape::Component { component } = &layer.shapes[0] else {
         panic!("component missing after reload");
     };
-    assert_eq!(
-        component.semantic,
-        crate::model::ComponentSemantic::Corner
-    );
+    assert_eq!(component.semantic, crate::model::ComponentSemantic::Corner);
     assert_eq!(component.anchor, "corner");
     assert_eq!(component.parent_anchor, "top");
 
@@ -303,10 +290,7 @@ fn component_semantics_are_undoable_and_roundtrip_through_a_file() {
     let Shape::Component { component } = &layer.shapes[0] else {
         panic!("legacy component missing");
     };
-    assert_eq!(
-        component.semantic,
-        crate::model::ComponentSemantic::Plain
-    );
+    assert_eq!(component.semantic, crate::model::ComponentSemantic::Plain);
     assert!(component.anchor.is_empty());
     assert!(component.parent_anchor.is_empty());
 
@@ -537,7 +521,9 @@ fn complete_document_state_roundtrips_through_a_real_file() {
     layer.visible = false;
     layer.locked = true;
     layer.mask = true;
-    layer.hints.push(Hint::new(HintAxis::Horizontal, 700.0, 80.0));
+    layer
+        .hints
+        .push(Hint::new(HintAxis::Horizontal, 700.0, 80.0));
     layer.guides.push(crate::model::Guide::vertical(10.0));
     layer.anchors.push(Anchor {
         name: "top".to_string(),
@@ -558,7 +544,8 @@ fn complete_document_state_roundtrips_through_a_real_file() {
 
     font.kerning.clear();
     font.kerning.push(KerningPair::glyph("A", "V", -80.0));
-    font.kerning.push(KerningPair::group_pair("Left", "Right", -40.0));
+    font.kerning
+        .push(KerningPair::group_pair("Left", "Right", -40.0));
 
     font.sync_sidebearings();
     let mut doc = Document::new(font.clone());
@@ -602,26 +589,39 @@ fn file_errors_cover_missing_damaged_wrong_and_future_files() {
     std::fs::create_dir_all(&dir).unwrap();
     let missing = dir.join("missing.runes");
     assert!(matches!(
-        Document::open(&missing).err().expect("missing file error").kind,
+        Document::open(&missing)
+            .err()
+            .expect("missing file error")
+            .kind,
         FileErrorKind::Read
     ));
 
     let damaged = dir.join("damaged.runes");
     std::fs::write(&damaged, "{\"format\":\"runes-document").unwrap();
     assert!(matches!(
-        Document::open(&damaged).err().expect("damaged file error").kind,
+        Document::open(&damaged)
+            .err()
+            .expect("damaged file error")
+            .kind,
         FileErrorKind::Damaged(_)
     ));
 
     let wrong = dir.join("wrong.runes");
     std::fs::write(&wrong, "{\"format\":\"other\",\"format_version\":4}").unwrap();
     assert!(matches!(
-        Document::open(&wrong).err().expect("wrong format error").kind,
+        Document::open(&wrong)
+            .err()
+            .expect("wrong format error")
+            .kind,
         FileErrorKind::WrongFormat
     ));
 
     let future = dir.join("future.runes");
-    std::fs::write(&future, "{\"format\":\"runes-document\",\"format_version\":99}").unwrap();
+    std::fs::write(
+        &future,
+        "{\"format\":\"runes-document\",\"format_version\":99}",
+    )
+    .unwrap();
     let future_error = Document::open(&future).err().expect("future version error");
     assert!(matches!(
         future_error.kind,
@@ -828,16 +828,17 @@ fn fit_curve_commits_once_and_undo_restores_the_selection() {
             assert!(!path.nodes[1].hin.is_zero());
             assert_eq!(
                 path.nodes.iter().map(|node| node.pos).collect::<Vec<_>>(),
-                match &font_before.runes.iter().find(|r| r.id == rune_id).unwrap()
+                match &font_before
+                    .runes
+                    .iter()
+                    .find(|r| r.id == rune_id)
+                    .unwrap()
                     .master_layer(0)
                     .unwrap()
                     .shapes[0]
                 {
-                    Shape::Path { path } => path
-                        .nodes
-                        .iter()
-                        .map(|node| node.pos)
-                        .collect::<Vec<_>>(),
+                    Shape::Path { path } =>
+                        path.nodes.iter().map(|node| node.pos).collect::<Vec<_>>(),
                     _ => panic!("expected a path"),
                 },
                 "positions are preserved"
@@ -902,8 +903,7 @@ fn reverse_direction_reverses_selected_contours_once_and_undo_restores_selection
         }
         _ => panic!("demo A has an outline and a counter"),
     };
-    let mut selection: Vec<(usize, usize)> =
-        (0..outer_nodes).map(|node| (0, node)).collect();
+    let mut selection: Vec<(usize, usize)> = (0..outer_nodes).map(|node| (0, node)).collect();
     selection.extend((0..counter_nodes).map(|node| (1, node)));
     let before = SelectionSnapshot {
         rune_id,
@@ -990,10 +990,9 @@ fn reverse_direction_noop_keeps_history_and_dirty_clean() {
         layer_id,
         paths: selection.clone(),
     };
-    assert!(
-        doc.reverse_path_directions(rune_id, layer_id, &selection, before.clone())
-            .is_none()
-    );
+    assert!(doc
+        .reverse_path_directions(rune_id, layer_id, &selection, before.clone())
+        .is_none());
     assert_eq!(doc.font, font_before);
     assert!(!doc.dirty);
     assert_eq!(doc.undo.len(), undo_before);
@@ -1068,8 +1067,7 @@ fn remove_overlap_preserves_counters_and_can_be_undone() {
     let layer_id = doc.active_layer_id(rune_id).unwrap();
     doc.add_rectangle(rune_id, layer_id, 0.0, 0.0, 100.0, 100.0);
     doc.add_rectangle(rune_id, layer_id, 25.0, 25.0, 50.0, 50.0);
-    if let Some(Shape::Path { path }) =
-        doc.layer_mut(rune_id, layer_id).unwrap().shapes.get_mut(1)
+    if let Some(Shape::Path { path }) = doc.layer_mut(rune_id, layer_id).unwrap().shapes.get_mut(1)
     {
         path.reverse();
     }
@@ -1139,7 +1137,12 @@ fn kerning_edits_are_undo_steps_and_persist() {
     assert!(doc.set_rune_groups(left_id, "Round", ""));
     assert!(doc.set_rune_groups(right_id, "", "Round"));
     assert_eq!(
-        doc.font.runes.iter().find(|r| r.id == left_id).unwrap().left_group,
+        doc.font
+            .runes
+            .iter()
+            .find(|r| r.id == left_id)
+            .unwrap()
+            .left_group,
         "Round"
     );
     assert!(doc.set_kerning_entry(KerningPair::group_pair("Round", "Round", -40.0)));
@@ -1229,7 +1232,12 @@ fn guides_add_move_lock_remove_and_persist() {
 }
 
 fn sidebearing(doc: &Document, name: &str) -> f64 {
-    let layer = doc.font.rune_by_name(name).unwrap().master_layer(0).unwrap();
+    let layer = doc
+        .font
+        .rune_by_name(name)
+        .unwrap()
+        .master_layer(0)
+        .unwrap();
     doc.font.sidebearings(layer, 0).0
 }
 
@@ -1350,11 +1358,18 @@ fn duplicating_several_runes_is_one_step_and_keeps_code_points_unique() {
     let count = doc.font.runes.len();
     let created = doc.duplicate_runes(&ids);
     assert_eq!(created.len(), 2);
-    assert!(created.iter().all(|id| doc.rune(*id).unwrap().unicode.is_none()));
+    assert!(created
+        .iter()
+        .all(|id| doc.rune(*id).unwrap().unicode.is_none()));
     assert_eq!(doc.undo.len(), 1);
-    let copied: Vec<Rune> = ids.iter().map(|id| doc.rune(*id).unwrap().clone()).collect();
+    let copied: Vec<Rune> = ids
+        .iter()
+        .map(|id| doc.rune(*id).unwrap().clone())
+        .collect();
     let pasted = doc.paste_runes(&copied);
-    assert!(pasted.iter().all(|id| doc.rune(*id).unwrap().unicode.is_none()));
+    assert!(pasted
+        .iter()
+        .all(|id| doc.rune(*id).unwrap().unicode.is_none()));
     assert!(doc.undo() && doc.undo());
     assert_eq!(doc.font.runes.len(), count);
 }
@@ -1472,7 +1487,10 @@ fn editing_a_source_metric_keeps_keyed_runes_aligned() {
     let h_id = doc.rune_by_name_id("H");
     let h_layer = doc.active_layer_id(h_id).unwrap();
     assert!(doc.set_metric_keys(a_id, "=H", "=H", ""));
-    assert_eq!(doc.rune(a_id).unwrap().master_layer(0).unwrap().width, 580.0);
+    assert_eq!(
+        doc.rune(a_id).unwrap().master_layer(0).unwrap().width,
+        580.0
+    );
 
     doc.set_metrics(h_id, h_layer, 700.0, 60.0);
     let a = doc.rune(a_id).unwrap().master_layer(0).unwrap();
@@ -1484,7 +1502,10 @@ fn editing_a_source_metric_keeps_keyed_runes_aligned() {
     );
 
     doc.set_width(h_id, h_layer, 640.0);
-    assert_eq!(doc.rune(a_id).unwrap().master_layer(0).unwrap().width, 640.0);
+    assert_eq!(
+        doc.rune(a_id).unwrap().master_layer(0).unwrap().width,
+        640.0
+    );
 }
 
 #[test]
@@ -1502,7 +1523,10 @@ fn reapplying_metric_keys_uses_one_undo_step_and_notifies_changes() {
     }
     let report = doc.apply_metric_keys();
     assert_eq!(report.changed, 1);
-    assert_eq!(doc.rune(a_id).unwrap().master_layer(0).unwrap().width, 500.0);
+    assert_eq!(
+        doc.rune(a_id).unwrap().master_layer(0).unwrap().width,
+        500.0
+    );
 
     assert_eq!(doc.apply_metric_keys().changed, 0, "already aligned");
     assert!(doc.undo());
@@ -1512,7 +1536,10 @@ fn reapplying_metric_keys_uses_one_undo_step_and_notifies_changes() {
         "the no-op apply added no history of its own"
     );
     assert!(doc.undo());
-    assert_eq!(doc.rune(a_id).unwrap().master_layer(0).unwrap().width, 600.0);
+    assert_eq!(
+        doc.rune(a_id).unwrap().master_layer(0).unwrap().width,
+        600.0
+    );
 }
 
 fn step_keys(doc: &Document) -> Vec<&'static str> {
@@ -1531,7 +1558,16 @@ fn history_steps_are_named_after_what_was_done() {
     assert!(doc.set_metric(h, layer, MetricField::Width, 610.0));
     assert!(doc.set_metric(h, layer, MetricField::Width, 620.0));
     doc.end_coalescing();
-    doc.apply_filter(h, layer, &Vec::new(), crate::edits::Filter::Offset(5.0));
+    doc.apply_filter(
+        h,
+        layer,
+        &Vec::new(),
+        crate::edits::Filter::OffsetCurve(crate::filters::OffsetCurveSettings {
+            horizontal: 5.0,
+            vertical: 5.0,
+            ..Default::default()
+        }),
+    );
     doc.edit_layer(h, layer, |layer| layer.name = "Plain".to_string());
     // The action that is running wins over the operation it uses.
     doc.name_steps(Some(StepName::new("Paste")));
@@ -1543,14 +1579,22 @@ fn history_steps_are_named_after_what_was_done() {
     doc.add_guide(h, layer, Guide::horizontal(300.0));
     assert_eq!(
         step_keys(&doc),
-        ["Rename Rune", "Metrics", "Filter: {}", "Edit", "Paste", "Cut", "Add Guide"]
+        [
+            "Rename Rune",
+            "Metrics",
+            "Filter: {}",
+            "Edit",
+            "Paste",
+            "Cut",
+            "Add Guide"
+        ]
     );
     assert_eq!(doc.history().1, 7);
 
     let filter = doc.history().0[2];
-    assert_eq!(filter.label(), "Filter: Versatz");
+    assert_eq!(filter.label(), "Filter: Kurvenversatz");
     crate::i18n::set_lang(crate::i18n::Lang::En);
-    assert_eq!(filter.label(), "Filter: Offset");
+    assert_eq!(filter.label(), "Filter: Offset Curve");
     assert_eq!(doc.history().0[0].label(), "Rename Rune");
     crate::i18n::set_lang(crate::i18n::Lang::De);
     assert_eq!(doc.history().0[0].label(), "Rune umbenennen");
@@ -1584,7 +1628,10 @@ fn rust_sources(dir: &Path, out: &mut Vec<String>) {
 #[test]
 fn every_step_name_has_a_german_text() {
     let mut sources = Vec::new();
-    rust_sources(&Path::new(env!("CARGO_MANIFEST_DIR")).join("src"), &mut sources);
+    rust_sources(
+        &Path::new(env!("CARGO_MANIFEST_DIR")).join("src"),
+        &mut sources,
+    );
     let mut names = vec!["Filter: {}"];
     for source in &sources {
         for opening in ["StepName::new(\"", "StepName::filter(\""] {
@@ -1595,8 +1642,14 @@ fn every_step_name_has_a_german_text() {
     }
     assert!(names.len() > 60, "the scan finds the names");
     for name in names {
-        assert!(crate::i18n::has_german(name), "no German text for step {name:?}");
-        assert!(crate::i18n::has_dutch(name), "no Dutch text for step {name:?}");
+        assert!(
+            crate::i18n::has_german(name),
+            "no German text for step {name:?}"
+        );
+        assert!(
+            crate::i18n::has_dutch(name),
+            "no Dutch text for step {name:?}"
+        );
     }
 }
 
@@ -1649,7 +1702,9 @@ fn a_jump_in_the_history_equals_single_undos_and_redos() {
     same(&jumped, &stepped);
     assert_eq!(restored, undone);
     assert_eq!(
-        restored[1].as_ref().map(|selection| selection.paths.clone()),
+        restored[1]
+            .as_ref()
+            .map(|selection| selection.paths.clone()),
         Some(vec![(0, 0), (0, 1)]),
         "the selection before reversing comes back"
     );
@@ -1667,7 +1722,11 @@ fn a_jump_in_the_history_equals_single_undos_and_redos() {
     same(&jumped, &stepped);
     assert!(jumped.dirty && !jumped.can_redo());
     while jumped.step_towards(99, None).is_some() {}
-    assert_eq!(jumped.history().1, 4, "a jump past the end stops at the newest step");
+    assert_eq!(
+        jumped.history().1,
+        4,
+        "a jump past the end stops at the newest step"
+    );
     while jumped.step_towards(0, None).is_some() {}
     assert!(!jumped.can_undo());
     assert_eq!(jumped.font, Document::new(build_demo_font()).font);

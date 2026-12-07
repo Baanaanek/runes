@@ -38,7 +38,10 @@ pub(super) fn shortcuts(app: &mut RunesApp, ctx: &egui::Context) {
                 ("Close tab", "Ctrl+W"),
                 ("Zoom in / out", "Ctrl++ / Ctrl+-"),
                 ("Zoom to fit", "Ctrl+0"),
-                ("Tools", "V · P · B · X · R · O · C · T · S · A · M · G · Z · H"),
+                (
+                    "Tools",
+                    "V · P · B · X · R · O · C · T · S · A · M · G · Z · H",
+                ),
                 ("Nudge points", "Arrows (Shift ×10, Ctrl ×100)"),
                 ("Constrain handle", "Shift while dragging"),
                 ("Independent handle", "Alt while dragging"),
@@ -116,8 +119,7 @@ pub(super) fn about(app: &mut RunesApp, ctx: &egui::Context) {
                     .color(ink::muted()),
                 );
                 ui.add_space(theme::space::LG);
-                let close_button =
-                    widgets::button(ui, t("Close"), widgets::ButtonKind::Secondary);
+                let close_button = widgets::button(ui, t("Close"), widgets::ButtonKind::Secondary);
                 crate::ui::hits::record(ui, "about.close", close_button.rect);
                 // Not `ui.close()`: that reaches the window's collapsible
                 // body first and folds it away instead of closing it.

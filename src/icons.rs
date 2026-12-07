@@ -339,12 +339,17 @@ mod tests {
                 // One pixel of slack: glyphs snap to the pixel grid.
                 if !rect.expand(1.0).contains_rect(*ink) {
                     let shift = ink.center() - rect.center();
-                    problems.push(format!("{name} at {size} leaves its box, off centre by {shift:?}"));
+                    problems.push(format!(
+                        "{name} at {size} leaves its box, off centre by {shift:?}"
+                    ));
                 }
                 // Small and large icons are the same drawing, scaled.
                 let expected = extent(large_ink) * size / large_box.width();
                 if (extent(ink) - expected).abs() > 2.5 {
-                    problems.push(format!("{name} at {size} is {} px, not about {expected} px", extent(ink)));
+                    problems.push(format!(
+                        "{name} at {size} is {} px, not about {expected} px",
+                        extent(ink)
+                    ));
                 }
             }
         }
@@ -352,10 +357,23 @@ mod tests {
         // 48 px. Remove the entry once the subset is rebuilt; the test then
         // insists that the exception is gone.
         let known = ["Home at 52 leaves its box, off centre by [0.0 -4.0]"];
-        let (expected, unexpected): (Vec<_>, Vec<_>) =
-            problems.iter().partition(|problem| known.contains(&problem.as_str()));
-        assert!(unexpected.is_empty(), "{}", unexpected.iter().map(|p| p.as_str()).collect::<Vec<_>>().join("\n"));
-        assert_eq!(expected.len(), known.len(), "a known icon defect is fixed: drop it from the list");
+        let (expected, unexpected): (Vec<_>, Vec<_>) = problems
+            .iter()
+            .partition(|problem| known.contains(&problem.as_str()));
+        assert!(
+            unexpected.is_empty(),
+            "{}",
+            unexpected
+                .iter()
+                .map(|p| p.as_str())
+                .collect::<Vec<_>>()
+                .join("\n")
+        );
+        assert_eq!(
+            expected.len(),
+            known.len(),
+            "a known icon defect is fixed: drop it from the list"
+        );
     }
 
     #[test]
@@ -390,7 +408,10 @@ mod tests {
         use crate::app::Tool;
         let mut glyphs = std::collections::HashSet::new();
         for tool in Tool::ALL {
-            assert!(glyphs.insert(tool.icon().glyph()), "{tool:?} reuses an icon");
+            assert!(
+                glyphs.insert(tool.icon().glyph()),
+                "{tool:?} reuses an icon"
+            );
         }
         assert_eq!(glyphs.len(), Tool::ALL.len());
         assert_eq!(Tool::Select.icon(), Icon::Cursor);
@@ -412,7 +433,11 @@ mod tests {
         ];
         let mut glyphs = std::collections::HashSet::new();
         for icon in categories {
-            assert!(glyphs.insert(icon.glyph()), "{} shares its icon", icon.name());
+            assert!(
+                glyphs.insert(icon.glyph()),
+                "{} shares its icon",
+                icon.name()
+            );
         }
         assert!(Icon::ALL.contains(&Icon::Rotate));
         assert!(Icon::ALL.contains(&Icon::Hand));
@@ -421,7 +446,10 @@ mod tests {
     #[test]
     fn active_icons_use_the_two_palette_tones() {
         // The tones come from the theme; no green is spelled out here.
-        assert_eq!(Icon::Eye.on_accent(), crate::theme::ink::icon_muted_active());
+        assert_eq!(
+            Icon::Eye.on_accent(),
+            crate::theme::ink::icon_muted_active()
+        );
         assert_eq!(Icon::Cursor.on_accent(), crate::theme::ink::icon_light());
     }
 }
@@ -434,7 +462,15 @@ pub fn icon_button(
     active: bool,
     tooltip: &str,
 ) -> egui::Response {
-    shaped_icon_button(ui, icon, size, active, tooltip, crate::theme::Radius::SM, surface::field())
+    shaped_icon_button(
+        ui,
+        icon,
+        size,
+        active,
+        tooltip,
+        crate::theme::Radius::SM,
+        surface::field(),
+    )
 }
 
 /// Icon button for a capsule toolbar: the chip is a circle, so it sits
@@ -447,7 +483,15 @@ pub fn round_icon_button(
     tooltip: &str,
 ) -> egui::Response {
     // The capsule itself is field-coloured, so hover lifts the chip to paper.
-    shaped_icon_button(ui, icon, size, active, tooltip, crate::theme::Radius::FULL, surface::paper())
+    shaped_icon_button(
+        ui,
+        icon,
+        size,
+        active,
+        tooltip,
+        crate::theme::Radius::FULL,
+        surface::paper(),
+    )
 }
 
 fn shaped_icon_button(

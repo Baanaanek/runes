@@ -49,12 +49,21 @@ fn menu_rows_show_their_semantic_icons() {
         ("menu.view", "Zoom Out\tCtrl+-", Icon::ZoomOut),
         ("menu.view", "Zoom to Fit\tCtrl+0", Icon::Fit),
         ("menu.rune", "Duplicate Rune", Icon::Duplicate),
-        ("menu.rune", "Create Component from Selection", Icon::Component),
+        (
+            "menu.rune",
+            "Create Component from Selection",
+            Icon::Component,
+        ),
         ("menu.layer", "Add Backup Layer", Icon::Duplicate),
         ("menu.layer", "Add Color Layer", Icon::Palette),
         ("menu.path", "Make Node First", Icon::StartNode),
         ("menu.path", "Decompose Components", Icon::Decompose),
         ("menu.path", "Close Open Paths", Icon::ClosePath),
+        ("menu.filter", "Offset Curve…", Icon::Sparkle),
+        ("menu.filter", "Round Corners…", Icon::RoundCorner),
+        ("menu.filter", "Simplify…", Icon::Tidy),
+        ("menu.filter", "Slant…", Icon::Rotate),
+        ("menu.filter", "Stroke…", Icon::LineCapRound),
         ("menu.window", "Start Window", Icon::Home),
         ("menu.help", "Handbook", Icon::Book),
         ("menu.help", "Keyboard Shortcuts", Icon::Keyboard),
@@ -70,7 +79,10 @@ fn menu_rows_show_their_semantic_icons() {
     let import = ui.text(row_label("Import")).rect.center();
     ui.pointer_moved(import);
     ui.settle();
-    assert_eq!(ui.icons_before(row_label("OpenType Font…")), [Icon::FontFile.glyph()]);
+    assert_eq!(
+        ui.icons_before(row_label("OpenType Font…")),
+        [Icon::FontFile.glyph()]
+    );
     ui.close_menu();
 }
 
@@ -83,7 +95,7 @@ fn every_menu_row_has_an_icon_and_the_shared_menu_width() {
         .into_iter()
         .filter(|key| key.starts_with("menu."))
         .collect();
-    assert_eq!(menus.len(), 9, "the menu bar: {menus:?}");
+    assert_eq!(menus.len(), 10, "the menu bar: {menus:?}");
     let margin = crate::theme::shadow::menu_margin().sum().x;
     for menu in &menus {
         ui.open_menu(menu);
@@ -109,7 +121,11 @@ fn every_menu_row_has_an_icon_and_the_shared_menu_width() {
                     && text.font == crate::theme::font_medium(crate::theme::type_scale::BODY)
             })
             .collect();
-        assert!(labels.len() >= 3, "{menu} lists its rows: {labels:?}");
+        let expected = if *menu == "menu.filter" { 5 } else { 3 };
+        assert!(
+            labels.len() >= expected,
+            "{menu} lists its rows: {labels:?}"
+        );
         for label in labels {
             assert_eq!(
                 ui.icons_before(&label.text).len(),
@@ -133,23 +149,43 @@ fn hovered_and_pressed_controls_use_the_theme_fills() {
     ui.open_menu("menu.view");
     let label = row_label("Show Grid");
     let resting = ui.background_of(&ui.text(label));
-    assert!(resting != surface::field() && resting != surface::selected(), "resting menu row");
+    assert!(
+        resting != surface::field() && resting != surface::selected(),
+        "resting menu row"
+    );
     let row = ui.text(label).rect.center();
     ui.pointer_moved(row);
-    assert_eq!(ui.background_of(&ui.text(label)), surface::field(), "hovered menu row");
+    assert_eq!(
+        ui.background_of(&ui.text(label)),
+        surface::field(),
+        "hovered menu row"
+    );
     ui.pointer_button(row, true, Modifiers::default());
-    assert_eq!(ui.background_of(&ui.text(label)), surface::selected(), "pressed menu row");
+    assert_eq!(
+        ui.background_of(&ui.text(label)),
+        surface::selected(),
+        "pressed menu row"
+    );
     // Released beside the row, so nothing is toggled.
     let beside = Pos2::new(SCREEN.x - 20.0, SCREEN.y - 20.0);
     ui.pointer_moved(beside);
     ui.pointer_button(beside, false, Modifiers::default());
     ui.close_menu();
-    assert!(!ui.app.editor.show_grid, "releasing beside the row does not toggle it");
+    assert!(
+        !ui.app.editor.show_grid,
+        "releasing beside the row does not toggle it"
+    );
 
     let undo = ui.settled_hit(crate::i18n::t("Undo (Ctrl+Z)"));
-    assert!(ui.fills_over(undo).contains(&surface::field()), "hovered icon button");
+    assert!(
+        ui.fills_over(undo).contains(&surface::field()),
+        "hovered icon button"
+    );
     ui.pointer_button(undo.center(), true, Modifiers::default());
-    assert!(ui.fills_over(undo).contains(&surface::selected()), "pressed icon button");
+    assert!(
+        ui.fills_over(undo).contains(&surface::selected()),
+        "pressed icon button"
+    );
     let beside = undo.center() + Vec2::new(0.0, 200.0);
     ui.pointer_moved(beside);
     ui.pointer_button(beside, false, Modifiers::default());
@@ -172,7 +208,10 @@ fn inspector_sections_show_their_icons() {
         (t("Components"), Icon::Component),
         (t("Colour"), Icon::Palette),
     ] {
-        assert!(ui.icons_before(label).contains(&icon.glyph()), "font view: {label} → {icon:?}");
+        assert!(
+            ui.icons_before(label).contains(&icon.glyph()),
+            "font view: {label} → {icon:?}"
+        );
     }
 
     // Several runes selected.
@@ -180,7 +219,10 @@ fn inspector_sections_show_their_icons() {
     ui.app.font_view.selected = vec![a, b];
     ui.frame();
     for (label, icon) in [(t("Batch metrics"), Icon::Width), (t("Glyphs"), Icon::Grid)] {
-        assert!(ui.icons_before(label).contains(&icon.glyph()), "selection: {label} → {icon:?}");
+        assert!(
+            ui.icons_before(label).contains(&icon.glyph()),
+            "selection: {label} → {icon:?}"
+        );
     }
 
     // The editor with a selection and a colour layer.
@@ -204,7 +246,10 @@ fn inspector_sections_show_their_icons() {
         (t("Guides"), Icon::Guides),
         (t("Fill"), Icon::Palette),
     ] {
-        assert!(ui.icons_before(label).contains(&icon.glyph()), "editor: {label} → {icon:?}");
+        assert!(
+            ui.icons_before(label).contains(&icon.glyph()),
+            "editor: {label} → {icon:?}"
+        );
     }
 }
 
@@ -279,7 +324,10 @@ fn toast_and_hint_texts_reach_wcag_contrast_in_light_and_dark() {
         ui.frame();
         texts.extend(ui.texts_in("editview.empty"));
         texts.extend(ui.texts_in("inspector.empty"));
-        assert!(texts.len() >= 4, "{appearance:?}: the empty states show hints");
+        assert!(
+            texts.len() >= 4,
+            "{appearance:?}: the empty states show hints"
+        );
         let mut low: Vec<String> = texts
             .iter()
             .map(|text| (text, ui.contrast_of(text)))
@@ -295,7 +343,10 @@ fn toast_and_hint_texts_reach_wcag_contrast_in_light_and_dark() {
         if ratio < 4.5 {
             low.push(format!("toast {ratio:.2}:1"));
         }
-        assert!(low.is_empty(), "{appearance:?}: too little contrast: {low:?}");
+        assert!(
+            low.is_empty(),
+            "{appearance:?}: too little contrast: {low:?}"
+        );
     }
 }
 
@@ -308,8 +359,12 @@ fn inspector_content_keeps_clear_of_the_scroll_bar() {
     let a = font(&ui).rune_by_name("A").unwrap().id;
     let b = font(&ui).runes.iter().find(|r| r.id != a).unwrap().id;
     let scenes: [(&str, fn(&mut Ui, u64, u64)); 3] = [
-        ("font view, one rune", |ui, a, _| ui.app.font_view.selected = vec![a]),
-        ("font view, two runes", |ui, a, b| ui.app.font_view.selected = vec![a, b]),
+        ("font view, one rune", |ui, a, _| {
+            ui.app.font_view.selected = vec![a]
+        }),
+        ("font view, two runes", |ui, a, b| {
+            ui.app.font_view.selected = vec![a, b]
+        }),
         ("editor with selection", |ui, _, _| {
             ui.open_edit("A");
             ui.app.actions.push(Action::SelectAll);
@@ -318,7 +373,11 @@ fn inspector_content_keeps_clear_of_the_scroll_bar() {
     for (scene, prepare) in scenes {
         prepare(&mut ui, a, b);
         ui.settle();
-        let id = if ui.app.mode == Mode::Edit { "ev_inspector" } else { "fv_inspector" };
+        let id = if ui.app.mode == Mode::Edit {
+            "ev_inspector"
+        } else {
+            "fv_inspector"
+        };
         let panel = egui::containers::panel::PanelState::load(&ui.ctx, egui::Id::new(id))
             .unwrap_or_else(|| panic!("{scene}: no inspector"))
             .rect;
@@ -345,7 +404,9 @@ fn inspector_content_keeps_clear_of_the_scroll_bar() {
         // just right of the scroll lane, painted before the handle.
         let mut checked = 0;
         for (order, (clip, shape)) in painted.iter().enumerate().take(handle_order) {
-            if !(panel.contains_rect(*clip) && clip.right() < handle.right() + style.floating_allocated_width) {
+            if !(panel.contains_rect(*clip)
+                && clip.right() < handle.right() + style.floating_allocated_width)
+            {
                 continue;
             }
             if matches!(shape, egui::Shape::Rect(rect) if rect.blur_width > 0.0) {
@@ -361,7 +422,10 @@ fn inspector_content_keeps_clear_of_the_scroll_bar() {
                 "{scene}: shape {order} {bounds:?} reaches under the scroll bar at {handle:?}: {shape:?}"
             );
         }
-        assert!(checked >= 5, "{scene}: the inspector content was found ({checked} shapes)");
+        assert!(
+            checked >= 5,
+            "{scene}: the inspector content was found ({checked} shapes)"
+        );
     }
 }
 
@@ -455,13 +519,20 @@ fn a_status_toast_keeps_a_short_message_on_one_line() {
         text.rect,
         text.font.size
     );
-    assert!(text.rect.width() > text.rect.height() * 3.0, "laid out side by side");
+    assert!(
+        text.rect.width() > text.rect.height() * 3.0,
+        "laid out side by side"
+    );
 
     let long = "A much longer message that names a file and explains what went wrong while it was being saved to the disk";
     ui.app.notify(long);
     ui.frame();
     let text = ui.text(long);
-    assert!(text.rect.width() <= 521.0, "long messages wrap: {:?}", text.rect);
+    assert!(
+        text.rect.width() <= 521.0,
+        "long messages wrap: {:?}",
+        text.rect
+    );
 }
 
 /// The buttons of the unsaved-changes dialog stand side by side and never on
@@ -477,17 +548,31 @@ fn unsaved_changes_buttons_stand_apart_in_one_row() {
             set_lang(lang);
             ui.open_demo();
             ui.app.doc.as_mut().unwrap().touch();
-            ui.app.pending_action = Some(if quitting { PendingAction::Quit } else { PendingAction::CloseDocument });
+            ui.app.pending_action = Some(if quitting {
+                PendingAction::Quit
+            } else {
+                PendingAction::CloseDocument
+            });
             ui.app.modal = Modal::UnsavedChanges;
             ui.settle();
-            let save = ui.hit(t(if quitting { "Save and Quit" } else { "Save and Continue" }));
+            let save = ui.hit(t(if quitting {
+                "Save and Quit"
+            } else {
+                "Save and Continue"
+            }));
             let discard = ui.hit(t("Discard"));
             let cancel = ui.hit(t("Cancel"));
             let rects = [save, discard, cancel];
             for (index, a) in rects.iter().enumerate() {
                 for b in &rects[index + 1..] {
-                    assert!(!a.intersects(b.shrink(0.5)), "{lang:?}: {a:?} overlaps {b:?}");
-                    assert!((a.center().y - b.center().y).abs() < 1.0, "{lang:?}: one row {a:?} {b:?}");
+                    assert!(
+                        !a.intersects(b.shrink(0.5)),
+                        "{lang:?}: {a:?} overlaps {b:?}"
+                    );
+                    assert!(
+                        (a.center().y - b.center().y).abs() < 1.0,
+                        "{lang:?}: one row {a:?} {b:?}"
+                    );
                 }
             }
             assert!(save.right() < discard.left() && discard.right() < cancel.left());
@@ -516,8 +601,11 @@ fn dialog_texts_never_lie_on_top_of_each_other() {
             ui.screen = screen;
             ui.open_demo();
             ui.settle();
-            let behind: Vec<(String, Rect)> =
-                ui.texts().into_iter().map(|text| (text.text, text.rect)).collect();
+            let behind: Vec<(String, Rect)> = ui
+                .texts()
+                .into_iter()
+                .map(|text| (text.text, text.rect))
+                .collect();
             ui.app.actions.push(action);
             ui.settle();
             let texts: Vec<PaintedText> = ui

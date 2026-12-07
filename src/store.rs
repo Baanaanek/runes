@@ -248,29 +248,49 @@ mod tests {
 
     #[test]
     fn relative_times_follow_the_local_calendar() {
-        let time = |text: &str| {
-            chrono::NaiveDateTime::parse_from_str(text, "%Y-%m-%d %H:%M").unwrap()
-        };
+        let time =
+            |text: &str| chrono::NaiveDateTime::parse_from_str(text, "%Y-%m-%d %H:%M").unwrap();
         let label = |then: &str, now: &str| relative_label(time(then), time(now));
         crate::i18n::set_lang(crate::i18n::Lang::En);
         assert_eq!(label("2026-05-04 10:00", "2026-05-04 10:01"), "Just now");
         assert_eq!(label("2026-05-04 10:00", "2026-05-04 09:00"), "Just now");
         assert_eq!(label("2026-05-04 23:50", "2026-05-05 00:20"), "30 min ago");
-        assert_eq!(label("2026-05-04 00:30", "2026-05-04 23:50"), "Today, 00:30");
-        assert_eq!(label("2026-05-04 00:30", "2026-05-05 23:50"), "Yesterday, 00:30");
+        assert_eq!(
+            label("2026-05-04 00:30", "2026-05-04 23:50"),
+            "Today, 00:30"
+        );
+        assert_eq!(
+            label("2026-05-04 00:30", "2026-05-05 23:50"),
+            "Yesterday, 00:30"
+        );
         // The day before the first of a month or year is still yesterday.
-        assert_eq!(label("2026-04-30 18:05", "2026-05-01 08:00"), "Yesterday, 18:05");
-        assert_eq!(label("2025-12-31 18:05", "2026-01-01 08:00"), "Yesterday, 18:05");
+        assert_eq!(
+            label("2026-04-30 18:05", "2026-05-01 08:00"),
+            "Yesterday, 18:05"
+        );
+        assert_eq!(
+            label("2025-12-31 18:05", "2026-01-01 08:00"),
+            "Yesterday, 18:05"
+        );
         assert_eq!(label("2026-04-01 18:05", "2026-05-02 08:00"), "2026-04-01");
         crate::i18n::set_lang(crate::i18n::Lang::De);
-        assert_eq!(label("2025-12-31 18:05", "2026-01-01 08:00"), "Gestern, 18:05");
+        assert_eq!(
+            label("2025-12-31 18:05", "2026-01-01 08:00"),
+            "Gestern, 18:05"
+        );
         assert_eq!(label("2025-12-30 18:05", "2026-01-01 08:00"), "30.12.2025");
         assert_eq!(relative_time(now_secs()), "Gerade eben");
         assert_eq!(relative_time(u64::MAX), "");
         crate::i18n::set_lang(crate::i18n::Lang::Nl);
-        assert_eq!(label("2025-12-31 18:05", "2026-01-01 08:00"), "Gisteren, 18:05");
+        assert_eq!(
+            label("2025-12-31 18:05", "2026-01-01 08:00"),
+            "Gisteren, 18:05"
+        );
         assert_eq!(label("2025-12-30 18:05", "2026-01-01 08:00"), "30-12-2025");
-        assert_eq!(label("2026-05-04 23:50", "2026-05-05 00:20"), "30 min. geleden");
+        assert_eq!(
+            label("2026-05-04 23:50", "2026-05-05 00:20"),
+            "30 min. geleden"
+        );
         crate::i18n::set_lang(crate::i18n::Lang::De);
     }
 
@@ -342,7 +362,10 @@ mod tests {
     #[test]
     fn preferences_roundtrip() {
         let mut prefs = Preferences::default();
-        assert!(!prefs.persist, "preferences built in code never write to the profile");
+        assert!(
+            !prefs.persist,
+            "preferences built in code never write to the profile"
+        );
         prefs.touch(Path::new("C:/tmp/Test.runes"), "Test");
         assert_eq!(prefs.recent.len(), 1);
         prefs.forget(Path::new("C:/tmp/Test.runes"));
@@ -351,8 +374,11 @@ mod tests {
 
     /// A fresh folder for one test, never the user's profile.
     fn scratch_dir(name: &str) -> PathBuf {
-        let dir = std::env::temp_dir()
-            .join(format!("runes-prefs-{}-{}-{name}", std::process::id(), now_secs()));
+        let dir = std::env::temp_dir().join(format!(
+            "runes-prefs-{}-{}-{name}",
+            std::process::id(),
+            now_secs()
+        ));
         let _ = std::fs::remove_dir_all(&dir);
         std::fs::create_dir_all(&dir).unwrap();
         dir
@@ -401,17 +427,35 @@ mod tests {
             first.clone()
         };
         prefs.touch(&again, "First");
-        let names: Vec<&str> = prefs.recent.iter().map(|entry| entry.name.as_str()).collect();
+        let names: Vec<&str> = prefs
+            .recent
+            .iter()
+            .map(|entry| entry.name.as_str())
+            .collect();
         assert_eq!(names, ["First", "Second"]);
 
         let restarted = Preferences::load_from(&dir);
-        let names: Vec<&str> = restarted.recent.iter().map(|entry| entry.name.as_str()).collect();
-        assert_eq!(names, ["First", "Second"], "recent documents survive a restart");
-        assert!(restarted.recent.iter().all(|entry| entry.path.is_absolute()));
+        let names: Vec<&str> = restarted
+            .recent
+            .iter()
+            .map(|entry| entry.name.as_str())
+            .collect();
+        assert_eq!(
+            names,
+            ["First", "Second"],
+            "recent documents survive a restart"
+        );
+        assert!(restarted
+            .recent
+            .iter()
+            .all(|entry| entry.path.is_absolute()));
 
         let mut prefs = restarted;
         for index in 0..20 {
-            prefs.touch(&dir.join(format!("Font {index}.runes")), &format!("Font {index}"));
+            prefs.touch(
+                &dir.join(format!("Font {index}.runes")),
+                &format!("Font {index}"),
+            );
         }
         assert_eq!(prefs.recent.len(), 12);
         assert_eq!(prefs.recent[0].name, "Font 19");
@@ -428,7 +472,10 @@ mod tests {
         assert_eq!(prefs.appearance, crate::theme::Appearance::System);
         prefs.appearance = crate::theme::Appearance::Dark;
         prefs.save();
-        assert_eq!(Preferences::load_from(&dir).appearance, crate::theme::Appearance::Dark);
+        assert_eq!(
+            Preferences::load_from(&dir).appearance,
+            crate::theme::Appearance::Dark
+        );
         let _ = std::fs::remove_dir_all(&dir);
     }
 }

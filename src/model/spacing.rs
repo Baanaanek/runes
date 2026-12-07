@@ -103,11 +103,7 @@ impl KerningPair {
         }
     }
 
-    pub fn group_pair(
-        left: impl Into<String>,
-        right: impl Into<String>,
-        value: f64,
-    ) -> Self {
+    pub fn group_pair(left: impl Into<String>, right: impl Into<String>, value: f64) -> Self {
         Self {
             left: left.into(),
             right: right.into(),
@@ -205,7 +201,8 @@ impl Font {
     /// glyphs, separators such as the space and glyphs without width are not
     /// letters next to each other, so none of them take it.
     pub fn takes_default_kerning(&self, name: &str) -> bool {
-        self.rune_by_name(name).is_some_and(Rune::takes_default_kerning)
+        self.rune_by_name(name)
+            .is_some_and(Rune::takes_default_kerning)
     }
 
     /// Updates, inserts or removes one entry. Returns `true` when the font
@@ -340,7 +337,10 @@ impl Font {
             let mut updates = Vec::new();
             unresolved = 0;
             for rune in &self.runes {
-                if MetricField::ALL.iter().all(|field| field.key(rune).is_empty()) {
+                if MetricField::ALL
+                    .iter()
+                    .all(|field| field.key(rune).is_empty())
+                {
                     continue;
                 }
                 for layer in &rune.layers {

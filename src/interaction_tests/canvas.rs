@@ -33,7 +33,10 @@ fn right_click_on_a_tool_opens_and_applies_its_alternatives() {
         bar.bottom()
     );
     let pen = hits::get("Stift (P)").unwrap();
-    assert!(menu.left() <= pen.right() && menu.right() >= pen.left(), "{menu:?} {pen:?}");
+    assert!(
+        menu.left() <= pen.right() && menu.right() >= pen.left(),
+        "{menu:?} {pen:?}"
+    );
     // Only tools of the same group: nothing that has its own button.
     let offered: Vec<String> = hits::keys()
         .into_iter()
@@ -42,7 +45,10 @@ fn right_click_on_a_tool_opens_and_applies_its_alternatives() {
     assert_eq!(offered.len(), 2, "{offered:?}");
     // The row shows the tool's own icon, like the toolbar does.
     ui.settle();
-    assert_eq!(ui.icons_before(Tool::Pencil.label()), [Tool::Pencil.icon().glyph()]);
+    assert_eq!(
+        ui.icons_before(Tool::Pencil.label()),
+        [Tool::Pencil.icon().glyph()]
+    );
     ui.click(&pencil);
     assert_eq!(
         ui.app.editor.tool,
@@ -62,7 +68,10 @@ fn right_click_on_a_tool_opens_and_applies_its_alternatives() {
         "the rectangle's secondary click offers the ellipse"
     );
     ui.settle();
-    assert_eq!(ui.icons_before(Tool::Ellipse.label()), [Tool::Ellipse.icon().glyph()]);
+    assert_eq!(
+        ui.icons_before(Tool::Ellipse.label()),
+        [Tool::Ellipse.icon().glyph()]
+    );
     ui.click(&ellipse);
     assert_eq!(ui.app.editor.tool, Tool::Ellipse);
     ui.settle();
@@ -72,7 +81,9 @@ fn right_click_on_a_tool_opens_and_applies_its_alternatives() {
     ui.secondary_click("Auswahl (V)");
     ui.settle();
     assert!(
-        !hits::keys().iter().any(|key| key.starts_with("tool.alternative.")),
+        !hits::keys()
+            .iter()
+            .any(|key| key.starts_with("tool.alternative.")),
         "the select tool has no alternatives"
     );
 }
@@ -85,7 +96,10 @@ fn the_pixel_tool_sets_and_clears_grid_squares() {
     ui.key(Key::X, Modifiers::default());
     assert_eq!(ui.app.editor.tool, Tool::Pixel);
     ui.settle();
-    assert!(hits::get("Pixel (X)").is_some(), "the pen group shows the pixel tool");
+    assert!(
+        hits::get("Pixel (X)").is_some(),
+        "the pen group shows the pixel tool"
+    );
     let size = ui.app.doc.as_ref().unwrap().font.grid.spacing;
     let (_, view) = ui.canvas_view();
     let at = |x: f64, y: f64| view.to_screen(P::new((x + 0.5) * size, (y + 0.5) * size));
@@ -114,7 +128,11 @@ fn the_pixel_tool_sets_and_clears_grid_squares() {
     }
     assert_eq!(ui.layer().shapes.len(), before + 6);
     let doc = ui.app.doc.as_ref().unwrap();
-    assert_eq!(doc.history().1, undo_before + 2, "each gesture is one undo step");
+    assert_eq!(
+        doc.history().1,
+        undo_before + 2,
+        "each gesture is one undo step"
+    );
 
     // Starting on a pixel clears instead.
     ui.pointer_moved(at(1.0, 2.0));
@@ -140,7 +158,10 @@ fn the_pixel_preview_toggles_and_offers_sizes() {
     ui.click("editor.pixel_preview");
     assert_eq!(ui.app.editor.pixel_preview, Some(16));
     ui.settle();
-    assert!(hits::get("editor.pixel_size").is_some(), "the size picker appears");
+    assert!(
+        hits::get("editor.pixel_size").is_some(),
+        "the size picker appears"
+    );
     ui.click("editor.pixel_preview");
     assert_eq!(ui.app.editor.pixel_preview, None);
 }
@@ -171,11 +192,7 @@ fn pencil_draws_a_live_preview_and_commits_on_release() {
         "the live stroke must not commit a path before release"
     );
 
-    ui.pointer_button(
-        start + Vec2::new(48.0, 18.0),
-        false,
-        Modifiers::default(),
-    );
+    ui.pointer_button(start + Vec2::new(48.0, 18.0), false, Modifiers::default());
     ui.frame();
     assert!(ui.app.editor.pencil.is_none());
     assert_eq!(
@@ -333,7 +350,10 @@ fn marquee_selects_all_nodes_inside_the_box() {
 
     let mut selected = ui.app.editor.current().unwrap().selection.clone();
     selected.sort_unstable();
-    assert_eq!(selected, every_node, "marquee must select every node, each once");
+    assert_eq!(
+        selected, every_node,
+        "marquee must select every node, each once"
+    );
 }
 
 #[test]
@@ -366,7 +386,10 @@ fn metric_handles_change_width_and_left_sidebearing() {
     let on_screen = view.to_screen(ui.node_pos(0, 0));
     ui.drag(left, Pos2::new(left.x - 40.0, left.y), Modifiers::default());
     let added = ui.layer().lsb - old_lsb;
-    assert!((added - 40.0 / view.scale as f64).abs() < 1.5, "added {added}");
+    assert!(
+        (added - 40.0 / view.scale as f64).abs() < 1.5,
+        "added {added}"
+    );
     assert!((ui.layer().width - old_width - added).abs() < 1e-9);
     let (_, view) = ui.canvas_view();
     assert!(view.to_screen(ui.node_pos(0, 0)).distance(on_screen) < 0.1);
@@ -404,7 +427,11 @@ fn every_pen_click_is_one_undo_step_and_escape_ends_the_contour() {
     ui.key(Key::Z, command());
     assert_eq!(path_of(&ui, 0), path, "one step back");
     ui.click_at(at(150.0, 300.0), Modifiers::default());
-    assert_eq!(path_of(&ui, 0).nodes.len(), 3, "the pen continues after undo");
+    assert_eq!(
+        path_of(&ui, 0).nodes.len(),
+        3,
+        "the pen continues after undo"
+    );
 
     ui.key(Key::Escape, Modifiers::default());
     ui.click_at(at(400.0, 300.0), Modifiers::default());
@@ -457,8 +484,15 @@ fn rotating_and_scaling_take_the_handles_along() {
     let to = view.to_screen(middle.add(P::new(4.0, 150.0)));
     ui.drag(from, to, shifted());
     let turned = path_of(&ui, 0);
-    let crate::model::Shape::Path { path } = &before.shapes[0] else { panic!() };
-    assert!(turned.nodes[0].hout.dist(path.nodes[0].hout.rotate(std::f64::consts::FRAC_PI_2)) < 1e-6);
+    let crate::model::Shape::Path { path } = &before.shapes[0] else {
+        panic!()
+    };
+    assert!(
+        turned.nodes[0]
+            .hout
+            .dist(path.nodes[0].hout.rotate(std::f64::consts::FRAC_PI_2))
+            < 1e-6
+    );
     let box_after = font(&ui).layer_bounds(ui.layer(), 0).unwrap();
     assert!((box_after.1.x - box_after.0.x - (max.y - min.y)).abs() < 1e-6);
     ui.key(Key::Z, command());
@@ -567,10 +601,17 @@ fn components_can_be_selected_moved_and_opened() {
     for _ in 0..40 {
         ui.frame();
     }
-    let grip = view.to_screen(P::new(nudged.x + 30.0, (min.y + max.y) * 0.5 + nudged.y - min.y));
+    let grip = view.to_screen(P::new(
+        nudged.x + 30.0,
+        (min.y + max.y) * 0.5 + nudged.y - min.y,
+    ));
     ui.click_at(grip, Modifiers::default());
     ui.click_at(grip, Modifiers::default());
-    assert_eq!(ui.app.active_rune_name(), "o", "a double click opens the base");
+    assert_eq!(
+        ui.app.active_rune_name(),
+        "o",
+        "a double click opens the base"
+    );
 }
 
 #[test]
@@ -585,7 +626,11 @@ fn arrow_keys_nudge_wherever_the_pointer_is_but_not_while_typing() {
     ui.key(Key::ArrowUp, shifted());
     assert_eq!(ui.node_pos(0, 0), start.add(P::new(1.0, 10.0)));
     ui.key(Key::Z, command());
-    assert_eq!(ui.node_pos(0, 0), start.add(P::new(1.0, 0.0)), "each press is a step");
+    assert_eq!(
+        ui.node_pos(0, 0),
+        start.add(P::new(1.0, 0.0)),
+        "each press is a step"
+    );
     ui.click("metric.width_key");
     ui.key(Key::ArrowRight, Modifiers::default());
     assert_eq!(ui.node_pos(0, 0), start.add(P::new(1.0, 0.0)));
@@ -599,10 +644,17 @@ fn the_hand_follows_the_pointer_for_the_whole_drag() {
     ui.key(Key::H, Modifiers::default());
     let (canvas, view) = ui.canvas_view();
     let grip = view.to_font(canvas.center());
-    ui.drag(canvas.center(), canvas.center() + Vec2::new(150.0, 90.0), Modifiers::default());
+    ui.drag(
+        canvas.center(),
+        canvas.center() + Vec2::new(150.0, 90.0),
+        Modifiers::default(),
+    );
     let (_, view) = ui.canvas_view();
     let now = view.to_screen(grip);
-    assert!(now.distance(canvas.center() + Vec2::new(150.0, 90.0)) < 1.0, "{now:?}");
+    assert!(
+        now.distance(canvas.center() + Vec2::new(150.0, 90.0)) < 1.0,
+        "{now:?}"
+    );
 }
 
 #[test]
@@ -773,10 +825,7 @@ fn vertical_metrics_drag_undo_redo_and_persist() {
         before
     );
     ui.key(Key::Z, command_shift());
-    assert_eq!(
-        ui.app.doc.as_ref().unwrap().font.masters[0].ascender,
-        after
-    );
+    assert_eq!(ui.app.doc.as_ref().unwrap().font.masters[0].ascender, after);
 
     let path = sample_path("vertical-metrics.runes");
     ui.app
@@ -839,7 +888,11 @@ fn a_duplicate_on_top_of_its_original_is_dragged_as_a_whole() {
     // The copy covers its original exactly; grabbing a node takes the copy.
     let (_, view) = ui.canvas_view();
     let start = view.to_screen(before[0]);
-    ui.drag(start, Pos2::new(start.x + 60.0, start.y), Modifiers::default());
+    ui.drag(
+        start,
+        Pos2::new(start.x + 60.0, start.y),
+        Modifiers::default(),
+    );
     assert_eq!(&ui.layer().shapes[..2], &original[..], "the original stays");
     let shift = ui.node_pos(2, 0).sub(before[0]);
     assert!(shift.x > 0.0 && shift.y == 0.0, "{shift:?}");
@@ -873,11 +926,17 @@ fn dragging_a_handle_changes_the_handles_of_all_selected_nodes_alike() {
 
     let after = path_of(&ui, 0);
     let grown = after.nodes[0].hout.len() / node.hout.len();
-    assert!((grown - 1.5).abs() < 0.05, "the dragged handle grew: {grown}");
+    assert!(
+        (grown - 1.5).abs() < 0.05,
+        "the dragged handle grew: {grown}"
+    );
     // On the far side of the O the incoming handle points the same way as
     // the dragged outgoing one, so that is the one that follows.
     let other = before.nodes[opposite].hin;
-    assert!(other.dot(node.hout) > 0.0, "parallel handles point the same way");
+    assert!(
+        other.dot(node.hout) > 0.0,
+        "parallel handles point the same way"
+    );
     let followed = after.nodes[opposite].hin;
     assert!(
         (followed.len() / other.len() - grown).abs() < 0.05,
@@ -904,7 +963,10 @@ fn ctrl_drag_scales_both_handles_of_every_selected_node() {
     let opposite = before.nodes.len() / 2;
     for index in [0, opposite] {
         let node = &before.nodes[index];
-        assert!(!node.hin.is_zero() && !node.hout.is_zero(), "node {index} has two handles");
+        assert!(
+            !node.hin.is_zero() && !node.hout.is_zero(),
+            "node {index} has two handles"
+        );
     }
     ui.app.editor.current_mut().unwrap().selection = vec![(0, 0), (0, opposite)];
     ui.frame();
@@ -917,13 +979,22 @@ fn ctrl_drag_scales_both_handles_of_every_selected_node() {
 
     let after = path_of(&ui, 0);
     let grown = after.nodes[0].hout.len() / node.hout.len();
-    assert!((grown - 1.5).abs() < 0.05, "the dragged handle grew: {grown}");
+    assert!(
+        (grown - 1.5).abs() < 0.05,
+        "the dragged handle grew: {grown}"
+    );
     for index in [0, opposite] {
         let (was, now) = (&before.nodes[index], &after.nodes[index]);
         for (side, old, new) in [("in", was.hin, now.hin), ("out", was.hout, now.hout)] {
             let factor = new.len() / old.len();
-            assert!((factor - grown).abs() < 0.05, "node {index} {side}: {factor} vs {grown}");
-            assert!(same_direction(new, old), "node {index} {side} keeps its direction");
+            assert!(
+                (factor - grown).abs() < 0.05,
+                "node {index} {side}: {factor} vs {grown}"
+            );
+            assert!(
+                same_direction(new, old),
+                "node {index} {side} keeps its direction"
+            );
         }
         assert_eq!(now.smooth, was.smooth, "the node type stays");
     }
@@ -981,7 +1052,10 @@ fn parallel_handles_of_selected_nodes_turn_the_same_way() {
         followed.dot(moved) / (followed.len() * moved.len()) > 0.9,
         "the follower's tip moves with the dragged one: {moved:?} vs {followed:?}"
     );
-    assert!(same_direction(now, after.nodes[0].hout), "the handles stay parallel");
+    assert!(
+        same_direction(now, after.nodes[0].hout),
+        "the handles stay parallel"
+    );
 }
 
 #[test]
@@ -1004,7 +1078,11 @@ fn the_corner_tool_rounds_the_corner_it_is_dragged_from() {
     ui.drag(screen, screen + Vec2::new(30.0, 0.0), Modifiers::default());
 
     let after = path_of(&ui, 0);
-    assert_eq!(after.nodes.len(), before.nodes.len() + 1, "one corner became two nodes");
+    assert_eq!(
+        after.nodes.len(),
+        before.nodes.len() + 1,
+        "one corner became two nodes"
+    );
     assert!(after.nodes[0].smooth && after.nodes[1].smooth);
     assert!(
         after.nodes.iter().all(|node| node.pos != corner),

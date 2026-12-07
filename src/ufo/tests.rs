@@ -40,7 +40,10 @@ fn round_trip(font: &Font) -> Font {
 }
 
 fn rune<'a>(font: &'a mut Font, name: &str) -> &'a mut Rune {
-    font.runes.iter_mut().find(|rune| rune.name == name).unwrap()
+    font.runes
+        .iter_mut()
+        .find(|rune| rune.name == name)
+        .unwrap()
 }
 
 fn same_outline(a: &crate::model::Layer, b: &crate::model::Layer) -> bool {
@@ -56,7 +59,9 @@ fn same_outline(a: &crate::model::Layer, b: &crate::model::Layer) -> bool {
     };
     let (a, b) = (points(a), points(b));
     a.len() == b.len()
-        && a.iter().zip(&b).all(|(a, b)| a.0.dist(b.0) < 1e-5 && a.1 == b.1)
+        && a.iter()
+            .zip(&b)
+            .all(|(a, b)| a.0.dist(b.0) < 1e-5 && a.1 == b.1)
 }
 
 #[test]
@@ -76,14 +81,25 @@ fn outlines_metrics_and_names_survive() {
     });
     let copy = round_trip(&font);
     assert_eq!(copy.family_name, font.export_settings.family(&font));
-    assert_eq!((copy.designer.as_str(), copy.version_minor), (font.designer.as_str(), 7));
+    assert_eq!(
+        (copy.designer.as_str(), copy.version_minor),
+        (font.designer.as_str(), 7)
+    );
     assert_eq!(copy.custom_parameters, font.custom_parameters);
     let (a, b) = (&copy.masters[0], &font.masters[0]);
-    assert_eq!((a.italic_angle, a.weight, a.x_height), (b.italic_angle, b.weight, b.x_height));
+    assert_eq!(
+        (a.italic_angle, a.weight, a.x_height),
+        (b.italic_angle, b.weight, b.x_height)
+    );
     assert_eq!(copy.runes.len(), font.runes.len());
     for (copy, rune) in copy.runes.iter().zip(font.runes.iter()) {
         assert_eq!((&copy.name, copy.unicode), (&rune.name, rune.unicode));
-        assert_eq!((copy.category, &copy.script), (rune.category, &rune.script), "{}", rune.name);
+        assert_eq!(
+            (copy.category, &copy.script),
+            (rune.category, &rune.script),
+            "{}",
+            rune.name
+        );
         let (copy, layer) = (copy.master_layer(0).unwrap(), rune.master_layer(0).unwrap());
         assert_eq!(copy.width, layer.width, "{}", rune.name);
         // Files keep six decimals.
@@ -121,20 +137,40 @@ fn details_of_a_rune_survive() {
     let copy = copy.rune_by_name("A").unwrap();
     assert_eq!(copy.extra_unicodes, a.extra_unicodes);
     assert_eq!(copy.alt_names, a.alt_names);
-    assert_eq!((copy.color, &copy.note, &copy.tags), (a.color, &a.note, &a.tags));
-    assert_eq!((&copy.lsb_key, &copy.production_name), (&a.lsb_key, &a.production_name));
+    assert_eq!(
+        (copy.color, &copy.note, &copy.tags),
+        (a.color, &a.note, &a.tags)
+    );
+    assert_eq!(
+        (&copy.lsb_key, &copy.production_name),
+        (&a.lsb_key, &a.production_name)
+    );
     assert_eq!((copy.export, copy.category), (false, Category::Symbol));
     let (copy, layer) = (copy.master_layer(0).unwrap(), a.master_layer(0).unwrap());
-    assert_eq!((&copy.anchors, &copy.guides), (&layer.anchors, &layer.guides));
+    assert_eq!(
+        (&copy.anchors, &copy.guides),
+        (&layer.anchors, &layer.guides)
+    );
 }
 
 #[test]
 fn names_that_only_differ_in_case_get_their_own_files() {
     let mut font = Font::new("Case");
-    for (name, width) in [("A", 100.0), ("a", 200.0), ("AE", 300.0), ("ae", 400.0), ("con", 500.0)] {
+    for (name, width) in [
+        ("A", 100.0),
+        ("a", 200.0),
+        ("AE", 300.0),
+        ("ae", 400.0),
+        ("con", 500.0),
+    ] {
         let id = font.take_id();
         font.add_rune(Rune::new(id, name, None));
-        font.runes.last_mut().unwrap().master_layer_mut(0).unwrap().width = width;
+        font.runes
+            .last_mut()
+            .unwrap()
+            .master_layer_mut(0)
+            .unwrap()
+            .width = width;
     }
     let copy = round_trip(&font);
     let widths = |font: &Font| -> Vec<(String, f64)> {
@@ -168,7 +204,10 @@ fn kerning_keeps_groups_and_fractions() {
     let folder = Folder::new();
     let target = export(&font, &folder.0.join("Kerning.ufo")).unwrap();
     let text = std::fs::read_to_string(target.join("kerning.plist")).unwrap();
-    assert!(text.contains("<real>-40.5</real>") && text.contains("<integer>-60</integer>"), "{text}");
+    assert!(
+        text.contains("<real>-40.5</real>") && text.contains("<integer>-60</integer>"),
+        "{text}"
+    );
     let copy = import(&target).unwrap();
     for pair in font.kerning.iter() {
         assert!(copy.kerning.contains(pair), "{pair:?}");
@@ -207,8 +246,16 @@ fn smart_components_keep_their_meaning_and_look_right_elsewhere() {
     let target = export(&font, &folder.0.join("Smart.ufo")).unwrap();
     let copy = import(&target).unwrap();
     assert_eq!(
-        copy.rune_by_name("colon").unwrap().master_layer(0).unwrap().shapes,
-        font.rune_by_name("colon").unwrap().master_layer(0).unwrap().shapes
+        copy.rune_by_name("colon")
+            .unwrap()
+            .master_layer(0)
+            .unwrap()
+            .shapes,
+        font.rune_by_name("colon")
+            .unwrap()
+            .master_layer(0)
+            .unwrap()
+            .shapes
     );
     // Without the private data the component is drawn without distortion.
     let file = target.join("glyphs").join("colon.glif");
@@ -237,9 +284,21 @@ fn masks_and_hidden_layers_are_resolved() {
     rune(&mut font, "A").layers.push(mask);
     rune(&mut font, "H").master_layer_mut(0).unwrap().visible = false;
     let copy = round_trip(&font);
-    let (low, high) = copy.rune_by_name("A").unwrap().master_layer(0).unwrap().bbox().unwrap();
+    let (low, high) = copy
+        .rune_by_name("A")
+        .unwrap()
+        .master_layer(0)
+        .unwrap()
+        .bbox()
+        .unwrap();
     assert!(low.x >= 99.9 && low.y >= 99.9 && high.x <= 300.1 && high.y <= 300.1);
-    assert!(copy.rune_by_name("H").unwrap().master_layer(0).unwrap().shapes.is_empty());
+    assert!(copy
+        .rune_by_name("H")
+        .unwrap()
+        .master_layer(0)
+        .unwrap()
+        .shapes
+        .is_empty());
 }
 
 #[test]
@@ -262,9 +321,16 @@ fn features_are_split_into_entries_and_generated_ones_left_out() {
     let folder = Folder::new();
     let target = export(&font, &folder.0.join("Features.ufo")).unwrap();
     let text = std::fs::read_to_string(target.join("features.fea")).unwrap();
-    assert!(text.contains("sub H I by H_I;"), "other programs need the rules: {text}");
+    assert!(
+        text.contains("sub H I by H_I;"),
+        "other programs need the rules: {text}"
+    );
     let copy = import(&target).unwrap();
-    let tags: Vec<&str> = copy.features.iter().map(|feature| feature.tag.as_str()).collect();
+    let tags: Vec<&str> = copy
+        .features
+        .iter()
+        .map(|feature| feature.tag.as_str())
+        .collect();
     assert_eq!(tags, ["calt", "smcp"]);
     assert!(copy.features[1].code.starts_with("@low"));
     assert_eq!(
@@ -285,7 +351,10 @@ fn generated_ligatures_reach_the_ufo_like_the_font() {
     }
     for code in [
         String::new(),
-        format!("sub H H by H_O;\n{}", crate::opentype::AUTOMATIC_CODE_MARKER),
+        format!(
+            "sub H H by H_O;\n{}",
+            crate::opentype::AUTOMATIC_CODE_MARKER
+        ),
     ] {
         font.features = vec![FontFeature {
             tag: "liga".to_string(),
@@ -313,8 +382,11 @@ fn families_become_a_designspace_and_come_back() {
     let axis = font.add_custom_axis();
     font.axes.custom[axis].tag = "SOFT".to_string();
     font.axes.custom[axis].name = "Softness".to_string();
-    (font.axes.custom[axis].min, font.axes.custom[axis].default, font.axes.custom[axis].max) =
-        (0.0, 0.0, 100.0);
+    (
+        font.axes.custom[axis].min,
+        font.axes.custom[axis].default,
+        font.axes.custom[axis].max,
+    ) = (0.0, 0.0, 100.0);
     font.masters[0].custom_axis_values = vec![0.0];
     let bold = font.duplicate_master(0).unwrap();
     font.masters[bold].name = "Bold".to_string();
@@ -329,19 +401,38 @@ fn families_become_a_designspace_and_come_back() {
     let folder = Folder::new();
     let file = export(&font, &folder.0).unwrap();
     assert!(file.extension().unwrap() == "designspace" && file.is_file());
-    assert!(export(&font, &folder.0).is_err(), "existing files are never replaced");
+    assert!(
+        export(&font, &folder.0).is_err(),
+        "existing files are never replaced"
+    );
     for path in [file.as_path(), folder.0.as_path()] {
         let copy = import(path).unwrap();
         let masters = |font: &Font| -> Vec<(String, f64, Vec<f64>)> {
             font.masters
                 .iter()
-                .map(|master| (master.name.clone(), master.weight, master.custom_axis_values.clone()))
+                .map(|master| {
+                    (
+                        master.name.clone(),
+                        master.weight,
+                        master.custom_axis_values.clone(),
+                    )
+                })
                 .collect()
         };
         assert_eq!(masters(&copy), masters(&font));
         assert_eq!(copy.axes.custom, font.axes.custom);
-        assert_eq!(copy.rune_by_name("A").unwrap().master_layer(1).unwrap().width, 777.0);
-        assert_eq!((copy.instances[0].weight, copy.instances[0].axes[0]), (600.0, 50.0));
+        assert_eq!(
+            copy.rune_by_name("A")
+                .unwrap()
+                .master_layer(1)
+                .unwrap()
+                .width,
+            777.0
+        );
+        assert_eq!(
+            (copy.instances[0].weight, copy.instances[0].axes[0]),
+            (600.0, 50.0)
+        );
         assert!(crate::opentype::build_variable_ttf(&copy).is_ok());
     }
 }
@@ -364,7 +455,10 @@ fn design_coordinates_are_translated() {
          </location></instance></instances></designspace>",
     );
     let font = import(&folder.0.join("F.designspace")).unwrap();
-    assert_eq!((font.masters[0].weight, font.masters[1].weight), (100.0, 900.0));
+    assert_eq!(
+        (font.masters[0].weight, font.masters[1].weight),
+        (100.0, 900.0)
+    );
     assert_eq!(font.instances[0].weight, 500.0);
 }
 
@@ -390,10 +484,24 @@ fn packages_of_other_programs_are_understood() {
          <point x='600' y='0' type='line'/><point x='300' y='700' type='line'/></contour></outline></glyph>",
     );
     let font = import(&folder.0).unwrap();
-    assert_eq!((font.family_name.as_str(), font.units_per_em), ("Alt & Neu", 2048.0));
+    assert_eq!(
+        (font.family_name.as_str(), font.units_per_em),
+        ("Alt & Neu", 2048.0)
+    );
     assert_eq!(font.rune_by_name("A").unwrap().left_group, "A");
-    assert_eq!((font.kerning[0].value, font.kerning[0].left_is_group), (-12.5, true));
-    assert_eq!(font.rune_by_name("A").unwrap().master_layer(0).unwrap().shapes.len(), 1);
+    assert_eq!(
+        (font.kerning[0].value, font.kerning[0].left_is_group),
+        (-12.5, true)
+    );
+    assert_eq!(
+        font.rune_by_name("A")
+            .unwrap()
+            .master_layer(0)
+            .unwrap()
+            .shapes
+            .len(),
+        1
+    );
 }
 
 #[test]
@@ -403,7 +511,10 @@ fn damaged_packages_are_reported_instead_of_losing_data() {
         ("kerning.plist", "<plist><dict>"),
         ("glyphs/contents.plist", "nichts"),
         ("glyphs/A_.glif", "<glyph name='A'>"),
-        ("metainfo.plist", "<plist><dict><key>formatVersion</key><integer>9</integer></dict></plist>"),
+        (
+            "metainfo.plist",
+            "<plist><dict><key>formatVersion</key><integer>9</integer></dict></plist>",
+        ),
     ] {
         let folder = Folder::new();
         export(&font, &folder.0).unwrap();
@@ -423,8 +534,14 @@ fn exports_go_into_a_package_inside_a_used_folder() {
     let target = export(&font, &folder.0).unwrap();
     assert!(target.starts_with(&folder.0) && target != folder.0);
     assert!(import(&target).is_ok());
-    assert!(export(&font, &folder.0).is_err(), "the package already exists");
-    assert_eq!(std::fs::read_to_string(folder.0.join("keep.txt")).unwrap(), "keep");
+    assert!(
+        export(&font, &folder.0).is_err(),
+        "the package already exists"
+    );
+    assert_eq!(
+        std::fs::read_to_string(folder.0.join("keep.txt")).unwrap(),
+        "keep"
+    );
 }
 
 /// A write that fails halfway leaves no partial package behind, so the next
@@ -534,13 +651,26 @@ fn random_kerning_survives_a_ufo() {
         font.kerning.clear();
         for rune in font.runes.iter_mut() {
             let group = |pick: usize| ["", "a", "b"][pick].to_string();
-            rune.left_group = if names.contains(&rune.name.as_str()) { group(random(3)) } else { String::new() };
-            rune.right_group = if names.contains(&rune.name.as_str()) { group(random(3)) } else { String::new() };
+            rune.left_group = if names.contains(&rune.name.as_str()) {
+                group(random(3))
+            } else {
+                String::new()
+            };
+            rune.right_group = if names.contains(&rune.name.as_str()) {
+                group(random(3))
+            } else {
+                String::new()
+            };
         }
         for _ in 0..random(10) {
             let (left_is_group, right_is_group) = (random(2) == 0, random(2) == 0);
             let side = |is_group: bool, pick: usize| {
-                if is_group { ["a", "b"][pick % 2] } else { names[pick % names.len()] }.to_string()
+                if is_group {
+                    ["a", "b"][pick % 2]
+                } else {
+                    names[pick % names.len()]
+                }
+                .to_string()
             };
             let entry = crate::model::KerningPair {
                 left: side(left_is_group, random(names.len())),
@@ -574,13 +704,28 @@ fn alignment_zones_travel_as_blue_values() {
     let mut font = build_demo_font();
     assert!(round_trip(&font).masters[0].alignment_zones.is_empty());
     let zones = vec![
-        crate::model::AlignmentZone { position: -220.0, size: -14.0 },
-        crate::model::AlignmentZone { position: 0.0, size: -12.0 },
-        crate::model::AlignmentZone { position: 520.0, size: 14.0 },
-        crate::model::AlignmentZone { position: 700.0, size: 16.0 },
+        crate::model::AlignmentZone {
+            position: -220.0,
+            size: -14.0,
+        },
+        crate::model::AlignmentZone {
+            position: 0.0,
+            size: -12.0,
+        },
+        crate::model::AlignmentZone {
+            position: 520.0,
+            size: 14.0,
+        },
+        crate::model::AlignmentZone {
+            position: 700.0,
+            size: 16.0,
+        },
     ];
     font.masters[0].alignment_zones = zones.clone();
-    assert_eq!(round_trip(&font).masters[0].alignment_zones.len(), zones.len());
+    assert_eq!(
+        round_trip(&font).masters[0].alignment_zones.len(),
+        zones.len()
+    );
     let mut back = round_trip(&font).masters[0].alignment_zones.clone();
     back.sort_by(|a, b| a.position.total_cmp(&b.position));
     assert_eq!(back, zones);

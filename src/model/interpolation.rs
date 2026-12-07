@@ -88,8 +88,7 @@ fn interpolate_layers(a: &Layer, b: &Layer, t: f64) -> Result<Layer, &'static st
     // Guides are construction aids; the intermediate master inherits the first
     // source's guides instead of trying to pair arbitrary guide lists.
     layer.guides = a.guides.clone();
-    if a.hints.len() == b.hints.len()
-        && a.hints.iter().zip(&b.hints).all(|(a, b)| a.axis == b.axis)
+    if a.hints.len() == b.hints.len() && a.hints.iter().zip(&b.hints).all(|(a, b)| a.axis == b.axis)
     {
         for (hint, other) in layer.hints.iter_mut().zip(&b.hints) {
             hint.position = mix(hint.position, other.position, t);
@@ -117,6 +116,14 @@ fn interpolate_path(a: &RPath, b: &RPath, t: f64) -> Result<RPath, &'static str>
             hin: mix_point(a_node.hin, b_node.hin, t),
             hout: mix_point(a_node.hout, b_node.hout, t),
             smooth: a_node.smooth && b_node.smooth,
+            // A lock or orientation that only one master has says nothing
+            // about the shape in between.
+            locked: a_node.locked && b_node.locked,
+            orientation: if a_node.orientation == b_node.orientation {
+                a_node.orientation
+            } else {
+                NodeOrientation::Left
+            },
         })
         .collect();
     Ok(RPath {
@@ -138,11 +145,7 @@ impl Font {
         t: f64,
         name: &str,
     ) -> Result<usize, String> {
-        if self.masters.len() < 2
-            || a >= self.masters.len()
-            || b >= self.masters.len()
-            || a == b
-        {
+        if self.masters.len() < 2 || a >= self.masters.len() || b >= self.masters.len() || a == b {
             return Err(crate::i18n::t("Choose two different masters.").to_string());
         }
         let t = t.clamp(0.0, 1.0);

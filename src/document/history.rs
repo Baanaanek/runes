@@ -167,7 +167,10 @@ impl Document {
     /// The font a running field edit started from.
     pub(crate) fn running_edit(&self, key: &str) -> Option<&Font> {
         let running = self.coalescing.as_deref() == Some(key);
-        self.undo.last().filter(|_| running).map(|entry| &entry.font)
+        self.undo
+            .last()
+            .filter(|_| running)
+            .map(|entry| &entry.font)
     }
 
     /// The running field edit is finished; the next one is its own step. A

@@ -59,11 +59,7 @@ impl HandbookGuide {
     }
 }
 
-const fn step(
-    section: &'static str,
-    title: &'static str,
-    body: &'static str,
-) -> HandbookStep {
+const fn step(section: &'static str, title: &'static str, body: &'static str) -> HandbookStep {
     HandbookStep {
         section,
         title,
@@ -116,7 +112,7 @@ const RUNES_HANDBOOK: &[HandbookStep] = &[
     step(
         "First steps",
         "The Edit View at a glance",
-        "Double-clicking a rune opens the Edit View. The top bar holds the back button, the rune name, the tool capsule, undo/redo, snapping and display toggles, and zoom. The canvas shows the glyph on a metric board. The left panel lists the rune's paths and layers with visibility switches. The right Inspector holds selection, components, metrics, path operations, filters, anchors, layers, contours, hints, colour and background controls. Tabs above the canvas switch between open runes without returning to the Font View; when they do not fit, the tab strip scrolls sideways. A right click on the canvas opens a context menu with the most common commands.",
+        "Double-clicking a rune opens the Edit View. The top bar holds the back button, the rune name, the tool capsule, undo/redo, snapping and display toggles, and zoom. The canvas shows the glyph on a metric board. The left panel lists the rune's paths and layers with visibility switches. The right Inspector holds selection, components, metrics, path operations, anchors, layers, contours, hints, colour and background controls. Tabs above the canvas switch between open runes without returning to the Font View; when they do not fit, the tab strip scrolls sideways. A right click on the canvas opens a context menu with the most common commands.",
     ),
     step(
         "First steps",
@@ -136,7 +132,7 @@ const RUNES_HANDBOOK: &[HandbookStep] = &[
     step(
         "First steps",
         "Jump through the history",
-        "Window → History lists every change since the document was opened, oldest first, with a name for each step such as Move, Draw Path or Filter: Offset. The current state is highlighted, and steps you have undone stay greyed out below it. Click any row to go straight back or forward to that state; it works exactly like pressing Undo or Redo that many times, and returning to the saved state clears the unsaved dot. A new edit after a jump discards the greyed steps.",
+        "Window → History lists every change since the document was opened, oldest first, with a name for each step such as Move, Draw Path or Filter: Offset Curve. The current state is highlighted, and steps you have undone stay greyed out below it. Click any row to go straight back or forward to that state; it works exactly like pressing Undo or Redo that many times, and returning to the saved state clears the unsaved dot. A new edit after a jump discards the greyed steps.",
     ),
     step(
         "First steps",
@@ -188,7 +184,7 @@ const RUNES_HANDBOOK: &[HandbookStep] = &[
     step(
         "Drawing",
         "Round corners on the canvas",
-        "The Round Corners tool (C) rounds a corner on the canvas: press on a corner node and drag away from it; the distance you drag is the radius, shown next to the pointer while you drag. If the node is selected, every selected corner is rounded with the same radius. Each corner becomes two smooth nodes joined by an arc, and the whole drag is one undo step. Smooth nodes and the end nodes of open paths stay as they are. The Round corners filter in the Inspector does the same with a typed radius, for many runes at once.",
+        "The Round Corners tool (C) rounds a corner on the canvas: press on a corner node and drag away from it; the distance you drag is the radius, shown next to the pointer while you drag. If the node is selected, every selected corner is rounded with the same radius. Each corner becomes two smooth nodes joined by an arc, and the whole drag is one undo step. Smooth nodes and the end nodes of open paths stay as they are. Filter → Round Corners… does the same with a typed radius, for many runes at once.",
     ),
     step(
         "Drawing",
@@ -275,7 +271,7 @@ const RUNES_HANDBOOK: &[HandbookStep] = &[
     step(
         "Paths and shapes",
         "Change outlines with filters",
-        "The Inspector's Filters section changes the outline itself and works node by node, so curves stay curves. Offset makes contours bolder, or lighter with a negative value; Round corners rounds the selected corners, or all of them; Simplify removes nodes while the outline may move by the given distance; Slant leans the drawing to the right around the baseline by the given angle; Stroke turns contours into strokes of the given width, with Flat, Square or Round stroke ends. Each filter works on the selected contours, or on every contour of the layer, and Apply makes it one undo step. The values stay while Runes runs, so the same filter can be applied to several runes.",
+        "The Filter menu changes the outline itself and keeps curves as curves. Offset Curve opens a dialog that changes the thickness of stems horizontally and vertically, optionally turns contours into strokes, and places a stroke between the left and right side of the path. Curves run parallel to the original, and Corners chooses whether the outside of a corner stays pointed, is rounded or is bevelled. Keep Compatible keeps one node for every node; without it Runes adds extremes, and nodes where a curve needs them to follow closely. Loops, overlaps and parts the offset eats up are removed, and where a narrow place closes the contour splits in two. Round Corners opens a dialog for the radius of the selected corners, or all of them; Simplify opens a dialog that removes nodes while the outline may move by the given distance; Slant opens a dialog that leans the drawing to the right around the baseline by the given angle; Stroke opens a dialog that turns contours into strokes of the given width, with Flat, Square or Round stroke ends. Each filter works on the selected contours, or on every contour of the layer, and Apply makes it one undo step. The values stay while Runes runs, so the same filter can be applied to several runes.",
     ),
     step(
         "Paths and shapes",
@@ -872,8 +868,13 @@ mod tests {
         let hits = search(&Query::parse("remove overlap"), &[HandbookGuide::Runes]);
         assert!(!hits.is_empty());
         for hit in &hits {
-            let text = format!("{} {} {}", hit.step().section, hit.step().title, hit.step().body)
-                .to_lowercase();
+            let text = format!(
+                "{} {} {}",
+                hit.step().section,
+                hit.step().title,
+                hit.step().body
+            )
+            .to_lowercase();
             assert!(text.contains("remove") && text.contains("overlap"));
         }
         let phrase = search(&Query::parse("\"overlap merges\""), &[HandbookGuide::Runes]);
@@ -901,9 +902,14 @@ mod tests {
         );
         assert!(both.iter().any(|hit| hit.guide == HandbookGuide::Lite));
         assert!(both.iter().any(|hit| hit.guide == HandbookGuide::Runes));
-        let first_runes = both.iter().position(|hit| hit.guide == HandbookGuide::Runes).unwrap();
+        let first_runes = both
+            .iter()
+            .position(|hit| hit.guide == HandbookGuide::Runes)
+            .unwrap();
         assert!(
-            both[..first_runes].iter().all(|hit| hit.guide == HandbookGuide::Lite),
+            both[..first_runes]
+                .iter()
+                .all(|hit| hit.guide == HandbookGuide::Lite),
             "the shown guide's results come first"
         );
     }
@@ -917,7 +923,10 @@ mod tests {
         assert!(text.contains("sigma"));
         assert!(text.chars().count() <= SNIPPET_LENGTH + 2);
         assert!(!text.contains("Alpha"));
-        assert!(!query.ranges(&text).is_empty(), "the hit can be marked in the snippet");
+        assert!(
+            !query.ranges(&text).is_empty(),
+            "the hit can be marked in the snippet"
+        );
         assert_eq!(snippet(&Query::parse("alpha"), "Alpha beta"), "Alpha beta");
     }
 }

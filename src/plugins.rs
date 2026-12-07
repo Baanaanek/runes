@@ -94,8 +94,8 @@ impl PluginsState {
 
 fn scan_plugins(dir: &Path) -> Result<Vec<PluginInfo>, String> {
     let mut scripts = Vec::new();
-    let entries = fs::read_dir(dir)
-        .map_err(|error| tr!("Could not read {}: {}", dir.display(), error))?;
+    let entries =
+        fs::read_dir(dir).map_err(|error| tr!("Could not read {}: {}", dir.display(), error))?;
     for entry in entries.flatten() {
         let path = entry.path();
         if path.extension().and_then(|ext| ext.to_str()) != Some("py") {
@@ -185,7 +185,10 @@ fn run_in(
         if started.elapsed() > limit {
             let _ = child.kill();
             let _ = child.wait();
-            return Err(tr!("The plug-in was stopped after {} seconds.", limit.as_secs()));
+            return Err(tr!(
+                "The plug-in was stopped after {} seconds.",
+                limit.as_secs()
+            ));
         }
         std::thread::sleep(Duration::from_millis(15));
     };
@@ -193,9 +196,11 @@ fn run_in(
         .trim()
         .to_string();
     if !status.success() {
-        return Err(format!("{}\n{log}", tr!("The plug-in failed ({}).", status))
-            .trim_end()
-            .to_string());
+        return Err(
+            format!("{}\n{log}", tr!("The plug-in failed ({}).", status))
+                .trim_end()
+                .to_string(),
+        );
     }
     if !output.is_file() {
         return Err(t("The plug-in did not write its output file.").to_string());

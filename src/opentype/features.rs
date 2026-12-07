@@ -84,7 +84,9 @@ impl<'a> Compiler<'a> {
     /// with its own `feature` blocks is used as it is.
     pub fn compile(&mut self, tag_text: &str, code: &str) -> Result<(), String> {
         let tokens = tokenize(code)?;
-        let has_blocks = tokens.windows(3).any(|w| w[0].text == "feature" && w[2].text == "{");
+        let has_blocks = tokens
+            .windows(3)
+            .any(|w| w[0].text == "feature" && w[2].text == "{");
         let mut reader = Reader { tokens, at: 0 };
         let result = if has_blocks {
             self.file(&mut reader)
@@ -95,7 +97,12 @@ impl<'a> Compiler<'a> {
             })
         };
         result.map_err(|message| {
-            tr!("Feature {}, line {}: {}", tag_text.trim(), reader.line(), message)
+            tr!(
+                "Feature {}, line {}: {}",
+                tag_text.trim(),
+                reader.line(),
+                message
+            )
         })
     }
 
@@ -143,7 +150,10 @@ impl<'a> Compiler<'a> {
                     reader.next()?;
                 }
                 word => {
-                    return Err(tr!("\"{}\" is not allowed outside of a feature block.", word));
+                    return Err(tr!(
+                        "\"{}\" is not allowed outside of a feature block.",
+                        word
+                    ));
                 }
             }
         }
@@ -276,7 +286,10 @@ impl<'a> Compiler<'a> {
         for side in [Side::Substitution, Side::Position] {
             let systems = &mut self.side(side).systems;
             let of = |key: ([u8; 4], [u8; 4])| -> Option<Vec<usize>> {
-                systems.get(&key).and_then(|features| features.get(&feature)).cloned()
+                systems
+                    .get(&key)
+                    .and_then(|features| features.get(&feature))
+                    .cloned()
             };
             let default = of((block.script, DEFAULT_LANGUAGE))
                 .or_else(|| of((DEFAULT_SCRIPT, DEFAULT_LANGUAGE)));
@@ -325,7 +338,8 @@ impl<'a> Compiler<'a> {
             block.in_lookup = false;
             block.open = None;
             (block.flag, block.marks) = flags;
-            self.named.insert(name, std::mem::replace(&mut block.created, outer));
+            self.named
+                .insert(name, std::mem::replace(&mut block.created, outer));
             return Ok(());
         }
         reader.expect(";")?;
@@ -394,7 +408,10 @@ impl<'a> Compiler<'a> {
 
     fn open_rules(&mut self, block: &Block) -> Option<&mut Rules> {
         let (side, index) = block.open?;
-        self.side(side).lookups.get_mut(index).map(|lookup| &mut lookup.rules)
+        self.side(side)
+            .lookups
+            .get_mut(index)
+            .map(|lookup| &mut lookup.rules)
     }
 
     /// The rules of the current lookup when they are of the same kind as
@@ -496,10 +513,11 @@ impl<'a> Compiler<'a> {
         block: &mut Block,
         enumerate: bool,
     ) -> Result<(), String> {
-        if matches!(reader.peek(), Some("cursive" | "base" | "mark" | "ligature")) {
-            return Err(
-                t("Anchors are positioned automatically. Remove this rule.").to_string()
-            );
+        if matches!(
+            reader.peek(),
+            Some("cursive" | "base" | "mark" | "ligature")
+        ) {
+            return Err(t("Anchors are positioned automatically. Remove this rule.").to_string());
         }
         let pattern = self.pattern(reader, &[";"])?;
         reader.expect(";")?;
@@ -519,9 +537,12 @@ impl<'a> Compiler<'a> {
         }
         match pattern.as_slice() {
             [slot] => {
-                let value = slot.value.ok_or_else(|| t("The rule has no value.").to_string())?;
+                let value = slot
+                    .value
+                    .ok_or_else(|| t("The rule has no value.").to_string())?;
                 let map = slot.glyphs.iter().map(|glyph| (*glyph, value)).collect();
-                let current = self.rules(block, Side::Position, Rules::Position(BTreeMap::new()))?;
+                let current =
+                    self.rules(block, Side::Position, Rules::Position(BTreeMap::new()))?;
                 merge(current, Rules::Position(map)).map_err(|glyph| self.twice(glyph))
             }
             [left, right] => {
@@ -556,12 +577,7 @@ impl<'a> Compiler<'a> {
         }
     }
 
-    fn ignore(
-        &mut self,
-        reader: &mut Reader,
-        block: &mut Block,
-        side: Side,
-    ) -> Result<(), String> {
+    fn ignore(&mut self, reader: &mut Reader, block: &mut Block, side: Side) -> Result<(), String> {
         loop {
             let pattern = self.pattern(reader, &[",", ";"])?;
             let (before, input, after) = split_context(pattern)?;
@@ -763,7 +779,11 @@ impl<'a> Compiler<'a> {
         if start.len() != end.len() || !start.is_ascii() || !end.is_ascii() {
             return Err(invalid());
         }
-        let from = start.bytes().zip(end.bytes()).position(|(a, b)| a != b).unwrap_or(0);
+        let from = start
+            .bytes()
+            .zip(end.bytes())
+            .position(|(a, b)| a != b)
+            .unwrap_or(0);
         let to = start.len()
             - start
                 .bytes()
@@ -776,19 +796,18 @@ impl<'a> Compiler<'a> {
         }
         let (head, tail) = (&start[..from], &start[to..]);
         let (a, b) = (&start[from..to], &end[from..to]);
-        let names: Vec<String> = if let (Ok(a_number), Ok(b_number)) =
-            (a.parse::<u32>(), b.parse::<u32>())
-        {
-            (a_number..=b_number)
-                .map(|number| format!("{head}{number:0width$}{tail}", width = a.len()))
-                .collect()
-        } else if a.len() == 1 && a.as_bytes()[0] <= b.as_bytes()[0] {
-            (a.as_bytes()[0]..=b.as_bytes()[0])
-                .map(|letter| format!("{head}{}{tail}", letter as char))
-                .collect()
-        } else {
-            return Err(invalid());
-        };
+        let names: Vec<String> =
+            if let (Ok(a_number), Ok(b_number)) = (a.parse::<u32>(), b.parse::<u32>()) {
+                (a_number..=b_number)
+                    .map(|number| format!("{head}{number:0width$}{tail}", width = a.len()))
+                    .collect()
+            } else if a.len() == 1 && a.as_bytes()[0] <= b.as_bytes()[0] {
+                (a.as_bytes()[0]..=b.as_bytes()[0])
+                    .map(|letter| format!("{head}{}{tail}", letter as char))
+                    .collect()
+            } else {
+                return Err(invalid());
+            };
         if names.is_empty() {
             return Err(invalid());
         }
@@ -836,7 +855,10 @@ fn simple_rules(input: &[Vec<u16>], target: &[Vec<u16>], from: bool) -> Result<R
     if from {
         return match (input, target) {
             ([glyphs], [choices]) => Ok(Rules::Alternate(
-                glyphs.iter().map(|glyph| (*glyph, choices.clone())).collect(),
+                glyphs
+                    .iter()
+                    .map(|glyph| (*glyph, choices.clone()))
+                    .collect(),
             )),
             _ => Err(t("\"from\" needs one glyph and one class.").to_string()),
         };
@@ -851,7 +873,10 @@ fn simple_rules(input: &[Vec<u16>], target: &[Vec<u16>], from: bool) -> Result<R
                 ));
             }
             let pairs = glyphs.iter().enumerate().map(|(index, glyph)| {
-                (*glyph, replacement.get(index).copied().unwrap_or(replacement[0]))
+                (
+                    *glyph,
+                    replacement.get(index).copied().unwrap_or(replacement[0]),
+                )
             });
             Ok(Rules::Single(unique(pairs)?))
         }
@@ -870,7 +895,9 @@ fn simple_rules(input: &[Vec<u16>], target: &[Vec<u16>], from: bool) -> Result<R
                         }
                     })
                     .collect::<Option<Vec<u16>>>()
-                    .ok_or_else(|| t("The classes of the rule have different sizes.").to_string())?;
+                    .ok_or_else(|| {
+                        t("The classes of the rule have different sizes.").to_string()
+                    })?;
                 map.insert(*glyph, sequence);
             }
             Ok(Rules::Multiple(map))
@@ -893,7 +920,10 @@ fn simple_rules(input: &[Vec<u16>], target: &[Vec<u16>], from: bool) -> Result<R
                 }
             }
             Ok(Rules::Ligature(
-                sequences.into_iter().map(|glyphs| (glyphs, ligature[0])).collect(),
+                sequences
+                    .into_iter()
+                    .map(|glyphs| (glyphs, ligature[0]))
+                    .collect(),
             ))
         }
         _ => Err(t("Several glyphs can only be replaced by one glyph.").to_string()),
@@ -1088,8 +1118,11 @@ mod tests {
     ];
 
     fn compile(code: &str) -> Result<(Layout, Layout), String> {
-        let glyphs: BTreeMap<&str, u16> =
-            NAMES.iter().enumerate().map(|(index, name)| (*name, index as u16)).collect();
+        let glyphs: BTreeMap<&str, u16> = NAMES
+            .iter()
+            .enumerate()
+            .map(|(index, name)| (*name, index as u16))
+            .collect();
         let mut compiler = Compiler::new(&glyphs);
         compiler.compile("test", code)?;
         Ok((compiler.substitutions, compiler.positions))
@@ -1116,7 +1149,10 @@ mod tests {
         let rules = lookups("sub f f i by f_f_i; sub f i by f_i; sub a by a.sc; sub b by b.sc;");
         assert_eq!(rules.len(), 2);
         let (layout, _) = compile("sub a by b; sub b by c c; sub a from [a.sc a.ss01];").unwrap();
-        assert_eq!(layout.systems[&(DEFAULT_SCRIPT, DEFAULT_LANGUAGE)][b"test"], [0, 1, 2]);
+        assert_eq!(
+            layout.systems[&(DEFAULT_SCRIPT, DEFAULT_LANGUAGE)][b"test"],
+            [0, 1, 2]
+        );
     }
 
     #[test]
@@ -1125,15 +1161,26 @@ mod tests {
             compile("ignore sub b a'; sub a' c by a.sc; sub b' i by b.sc; sub a' i by a.ss01;")
                 .unwrap();
         assert_eq!(layout.lookups.len(), 3);
-        assert_eq!(layout.systems[&(DEFAULT_SCRIPT, DEFAULT_LANGUAGE)][b"test"], [0]);
+        assert_eq!(
+            layout.systems[&(DEFAULT_SCRIPT, DEFAULT_LANGUAGE)][b"test"],
+            [0]
+        );
         let Rules::Context(rules) = &layout.lookups[0].rules else {
             panic!("contextual lookup expected");
         };
         assert_eq!(rules.len(), 4);
         assert!(rules[0].actions.is_empty(), "ignored");
         assert_eq!(rules[1].actions, [(0, 1)]);
-        assert_eq!(rules[2].actions, [(0, 1)], "compatible replacements share a lookup");
-        assert_eq!(rules[3].actions, [(0, 2)], "a second result for the same glyph does not");
+        assert_eq!(
+            rules[2].actions,
+            [(0, 1)],
+            "compatible replacements share a lookup"
+        );
+        assert_eq!(
+            rules[3].actions,
+            [(0, 2)],
+            "a second result for the same glyph does not"
+        );
     }
 
     #[test]
@@ -1155,14 +1202,18 @@ mod tests {
             "sub a by b; script latn; language DEU; sub b by c; language NLD exclude_dflt; sub c by a;",
         )
         .unwrap();
-        assert_eq!(layout.systems[&(DEFAULT_SCRIPT, DEFAULT_LANGUAGE)][b"test"], [0]);
+        assert_eq!(
+            layout.systems[&(DEFAULT_SCRIPT, DEFAULT_LANGUAGE)][b"test"],
+            [0]
+        );
         assert_eq!(layout.systems[&(*b"latn", *b"DEU ")][b"test"], [0, 1]);
         assert_eq!(layout.systems[&(*b"latn", *b"NLD ")][b"test"], [2]);
     }
 
     #[test]
     fn pairs_keep_glyph_exceptions_in_front_of_classes() {
-        let rules = lookups("pos a b -10; pos [a b] [c i] -20; pos [a b] f 30; enum pos [f i] c 5;");
+        let rules =
+            lookups("pos a b -10; pos [a b] [c i] -20; pos [a b] f 30; enum pos [f i] c 5;");
         let [Rules::Pair { glyphs, classes }] = rules.as_slice() else {
             panic!("one lookup expected: {rules:?}");
         };

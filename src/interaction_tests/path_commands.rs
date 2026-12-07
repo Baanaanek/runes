@@ -8,10 +8,12 @@ fn filters_apply_to_the_selection_with_one_undo_step() {
     ui.open_demo();
     ui.open_edit("o");
     let original = ui.layer().clone();
-    let (min, _) = drawn_box(&ui);
-    ui.click("filter.offset");
-    assert!((min.x - drawn_box(&ui).0.x - 10.0).abs() <= 1.0);
-    assert!(ui.layer().shapes[1].bbox().unwrap().0.x > original.shapes[1].bbox().unwrap().0.x);
+    ui.click("menu.filter");
+    ui.click("menu.filter.stroke");
+    assert!(matches!(ui.app.modal, Modal::Stroke(_)));
+    ui.click("stroke.apply");
+    assert!(matches!(ui.app.modal, Modal::None));
+    assert_ne!(*ui.layer(), original, "stroke changes the outline");
     ui.key(Key::Z, command());
     assert_eq!(*ui.layer(), original);
 
@@ -23,9 +25,72 @@ fn filters_apply_to_the_selection_with_one_undo_step() {
     let corners: usize = corners.sum();
     ui.app.editor.select(vec![(0, 0)]);
     ui.frame();
-    ui.click("filter.round");
+    ui.click("menu.filter");
+    ui.click("menu.filter.round_corners");
+    assert!(matches!(ui.app.modal, Modal::RoundCorners(_)));
+    ui.click("round_corners.apply");
     let nodes = ui.layer().full_selection().len();
     assert_eq!(nodes, corners + 1, "one corner became two nodes");
+}
+
+#[test]
+fn offset_curve_dialog_applies_as_one_undo_step() {
+    let mut ui = Ui::new();
+    ui.open_demo();
+    ui.open_edit("o");
+    let original = ui.layer().clone();
+    let paths = original
+        .shapes
+        .iter()
+        .filter(|shape| matches!(shape, crate::model::Shape::Path { .. }))
+        .count();
+
+    ui.click("menu.filter");
+    ui.click("menu.filter.offset_curve");
+    assert!(matches!(ui.app.modal, Modal::OffsetCurve(_)));
+    ui.click("offset_curve.make_stroke");
+    ui.click("offset_curve.apply");
+    assert!(matches!(ui.app.modal, Modal::None));
+
+    let after = ui
+        .layer()
+        .shapes
+        .iter()
+        .filter(|shape| matches!(shape, crate::model::Shape::Path { .. }))
+        .count();
+    assert_eq!(after, paths * 2, "every contour became a stroke ring");
+
+    ui.key(Key::Z, command());
+    assert_eq!(*ui.layer(), original);
+}
+
+#[test]
+fn every_filter_opens_its_dialog_from_the_filter_menu() {
+    let mut ui = Ui::new();
+    ui.open_demo();
+    ui.open_edit("A");
+
+    for (row, kind) in [
+        ("menu.filter.offset_curve", "Offset Curve"),
+        ("menu.filter.round_corners", "Round Corners"),
+        ("menu.filter.simplify", "Simplify"),
+        ("menu.filter.slant", "Slant"),
+        ("menu.filter.stroke", "Stroke"),
+    ] {
+        ui.click("menu.filter");
+        ui.click(row);
+        let opened = match &ui.app.modal {
+            Modal::OffsetCurve(_) => "Offset Curve",
+            Modal::RoundCorners(_) => "Round Corners",
+            Modal::Simplify(_) => "Simplify",
+            Modal::Slant(_) => "Slant",
+            Modal::Stroke(_) => "Stroke",
+            _ => "",
+        };
+        assert_eq!(opened, kind, "{row} opens its dialog");
+        ui.key(Key::Escape, Modifiers::default());
+        assert!(matches!(ui.app.modal, Modal::None), "{row} cancels");
+    }
 }
 
 #[test]
@@ -46,19 +111,27 @@ fn findings_lead_to_the_contour_and_can_be_fixed() {
         if let crate::model::Shape::Path { path } = &mut rune.layers[0].shapes[0] {
             path.reverse_direction();
         }
-        rune.layers[0].shapes.push(crate::model::Shape::Path { path: open });
+        rune.layers[0]
+            .shapes
+            .push(crate::model::Shape::Path { path: open });
     }
     ui.app.actions.push(Action::CheckFont);
     ui.frame();
     ui.frame();
     ui.click("check.OpenContour");
     ui.click("check.OpenContour.0");
-    assert_eq!((ui.app.mode, ui.app.active_rune_name()), (Mode::Edit, "H".to_string()));
+    assert_eq!(
+        (ui.app.mode, ui.app.active_rune_name()),
+        (Mode::Edit, "H".to_string())
+    );
     let last = ui.layer().shapes.len() - 1;
     assert_eq!(selection(&ui), [(last, 0), (last, 1), (last, 2)]);
 
     ui.click("check.fix.Direction");
-    assert!(hits::get("check.Direction").is_none(), "the list is up to date");
+    assert!(
+        hits::get("check.Direction").is_none(),
+        "the list is up to date"
+    );
     ui.key(Key::Z, command());
     ui.frame();
     assert!(hits::get("check.Direction").is_some());
@@ -94,7 +167,10 @@ fn assert_undo_redo_and_reload<T: PartialEq + std::fmt::Debug>(
     ui.key(Key::Z, command());
     assert_eq!(observe(ui), before, "one undo restores the state before");
     if clean_before {
-        assert!(!ui.app.doc.as_ref().unwrap().dirty, "undo returns to the saved state");
+        assert!(
+            !ui.app.doc.as_ref().unwrap().dirty,
+            "undo returns to the saved state"
+        );
     }
     ui.key(Key::Z, command_shift());
     assert_eq!(observe(ui), after, "redo brings the result back");
@@ -164,13 +240,24 @@ fn force_extremes_splits_short_segments_via_alt_click() {
     assert_eq!(first_path_nodes(&ui).len(), 2);
     ui.click("menu.path");
     ui.click("path.add_extremes");
-    assert_eq!(shapes(&ui), before, "regular Add Extremes skips short segments");
+    assert_eq!(
+        shapes(&ui),
+        before,
+        "regular Add Extremes skips short segments"
+    );
     assert!(!ui.app.doc.as_ref().unwrap().dirty);
 
     ui.click("menu.path");
     ui.click_mod("path.add_extremes", Modifiers::ALT);
     assert_eq!(first_path_nodes(&ui).len(), 3, "Alt-click forces the split");
-    assert_undo_redo_and_reload(&mut ui, "force-extremes.runes", "tiny", shapes, before, true);
+    assert_undo_redo_and_reload(
+        &mut ui,
+        "force-extremes.runes",
+        "tiny",
+        shapes,
+        before,
+        true,
+    );
 }
 
 #[test]
@@ -190,11 +277,27 @@ fn make_node_first_from_path_menu_is_undoable_and_survives_reload() {
     ui.click("path.make_node_first");
 
     let order: Vec<P> = first_path_nodes(&ui).iter().map(|n| n.pos).collect();
-    assert_eq!(order[0], before[3], "the clicked node becomes the start node");
-    assert_eq!(&order[..before.len() - 3], &before[3..], "the contour is only rotated");
+    assert_eq!(
+        order[0], before[3],
+        "the clicked node becomes the start node"
+    );
+    assert_eq!(
+        &order[..before.len() - 3],
+        &before[3..],
+        "the contour is only rotated"
+    );
     assert_eq!(&order[before.len() - 3..], &before[..3]);
-    assert_eq!(ui.app.editor.current().unwrap().selection, vec![(0, 0)], "the selection follows the node");
-    let positions = |ui: &Ui| first_path_nodes(ui).iter().map(|n| n.pos).collect::<Vec<P>>();
+    assert_eq!(
+        ui.app.editor.current().unwrap().selection,
+        vec![(0, 0)],
+        "the selection follows the node"
+    );
+    let positions = |ui: &Ui| {
+        first_path_nodes(ui)
+            .iter()
+            .map(|n| n.pos)
+            .collect::<Vec<P>>()
+    };
     assert_undo_redo_and_reload(&mut ui, "make-first.runes", "n", positions, before, true);
     assert!(matches!(&ui.layer().shapes[0], crate::model::Shape::Path { path } if path.closed));
 }
@@ -206,7 +309,10 @@ fn decompose_components_from_path_menu_is_undoable_and_survives_reload() {
     ui.open_edit("colon");
     let before = shapes(&ui);
     assert_eq!(
-        before.iter().filter(|s| matches!(s, crate::model::Shape::Component { .. })).count(),
+        before
+            .iter()
+            .filter(|s| matches!(s, crate::model::Shape::Component { .. }))
+            .count(),
         2
     );
 
@@ -239,9 +345,9 @@ fn create_component_from_selection_is_undoable_and_survives_reload() {
     assert_eq!(ui.app.editor.current().unwrap().selection, vec![(0, 3)]);
     // The drawing of n and the rune the component points to, if any.
     let observe = |ui: &Ui| {
-        let base = font(ui).rune_by_name("n.part").map(|rune| {
-            (rune.export, rune.master_layer(0).unwrap().shapes.clone())
-        });
+        let base = font(ui)
+            .rune_by_name("n.part")
+            .map(|rune| (rune.export, rune.master_layer(0).unwrap().shapes.clone()));
         (shapes(ui), base)
     };
     let before = observe(&ui);
@@ -264,7 +370,14 @@ fn create_component_from_selection_is_undoable_and_survives_reload() {
         matches!(&base_shapes[..], [crate::model::Shape::Path { path }] if path.nodes == nodes),
         "the base rune owns the path"
     );
-    assert_undo_redo_and_reload(&mut ui, "create-component.runes", "n", observe, before, true);
+    assert_undo_redo_and_reload(
+        &mut ui,
+        "create-component.runes",
+        "n",
+        observe,
+        before,
+        true,
+    );
 }
 
 /// Adds a rectangle that overlaps the first contour of A and returns the
@@ -272,11 +385,14 @@ fn create_component_from_selection_is_undoable_and_survives_reload() {
 fn with_overlapping_rectangle(ui: &mut Ui) -> Vec<(usize, usize)> {
     let added = ui.layer().shapes.len();
     let tab = ui.app.editor.current().unwrap().clone();
-    ui.app
-        .doc
-        .as_mut()
-        .unwrap()
-        .add_rectangle(tab.rune_id, tab.layer_id, 250.0, 100.0, 300.0, 300.0);
+    ui.app.doc.as_mut().unwrap().add_rectangle(
+        tab.rune_id,
+        tab.layer_id,
+        250.0,
+        100.0,
+        300.0,
+        300.0,
+    );
     vec![(0, 0), (added, 0)]
 }
 
@@ -304,7 +420,10 @@ fn the_result_stays_selected(ui: &mut Ui, _: &crate::model::Layer) {
 }
 
 fn overlap_is_merged(ui: &mut Ui, before: &crate::model::Layer) {
-    assert!(ui.layer().shapes.len() < before.shapes.len(), "the overlapping contours became one");
+    assert!(
+        ui.layer().shapes.len() < before.shapes.len(),
+        "the overlapping contours became one"
+    );
     the_result_stays_selected(ui, before);
 }
 
@@ -312,20 +431,30 @@ fn curve_is_fitted(ui: &mut Ui, before: &crate::model::Layer) {
     let (path, old) = (first_path(ui.layer()), first_path(before));
     assert!(!path.nodes[0].hout.is_zero(), "the start handle was fitted");
     assert!(!path.nodes[1].hin.is_zero(), "the end handle was fitted");
-    let positions = |path: &crate::model::RPath| path.nodes.iter().map(|n| n.pos).collect::<Vec<_>>();
+    let positions =
+        |path: &crate::model::RPath| path.nodes.iter().map(|n| n.pos).collect::<Vec<_>>();
     assert_eq!(positions(path), positions(old), "on-curve points stay put");
     assert!(path.closed);
-    assert!(ui.app.fit_curve_ready(), "an already smooth selection can be refitted");
+    assert!(
+        ui.app.fit_curve_ready(),
+        "an already smooth selection can be refitted"
+    );
 }
 
 fn direction_is_reversed(ui: &mut Ui, before: &crate::model::Layer) {
     let (path, old) = (first_path(ui.layer()), first_path(before));
     let last = old.nodes.len() - 1;
-    assert_eq!((path.nodes.len(), path.closed), (old.nodes.len(), old.closed));
+    assert_eq!(
+        (path.nodes.len(), path.closed),
+        (old.nodes.len(), old.closed)
+    );
     assert_eq!(path.nodes[0].pos, old.nodes[0].pos);
     assert_eq!(path.nodes[1].pos, old.nodes[last].pos);
     assert_eq!(path.nodes[last].pos, old.nodes[1].pos);
-    assert!(path.signed_area() * old.signed_area() < 0.0, "the contour now runs the other way");
+    assert!(
+        path.signed_area() * old.signed_area() < 0.0,
+        "the contour now runs the other way"
+    );
     assert_eq!(
         ui.app.editor.current().unwrap().selection,
         vec![(0, 0), (0, last)],
@@ -412,7 +541,11 @@ fn path_commands_are_one_undo_step_that_restores_the_selection() {
         let font_after = font(&ui).clone();
 
         ui.key(Key::Z, command());
-        assert_eq!(font(&ui), &font_before, "{name}: one undo restores the drawing");
+        assert_eq!(
+            font(&ui),
+            &font_before,
+            "{name}: one undo restores the drawing"
+        );
         assert_eq!(
             ui.app.editor.current().unwrap().selection,
             selection,
@@ -426,12 +559,19 @@ fn path_commands_are_one_undo_step_that_restores_the_selection() {
         for too_little in command_under_test.too_little {
             ui.app.editor.current_mut().unwrap().selection = too_little.to_vec();
             ui.frame();
-            assert!(!(command_under_test.ready)(&ui.app), "{name} needs more than {too_little:?}");
+            assert!(
+                !(command_under_test.ready)(&ui.app),
+                "{name} needs more than {too_little:?}"
+            );
             for hit in command_under_test.clicks {
                 ui.click(hit);
             }
             ui.close_menu();
-            assert_eq!(font(&ui), &font_before, "{name}: a disabled command changes nothing");
+            assert_eq!(
+                font(&ui),
+                &font_before,
+                "{name}: a disabled command changes nothing"
+            );
         }
     }
 }
@@ -455,8 +595,14 @@ fn booleans_apply_the_frontmost_path_and_results_stay_draggable() {
             .unwrap()
             .boolean_operands(rune, layer, &[selection[0].0, selection[1].0])
             .unwrap();
-        assert_eq!(operand.0, rectangle, "the path drawn last acts, whatever the order");
-        assert_eq!(base.iter().map(|(index, _)| *index).collect::<Vec<_>>(), vec![0]);
+        assert_eq!(
+            operand.0, rectangle,
+            "the path drawn last acts, whatever the order"
+        );
+        assert_eq!(
+            base.iter().map(|(index, _)| *index).collect::<Vec<_>>(),
+            vec![0]
+        );
     }
 
     ui.app.editor.current_mut().unwrap().selection = both;
@@ -467,7 +613,11 @@ fn booleans_apply_the_frontmost_path_and_results_stay_draggable() {
     let (_, view) = ui.canvas_view();
     let from = view.to_screen(before);
     ui.drag(from, from + Vec2::new(12.0, -8.0), Modifiers::default());
-    assert_ne!(ui.node_pos(shape, node), before, "a result node can be dragged");
+    assert_ne!(
+        ui.node_pos(shape, node),
+        before,
+        "a result node can be dragged"
+    );
 }
 
 #[test]
@@ -479,10 +629,18 @@ fn subtract_cuts_only_where_the_frontmost_path_overlaps() {
     let doc = ui.app.doc.as_mut().unwrap();
     // A separate contour beside the outline, like the dot of an i.
     let dot = doc
-        .add_path(tab.rune_id, tab.layer_id, crate::model::RPath::rectangle(700.0, 600.0, 80.0, 80.0))
+        .add_path(
+            tab.rune_id,
+            tab.layer_id,
+            crate::model::RPath::rectangle(700.0, 600.0, 80.0, 80.0),
+        )
         .unwrap();
     let cutter = doc
-        .add_path(tab.rune_id, tab.layer_id, crate::model::RPath::rectangle(250.0, 100.0, 300.0, 300.0))
+        .add_path(
+            tab.rune_id,
+            tab.layer_id,
+            crate::model::RPath::rectangle(250.0, 100.0, 300.0, 300.0),
+        )
         .unwrap();
     let dot_path = ui.layer().shapes[dot].clone();
     let shapes_before = ui.layer().shapes.len();
@@ -500,7 +658,9 @@ fn subtract_cuts_only_where_the_frontmost_path_overlaps() {
         "the cutter is consumed and nothing else is added beyond the cut outline"
     );
     let result = &ui.app.editor.current().unwrap().selection;
-    assert!(result.iter().all(|(shape, _)| layer.shapes[*shape] != dot_path));
+    assert!(result
+        .iter()
+        .all(|(shape, _)| layer.shapes[*shape] != dot_path));
 }
 
 #[test]
@@ -541,7 +701,11 @@ fn resting_on_a_boolean_button_previews_without_changing_the_outline() {
     ui.pointer_moved(away);
     ui.frame();
     ui.frame();
-    assert_eq!(ui.app.editor.boolean_preview(&ui.ctx), None, "the preview leaves with the pointer");
+    assert_eq!(
+        ui.app.editor.boolean_preview(&ui.ctx),
+        None,
+        "the preview leaves with the pointer"
+    );
     assert!(!previewed(&ui));
 }
 
@@ -556,7 +720,11 @@ fn a_boolean_without_overlap_changes_nothing_and_says_why() {
         .doc
         .as_mut()
         .unwrap()
-        .add_path(tab.rune_id, tab.layer_id, crate::model::RPath::rectangle(2000.0, 0.0, 50.0, 50.0))
+        .add_path(
+            tab.rune_id,
+            tab.layer_id,
+            crate::model::RPath::rectangle(2000.0, 0.0, 50.0, 50.0),
+        )
         .unwrap();
     let before = ui.layer().clone();
     ui.app.editor.current_mut().unwrap().selection = vec![(0, 0), (away, 0)];

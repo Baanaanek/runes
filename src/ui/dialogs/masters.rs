@@ -276,7 +276,11 @@ fn alignment_zones(ui: &mut Ui, font: &mut Font, index: usize) {
             for (number, zone) in master.alignment_zones.iter_mut().enumerate() {
                 widgets::field_label(ui, t("Position"));
                 let position = widgets::number_input(ui, &mut zone.position, t("units"), 80.0);
-                crate::ui::hits::record(ui, format!("fontinfo.zone.{number}.position"), position.rect);
+                crate::ui::hits::record(
+                    ui,
+                    format!("fontinfo.zone.{number}.position"),
+                    position.rect,
+                );
                 widgets::field_label(ui, t("Size"));
                 let size = widgets::number_input(ui, &mut zone.size, t("units"), 80.0);
                 crate::ui::hits::record(ui, format!("fontinfo.zone.{number}.size"), size.rect);
@@ -296,7 +300,11 @@ fn alignment_zones(ui: &mut Ui, font: &mut Font, index: usize) {
         let add = widgets::button(ui, t("Add zone"), widgets::ButtonKind::Secondary);
         crate::ui::hits::record(ui, "fontinfo.zones.add", add.rect);
         if add.clicked() {
-            let top = master.zones(units).iter().map(|zone| zone.edges().1).fold(0.0, f64::max);
+            let top = master
+                .zones(units)
+                .iter()
+                .map(|zone| zone.edges().1)
+                .fold(0.0, f64::max);
             let overshoot = crate::model::Master::default_overshoot(units);
             master.alignment_zones.push(crate::model::AlignmentZone {
                 position: (top + 2.0 * overshoot).round(),
@@ -382,7 +390,10 @@ pub(super) fn interpolation_tab(ui: &mut Ui, state: &mut FontInfoState) {
     ui.horizontal(|ui| {
         ui.vertical(|ui| {
             widgets::field_label(ui, t("Position"));
-            let response = widgets::slider(ui, egui::Slider::new(&mut interpolation.t, 0.0..=100.0).suffix("%"));
+            let response = widgets::slider(
+                ui,
+                egui::Slider::new(&mut interpolation.t, 0.0..=100.0).suffix("%"),
+            );
             crate::ui::hits::record(ui, "fontinfo.interpolate.position", response.rect);
             if response.changed() {
                 interpolation.error = None;

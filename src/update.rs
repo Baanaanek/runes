@@ -45,9 +45,16 @@ impl Version {
         Some(Self(major, minor, patch))
     }
 
-    /// The version of this build.
+    /// The numeric version of this build: `1.2.0` for `1.2.0-beta.1`.
     pub fn current() -> Self {
-        Self::parse(env!("CARGO_PKG_VERSION")).expect("the package version is major.minor.patch")
+        let text = env!("CARGO_PKG_VERSION");
+        let base = text.split(['-', '+']).next().unwrap_or(text);
+        Self::parse(base).expect("the package version starts with major.minor.patch")
+    }
+
+    /// Whether this build is a pre-release (`1.2.0-beta.1`).
+    pub fn current_is_prerelease() -> bool {
+        is_prerelease(env!("CARGO_PKG_VERSION"))
     }
 }
 
@@ -72,6 +79,21 @@ pub struct Release {
     /// The release page with its notes.
     pub page: String,
     pub installer: Option<Installer>,
+}
+
+/// Whether a version string is a pre-release. Build metadata after `+` changes
+/// nothing about the version and is not one.
+fn is_prerelease(text: &str) -> bool {
+    // `1.2.0+build-7` is a release with a hyphen in its build metadata.
+    text.split('+').next().unwrap_or(text).contains('-')
+}
+
+/// Whether `release` is newer than a build of `current`. A pre-release build
+/// counts as older than the final release of the same number, so a
+/// `1.2.0-beta.1` is still offered `1.2.0`, while `1.2.0` is not offered
+/// itself again.
+fn is_newer(current: Version, prerelease: bool, release: &Release) -> bool {
+    release.version > current || (prerelease && release.version == current)
 }
 
 /// Reads the answer of `GET /repos/{owner}/{repo}/releases/latest`.
@@ -195,7 +217,15 @@ impl Updater {
         std::thread::spawn(move || {
             let result = fetch_text(LATEST_API).and_then(|json| parse_release(&json));
             let next = match result {
-                Ok(release) if release.version > Version::current() => Status::Available(release),
+                Ok(release)
+                    if is_newer(
+                        Version::current(),
+                        Version::current_is_prerelease(),
+                        &release,
+                    ) =>
+                {
+                    Status::Available(release)
+                }
                 Ok(_) => Status::UpToDate,
                 Err(error) => Status::Failed(error),
             };
@@ -359,7 +389,55 @@ mod tests {
         assert_eq!(Version::parse("1.1.0-beta"), None);
         assert_eq!(Version::parse("x"), None);
         assert_eq!(Version::parse("1.2.3.4"), None);
-        assert_eq!(Version::current().to_string(), env!("CARGO_PKG_VERSION"));
+        // The build's own version may carry a pre-release suffix; releases are
+        // compared with the numeric part.
+        let base = env!("CARGO_PKG_VERSION").split(['-', '+']).next().unwrap();
+        assert_eq!(Version::current().to_string(), base);
+    }
+
+    #[test]
+    fn a_prerelease_build_is_offered_the_final_release() {
+        let release = |version| Release {
+            version,
+            page: RELEASES_PAGE.to_string(),
+            installer: None,
+        };
+        // A beta of 1.2.0 still gets the final 1.2.0.
+        assert!(is_newer(Version(1, 2, 0), true, &release(Version(1, 2, 0))));
+        assert!(!is_newer(
+            Version(1, 2, 0),
+            false,
+            &release(Version(1, 2, 0))
+        ));
+        assert!(!is_newer(
+            Version(1, 2, 0),
+            true,
+            &release(Version(1, 1, 9))
+        ));
+        assert!(is_newer(
+            Version(1, 2, 0),
+            false,
+            &release(Version(1, 2, 1))
+        ));
+    }
+
+    #[test]
+    fn pre_releases_are_never_offered() {
+        assert!(is_prerelease("1.2.0-beta.1"));
+        // Build metadata is not a pre-release and must not trigger the offer
+        // of the final release of the same number.
+        assert!(!is_prerelease("1.2.0+build.7"));
+        assert!(!is_prerelease("1.2.0+build-7"));
+        assert!(is_prerelease("1.2.0-rc.1+build-7"));
+        assert!(!is_prerelease("1.2.0"));
+        assert_eq!(Version::parse("v1.2.0-beta.1"), None);
+        let beta = serde_json::json!({
+            "tag_name": "v1.2.0-beta.1",
+            "draft": false,
+            "prerelease": false,
+        })
+        .to_string();
+        assert!(parse_release(&beta).is_err());
     }
 
     fn release_json(tag: &str, asset: &str, url: &str) -> String {

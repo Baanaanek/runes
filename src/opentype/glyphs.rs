@@ -118,7 +118,12 @@ pub fn collect_static(font: &Font, master: usize, outlines: Outlines) -> Result<
         plain.uncolored_at = uncolored_position(rune, master);
         builder.push(plain)?;
         for (index, (paths, rgb)) in color_layers(font, rune, master).into_iter().enumerate() {
-            let color = color_glyph(rune, index, rgb, vec![color_source(paths, rune, master, Vec::new())]);
+            let color = color_glyph(
+                rune,
+                index,
+                rgb,
+                vec![color_source(paths, rune, master, Vec::new())],
+            );
             builder.push(color)?;
         }
     }
@@ -202,7 +207,12 @@ pub fn collect_variable(font: &Font, space: &DesignSpace) -> Result<GlyphSet, St
             let sources = order
                 .iter()
                 .map(|master| {
-                    source(font, copy, *master, space.normalize(&space.masters[*master]))
+                    source(
+                        font,
+                        copy,
+                        *master,
+                        space.normalize(&space.masters[*master]),
+                    )
                 })
                 .collect();
             let mut alternate = glyph(rune, sources);
@@ -232,13 +242,21 @@ fn intermediate_locations(
     names: &BTreeSet<&str>,
 ) -> Result<Vec<Vec<f64>>, String> {
     let mut locations: Vec<Vec<f64>> = Vec::new();
-    for rune in font.runes.iter().filter(|rune| names.contains(rune.name.as_str())) {
+    for rune in font
+        .runes
+        .iter()
+        .filter(|rune| names.contains(rune.name.as_str()))
+    {
         for layer in &rune.layers {
             if layer.kind != LayerKind::Intermediate {
                 continue;
             }
             let location = parse_position(&layer.condition, space).ok_or_else(|| {
-                tr!("{}: the position {} is not valid", rune.name, layer.condition)
+                tr!(
+                    "{}: the position {} is not valid",
+                    rune.name,
+                    layer.condition
+                )
             })?;
             if !locations.contains(&location) {
                 locations.push(location);
@@ -367,7 +385,10 @@ fn source(font: &Font, rune: &Rune, master: usize, location: Vec<f64>) -> Source
 
 /// Names and anchors without outlines, enough to compile features.
 pub fn collect_names(font: &Font) -> GlyphSet {
-    let mut glyphs = vec![glyph(&Rune::new(0, ".notdef", None), vec![Source::default()])];
+    let mut glyphs = vec![glyph(
+        &Rune::new(0, ".notdef", None),
+        vec![Source::default()],
+    )];
     for rune in Builder::new(font, Outlines::Cubic).exported() {
         let anchors = rune
             .master_layer(0)
@@ -407,7 +428,12 @@ fn uncolored_position(rune: &Rune, master: usize) -> Option<usize> {
     let position = layers.iter().position(|layer| {
         layer.kind == LayerKind::Master && layer.fill_rgb().is_none() && !layer.shapes.is_empty()
     })?;
-    Some(layers[..position].iter().filter(|layer| layer.fill_rgb().is_some()).count())
+    Some(
+        layers[..position]
+            .iter()
+            .filter(|layer| layer.fill_rgb().is_some())
+            .count(),
+    )
 }
 
 /// Anchors of a layer. Composites take over the anchors of their parts, and a
@@ -424,7 +450,9 @@ fn exported_anchors(font: &Font, layer: &Layer, master: usize, depth: usize) -> 
         Shape::Path { .. } => None,
     });
     for (index, component) in components.enumerate() {
-        let base = font.rune_by_name(&component.base).and_then(|rune| rune.master_layer(master));
+        let base = font
+            .rune_by_name(&component.base)
+            .and_then(|rune| rune.master_layer(master));
         let transform = component.resolved_transform_in(font, layer, master);
         let (Some(base), Some(transform), true) = (base, transform, depth < 8) else {
             continue;
@@ -509,7 +537,12 @@ impl<'a> Builder<'a> {
             .filter(|rune| rune.export && rune.name != ".notdef")
             .collect();
         runes.sort_by(|a, b| {
-            let key = |rune: &Rune| (rune.codepoints().min().unwrap_or(u32::MAX), rune.unicode.is_none());
+            let key = |rune: &Rune| {
+                (
+                    rune.codepoints().min().unwrap_or(u32::MAX),
+                    rune.unicode.is_none(),
+                )
+            };
             key(a).cmp(&key(b)).then_with(|| a.name.cmp(&b.name))
         });
         runes
@@ -570,14 +603,21 @@ fn quadratics(glyph: &Glyph, units_per_em: f64) -> Result<Vec<Vec<Contour>>, Str
         )
     };
     let count = glyph.sources[0].paths.len();
-    if glyph.sources.iter().any(|source| source.paths.len() != count) {
+    if glyph
+        .sources
+        .iter()
+        .any(|source| source.paths.len() != count)
+    {
         return Err(incompatible());
     }
     let mut result: Vec<Vec<Contour>> = vec![Vec::new(); glyph.sources.len()];
     for index in 0..count {
-        let paths: Vec<&RPath> = glyph.sources.iter().map(|source| &source.paths[index]).collect();
-        let contours =
-            quadratic::convert(&paths, units_per_em * 0.001).ok_or_else(incompatible)?;
+        let paths: Vec<&RPath> = glyph
+            .sources
+            .iter()
+            .map(|source| &source.paths[index])
+            .collect();
+        let contours = quadratic::convert(&paths, units_per_em * 0.001).ok_or_else(incompatible)?;
         for (target, mut contour) in result.iter_mut().zip(contours) {
             // TrueType fills clockwise outlines. Keep the start point.
             contour[1..].reverse();

@@ -43,7 +43,10 @@ pub fn show(app: &mut RunesApp, ui: &mut Ui) {
         .frame(
             egui::Frame::new()
                 .fill(surface::paper())
-                .inner_margin(Margin::symmetric(theme::space::XL as i8, theme::space::MD as i8)),
+                .inner_margin(Margin::symmetric(
+                    theme::space::XL as i8,
+                    theme::space::MD as i8,
+                )),
         )
         .show_inside(ui, |ui| toolbar(app, ui));
 
@@ -152,10 +155,7 @@ fn toolbar(app: &mut RunesApp, ui: &mut Ui) {
         );
         // With a single master there is nothing to switch.
         if !lite && master_names.len() > 1 {
-            let label = master_names
-                .get(active_master)
-                .cloned()
-                .unwrap_or_default();
+            let label = master_names.get(active_master).cloned().unwrap_or_default();
             let response = widgets::pill_dropdown(ui, Icon::Master, &label, t("Master"));
             let mut chosen_master = active_master;
             egui::Popup::menu(&response)
@@ -163,10 +163,7 @@ fn toolbar(app: &mut RunesApp, ui: &mut Ui) {
                 .show(|ui| {
                     ui.set_min_width(response.rect.width().max(160.0));
                     for (index, name) in master_names.iter().enumerate() {
-                        if ui
-                            .selectable_label(chosen_master == index, name)
-                            .clicked()
-                        {
+                        if ui.selectable_label(chosen_master == index, name).clicked() {
                             chosen_master = index;
                             ui.close();
                         }
@@ -312,23 +309,17 @@ fn sidebar(app: &mut RunesApp, ui: &mut Ui) {
                             None => subcategories.push((rune.sub_category.clone(), 1)),
                         }
                     }
-                    subcategories
-                        .sort_by_key(|(name, _)| sub_category_label(name).to_lowercase());
+                    subcategories.sort_by_key(|(name, _)| sub_category_label(name).to_lowercase());
                     let has_subcategories = !subcategories.is_empty();
                     if has_subcategories {
                         subsection_header(ui, t("Subcategories"));
                     }
                     for (sub_category, count) in subcategories {
                         let active = app.font_view.category == Some(category)
-                            && app.font_view.sub_category.as_deref()
-                                == Some(sub_category.as_str());
+                            && app.font_view.sub_category.as_deref() == Some(sub_category.as_str());
                         if side_row(
                             ui,
-                            &format!(
-                                "sidebar.category.{}.sub.{}",
-                                category.key(),
-                                sub_category
-                            ),
+                            &format!("sidebar.category.{}.sub.{}", category.key(), sub_category),
                             &sub_category_label(&sub_category),
                             RowStyle {
                                 indent: true,
@@ -340,11 +331,8 @@ fn sidebar(app: &mut RunesApp, ui: &mut Ui) {
                         .0
                         {
                             app.font_view.category = Some(category);
-                            app.font_view.sub_category = if active {
-                                None
-                            } else {
-                                Some(sub_category)
-                            };
+                            app.font_view.sub_category =
+                                if active { None } else { Some(sub_category) };
                             // A language filter stays in place so the two axes
                             // intersect in either click order, as in Glyphs.
                         }
@@ -386,11 +374,7 @@ fn sidebar(app: &mut RunesApp, ui: &mut Ui) {
                             app.font_view.category = Some(category);
                             // The language intersects with an active
                             // subcategory instead of discarding it.
-                            app.font_view.script = if active {
-                                None
-                            } else {
-                                Some(script)
-                            };
+                            app.font_view.script = if active { None } else { Some(script) };
                         }
                     }
                 }
@@ -422,11 +406,7 @@ fn sidebar(app: &mut RunesApp, ui: &mut Ui) {
                     toggle_expanded(app, &key);
                 }
                 if clicked {
-                    app.font_view.script = if active {
-                        None
-                    } else {
-                        Some(script.clone())
-                    };
+                    app.font_view.script = if active { None } else { Some(script.clone()) };
                 }
                 if open {
                     let mut categories: Vec<(Category, usize)> = Category::ALL
@@ -460,13 +440,8 @@ fn sidebar(app: &mut RunesApp, ui: &mut Ui) {
                         )
                         .0
                         {
-                            let category_changed =
-                                app.font_view.category != Some(category);
-                            app.font_view.script = if active {
-                                None
-                            } else {
-                                Some(script.clone())
-                            };
+                            let category_changed = app.font_view.category != Some(category);
+                            app.font_view.script = if active { None } else { Some(script.clone()) };
                             app.font_view.category = Some(category);
                             if category_changed {
                                 app.font_view.sub_category = None;
@@ -480,7 +455,11 @@ fn sidebar(app: &mut RunesApp, ui: &mut Ui) {
             ui.add_space(theme::space::LG);
             section_header(ui, t("Status"));
             for status in Status::ALL {
-                let count = font.runes.iter().filter(|rune| status.matches(rune, &incompatible)).count();
+                let count = font
+                    .runes
+                    .iter()
+                    .filter(|rune| status.matches(rune, &incompatible))
+                    .count();
                 let active = app.font_view.status == Some(status);
                 if count == 0 && !active {
                     continue;
@@ -491,13 +470,25 @@ fn sidebar(app: &mut RunesApp, ui: &mut Ui) {
                     active,
                     ..RowStyle::default()
                 };
-                if side_row(ui, &format!("sidebar.status.{status:?}"), status.label(), style).0 {
+                if side_row(
+                    ui,
+                    &format!("sidebar.status.{status:?}"),
+                    status.label(),
+                    style,
+                )
+                .0
+                {
                     app.font_view.status = (!active).then_some(status);
                 }
             }
             let tags = tags(&font);
             // A filter whose last rune lost the tag would hide everything.
-            if app.font_view.tag.as_ref().is_some_and(|tag| !tags.contains_key(tag.as_str())) {
+            if app
+                .font_view
+                .tag
+                .as_ref()
+                .is_some_and(|tag| !tags.contains_key(tag.as_str()))
+            {
                 app.font_view.tag = None;
             }
             if !tags.is_empty() {
@@ -531,7 +522,8 @@ fn sidebar(app: &mut RunesApp, ui: &mut Ui) {
                         ui.painter()
                             .rect_filled(rect, Radius::MD, ink::accent_highlight());
                     } else if response.has_focus() {
-                        ui.painter().rect_filled(rect, Radius::MD, surface::selected());
+                        ui.painter()
+                            .rect_filled(rect, Radius::MD, surface::selected());
                     } else if response.hovered() {
                         ui.painter().rect_filled(rect, Radius::MD, surface::hover());
                     }
@@ -640,10 +632,8 @@ struct RowStyle {
 /// Draws one sidebar row. Returns `(row clicked, chevron clicked)`.
 fn side_row(ui: &mut Ui, hit: &str, label: &str, style: RowStyle) -> (bool, bool) {
     let height = theme::Theme::default().row_height;
-    let (rect, response) = ui.allocate_exact_size(
-        Vec2::new(ui.available_width(), height),
-        Sense::click(),
-    );
+    let (rect, response) =
+        ui.allocate_exact_size(Vec2::new(ui.available_width(), height), Sense::click());
     crate::ui::hits::record(ui, hit, rect);
     let fill = if style.active {
         ink::accent_highlight()
@@ -708,10 +698,7 @@ fn side_row(ui: &mut Ui, hit: &str, label: &str, style: RowStyle) -> (bool, bool
         // heavier than a decorative icon.
         icons::paint(
             ui.painter(),
-            Rect::from_center_size(
-                Pos2::new(base + 8.0, rect.center().y),
-                Vec2::splat(16.0),
-            ),
+            Rect::from_center_size(Pos2::new(base + 8.0, rect.center().y), Vec2::splat(16.0)),
             icon,
             foreground,
             2.0,
@@ -735,7 +722,9 @@ fn side_row(ui: &mut Ui, hit: &str, label: &str, style: RowStyle) -> (bool, bool
     } else {
         theme::font_bold(theme::type_scale::BODY)
     };
-    let galley = ui.painter().layout(label.to_string(), font, foreground, available);
+    let galley = ui
+        .painter()
+        .layout(label.to_string(), font, foreground, available);
     ui.painter().galley(
         Pos2::new(text_x, rect.center().y - galley.size().y * 0.5),
         galley,
@@ -755,7 +744,10 @@ fn side_row(ui: &mut Ui, hit: &str, label: &str, style: RowStyle) -> (bool, bool
         );
         let width = (galley.size().x + 14.0).max(22.0);
         let capsule = Rect::from_center_size(
-            Pos2::new(rect.right() - theme::space::MD - width * 0.5, rect.center().y),
+            Pos2::new(
+                rect.right() - theme::space::MD - width * 0.5,
+                rect.center().y,
+            ),
             Vec2::new(width, 16.0),
         );
         ui.painter().rect_filled(
@@ -814,7 +806,11 @@ pub fn filter_title(
         }
         (Some(category), None, None) => category.plural().to_string(),
         (None, Some(sub_category), Some(script)) => {
-            format!("{}, {}", sub_category_label(sub_category), script_label(script))
+            format!(
+                "{}, {}",
+                sub_category_label(sub_category),
+                script_label(script)
+            )
         }
         (None, Some(sub_category), None) => sub_category_label(sub_category),
         (None, None, Some(script)) => script_label(script),
@@ -843,7 +839,8 @@ pub(crate) fn ghost_font(ui: &Ui, rune: &Rune, ghost: char, size: f32) -> Option
         return Some(theme::font(size));
     }
     let font = theme::font_emoji(size);
-    ui.fonts(|fonts| fonts.has_glyph(&font, ghost)).then_some(font)
+    ui.fonts(|fonts| fonts.has_glyph(&font, ghost))
+        .then_some(font)
 }
 
 /// Filtered and ordered rune ids for the current view.
@@ -912,7 +909,10 @@ fn incompatible_runes(font: &Font) -> HashSet<u64> {
     if font.masters.len() < 2 {
         return HashSet::new();
     }
-    font.compatibility_issues().into_iter().map(|(rune, _)| rune).collect()
+    font.compatibility_issues()
+        .into_iter()
+        .map(|(rune, _)| rune)
+        .collect()
 }
 
 /// Tags in use, with the number of runes that carry them.
@@ -953,16 +953,25 @@ pub fn visible_runes(font: &Font, view: &FontViewState) -> Vec<u64> {
                     return false;
                 }
             }
-            if view.status.is_some_and(|status| !status.matches(rune, &incompatible)) {
+            if view
+                .status
+                .is_some_and(|status| !status.matches(rune, &incompatible))
+            {
                 return false;
             }
-            if view.tag.as_ref().is_some_and(|tag| !rune.tags.contains(tag)) {
+            if view
+                .tag
+                .as_ref()
+                .is_some_and(|tag| !rune.tags.contains(tag))
+            {
                 return false;
             }
             if query.is_empty() {
                 return true;
             }
-            if character.is_some_and(|character| rune.codepoints().any(|code| code == character as u32)) {
+            if character
+                .is_some_and(|character| rune.codepoints().any(|code| code == character as u32))
+            {
                 return true;
             }
             if let Some(rest) = query.strip_prefix('u') {
@@ -1002,13 +1011,7 @@ fn grid(app: &mut RunesApp, ui: &mut Ui) {
             .map(category_icon)
             .unwrap_or(Icon::Grid);
         let (icon_rect, _) = ui.allocate_exact_size(Vec2::splat(15.0), Sense::hover());
-        icons::paint(
-            ui.painter(),
-            icon_rect,
-            title_icon,
-            ink::icon_muted(),
-            1.5,
-        );
+        icons::paint(ui.painter(), icon_rect, title_icon, ink::icon_muted(), 1.5);
         ui.add_space(theme::space::XS);
         ui.label(
             egui::RichText::new(filter_title(
@@ -1016,8 +1019,8 @@ fn grid(app: &mut RunesApp, ui: &mut Ui) {
                 app.font_view.sub_category.as_deref(),
                 app.font_view.script.as_deref(),
             ))
-                .font(theme::font_bold(theme::type_scale::HEADING))
-                .color(ink::text_strong()),
+            .font(theme::font_bold(theme::type_scale::HEADING))
+            .color(ink::text_strong()),
         );
         ui.add_space(theme::space::SM);
         ui.label(
@@ -1078,11 +1081,8 @@ fn grid(app: &mut RunesApp, ui: &mut Ui) {
                         let mark = script_glyph(script.map_or("", |rune| &rune.script));
                         let (mark_rect, _) =
                             ui.allocate_exact_size(Vec2::splat(20.0), Sense::hover());
-                        ui.painter().rect_filled(
-                            mark_rect,
-                            Radius::SM,
-                            surface::field(),
-                        );
+                        ui.painter()
+                            .rect_filled(mark_rect, Radius::SM, surface::field());
                         ui.painter().text(
                             mark_rect.center(),
                             Align2::CENTER_CENTER,
@@ -1221,7 +1221,10 @@ fn cell_widget(
     }
 
     let glyph_area = Rect::from_min_max(
-        Pos2::new(rect.left() + theme::space::XS, rect.top() + theme::space::MD),
+        Pos2::new(
+            rect.left() + theme::space::XS,
+            rect.top() + theme::space::MD,
+        ),
         Pos2::new(
             rect.right() - theme::space::XS,
             rect.bottom() - theme::space::XXL,
@@ -1259,7 +1262,12 @@ fn cell_widget(
     // A German or Dutch interface shows readable names such as "a Trema";
     // the tooltip keeps the real glyph name.
     let label = crate::i18n::rune_label(&rune.name);
-    let name = name_galley(ui, &label, rect.width() - 2.0 * theme::space::XS, if selected { on_fill } else { ink::muted() });
+    let name = name_galley(
+        ui,
+        &label,
+        rect.width() - 2.0 * theme::space::XS,
+        if selected { on_fill } else { ink::muted() },
+    );
     ui.painter().galley(
         Pos2::new(rect.center().x, rect.bottom() - theme::space::MD) - name.size() * 0.5,
         name,
@@ -1306,7 +1314,13 @@ fn cell_widget(
 /// A rune name on one line, cut with an ellipsis where it would be wider
 /// than `width`.
 fn name_galley(ui: &Ui, name: &str, width: f32, color: Color32) -> std::sync::Arc<egui::Galley> {
-    truncated_galley(ui, name, theme::font_medium(theme::type_scale::CAPTION), width, color)
+    truncated_galley(
+        ui,
+        name,
+        theme::font_medium(theme::type_scale::CAPTION),
+        width,
+        color,
+    )
 }
 
 /// One line of text in `font`, cut with an ellipsis beyond `width`.
@@ -1363,10 +1377,8 @@ fn list(app: &mut RunesApp, ui: &mut Ui) {
                     continue;
                 };
                 let is_selected = selected.contains(&id);
-                let (rect, response) = ui.allocate_exact_size(
-                    Vec2::new(ui.available_width(), 32.0),
-                    Sense::click(),
-                );
+                let (rect, response) =
+                    ui.allocate_exact_size(Vec2::new(ui.available_width(), 32.0), Sense::click());
                 crate::ui::hits::record(ui, format!("row.{}", rune.name), rect);
                 if app.font_view.scroll_to == Some(id) {
                     app.font_view.scroll_to = None;
@@ -1393,7 +1405,8 @@ fn list(app: &mut RunesApp, ui: &mut Ui) {
                         },
                     );
                 } else if response.has_focus() {
-                    ui.painter().rect_filled(rect, Radius::MD, surface::selected());
+                    ui.painter()
+                        .rect_filled(rect, Radius::MD, surface::selected());
                 } else if response.hovered() {
                     ui.painter().rect_filled(rect, Radius::MD, surface::hover());
                 }
@@ -1401,7 +1414,11 @@ fn list(app: &mut RunesApp, ui: &mut Ui) {
                     Pos2::new(rect.left() + 24.0, rect.center().y),
                     Vec2::splat(22.0),
                 );
-                if rune.master_layer(master).map(|l| l.shapes.is_empty()).unwrap_or(true) {
+                if rune
+                    .master_layer(master)
+                    .map(|l| l.shapes.is_empty())
+                    .unwrap_or(true)
+                {
                     let ghost = ghost_char(&rune.name, rune.unicode).and_then(|ghost| {
                         ghost_font(ui, rune, ghost, 14.0).map(|font| (ghost, font))
                     });
@@ -1411,7 +1428,11 @@ fn list(app: &mut RunesApp, ui: &mut Ui) {
                             Align2::CENTER_CENTER,
                             ghost.to_string(),
                             font,
-                            if is_selected { muted } else { ink::grid_ghost() },
+                            if is_selected {
+                                muted
+                            } else {
+                                ink::grid_ghost()
+                            },
                         );
                     }
                 } else {
@@ -1434,7 +1455,10 @@ fn list(app: &mut RunesApp, ui: &mut Ui) {
                 );
                 let painter = ui.painter();
                 painter.galley(
-                    Pos2::new(rect.left() + rect.width() * 0.10, rect.center().y - name.size().y * 0.5),
+                    Pos2::new(
+                        rect.left() + rect.width() * 0.10,
+                        rect.center().y - name.size().y * 0.5,
+                    ),
                     name,
                     ink::text(),
                 );
@@ -1502,16 +1526,13 @@ fn status_bar(app: &mut RunesApp, ui: &mut Ui) {
         }
         ui.add_space(theme::space::SM);
         ui.label(
-            egui::RichText::new(tr!(
-                "{} selected",
-                selected
-            ))
-            .font(theme::font(theme::type_scale::CAPTION))
-            .color(if selected > 0 {
-                ink::text_strong()
-            } else {
-                ink::muted()
-            }),
+            egui::RichText::new(tr!("{} selected", selected))
+                .font(theme::font(theme::type_scale::CAPTION))
+                .color(if selected > 0 {
+                    ink::text_strong()
+                } else {
+                    ink::muted()
+                }),
         );
         ui.label(
             egui::RichText::new("·")
@@ -1535,7 +1556,11 @@ fn status_bar(app: &mut RunesApp, ui: &mut Ui) {
             let saved = ui.label(
                 egui::RichText::new(modified)
                     .font(theme::font(theme::type_scale::CAPTION))
-                    .color(if dirty { ink::accent_ink() } else { ink::faint() }),
+                    .color(if dirty {
+                        ink::accent_ink()
+                    } else {
+                        ink::faint()
+                    }),
             );
             icons::paint(
                 ui.painter(),
@@ -1544,7 +1569,11 @@ fn status_bar(app: &mut RunesApp, ui: &mut Ui) {
                     Vec2::splat(10.0),
                 ),
                 if dirty { Icon::Dot } else { Icon::Check },
-                if dirty { ink::accent() } else { ink::icon_muted() },
+                if dirty {
+                    ink::accent()
+                } else {
+                    ink::icon_muted()
+                },
                 1.5,
             );
         });
@@ -1558,7 +1587,8 @@ fn zoom_slider(ui: &mut Ui, zoom: &mut f32) {
         ui.allocate_exact_size(Vec2::new(112.0, 20.0), Sense::click_and_drag());
     crate::ui::hits::record(ui, "fontview.zoom_slider", rect);
     let track = Rect::from_center_size(rect.center(), Vec2::new(rect.width() - 12.0, 3.0));
-    ui.painter().rect_filled(track, Radius::FULL, surface::field());
+    ui.painter()
+        .rect_filled(track, Radius::FULL, surface::field());
     let t = ((*zoom - 0.7) / 1.0).clamp(0.0, 1.0);
     let knob = Pos2::new(track.left() + track.width() * t, track.center().y);
     ui.painter().rect_filled(
@@ -1570,7 +1600,14 @@ fn zoom_slider(ui: &mut Ui, zoom: &mut f32) {
     ui.painter().circle_stroke(
         knob,
         6.5,
-        Stroke::new(1.0_f32, if response.hovered() { ink::text() } else { surface::border() }),
+        Stroke::new(
+            1.0_f32,
+            if response.hovered() {
+                ink::text()
+            } else {
+                surface::border()
+            },
+        ),
     );
     if let Some(pos) = response.interact_pointer_pos() {
         if response.clicked() || response.dragged() {
@@ -1671,7 +1708,8 @@ mod tests {
             .collect();
         assert_eq!(visible, expected);
         assert_eq!(
-            font.rune_by_name("Vmod").map(|rune| visible.contains(&rune.id)),
+            font.rune_by_name("Vmod")
+                .map(|rune| visible.contains(&rune.id)),
             Some(true)
         );
     }
@@ -1692,7 +1730,14 @@ mod tests {
 
     #[test]
     fn every_script_has_a_distinct_real_letter_mark() {
-        let scripts = ["Latin", "Greek", "Cyrillic", "Common", "Gothic", "Black Letter"];
+        let scripts = [
+            "Latin",
+            "Greek",
+            "Cyrillic",
+            "Common",
+            "Gothic",
+            "Black Letter",
+        ];
         let marks: Vec<char> = scripts.iter().map(|script| script_glyph(script)).collect();
         assert!(marks.iter().all(|mark| *mark != '•'));
         let unique: std::collections::HashSet<char> = marks.iter().copied().collect();
@@ -1714,7 +1759,10 @@ mod tests {
     fn uppercase_and_lowercase_filters_have_their_own_icons() {
         assert_eq!(Status::Uppercase.icon(), Icon::CategoryUppercase);
         assert_eq!(Status::Lowercase.icon(), Icon::CategoryLowercase);
-        assert_ne!(Status::Uppercase.icon().glyph(), Status::Lowercase.icon().glyph());
+        assert_ne!(
+            Status::Uppercase.icon().glyph(),
+            Status::Lowercase.icon().glyph()
+        );
     }
 
     #[test]
@@ -1723,7 +1771,10 @@ mod tests {
         use crate::i18n::{rune_label, set_lang, set_localized_rune_names, Lang};
 
         let mut font = Font::new("Names");
-        apply_sets(&mut font, &["basic-latin".to_string(), "latin-1".to_string()]);
+        apply_sets(
+            &mut font,
+            &["basic-latin".to_string(), "latin-1".to_string()],
+        );
         let id = |name: &str| font.rune_by_name(name).unwrap().id;
         let mut view = FontViewState::default();
         let search = |view: &mut FontViewState, query: &str| {

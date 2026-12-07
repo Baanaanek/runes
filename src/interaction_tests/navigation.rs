@@ -39,8 +39,14 @@ fn the_canvas_menu_acts_on_what_was_right_clicked() {
     secondary_click(&mut ui, node);
     assert_eq!(ui.app.editor.current().unwrap().selection, vec![(0, 1)]);
     ui.click("canvas.menu.reverse_direction");
-    assert!((area(&ui) + before).abs() < 1e-6, "the contour turned around");
-    assert!(hits::get("canvas.menu.reverse_direction").is_none(), "the menu closed");
+    assert!(
+        (area(&ui) + before).abs() < 1e-6,
+        "the contour turned around"
+    );
+    assert!(
+        hits::get("canvas.menu.reverse_direction").is_none(),
+        "the menu closed"
+    );
     // Reversing renumbers the nodes; the selection follows its node.
     let selection = ui.app.editor.current().unwrap().selection.clone();
     assert_eq!(selection.len(), 1);
@@ -56,7 +62,9 @@ fn the_canvas_menu_acts_on_what_was_right_clicked() {
     };
     let original = crate::demo::build_demo_font();
     let h = original.rune_by_name("H").unwrap().master_layer(0).unwrap();
-    let crate::model::Shape::Path { path } = &h.shapes[0] else { panic!("not a path") };
+    let crate::model::Shape::Path { path } = &h.shapes[0] else {
+        panic!("not a path")
+    };
     assert_eq!(nodes, path.nodes.len() - 1);
 }
 
@@ -69,7 +77,12 @@ fn a_long_tab_strip_scrolls_and_keeps_the_active_tab_in_view() {
     for number in 0..30 {
         let id = doc.font.take_id();
         let mut rune = crate::model::Rune::new(id, format!("extra{number:02}"), None);
-        rune.layers.push(crate::model::Layer::new_master(doc.font.take_id(), "Regular", 0, 500.0));
+        rune.layers.push(crate::model::Layer::new_master(
+            doc.font.take_id(),
+            "Regular",
+            0,
+            500.0,
+        ));
         doc.font.runes.push(rune);
         ids.push(id);
     }
@@ -82,7 +95,10 @@ fn a_long_tab_strip_scrolls_and_keeps_the_active_tab_in_view() {
     let last = format!("tab.{}", ui.app.editor.tabs.len() - 1);
     let strip = hits::clip(&last).unwrap();
     assert!(strip.right() < SCREEN.x, "the add button keeps its place");
-    assert!(strip.contains(ui.hit(&last).center()), "the active tab is in view");
+    assert!(
+        strip.contains(ui.hit(&last).center()),
+        "the active tab is in view"
+    );
     assert!(!strip.contains(ui.hit("tab.0").center()));
 
     // The ordinary wheel scrolls the strip back to the first tab.
@@ -218,7 +234,10 @@ fn wheel_zoom_changes_scale_and_hit_testing_stays_consistent() {
     ui.frame();
     let after_plain = ui.app.editor.current().unwrap();
     assert_eq!(after_plain.zoom, zoom_before, "wheel without modifier pans");
-    assert!(after_plain.center.y > center_before.y, "scrolling up shows what is above");
+    assert!(
+        after_plain.center.y > center_before.y,
+        "scrolling up shows what is above"
+    );
 
     // Ctrl+wheel zooms around the pointer.
     for _ in 0..6 {

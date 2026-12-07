@@ -195,15 +195,17 @@ impl Document {
                 }
             }
         }
-        Ok(self.edit_rune_as(StepName::new("Unicode"), rune_id, |rune| {
-            let primary = codes.first().copied();
-            let reclassify = rune.unicode != primary;
-            rune.unicode = primary;
-            rune.extra_unicodes = codes.iter().skip(1).copied().collect();
-            if reclassify {
-                crate::glyphsets::assign_unicode_info(rune);
-            }
-        }))
+        Ok(
+            self.edit_rune_as(StepName::new("Unicode"), rune_id, |rune| {
+                let primary = codes.first().copied();
+                let reclassify = rune.unicode != primary;
+                rune.unicode = primary;
+                rune.extra_unicodes = codes.iter().skip(1).copied().collect();
+                if reclassify {
+                    crate::glyphsets::assign_unicode_info(rune);
+                }
+            }),
+        )
     }
 
     /// Adds a ligature rune made of its parts as components, placed one after
@@ -212,7 +214,9 @@ impl Document {
     pub fn add_ligature(&mut self, name: &str, parts: &[String]) -> Option<u64> {
         if parts.len() < 2
             || self.font.rune_by_name(name).is_some()
-            || parts.iter().any(|part| self.font.rune_by_name(part).is_none())
+            || parts
+                .iter()
+                .any(|part| self.font.rune_by_name(part).is_none())
         {
             return None;
         }
@@ -236,7 +240,10 @@ impl Document {
                         ..Component::new(part.as_str())
                     },
                 });
-                x += self.font.rune_by_name(part).map_or(0.0, |rune| rune.base_width(index));
+                x += self
+                    .font
+                    .rune_by_name(part)
+                    .map_or(0.0, |rune| rune.base_width(index));
             }
             let layer_id = self.font.take_id();
             let mut layer = Layer::new_master(layer_id, &master.name, index, x);

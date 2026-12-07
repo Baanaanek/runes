@@ -400,12 +400,20 @@ pub mod ink {
 
     /// Shadows are dark in both palettes, and deeper on dark surfaces.
     pub fn shadow(alpha: u8) -> Color32 {
-        Color32::from_black_alpha(if super::is_dark() { alpha.saturating_mul(3) } else { alpha })
+        Color32::from_black_alpha(if super::is_dark() {
+            alpha.saturating_mul(3)
+        } else {
+            alpha
+        })
     }
 
     /// Dark veil for modal backgrounds.
     pub fn veil(alpha: u8) -> Color32 {
-        Color32::from_black_alpha(if super::is_dark() { alpha.saturating_mul(3) } else { alpha })
+        Color32::from_black_alpha(if super::is_dark() {
+            alpha.saturating_mul(3)
+        } else {
+            alpha
+        })
     }
 }
 
@@ -501,7 +509,11 @@ pub mod surface {
 
     /// A soft paper overlay for floating canvas chips.
     pub fn overlay(alpha: u8) -> Color32 {
-        let base = if super::is_dark() { colors().panel_raised } else { Color32::WHITE };
+        let base = if super::is_dark() {
+            colors().panel_raised
+        } else {
+            Color32::WHITE
+        };
         Color32::from_rgba_unmultiplied(base.r(), base.g(), base.b(), alpha)
     }
 }
@@ -697,7 +709,8 @@ fn install_fonts(ctx: &egui::Context) {
     let mut fonts = egui::FontDefinitions::default();
     let regular = egui::FontData::from_static(include_bytes!("../assets/fonts/Inter-Regular.ttf"));
     let medium = egui::FontData::from_static(include_bytes!("../assets/fonts/Inter-Medium.ttf"));
-    let semibold = egui::FontData::from_static(include_bytes!("../assets/fonts/Inter-SemiBold.ttf"));
+    let semibold =
+        egui::FontData::from_static(include_bytes!("../assets/fonts/Inter-SemiBold.ttf"));
     fonts
         .font_data
         .insert("runes-ui".to_owned(), std::sync::Arc::new(regular));
@@ -855,7 +868,11 @@ pub fn apply_style(ctx: &egui::Context) {
 
     // egui keeps one style per theme and would switch between them by itself
     // when the system does; both are the same here.
-    ctx.set_theme(if is_dark() { egui::Theme::Dark } else { egui::Theme::Light });
+    ctx.set_theme(if is_dark() {
+        egui::Theme::Dark
+    } else {
+        egui::Theme::Light
+    });
     for theme in [egui::Theme::Dark, egui::Theme::Light] {
         ctx.set_style_of(theme, style.clone());
     }
@@ -1015,7 +1032,15 @@ mod tests {
     #[test]
     fn dark_palette_keeps_text_readable() {
         let c = &DARK_COLORS;
-        for surface in [c.paper, c.panel, c.panel_raised, c.canvas, c.field, c.selected, c.multi_select] {
+        for surface in [
+            c.paper,
+            c.panel,
+            c.panel_raised,
+            c.canvas,
+            c.field,
+            c.selected,
+            c.multi_select,
+        ] {
             assert!(contrast(c.text, surface) >= 7.0, "{surface:?}");
         }
         for surface in [c.paper, c.panel, c.panel_raised, c.field, c.selected] {
@@ -1066,7 +1091,10 @@ mod tests {
         assert_eq!(colors().paper, DARK_COLORS.paper);
         set_dark(&ctx, false);
         assert_eq!(ctx.style().visuals.panel_fill, light);
-        assert!(!Appearance::System.is_dark(&ctx), "an unknown system counts as light");
+        assert!(
+            !Appearance::System.is_dark(&ctx),
+            "an unknown system counts as light"
+        );
     }
 
     #[test]

@@ -93,7 +93,10 @@ fn edit_menu_cut_copies_then_removes_the_selected_rune() {
     let copied = matches!(&ui.app.clipboard, Some(Clip::Runes(runes)) if runes.len() == 1);
     assert!(copied, "Cut fills the clipboard");
     let doc = ui.app.doc.as_ref().unwrap();
-    assert!(doc.font.rune_by_name("A").is_none(), "Cut removes the source");
+    assert!(
+        doc.font.rune_by_name("A").is_none(),
+        "Cut removes the source"
+    );
     assert_eq!(doc.font.runes.len(), before - 1);
     assert!(ui.app.font_view.selected.is_empty());
 }

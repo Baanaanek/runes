@@ -8,9 +8,7 @@
 use std::collections::{BTreeSet, HashMap};
 
 use crate::i18n::t;
-use crate::model::{
-    Anchor, Font, HintAxis, Layer, LayerKind, Master, Node, RPath, Rune, Shape, P,
-};
+use crate::model::{Anchor, Font, HintAxis, Layer, LayerKind, Master, Node, RPath, Rune, Shape, P};
 use crate::tr;
 
 /// One axis that really varies between the masters of a font.
@@ -136,7 +134,13 @@ impl VariationModel {
                 .iter()
                 .map(|axis| (location[*axis].abs() * 16_384.0).round() as i64)
                 .collect();
-            (active.len(), std::cmp::Reverse(on_point), active, signs, sizes)
+            (
+                active.len(),
+                std::cmp::Reverse(on_point),
+                active,
+                signs,
+                sizes,
+            )
         };
         let mut order: Vec<usize> = (0..locations.len()).collect();
         order.sort_by_cached_key(|index| key(&locations[*index]));
@@ -220,8 +224,7 @@ fn supports(locations: &[&Vec<f64>], axis_count: usize) -> Vec<Support> {
             })
             .collect();
         for previous in &result {
-            let same_axes =
-                (0..axis_count).all(|i| (previous[i].1 != 0.0) == (region[i].1 != 0.0));
+            let same_axes = (0..axis_count).all(|i| (previous[i].1 != 0.0) == (region[i].1 != 0.0));
             let relevant = same_axes
                 && (0..axis_count).filter(|i| region[*i].1 != 0.0).all(|i| {
                     let (lower, peak, upper) = region[i];
@@ -321,7 +324,11 @@ pub fn parse_range(text: &str, space: &DesignSpace) -> Option<Vec<AxisRange>> {
     let reversed = text.starts_with(']');
     let body = text.trim_matches(['[', ']']);
     let mut ranges: Vec<AxisRange> = Vec::new();
-    for part in body.split(',').map(str::trim).filter(|part| !part.is_empty()) {
+    for part in body
+        .split(',')
+        .map(str::trim)
+        .filter(|part| !part.is_empty())
+    {
         let mut range = AxisRange {
             axis: 0,
             min: None,
@@ -338,7 +345,10 @@ pub fn parse_range(text: &str, space: &DesignSpace) -> Option<Vec<AxisRange>> {
         }
         // Split into operands and comparison signs; `≤`, `‹` and `<=` all mean
         // the same here because the upper bound is never included.
-        let plain = part.replace(['≤', '‹'], "<").replace(['≥', '›'], ">").replace('=', "");
+        let plain = part
+            .replace(['≤', '‹'], "<")
+            .replace(['≥', '›'], ">")
+            .replace('=', "");
         let signs: Vec<char> = plain.chars().filter(|ch| matches!(ch, '<' | '>')).collect();
         let operands: Vec<&str> = plain.split(['<', '>']).map(str::trim).collect();
         let axis_at = operands.iter().position(|operand| {
@@ -360,7 +370,11 @@ pub fn parse_range(text: &str, space: &DesignSpace) -> Option<Vec<AxisRange>> {
             }
             let value: f64 = operand.parse().ok()?;
             // The sign between the number and the axis name, seen from the axis.
-            let sign = if index < axis_at { signs[index] } else { signs[index - 1] };
+            let sign = if index < axis_at {
+                signs[index]
+            } else {
+                signs[index - 1]
+            };
             let number_below = (index < axis_at) == (sign == '<');
             if number_below {
                 range.min = Some(value);
@@ -388,7 +402,10 @@ pub fn range_contains(ranges: &[AxisRange], location: &[f64]) -> bool {
 fn blend(layers: &[(&Layer, f64)]) -> Result<Layer, &'static str> {
     let (first, _) = layers.first().ok_or("missing master layer")?;
     let mix = |value: &dyn Fn(&Layer) -> f64| -> f64 {
-        layers.iter().map(|(layer, factor)| value(layer) * factor).sum()
+        layers
+            .iter()
+            .map(|(layer, factor)| value(layer) * factor)
+            .sum()
     };
     let mut result = (*first).clone();
     result.width = mix(&|layer| layer.width).max(0.0);
@@ -437,7 +454,10 @@ fn blend(layers: &[(&Layer, f64)]) -> Result<Layer, &'static str> {
         .filter_map(|anchor| {
             let mut pos = P::ZERO;
             for (layer, factor) in layers {
-                let other = layer.anchors.iter().find(|other| other.name == anchor.name)?;
+                let other = layer
+                    .anchors
+                    .iter()
+                    .find(|other| other.name == anchor.name)?;
                 pos = pos.add(other.pos.mul(*factor));
             }
             Some(Anchor {
@@ -447,9 +467,13 @@ fn blend(layers: &[(&Layer, f64)]) -> Result<Layer, &'static str> {
         })
         .collect();
     let same_hints = |axes: Vec<HintAxis>| {
-        layers
-            .iter()
-            .all(|(layer, _)| layer.hints.iter().map(|hint| hint.axis).eq(axes.iter().copied()))
+        layers.iter().all(|(layer, _)| {
+            layer
+                .hints
+                .iter()
+                .map(|hint| hint.axis)
+                .eq(axes.iter().copied())
+        })
     };
     if same_hints(first.hints.iter().map(|hint| hint.axis).collect()) {
         for (index, hint) in result.hints.iter_mut().enumerate() {
@@ -579,8 +603,10 @@ impl Font {
             }
         }
         if axes.is_empty() {
-            return Err(t("All masters share the same position. Move them on at least one axis.")
-                .to_string());
+            return Err(
+                t("All masters share the same position. Move them on at least one axis.")
+                    .to_string(),
+            );
         }
         let masters: Vec<Vec<f64>> = self
             .masters
@@ -614,7 +640,10 @@ impl Font {
                 .map(|(axis, value)| (value - axis.default).abs() / (axis.max - axis.min).max(1e-9))
                 .sum();
             let italic = if master.italic_angle != 0.0 { 1.0 } else { 0.0 };
-            custom * 1e6 + italic * 1e5 + (master.weight - 400.0).abs() + (master.width - 100.0).abs()
+            custom * 1e6
+                + italic * 1e5
+                + (master.weight - 400.0).abs()
+                + (master.width - 100.0).abs()
         };
         (0..self.masters.len())
             .min_by(|a, b| distance(&self.masters[*a]).total_cmp(&distance(&self.masters[*b])))
@@ -662,11 +691,18 @@ impl Font {
                 continue;
             }
             let location = parse_position(&layer.condition, space).ok_or_else(|| {
-                tr!("{}: the position {} is not valid", rune.name, layer.condition)
+                tr!(
+                    "{}: the position {} is not valid",
+                    rune.name,
+                    layer.condition
+                )
             })?;
             let normalized = space.normalize(&location);
             // An intermediate layer exactly on a master has nothing to add.
-            if sources.iter().all(|(other, _)| space.normalize(other) != normalized) {
+            if sources
+                .iter()
+                .all(|(other, _)| space.normalize(other) != normalized)
+            {
                 sources.push((location, layer));
             }
         }
@@ -732,8 +768,7 @@ impl Font {
         only: Option<&[&str]>,
     ) -> Result<Font, String> {
         let wanted = space.normalize(location);
-        let locations: Vec<Vec<f64>> =
-            space.masters.iter().map(|l| space.normalize(l)).collect();
+        let locations: Vec<Vec<f64>> = space.masters.iter().map(|l| space.normalize(l)).collect();
         let contributions = VariationModel::new(&locations)?.contributions(&wanted);
         let nearest = (0..self.masters.len())
             .min_by(|a, b| {
@@ -774,7 +809,11 @@ impl Font {
         result.runes = self
             .runes
             .iter()
-            .filter(|rune| needed.as_ref().is_none_or(|names| names.contains(rune.name.as_str())))
+            .filter(|rune| {
+                needed
+                    .as_ref()
+                    .is_none_or(|names| names.contains(rune.name.as_str()))
+            })
             .map(|rune| {
                 let mut layer = self.layer_at(space, rune, location)?;
                 layer.master = 0;
@@ -811,7 +850,10 @@ impl Font {
             .map(|rune| (rune.name.as_str(), rune))
             .collect();
         let mut result = BTreeSet::new();
-        let mut open: Vec<&Rune> = names.iter().filter_map(|n| by_name.get(n).copied()).collect();
+        let mut open: Vec<&Rune> = names
+            .iter()
+            .filter_map(|n| by_name.get(n).copied())
+            .collect();
         while let Some(rune) = open.pop() {
             if !result.insert(rune.name.as_str()) {
                 continue;
@@ -889,7 +931,9 @@ mod tests {
 
     fn advance(font: &Font, location: &[f64]) -> f64 {
         let space = font.design_space().unwrap();
-        font.layer_at(&space, &font.runes[0], location).unwrap().width
+        font.layer_at(&space, &font.runes[0], location)
+            .unwrap()
+            .width
     }
 
     #[test]
@@ -979,14 +1023,29 @@ mod tests {
     fn conditions_accept_the_common_notations() {
         let space = two_axis_font(false).design_space().unwrap();
         let range = |axis, min, max| AxisRange { axis, min, max };
-        assert_eq!(parse_range("[600]", &space), Some(vec![range(0, Some(600.0), None)]));
-        assert_eq!(parse_range("]600]", &space), Some(vec![range(0, None, Some(600.0))]));
+        assert_eq!(
+            parse_range("[600]", &space),
+            Some(vec![range(0, Some(600.0), None)])
+        );
+        assert_eq!(
+            parse_range("]600]", &space),
+            Some(vec![range(0, None, Some(600.0))])
+        );
         assert_eq!(
             parse_range("[400<=wght<700, wdth<90]", &space),
-            Some(vec![range(0, Some(400.0), Some(700.0)), range(1, None, Some(90.0))])
+            Some(vec![
+                range(0, Some(400.0), Some(700.0)),
+                range(1, None, Some(90.0))
+            ])
         );
-        assert_eq!(parse_range("[wdth≥80]", &space), Some(vec![range(1, Some(80.0), None)]));
-        assert_eq!(parse_range("[700>wght]", &space), Some(vec![range(0, None, Some(700.0))]));
+        assert_eq!(
+            parse_range("[wdth≥80]", &space),
+            Some(vec![range(1, Some(80.0), None)])
+        );
+        assert_eq!(
+            parse_range("[700>wght]", &space),
+            Some(vec![range(0, None, Some(700.0))])
+        );
         assert_eq!(parse_range("[opsz>12]", &space), None);
         assert_eq!(parse_position("{550, 90}", &space), Some(vec![550.0, 90.0]));
         assert_eq!(parse_position("{, 90}", &space), Some(vec![400.0, 90.0]));
@@ -1031,7 +1090,9 @@ mod tests {
             }
         }
         let space = font.design_space().unwrap();
-        let at = font.at_location(&space, &[550.0, 100.0], Some(&["II"])).unwrap();
+        let at = font
+            .at_location(&space, &[550.0, 100.0], Some(&["II"]))
+            .unwrap();
         assert_eq!(at.masters.len(), 1);
         assert_eq!(at.masters[0].weight, 550.0);
         assert_eq!(at.runes.len(), 2);

@@ -1,0 +1,3 @@
+# Reine Formatierung mit rustfmt, für git blame ausgeblendet:
+# git config blame.ignoreRevsFile .git-blame-ignore-revs
+dd3c0d8572949a95987db113fb020337f5ecb69f

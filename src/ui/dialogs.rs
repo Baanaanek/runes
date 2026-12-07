@@ -8,6 +8,7 @@ use eframe::egui::{
 
 use crate::app::{Modal, PendingAction, RunesApp};
 use crate::document::Document;
+use crate::filters::OffsetCurveSettings;
 use crate::fontexport::{Container, Request, Scope};
 use crate::glyphsets;
 use crate::i18n::{t, tn};
@@ -19,11 +20,13 @@ use crate::tr;
 use crate::ui::widgets;
 
 mod export;
+mod filter_dialogs;
 mod font_info;
 mod handbook_window;
 mod info;
 mod masters;
 mod new_document;
+mod offset_curve;
 mod plugins;
 mod preferences;
 mod prompts;
@@ -76,6 +79,38 @@ pub struct FontInfoState {
     pub interpolation: InterpolationState,
 }
 
+pub struct OffsetCurveState {
+    pub settings: OffsetCurveSettings,
+    /// The two fields show and change the same value while the lock is closed.
+    pub linked: bool,
+}
+
+impl OffsetCurveState {
+    pub fn new(settings: OffsetCurveSettings) -> Self {
+        Self {
+            settings,
+            linked: false,
+        }
+    }
+}
+
+pub struct RoundCornersState {
+    pub radius: f64,
+}
+
+pub struct SimplifyState {
+    pub tolerance: f64,
+}
+
+pub struct SlantState {
+    pub angle: f64,
+}
+
+pub struct StrokeState {
+    pub width: f64,
+    pub cap: crate::filters::Cap,
+}
+
 pub struct ExportFontState {
     pub request: Request,
 }
@@ -96,8 +131,8 @@ impl ExportFontState {
     }
 }
 
-pub use super::handbook::{HandbookGuide, HandbookState, HandbookStep};
 use super::handbook::{self, Query, SearchHit};
+pub use super::handbook::{HandbookGuide, HandbookState, HandbookStep};
 use eframe::egui::text::{LayoutJob, TextFormat};
 
 #[derive(Clone, Debug)]
@@ -156,7 +191,10 @@ pub fn show(app: &mut RunesApp, ctx: &egui::Context) {
             match &mut app.modal {
                 Modal::Handbook(state) if !state.query.is_empty() => state.clear_search(),
                 Modal::Handbook(_) if app.handbook_return.is_some() => {
-                    app.modal = app.handbook_return.take().map_or(Modal::None, |modal| *modal);
+                    app.modal = app
+                        .handbook_return
+                        .take()
+                        .map_or(Modal::None, |modal| *modal);
                     return;
                 }
                 _ => {
@@ -178,6 +216,11 @@ pub fn show(app: &mut RunesApp, ctx: &egui::Context) {
         Modal::NewDocument(state) => new_document::show(app, ctx, state),
         Modal::FontInfo(state) => font_info::show(app, ctx, state),
         Modal::ExportFont(state) => export::show(app, ctx, state),
+        Modal::OffsetCurve(state) => offset_curve::show(app, ctx, state),
+        Modal::RoundCorners(state) => filter_dialogs::round_corners(app, ctx, state),
+        Modal::Simplify(state) => filter_dialogs::simplify(app, ctx, state),
+        Modal::Slant(state) => filter_dialogs::slant(app, ctx, state),
+        Modal::Stroke(state) => filter_dialogs::stroke(app, ctx, state),
         Modal::Preferences => preferences::show(app, ctx),
         Modal::Plugins(state) => plugins::show(app, ctx, state),
         Modal::Shortcuts => info::shortcuts(app, ctx),
@@ -205,7 +248,10 @@ pub fn show(app: &mut RunesApp, ctx: &egui::Context) {
     if let Some((guide, topic)) = request {
         // The dialog stays as it is, unsaved drafts included, until the
         // handbook closes again.
-        let previous = std::mem::replace(&mut app.modal, Modal::Handbook(HandbookState::at_step(guide, topic)));
+        let previous = std::mem::replace(
+            &mut app.modal,
+            Modal::Handbook(HandbookState::at_step(guide, topic)),
+        );
         if !matches!(previous, Modal::None | Modal::Handbook(_)) {
             app.handbook_return = Some(Box::new(previous));
         }
@@ -221,7 +267,8 @@ fn help_button(ui: &mut Ui, guide: HandbookGuide, topic: &'static str) {
     let response = widgets::button(ui, t("Handbook"), widgets::ButtonKind::Ghost);
     crate::ui::hits::record(ui, "dialog.help", response.rect);
     if response.clicked() {
-        ui.ctx().data_mut(|data| data.insert_temp(Id::new(HELP_REQUEST), (guide, topic)));
+        ui.ctx()
+            .data_mut(|data| data.insert_temp(Id::new(HELP_REQUEST), (guide, topic)));
     }
 }
 

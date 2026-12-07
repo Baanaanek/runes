@@ -11,7 +11,7 @@
 ; Runes installation updates that installation in place.
 
 #define AppName "Runes"
-#define AppVersion "1.1.1"
+#define AppVersion "1.2.0"
 #define AppExe "runes.exe"
 
 [Setup]
@@ -38,7 +38,7 @@ ArchitecturesInstallIn64BitMode=x64compatible
 UsePreviousAppDir=yes
 CloseApplications=yes
 RestartApplications=no
-VersionInfoVersion=1.1.1.0
+VersionInfoVersion=1.2.0.0
 VersionInfoCompany=Runes
 VersionInfoDescription=Runes font editor installer
 VersionInfoProductName=Runes

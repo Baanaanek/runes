@@ -76,7 +76,11 @@ impl Clip {
 fn selected_parts(path: &RPath, selected: impl Fn(usize) -> bool) -> Vec<RPath> {
     let count = path.nodes.len();
     if (0..count).all(&selected) {
-        return if count > 0 { vec![path.clone()] } else { Vec::new() };
+        return if count > 0 {
+            vec![path.clone()]
+        } else {
+            Vec::new()
+        };
     }
     // Start behind an unselected node, so no run of a closed path is torn apart.
     let start = if path.closed {
@@ -127,7 +131,12 @@ mod tests {
         assert_eq!(Clip::from_text(&clip.to_text()), Some(clip));
         let runes = Clip::Runes(vec![Rune::new(4, "A", Some(65))]);
         assert_eq!(Clip::from_text(&runes.to_text()), Some(runes));
-        for other in ["", "Hello", "{}", "{\"runes-clipboard\":2,\"content\":{\"runes\":[]}}"] {
+        for other in [
+            "",
+            "Hello",
+            "{}",
+            "{\"runes-clipboard\":2,\"content\":{\"runes\":[]}}",
+        ] {
             assert_eq!(Clip::from_text(other), None);
         }
     }
@@ -135,20 +144,26 @@ mod tests {
     #[test]
     fn only_the_selected_part_is_copied() {
         let layer = layer();
-        let outline = |selection: &Selection, anchor| match Clip::from_layer(&layer, selection, anchor) {
-            Some(Clip::Outline { shapes, anchors }) => (shapes, anchors.len()),
-            _ => (Vec::new(), 0),
-        };
+        let outline =
+            |selection: &Selection, anchor| match Clip::from_layer(&layer, selection, anchor) {
+                Some(Clip::Outline { shapes, anchors }) => (shapes, anchors.len()),
+                _ => (Vec::new(), 0),
+            };
         let whole: Vec<_> = (0..4).map(|node| (0, node)).collect();
         assert_eq!(outline(&whole, None), (vec![layer.shapes[0].clone()], 0));
         assert_eq!(outline(&[(1, 0)], None), (vec![layer.shapes[1].clone()], 0));
         assert_eq!(outline(&[], Some(0)), (Vec::new(), 1));
         // Nodes 3 and 0 are neighbours across the start of the contour.
         let (shapes, _) = outline(&[(0, 0), (0, 3)], None);
-        let [Shape::Path { path }] = &shapes[..] else { panic!("{shapes:?}") };
+        let [Shape::Path { path }] = &shapes[..] else {
+            panic!("{shapes:?}")
+        };
         assert!(!path.closed);
         assert_eq!(path.nodes[0].pos, P::new(0.0, 50.0));
         assert_eq!(path.nodes[1].pos, P::ZERO);
-        assert!(Clip::from_layer(&layer, &[(0, 1)], None).is_none(), "a point is no outline");
+        assert!(
+            Clip::from_layer(&layer, &[(0, 1)], None).is_none(),
+            "a point is no outline"
+        );
     }
 }

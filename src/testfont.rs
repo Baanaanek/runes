@@ -185,6 +185,7 @@ fn arc_nodes(cx: f64, cy: f64, rx: f64, ry: f64, degrees: &[f64]) -> Vec<Node> {
                 hin,
                 hout,
                 smooth: i > 0 && i + 1 < count,
+                ..Node::corner(0.0, 0.0)
             }
         })
         .collect()
@@ -236,7 +237,15 @@ fn cap(name: &str, p: Pen) -> Option<Drawing> {
                 .path(rect(l, low - t, bx - l + 1.0, t))
                 .path(rect(l, CAP - t, bx - l + 1.0, t))
                 .path(band(bx, ry_low, 260.0 + e * 0.5, ry_low, -90.0, 90.0, p))
-                .path(band(bx, CAP - ry_up, 225.0 + e * 0.5, ry_up, -90.0, 90.0, p))
+                .path(band(
+                    bx,
+                    CAP - ry_up,
+                    225.0 + e * 0.5,
+                    ry_up,
+                    -90.0,
+                    90.0,
+                    p,
+                ))
                 .anchor("top", l + 230.0, CAP)
         }
         "C" => {
@@ -315,7 +324,11 @@ fn cap(name: &str, p: Pen) -> Option<Drawing> {
             let on_arm = join + sw * 0.5 + (r - sw * 0.5 - join - sw * 0.5) * f;
             Drawing::new(r + 30.0)
                 .path(rect(l, 0.0, s, CAP))
-                .path(diagonal((join + sw * 0.5, arm_bottom), (r - sw * 0.5, CAP), sw))
+                .path(diagonal(
+                    (join + sw * 0.5, arm_bottom),
+                    (r - sw * 0.5, CAP),
+                    sw,
+                ))
                 .path(diagonal((r - sw * 0.5, 0.0), (on_arm, y), sw))
         }
         "L" => {
@@ -370,7 +383,11 @@ fn cap(name: &str, p: Pen) -> Option<Drawing> {
             Drawing::new(cx + rx + 40.0)
                 .path(outer)
                 .path(inner)
-                .path(diagonal((cx + rx * 0.75, -60.0), (cx + rx * 0.25, 190.0), sw))
+                .path(diagonal(
+                    (cx + rx * 0.75, -60.0),
+                    (cx + rx * 0.25, 190.0),
+                    sw,
+                ))
         }
         "R" => {
             let l = 70.0;
@@ -383,7 +400,11 @@ fn cap(name: &str, p: Pen) -> Option<Drawing> {
                 .path(rect(l, CAP - t, bx - l + 1.0, t))
                 .path(rect(l, CAP - 2.0 * ry, bx - l + 1.0, t))
                 .path(band(bx, CAP - ry, rx, ry, -90.0, 90.0, p))
-                .path(diagonal((r - sw * 0.5, 0.0), (bx, CAP - 2.0 * ry + t * 0.5), sw))
+                .path(diagonal(
+                    (r - sw * 0.5, 0.0),
+                    (bx, CAP - 2.0 * ry + t * 0.5),
+                    sw,
+                ))
         }
         "S" => s_shape(CAP, 270.0 + e * 0.5, p).anchor("top", 40.0 + 270.0 + e * 0.5, CAP),
         "T" => {
@@ -441,7 +462,11 @@ fn cap(name: &str, p: Pen) -> Option<Drawing> {
             Drawing::new(l + w + 40.0)
                 .path(rect(l, CAP - t, w, t))
                 .path(rect(l, 0.0, w, t))
-                .path(diagonal((l + sw * 0.5, t - 1.0), (l + w - sw * 0.5, CAP - t + 1.0), sw))
+                .path(diagonal(
+                    (l + sw * 0.5, t - 1.0),
+                    (l + w - sw * 0.5, CAP - t + 1.0),
+                    sw,
+                ))
         }
         _ => return None,
     };
@@ -492,14 +517,18 @@ fn lower(name: &str, p: Pen) -> Option<Drawing> {
         }
         "c" => {
             let cx = 40.0 + bowl_rx;
-            Drawing::new(cx + bowl_rx + 20.0)
-                .path(band(cx, cy, bowl_rx, bowl_ry, 40.0, 320.0, p))
+            Drawing::new(cx + bowl_rx + 20.0).path(band(cx, cy, bowl_rx, bowl_ry, 40.0, 320.0, p))
         }
         "e" => {
             let cx = 40.0 + bowl_rx;
             Drawing::new(cx + bowl_rx + 40.0)
                 .path(band(cx, cy, bowl_rx, bowl_ry, 0.0, 325.0, p))
-                .path(rect(cx - bowl_rx + s * 0.5, cy - t, 2.0 * bowl_rx - s * 0.5, t + 1.0))
+                .path(rect(
+                    cx - bowl_rx + s * 0.5,
+                    cy - t,
+                    2.0 * bowl_rx - s * 0.5,
+                    t + 1.0,
+                ))
                 .anchor("top", cx, XH)
         }
         "f" => {
@@ -531,9 +560,25 @@ fn lower(name: &str, p: Pen) -> Option<Drawing> {
                 let r = second + arch_w;
                 Drawing::new(r + 70.0)
                     .path(rect(l, 0.0, s, XH))
-                    .path(band(l + arch_w * 0.5, arch_cy, arch_w * 0.5, arch_ry, 0.0, 180.0, p))
+                    .path(band(
+                        l + arch_w * 0.5,
+                        arch_cy,
+                        arch_w * 0.5,
+                        arch_ry,
+                        0.0,
+                        180.0,
+                        p,
+                    ))
                     .path(rect(second, 0.0, s, arch_cy + 1.0))
-                    .path(band(second + arch_w * 0.5, arch_cy, arch_w * 0.5, arch_ry, 0.0, 180.0, p))
+                    .path(band(
+                        second + arch_w * 0.5,
+                        arch_cy,
+                        arch_w * 0.5,
+                        arch_ry,
+                        0.0,
+                        180.0,
+                        p,
+                    ))
                     .path(rect(r - s, 0.0, s, arch_cy + 1.0))
             } else {
                 let w = 2.0 * s + 270.0 + e;
@@ -542,14 +587,30 @@ fn lower(name: &str, p: Pen) -> Option<Drawing> {
                     let arch_cy = arch_ry;
                     Drawing::new(r + 70.0)
                         .path(rect(l, arch_cy - 1.0, s, XH - arch_cy + 1.0))
-                        .path(band(l + w * 0.5, arch_cy, w * 0.5, arch_ry + 8.0, 180.0, 360.0, p))
+                        .path(band(
+                            l + w * 0.5,
+                            arch_cy,
+                            w * 0.5,
+                            arch_ry + 8.0,
+                            180.0,
+                            360.0,
+                            p,
+                        ))
                         .path(rect(r - s, 0.0, s, XH))
                         .anchor("top", l + w * 0.5, XH)
                 } else {
                     let arch_cy = XH - arch_ry;
                     Drawing::new(r + 70.0)
                         .path(rect(l, 0.0, s, top))
-                        .path(band(l + w * 0.5, arch_cy, w * 0.5, arch_ry + 8.0, 0.0, 180.0, p))
+                        .path(band(
+                            l + w * 0.5,
+                            arch_cy,
+                            w * 0.5,
+                            arch_ry + 8.0,
+                            0.0,
+                            180.0,
+                            p,
+                        ))
                         .path(rect(r - s, 0.0, s, arch_cy + 1.0))
                         .anchor("top", l + w * 0.5, XH)
                 }
@@ -581,7 +642,11 @@ fn lower(name: &str, p: Pen) -> Option<Drawing> {
             let on_arm = join + sw * 0.5 + (r - sw * 0.5 - join - sw * 0.5) * f;
             Drawing::new(r + 30.0)
                 .path(rect(l, 0.0, s, ASC))
-                .path(diagonal((join + sw * 0.5, arm_bottom), (r - sw * 0.5, XH), sw))
+                .path(diagonal(
+                    (join + sw * 0.5, arm_bottom),
+                    (r - sw * 0.5, XH),
+                    sw,
+                ))
                 .path(diagonal((r - sw * 0.5, 0.0), (on_arm, y), sw))
         }
         "l" => Drawing::new(s + 140.0).path(rect(70.0, 0.0, s, ASC)),
@@ -645,7 +710,11 @@ fn lower(name: &str, p: Pen) -> Option<Drawing> {
             Drawing::new(l + w + 40.0)
                 .path(rect(l, XH - t, w, t))
                 .path(rect(l, 0.0, w, t))
-                .path(diagonal((l + sw * 0.5, t - 1.0), (l + w - sw * 0.5, XH - t + 1.0), sw))
+                .path(diagonal(
+                    (l + sw * 0.5, t - 1.0),
+                    (l + w - sw * 0.5, XH - t + 1.0),
+                    sw,
+                ))
         }
         _ => return None,
     };
@@ -700,7 +769,11 @@ fn figure(name: &str, p: Pen) -> Option<Drawing> {
             let bar = 170.0;
             d.path(rect(xs, 0.0, s, CAP))
                 .path(rect(l, bar, r - l, t))
-                .path(diagonal((l + sw * 0.6, bar), (xs + s - sw * 0.6, CAP), sw * 1.1))
+                .path(diagonal(
+                    (l + sw * 0.6, bar),
+                    (xs + s - sw * 0.6, CAP),
+                    sw * 1.1,
+                ))
         }
         "five" => {
             let ry = 240.0;
@@ -725,9 +798,11 @@ fn figure(name: &str, p: Pen) -> Option<Drawing> {
                 rotate_half_turn(shapes, cx, CAP * 0.5)
             }
         }
-        "seven" => d
-            .path(rect(l, CAP - t, r - l, t))
-            .path(diagonal((cx - 40.0, 0.0), (r - sw * 0.5, CAP - t + 1.0), sw)),
+        "seven" => d.path(rect(l, CAP - t, r - l, t)).path(diagonal(
+            (cx - 40.0, 0.0),
+            (r - sw * 0.5, CAP - t + 1.0),
+            sw,
+        )),
         "eight" => {
             let (rx_low, ry_low) = (cx - 55.0, 200.0);
             let (rx_up, ry_up) = (cx - 90.0, 175.0);
@@ -775,7 +850,9 @@ fn punctuation(name: &str, p: Pen) -> Option<Drawing> {
         "semicolon" => Drawing::new(2.0 * r + 140.0)
             .component("comma", 0.0, 0.0)
             .component("period", 0.0, XH - 2.0 * r),
-        "hyphen" => Drawing::new(330.0 + e * 0.5).path(rect(50.0, 250.0 - t * 0.5, 230.0 + e * 0.5, t)),
+        "hyphen" => {
+            Drawing::new(330.0 + e * 0.5).path(rect(50.0, 250.0 - t * 0.5, 230.0 + e * 0.5, t))
+        }
         "exclam" => {
             let cx = 70.0 + r;
             Drawing::new(2.0 * r + 140.0)
@@ -789,7 +866,12 @@ fn punctuation(name: &str, p: Pen) -> Option<Drawing> {
             let bowl_cy = CAP - ry;
             Drawing::new(cx + rx + 40.0)
                 .path(band(cx, bowl_cy, rx, ry, -90.0, 170.0, p))
-                .path(rect(cx - s * 0.5, 2.0 * r + 90.0, s, bowl_cy - ry + t - 2.0 * r - 90.0))
+                .path(rect(
+                    cx - s * 0.5,
+                    2.0 * r + 90.0,
+                    s,
+                    bowl_cy - ry + t - 2.0 * r - 90.0,
+                ))
                 .path(dot(cx, r, r))
         }
         "quotesingle" => Drawing::new(s + 140.0).path(rect(70.0, CAP - 230.0, s, 230.0)),
@@ -912,8 +994,8 @@ pub fn build_test_font() -> Font {
     font.version_minor = 0;
     font.designer = "Runes".to_string();
     font.copyright = "Sample typeface for testing the Runes font editor".to_string();
-    font.note = "A geometric sans in two compatible masters. Built in code by src/testfont.rs."
-        .to_string();
+    font.note =
+        "A geometric sans in two compatible masters. Built in code by src/testfont.rs.".to_string();
     {
         let master = &mut font.masters[0];
         master.name = "Regular".to_string();
@@ -924,9 +1006,7 @@ pub fn build_test_font() -> Font {
         master.descender = -220.0;
     }
     font.axes.weight = true;
-    let bold = font
-        .duplicate_master(0)
-        .expect("the regular master exists");
+    let bold = font.duplicate_master(0).expect("the regular master exists");
     font.masters[bold].name = "Bold".to_string();
     font.masters[bold].weight = 700.0;
 
@@ -956,7 +1036,11 @@ pub fn build_test_font() -> Font {
                 let (_, mark_x, mark_y) = mark.anchors[0];
                 Drawing::new(base_drawing.width)
                     .component(base, 0.0, 0.0)
-                    .component("dieresis", (top_x - mark_x).round(), (top_y - mark_y).round())
+                    .component(
+                        "dieresis",
+                        (top_x - mark_x).round(),
+                        (top_y - mark_y).round(),
+                    )
             })
             .collect();
         add_rune(&mut font, name, unicode, &drawings);
@@ -1065,7 +1149,9 @@ mod tests {
     #[test]
     fn grotesk_roundtrips_through_the_file_format() {
         let font = build_test_font();
-        let json = crate::model::DocumentFile::wrap(font.clone()).to_json().unwrap();
+        let json = crate::model::DocumentFile::wrap(font.clone())
+            .to_json()
+            .unwrap();
         let loaded = crate::model::DocumentFile::from_json(&json).unwrap();
         assert_eq!(loaded.family_name, "Runes Grotesk");
         assert_eq!(loaded.runes.len(), font.runes.len());

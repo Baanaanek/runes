@@ -2,6 +2,41 @@
 
 use super::*;
 
+/// How Glyphs 3 orients a node. The orientation does not change the outline;
+/// Runes keeps it so a source retains its intent when it is read.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub enum NodeOrientation {
+    #[default]
+    Left,
+    Right,
+    Center,
+}
+
+impl NodeOrientation {
+    pub fn key(self) -> &'static str {
+        match self {
+            NodeOrientation::Left => "left",
+            NodeOrientation::Right => "right",
+            NodeOrientation::Center => "center",
+        }
+    }
+
+    pub fn from_key(key: &str) -> Option<Self> {
+        [
+            NodeOrientation::Left,
+            NodeOrientation::Right,
+            NodeOrientation::Center,
+        ]
+        .into_iter()
+        .find(|orientation| orientation.key() == key)
+    }
+
+    pub fn is_left(&self) -> bool {
+        matches!(self, NodeOrientation::Left)
+    }
+}
+
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 pub struct Node {
     pub pos: P,
@@ -11,6 +46,13 @@ pub struct Node {
     pub hout: P,
     /// Smooth nodes keep the two handles collinear.
     pub smooth: bool,
+    /// Glyphs 3 can lock a node. The outline is unaffected; the flag is kept
+    /// so nothing is lost when such a source is opened and saved again.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub locked: bool,
+    /// Glyphs 3's node orientation, left by default.
+    #[serde(default, skip_serializing_if = "NodeOrientation::is_left")]
+    pub orientation: NodeOrientation,
 }
 
 impl Node {
@@ -20,6 +62,8 @@ impl Node {
             hin: P::ZERO,
             hout: P::ZERO,
             smooth: false,
+            locked: false,
+            orientation: NodeOrientation::Left,
         }
     }
 
@@ -29,6 +73,8 @@ impl Node {
             hin,
             hout,
             smooth: true,
+            locked: false,
+            orientation: NodeOrientation::Left,
         }
     }
 
@@ -421,6 +467,7 @@ impl RPath {
                     hin: d.sub(point),
                     hout: e.sub(point),
                     smooth: true,
+                    ..Node::corner(0.0, 0.0)
                 });
                 p0 = point;
                 p1 = e;

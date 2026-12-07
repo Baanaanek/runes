@@ -58,7 +58,10 @@ pub fn show(app: &mut RunesApp, ui: &mut Ui) {
         .frame(
             egui::Frame::new()
                 .fill(surface::paper())
-                .inner_margin(Margin::symmetric(theme::space::XL as i8, theme::space::MD as i8)),
+                .inner_margin(Margin::symmetric(
+                    theme::space::XL as i8,
+                    theme::space::MD as i8,
+                )),
         )
         .show_inside(ui, |ui| toolbar(app, ui, &title, &subtitle));
 
@@ -67,7 +70,10 @@ pub fn show(app: &mut RunesApp, ui: &mut Ui) {
         .frame(
             egui::Frame::new()
                 .fill(surface::paper())
-                .inner_margin(Margin::symmetric(theme::space::XL as i8, theme::space::XS as i8)),
+                .inner_margin(Margin::symmetric(
+                    theme::space::XL as i8,
+                    theme::space::XS as i8,
+                )),
         )
         .show_inside(ui, |ui| status_bar(app, ui));
 
@@ -86,14 +92,20 @@ pub fn show(app: &mut RunesApp, ui: &mut Ui) {
             .frame(
                 egui::Frame::new()
                     .fill(surface::panel())
-                    .inner_margin(Margin::symmetric(theme::space::LG as i8, theme::space::LG as i8)),
+                    .inner_margin(Margin::symmetric(
+                        theme::space::LG as i8,
+                        theme::space::LG as i8,
+                    )),
             )
             .show_inside(ui, |ui| shelf(app, ui, &font, master, &mut targets));
         egui::CentralPanel::default()
             .frame(
                 egui::Frame::new()
                     .fill(surface::paper())
-                    .inner_margin(Margin::symmetric(theme::space::XL as i8, theme::space::LG as i8)),
+                    .inner_margin(Margin::symmetric(
+                        theme::space::XL as i8,
+                        theme::space::LG as i8,
+                    )),
             )
             .show_inside(ui, |ui| groups_view(app, ui, &font, master, &mut targets));
         drag_ghost(app, ui.ctx(), &font, master);
@@ -108,7 +120,10 @@ pub fn show(app: &mut RunesApp, ui: &mut Ui) {
         .frame(
             egui::Frame::new()
                 .fill(surface::panel())
-                .inner_margin(Margin::symmetric(theme::space::LG as i8, theme::space::LG as i8)),
+                .inner_margin(Margin::symmetric(
+                    theme::space::LG as i8,
+                    theme::space::LG as i8,
+                )),
         )
         .show_inside(ui, |ui| pairs_panel(app, ui));
 
@@ -118,7 +133,10 @@ pub fn show(app: &mut RunesApp, ui: &mut Ui) {
         .frame(
             egui::Frame::new()
                 .fill(surface::panel())
-                .inner_margin(Margin::symmetric(theme::space::XL as i8, theme::space::LG as i8)),
+                .inner_margin(Margin::symmetric(
+                    theme::space::XL as i8,
+                    theme::space::LG as i8,
+                )),
         )
         .show_inside(ui, |ui| controls(app, ui));
 
@@ -126,7 +144,10 @@ pub fn show(app: &mut RunesApp, ui: &mut Ui) {
         .frame(
             egui::Frame::new()
                 .fill(surface::paper())
-                .inner_margin(Margin::symmetric(theme::space::XL as i8, theme::space::LG as i8)),
+                .inner_margin(Margin::symmetric(
+                    theme::space::XL as i8,
+                    theme::space::LG as i8,
+                )),
         )
         .show_inside(ui, |ui| pairs_center(app, ui, &font, master));
 }
@@ -195,9 +216,9 @@ pub(crate) fn segment(ui: &mut Ui, options: &[(&str, &str, bool)]) -> Option<usi
                 ui.spacing_mut().item_spacing.x = 2.0;
                 for (index, (label, hit, chosen)) in options.iter().enumerate() {
                     let font = theme::font_medium(theme::type_scale::LABEL);
-                    let galley = ui
-                        .painter()
-                        .layout_no_wrap(label.to_string(), font.clone(), ink::text());
+                    let galley =
+                        ui.painter()
+                            .layout_no_wrap(label.to_string(), font.clone(), ink::text());
                     let size = galley.size() + Vec2::new(22.0, 10.0);
                     let (rect, response) = ui.allocate_exact_size(size, Sense::click());
                     hits::record(ui, *hit, rect);
@@ -363,8 +384,7 @@ fn pairs_panel(app: &mut RunesApp, ui: &mut Ui) {
                 .enumerate()
                 .filter(|(_, pair)| {
                     (!lite || !pair.is_group())
-                        && (filter.is_empty()
-                            || pair_label(pair).to_lowercase().contains(&filter))
+                        && (filter.is_empty() || pair_label(pair).to_lowercase().contains(&filter))
                 })
                 .map(|(index, pair)| (index, pair.clone()))
                 .collect();
@@ -390,7 +410,8 @@ fn pairs_panel(app: &mut RunesApp, ui: &mut Ui) {
                     ui.painter()
                         .rect_filled(rect, Radius::MD, ink::accent_highlight());
                 } else if response.has_focus() {
-                    ui.painter().rect_filled(rect, Radius::SM, surface::selected());
+                    ui.painter()
+                        .rect_filled(rect, Radius::SM, surface::selected());
                 } else if response.hovered() {
                     ui.painter().rect_filled(rect, Radius::SM, surface::hover());
                 }
@@ -414,7 +435,11 @@ fn pairs_panel(app: &mut RunesApp, ui: &mut Ui) {
                     Align2::RIGHT_CENTER,
                     value_label(pair.value),
                     theme::font(theme::type_scale::MICRO),
-                    if active { ink::on_accent() } else { ink::faint() },
+                    if active {
+                        ink::on_accent()
+                    } else {
+                        ink::faint()
+                    },
                 );
                 if response.clicked() {
                     clicked = Some((index, pair));
@@ -452,9 +477,8 @@ fn controls(app: &mut RunesApp, ui: &mut Ui) {
             widgets::hairline(ui);
             ui.add_space(theme::space::XS);
 
-            let rune = |id: Option<u64>| {
-                id.and_then(|id| font.runes.iter().find(|r| r.id == id).cloned())
-            };
+            let rune =
+                |id: Option<u64>| id.and_then(|id| font.runes.iter().find(|r| r.id == id).cloned());
             let (Some(left), Some(right)) = (rune(app.kerning.left), rune(app.kerning.right))
             else {
                 return;
@@ -529,8 +553,7 @@ fn controls(app: &mut RunesApp, ui: &mut Ui) {
             let mut apply = None;
             ui.horizontal(|ui| {
                 ui.add_enabled_ui(!group_mode || groups_ready, |ui| {
-                    if widgets::icon_button(ui, Icon::Minus, 26.0, t("Decrease kerning"))
-                        .clicked()
+                    if widgets::icon_button(ui, Icon::Minus, 26.0, t("Decrease kerning")).clicked()
                     {
                         apply = Some(value - 10.0);
                     }
@@ -584,11 +607,7 @@ fn controls(app: &mut RunesApp, ui: &mut Ui) {
                 if applies.is_group() {
                     widgets::badge(
                         ui,
-                        &tr!(
-                            "{} {} applies",
-                            t("Group pair"),
-                            value_label(applies.value)
-                        ),
+                        &tr!("{} {} applies", t("Group pair"), value_label(applies.value)),
                         ink::muted(),
                     );
                     ui.label(
@@ -688,13 +707,7 @@ fn default_kerning(app: &mut RunesApp, ui: &mut Ui, font: &Font) {
     );
 }
 
-fn commit_group_field(
-    app: &mut RunesApp,
-    ui: &mut Ui,
-    rune: &Rune,
-    left_side: bool,
-    other: &Rune,
-) {
+fn commit_group_field(app: &mut RunesApp, ui: &mut Ui, rune: &Rune, left_side: bool, other: &Rune) {
     let stored = if left_side {
         rune.left_group.clone()
     } else {
@@ -798,7 +811,11 @@ fn slot_row(app: &mut RunesApp, ui: &mut Ui, font: &Font, master: usize) {
                     Align2::LEFT_CENTER,
                     label,
                     theme::font(theme::type_scale::MICRO),
-                    if active { ink::accent_ink() } else { ink::faint() },
+                    if active {
+                        ink::accent_ink()
+                    } else {
+                        ink::faint()
+                    },
                 );
                 let name = middle_ellipsis(
                     ui,
@@ -928,8 +945,10 @@ fn preview(app: &mut RunesApp, ui: &mut Ui, font: &Font, master: usize, height: 
     let origin_x = inner.center().x - (total as f32 * scale) * 0.5;
     let baseline = fit.origin.y;
     let left_view = ViewTransform::new(Pos2::new(origin_x, baseline), scale);
-    let right_view =
-        ViewTransform::new(Pos2::new(origin_x + advance as f32 * scale, baseline), scale);
+    let right_view = ViewTransform::new(
+        Pos2::new(origin_x + advance as f32 * scale, baseline),
+        scale,
+    );
 
     painter.line_segment(
         [
@@ -940,10 +959,24 @@ fn preview(app: &mut RunesApp, ui: &mut Ui, font: &Font, master: usize, height: 
     );
     if app.workspace_lite() {
         render::draw_rune_master(&painter, font, left, master, &left_view, ink::text_strong());
-        render::draw_rune_master(&painter, font, right, master, &right_view, ink::text_strong());
+        render::draw_rune_master(
+            &painter,
+            font,
+            right,
+            master,
+            &right_view,
+            ink::text_strong(),
+        );
     } else {
         render::draw_rune(&painter, font, left, master, &left_view, ink::text_strong());
-        render::draw_rune(&painter, font, right, master, &right_view, ink::text_strong());
+        render::draw_rune(
+            &painter,
+            font,
+            right,
+            master,
+            &right_view,
+            ink::text_strong(),
+        );
     }
 
     if kerning != 0.0 {
@@ -952,8 +985,14 @@ fn preview(app: &mut RunesApp, ui: &mut Ui, font: &Font, master: usize, height: 
         let y = (baseline + 14.0).min(rect.bottom() - 26.0);
         let stroke = Stroke::new(1.2_f32, ink::accent_ink());
         painter.line_segment([Pos2::new(start.x, y), Pos2::new(end.x, y)], stroke);
-        painter.line_segment([Pos2::new(start.x, y - 4.0), Pos2::new(start.x, y + 4.0)], stroke);
-        painter.line_segment([Pos2::new(end.x, y - 4.0), Pos2::new(end.x, y + 4.0)], stroke);
+        painter.line_segment(
+            [Pos2::new(start.x, y - 4.0), Pos2::new(start.x, y + 4.0)],
+            stroke,
+        );
+        painter.line_segment(
+            [Pos2::new(end.x, y - 4.0), Pos2::new(end.x, y + 4.0)],
+            stroke,
+        );
     }
 
     let badge = match entry {
@@ -1042,7 +1081,11 @@ fn groups_view(app: &mut RunesApp, ui: &mut Ui, font: &Font, master: usize, targ
             ui,
             &[
                 (t("Left side"), "kerning.side.left", side == GroupSide::Left),
-                (t("Right side"), "kerning.side.right", side == GroupSide::Right),
+                (
+                    t("Right side"),
+                    "kerning.side.right",
+                    side == GroupSide::Right,
+                ),
             ],
         ) {
             app.kerning.side = if index == 0 {
@@ -1070,11 +1113,17 @@ fn groups_view(app: &mut RunesApp, ui: &mut Ui, font: &Font, master: usize, targ
     ScrollArea::vertical()
         .id_salt("kern-groups")
         .auto_shrink([false, false])
-        .scroll_source(egui::scroll_area::ScrollSource { drag: false, ..Default::default() })
+        .scroll_source(egui::scroll_area::ScrollSource {
+            drag: false,
+            ..Default::default()
+        })
         .show(ui, |ui| {
             let names = group_names(font, side);
             if names.is_empty() {
-                let empty = caption(ui, t("No groups on this side yet. Drag glyphs from the shelf or press Auto."));
+                let empty = caption(
+                    ui,
+                    t("No groups on this side yet. Drag glyphs from the shelf or press Auto."),
+                );
                 hits::record(ui, "kerning.groups.empty", empty.rect);
                 ui.add_space(theme::space::MD);
             }
@@ -1147,7 +1196,8 @@ fn groups_view(app: &mut RunesApp, ui: &mut Ui, font: &Font, master: usize, targ
             hits::record(ui, "kerning.newgroup", rect);
             let over = dragging && pointer.is_some_and(|pos| rect.contains(pos));
             if over {
-                ui.painter().rect_filled(rect, Radius::LG, ink::accent_soft());
+                ui.painter()
+                    .rect_filled(rect, Radius::LG, ink::accent_soft());
             }
             for dots in Shape::dotted_line(
                 &rounded_outline(rect.shrink(1.5), 18.0),
@@ -1217,7 +1267,10 @@ fn shelf(app: &mut RunesApp, ui: &mut Ui, font: &Font, master: usize, targets: &
     ScrollArea::vertical()
         .id_salt("kern-shelf")
         .auto_shrink([false, false])
-        .scroll_source(egui::scroll_area::ScrollSource { drag: false, ..Default::default() })
+        .scroll_source(egui::scroll_area::ScrollSource {
+            drag: false,
+            ..Default::default()
+        })
         .show(ui, |ui| {
             if runes.is_empty() {
                 let text = if query.trim().is_empty() {
@@ -1231,8 +1284,11 @@ fn shelf(app: &mut RunesApp, ui: &mut Ui, font: &Font, master: usize, targets: &
             }
             let rects = tile_rects(ui, runes.len(), TILE);
             for (rune, rect) in runes.iter().zip(rects) {
-                let response =
-                    ui.interact(rect, Id::new(("kern-shelf-tile", rune.id)), Sense::click_and_drag());
+                let response = ui.interact(
+                    rect,
+                    Id::new(("kern-shelf-tile", rune.id)),
+                    Sense::click_and_drag(),
+                );
                 hits::record(ui, format!("kerning.shelf.{}", rune.name), rect);
                 let look = tile_look(app, rune.id);
                 paint_tile(ui, rect, &response, font, rune, master, look, lite);
@@ -1336,7 +1392,11 @@ fn drag_ghost(app: &RunesApp, ctx: &egui::Context, font: &Font, master: usize) {
         Id::new("kern-drag-ghost"),
     ));
     let rect = Rect::from_min_size(pos + Vec2::new(10.0, 10.0), Vec2::splat(56.0));
-    painter.rect_filled(rect.translate(Vec2::new(0.0, 3.0)), Radius::MD, ink::shadow(40));
+    painter.rect_filled(
+        rect.translate(Vec2::new(0.0, 3.0)),
+        Radius::MD,
+        ink::shadow(40),
+    );
     painter.rect_filled(rect, Radius::MD, ink::accent_highlight());
     let view = render::rune_transform(font, first, master, rect.shrink(4.0), 4.0);
     render::draw_rune(&painter, font, first, master, &view, ink::on_accent());
@@ -1394,7 +1454,9 @@ fn finish_drag(app: &mut RunesApp, ctx: &egui::Context, font: &Font, targets: &T
         DropTarget::Group(name) => name,
         DropTarget::Shelf => String::new(),
         DropTarget::NewGroup => {
-            let Some(first) = ids.first().and_then(|id| font.runes.iter().find(|r| r.id == *id))
+            let Some(first) = ids
+                .first()
+                .and_then(|id| font.runes.iter().find(|r| r.id == *id))
             else {
                 return;
             };
@@ -1494,7 +1556,9 @@ fn auto_group(app: &mut RunesApp, font: &Font, master: usize, side: GroupSide) {
         .as_mut()
         .map_or(0, |doc| doc.set_kerning_groups(pair_left(side), &proposals));
     if changed == 0 {
-        app.notify(t("No groups to propose: every glyph built on a letter has a group."));
+        app.notify(t(
+            "No groups to propose: every glyph built on a letter has a group.",
+        ));
     } else {
         app.notify(tr!("{} glyphs grouped by their base letter", changed));
     }
@@ -1557,12 +1621,20 @@ pub(crate) fn paint_tile(
         ink::text_strong()
     };
     let glyph = Rect::from_min_max(
-        Pos2::new(rect.left() + theme::space::XS, rect.top() + theme::space::SM),
+        Pos2::new(
+            rect.left() + theme::space::XS,
+            rect.top() + theme::space::SM,
+        ),
         Pos2::new(rect.right() - theme::space::XS, rect.bottom() - 20.0),
     );
     paint_glyph(ui, glyph, font, rune, master, color, lite);
     let label_font = theme::font(theme::type_scale::CAPTION);
-    let name = middle_ellipsis(ui, &rune.name, rect.width() - 2.0 * theme::space::XS, &label_font);
+    let name = middle_ellipsis(
+        ui,
+        &rune.name,
+        rect.width() - 2.0 * theme::space::XS,
+        &label_font,
+    );
     ui.painter().text(
         Pos2::new(rect.center().x, rect.bottom() - 10.0),
         Align2::CENTER_CENTER,
@@ -1577,7 +1649,15 @@ pub(crate) fn paint_tile(
 }
 
 /// The drawing of a rune, or its character as a light ghost while it has none.
-pub(crate) fn paint_glyph(ui: &Ui, rect: Rect, font: &Font, rune: &Rune, master: usize, color: Color32, lite: bool) {
+pub(crate) fn paint_glyph(
+    ui: &Ui,
+    rect: Rect,
+    font: &Font,
+    rune: &Rune,
+    master: usize,
+    color: Color32,
+    lite: bool,
+) {
     let drawn = rune
         .master_layer(master)
         .is_some_and(|layer| !layer.shapes.is_empty());
@@ -1591,8 +1671,13 @@ pub(crate) fn paint_glyph(ui: &Ui, rect: Rect, font: &Font, rune: &Rune, master:
         return;
     }
     let size = (rect.height() * 0.62).clamp(12.0, 40.0);
-    if let Some((ghost, face)) = crate::ui::fontview::ghost_char(&rune.name, rune.unicode)
-        .and_then(|ghost| Some((ghost, crate::ui::fontview::ghost_font(ui, rune, ghost, size)?)))
+    if let Some((ghost, face)) =
+        crate::ui::fontview::ghost_char(&rune.name, rune.unicode).and_then(|ghost| {
+            Some((
+                ghost,
+                crate::ui::fontview::ghost_font(ui, rune, ghost, size)?,
+            ))
+        })
     {
         ui.painter().text(
             rect.center(),
@@ -1640,9 +1725,18 @@ fn middle_ellipsis(ui: &Ui, name: &str, width: f32, font: &FontId) -> String {
 fn rounded_outline(rect: Rect, radius: f32) -> Vec<Pos2> {
     let radius = radius.min(rect.width() * 0.5).min(rect.height() * 0.5);
     let corners = [
-        (Pos2::new(rect.right() - radius, rect.top() + radius), -90.0_f32),
-        (Pos2::new(rect.right() - radius, rect.bottom() - radius), 0.0),
-        (Pos2::new(rect.left() + radius, rect.bottom() - radius), 90.0),
+        (
+            Pos2::new(rect.right() - radius, rect.top() + radius),
+            -90.0_f32,
+        ),
+        (
+            Pos2::new(rect.right() - radius, rect.bottom() - radius),
+            0.0,
+        ),
+        (
+            Pos2::new(rect.left() + radius, rect.bottom() - radius),
+            90.0,
+        ),
         (Pos2::new(rect.left() + radius, rect.top() + radius), 180.0),
     ];
     let mut points = Vec::new();
@@ -1673,7 +1767,8 @@ pub(crate) fn matches_search(rune: &Rune, query: &str) -> bool {
         }
     }
     let hex = lower.trim_start_matches("u+");
-    u32::from_str_radix(hex, 16).is_ok_and(|code| hex.len() >= 4 && rune.codepoints().any(|own| own == code))
+    u32::from_str_radix(hex, 16)
+        .is_ok_and(|code| hex.len() >= 4 && rune.codepoints().any(|own| own == code))
 }
 
 fn pair_label(pair: &KerningPair) -> String {

@@ -73,8 +73,7 @@ pub fn woff(font: &[u8]) -> Result<Vec<u8>, Error> {
     let mut data = Vec::new();
     let start = 44 + tables.len() * 20;
     for table in &tables {
-        let mut encoder =
-            flate2::write::ZlibEncoder::new(Vec::new(), flate2::Compression::best());
+        let mut encoder = flate2::write::ZlibEncoder::new(Vec::new(), flate2::Compression::best());
         encoder.write_all(table.data)?;
         let compressed = encoder.finish()?;
         // A table that does not get smaller is stored as it is.
@@ -84,12 +83,17 @@ pub fn woff(font: &[u8]) -> Result<Vec<u8>, Error> {
             table.data
         };
         directory.raw(&table.tag).u32((start + data.len()) as u32);
-        directory.u32(stored.len() as u32).u32(table.data.len() as u32).u32(table.checksum);
+        directory
+            .u32(stored.len() as u32)
+            .u32(table.data.len() as u32)
+            .u32(table.checksum);
         data.raw(stored);
         pad(&mut data);
     }
     let mut out = Vec::new();
-    out.raw(b"wOFF").raw(&font[..4]).u32((start + data.len()) as u32);
+    out.raw(b"wOFF")
+        .raw(&font[..4])
+        .u32((start + data.len()) as u32);
     out.u16(tables.len() as u16).u16(0).u32(font.len() as u32);
     // Version of the file, then neither metadata nor private data.
     out.u16(1).u16(0).raw(&[0; 20]);
@@ -103,7 +107,11 @@ pub fn woff2(font: &[u8]) -> Result<Vec<u8>, Error> {
     let mut stream = Vec::new();
     for table in &tables {
         // Version 3 marks outlines that are stored without rearranging them.
-        let version: u8 = if matches!(&table.tag, b"glyf" | b"loca") { 3 } else { 0 };
+        let version: u8 = if matches!(&table.tag, b"glyf" | b"loca") {
+            3
+        } else {
+            0
+        };
         match KNOWN_TAGS.iter().position(|known| **known == table.tag) {
             Some(index) => directory.raw(&[version << 6 | index as u8]),
             None => directory.raw(&[version << 6 | 63]).raw(&table.tag),
@@ -137,7 +145,10 @@ pub fn woff2(font: &[u8]) -> Result<Vec<u8>, Error> {
 
 /// Numbers with seven bits per byte, the most significant ones first.
 fn base128(value: u32, out: &mut Vec<u8>) {
-    let groups = (1..5).rev().find(|group| value >> (7 * group) != 0).unwrap_or(0);
+    let groups = (1..5)
+        .rev()
+        .find(|group| value >> (7 * group) != 0)
+        .unwrap_or(0);
     for group in (0..=groups).rev() {
         let bits = (value >> (7 * group)) as u8 & 0x7F;
         out.push(bits | if group > 0 { 0x80 } else { 0 });
@@ -165,11 +176,17 @@ mod tests {
     /// Three tables; the smallest one does not get shorter by compressing it.
     fn sample() -> Vec<u8> {
         let mut font = vec![0, 1, 0, 0, 0, 3, 0, 32, 0, 1, 0, 16];
-        let tables: [(&[u8; 4], Vec<u8>); 3] =
-            [(b"Xtra", vec![7; 4]), (b"glyf", vec![1; 4000]), (b"head", vec![0; 54])];
+        let tables: [(&[u8; 4], Vec<u8>); 3] = [
+            (b"Xtra", vec![7; 4]),
+            (b"glyf", vec![1; 4000]),
+            (b"head", vec![0; 54]),
+        ];
         let mut offset = 12 + 3 * 16;
         for (tag, data) in &tables {
-            font.raw(*tag).u32(0).u32(offset as u32).u32(data.len() as u32);
+            font.raw(*tag)
+                .u32(0)
+                .u32(offset as u32)
+                .u32(data.len() as u32);
             offset += data.len().next_multiple_of(4);
         }
         for (_, data) in tables {
@@ -202,7 +219,9 @@ mod tests {
             if length == table.data.len() {
                 restored.extend(stored);
             } else {
-                flate2::read::ZlibDecoder::new(stored).read_to_end(&mut restored).unwrap();
+                flate2::read::ZlibDecoder::new(stored)
+                    .read_to_end(&mut restored)
+                    .unwrap();
             }
             assert_eq!(restored, table.data);
         }

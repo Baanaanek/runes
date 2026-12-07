@@ -63,13 +63,20 @@ fn export_dialog(
             t("Variable TrueType"),
             t("The design space, its axes and named instances."),
         ),
-        Scope::Family => (t("Font family"), t("One file for every style, saved to a folder.")),
-        _ => (t("Static font"), t("Outlines, metrics and names of one style.")),
+        Scope::Family => (
+            t("Font family"),
+            t("One file for every style, saved to a folder."),
+        ),
+        _ => (
+            t("Static font"),
+            t("Outlines, metrics and names of one style."),
+        ),
     };
     ui.horizontal(|ui| {
         ui.spacing_mut().item_spacing.x = theme::space::LG;
         let (rect, _) = ui.allocate_exact_size(Vec2::splat(36.0), Sense::hover());
-        ui.painter().rect_filled(rect, Radius::MD, ink::accent_soft());
+        ui.painter()
+            .rect_filled(rect, Radius::MD, ink::accent_soft());
         icons::paint(ui.painter(), rect, Icon::Export, ink::accent_deep(), 1.7);
         ui.vertical(|ui| {
             ui.label(
@@ -94,7 +101,12 @@ fn export_dialog(
         ui.horizontal(|ui| {
             let single = matches!(request.scope, Scope::Master(_) | Scope::Instance(_));
             if variable_available
-                && option(ui, t("Design space"), request.scope == Scope::Variable, "export.mode.variable")
+                && option(
+                    ui,
+                    t("Design space"),
+                    request.scope == Scope::Variable,
+                    "export.mode.variable",
+                )
             {
                 request.scope = Scope::Variable;
                 request.flavour = Flavour::TrueType;
@@ -103,7 +115,12 @@ fn export_dialog(
                 request.scope = Scope::Master(doc.active_master);
             }
             if family_available
-                && option(ui, t("Whole family"), request.scope == Scope::Family, "export.mode.family")
+                && option(
+                    ui,
+                    t("Whole family"),
+                    request.scope == Scope::Family,
+                    "export.mode.family",
+                )
             {
                 request.scope = Scope::Family;
             }
@@ -114,11 +131,21 @@ fn export_dialog(
     widgets::section_label_icon(ui, Icon::FontFile, t("Outline format"));
     ui.horizontal(|ui| {
         if !lite
-            && option(ui, t("TrueType"), request.flavour == Flavour::TrueType, "export.format.ttf")
+            && option(
+                ui,
+                t("TrueType"),
+                request.flavour == Flavour::TrueType,
+                "export.format.ttf",
+            )
         {
             request.flavour = Flavour::TrueType;
         }
-        if option(ui, t("OpenType CFF"), request.flavour == Flavour::Cff, "export.format.cff") {
+        if option(
+            ui,
+            t("OpenType CFF"),
+            request.flavour == Flavour::Cff,
+            "export.format.cff",
+        ) {
             request.flavour = Flavour::Cff;
             // Variable fonts are always TrueType.
             if request.scope == Scope::Variable {
@@ -165,7 +192,10 @@ fn export_dialog(
         widgets::section_label_icon(ui, Icon::Master, t("Style"));
         let label = |scope: Scope| match scope {
             Scope::Instance(index) => {
-                format!("{} · {:.0}", font.instances[index].name, font.instances[index].weight)
+                format!(
+                    "{} · {:.0}",
+                    font.instances[index].name, font.instances[index].weight
+                )
             }
             Scope::Master(index) => {
                 let master = font.master_at(index);

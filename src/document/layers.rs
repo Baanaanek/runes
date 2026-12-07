@@ -5,9 +5,7 @@ use super::*;
 
 /// `#RRGGBB` only, so COLR colors are deterministic and locale-independent.
 pub fn valid_hex_color(color: &str) -> bool {
-    color.len() == 7
-        && color.starts_with('#')
-        && color[1..].chars().all(|c| c.is_ascii_hexdigit())
+    color.len() == 7 && color.starts_with('#') && color[1..].chars().all(|c| c.is_ascii_hexdigit())
 }
 
 impl Document {
@@ -270,8 +268,7 @@ impl Document {
         {
             number += 1;
         }
-        let mut layer =
-            Layer::new_master(id, &format!("{label} {number}"), master, source.width);
+        let mut layer = Layer::new_master(id, &format!("{label} {number}"), master, source.width);
         layer.kind = kind;
         layer.lsb = source.lsb;
         layer.shapes = source.shapes;
@@ -347,13 +344,7 @@ impl Document {
         true
     }
 
-    pub fn update_hint(
-        &mut self,
-        rune_id: u64,
-        layer_id: u64,
-        index: usize,
-        hint: Hint,
-    ) -> bool {
+    pub fn update_hint(&mut self, rune_id: u64, layer_id: u64, index: usize, hint: Hint) -> bool {
         if !hint.position.is_finite() || !hint.width.is_finite() || hint.width < 0.0 {
             return false;
         }

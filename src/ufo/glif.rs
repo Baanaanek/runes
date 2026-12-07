@@ -3,7 +3,7 @@
 use crate::i18n::t;
 use crate::model::{
     Affine, Anchor, Category, Component, ComponentSemantic, Font, Guide, GuideAxis, Layer, Node,
-    RPath, Rune, RuneColor, Shape, P,
+    NodeOrientation, RPath, Rune, RuneColor, Shape, P,
 };
 
 use super::plist::Plist;
@@ -12,6 +12,7 @@ use super::xml::{self, escape, number, Element};
 /// Data that only Runes understands.
 const RUNE_KEY: &str = "com.runes.rune";
 const COMPONENTS_KEY: &str = "com.runes.components";
+const NODE_FLAGS_KEY: &str = "com.runes.nodeFlags";
 
 /// Whether the rune is empty because its layer is hidden, as in every other
 /// export.
@@ -36,9 +37,10 @@ pub fn write(font: &Font, rune: &Rune, layer: &Layer, master: usize) -> String {
         ));
     }
     let resolved;
+    let masked = layer.visible && crate::opentype::is_masked(rune, master);
     let shapes: &[Shape] = if !layer.visible {
         &[]
-    } else if crate::opentype::is_masked(rune, master) {
+    } else if masked {
         resolved = crate::opentype::resolved_rune_paths(font, rune, master)
             .into_iter()
             .map(|path| Shape::Path { path })
@@ -46,6 +48,14 @@ pub fn write(font: &Font, rune: &Rune, layer: &Layer, master: usize) -> String {
         &resolved
     } else {
         &layer.shapes
+    };
+    // Node flags can only be mapped back onto contours that are written as
+    // they are. A hidden layer has no outline and a masked one is decomposed,
+    // so neither writes them.
+    let node_flags_source: &[Shape] = if layer.visible && !masked {
+        &layer.shapes
+    } else {
+        &[]
     };
     let mut semantics = Vec::new();
     if !shapes.is_empty() {
@@ -78,6 +88,47 @@ pub fn write(font: &Font, rune: &Rune, layer: &Layer, master: usize) -> String {
     }
     if !semantics.is_empty() {
         lib.push((COMPONENTS_KEY.to_string(), Plist::Array(semantics)));
+    }
+    // UFO has no node flags. Keep them in the private data, one entry per path
+    // that has any, named by its position among the paths and by its node
+    // count, so flags cannot land on a different contour on the way back.
+    let flags: Vec<Plist> = node_flags_source
+        .iter()
+        .filter_map(|shape| match shape {
+            // A path without nodes writes no contour, so it must not count
+            // either, or every later index would point one contour too far.
+            Shape::Path { path } if !path.nodes.is_empty() => Some(path),
+            _ => None,
+        })
+        .enumerate()
+        .filter_map(|(path_index, path)| {
+            let nodes: Vec<Plist> = path
+                .nodes
+                .iter()
+                .enumerate()
+                .filter(|(_, node)| node.locked || !node.orientation.is_left())
+                .map(|(index, node)| {
+                    Plist::Dict(vec![
+                        ("index".to_string(), Plist::from(index as f64)),
+                        ("locked".to_string(), Plist::Bool(node.locked)),
+                        (
+                            "orientation".to_string(),
+                            Plist::from(node.orientation.key()),
+                        ),
+                    ])
+                })
+                .collect();
+            (!nodes.is_empty()).then(|| {
+                Plist::Dict(vec![
+                    ("path".to_string(), Plist::from(path_index as f64)),
+                    ("count".to_string(), Plist::from(path.nodes.len() as f64)),
+                    ("nodes".to_string(), Plist::Array(nodes)),
+                ])
+            })
+        })
+        .collect();
+    if !flags.is_empty() {
+        lib.push((NODE_FLAGS_KEY.to_string(), Plist::Array(flags)));
     }
     let private = private_data(rune);
     if !private.is_empty() {
@@ -118,11 +169,19 @@ fn private_data(rune: &Rune) -> Vec<(String, Plist)> {
         _ => true,
     });
     if !rune.tags.is_empty() {
-        let tags = rune.tags.iter().map(|tag| Plist::from(tag.as_str())).collect();
+        let tags = rune
+            .tags
+            .iter()
+            .map(|tag| Plist::from(tag.as_str()))
+            .collect();
         data.push(("tags".to_string(), Plist::Array(tags)));
     }
     if !rune.alt_names.is_empty() {
-        let names = rune.alt_names.iter().map(|name| Plist::from(name.as_str())).collect();
+        let names = rune
+            .alt_names
+            .iter()
+            .map(|name| Plist::from(name.as_str()))
+            .collect();
         data.push(("altNames".to_string(), Plist::Array(names)));
     }
     data
@@ -132,13 +191,19 @@ fn semantic(index: usize, component: &Component) -> Plist {
     let Affine { a, b, c, d, tx, ty } = component.transform;
     let mut data = vec![
         ("index".to_string(), Plist::from(index as f64)),
-        ("semantic".to_string(), Plist::from(component.semantic.key())),
+        (
+            "semantic".to_string(),
+            Plist::from(component.semantic.key()),
+        ),
         (
             "transform".to_string(),
             Plist::Array([a, b, c, d, tx, ty].into_iter().map(Plist::from).collect()),
         ),
     ];
-    for (key, value) in [("anchor", &component.anchor), ("parentAnchor", &component.parent_anchor)] {
+    for (key, value) in [
+        ("anchor", &component.anchor),
+        ("parentAnchor", &component.parent_anchor),
+    ] {
         if !value.is_empty() {
             data.push((key.to_string(), Plist::from(value.as_str())));
         }
@@ -191,17 +256,29 @@ fn contour(path: &RPath) -> String {
     }
     let segments = path.segments();
     let incoming = |node: usize| {
-        segments.iter().find(|(_, to)| *to == node).map(|(from, to)| {
-            if path.is_line_segment(*from, *to) {
-                "line"
-            } else {
-                "curve"
-            }
-        })
+        segments
+            .iter()
+            .find(|(_, to)| *to == node)
+            .map(|(from, to)| {
+                if path.is_line_segment(*from, *to) {
+                    "line"
+                } else {
+                    "curve"
+                }
+            })
     };
     let mut out = String::from("    <contour>\n");
-    let first = if path.closed { incoming(0).unwrap_or("line") } else { "move" };
-    point(path.nodes[0].pos, Some(first), path.nodes[0].smooth, &mut out);
+    let first = if path.closed {
+        incoming(0).unwrap_or("line")
+    } else {
+        "move"
+    };
+    point(
+        path.nodes[0].pos,
+        Some(first),
+        path.nodes[0].smooth,
+        &mut out,
+    );
     for (from, to) in &segments {
         let [_, p1, p2, p3] = path.segment_points(*from, *to);
         let curve = !path.is_line_segment(*from, *to);
@@ -243,7 +320,10 @@ pub fn read(text: &str, rune: &mut Rune, layer: &mut Layer) -> Result<(), String
     if root.name != "glyph" {
         return Err(t("The file does not contain a glyph.").to_string());
     }
-    if let Some(name) = root.attribute("name").filter(|name| !name.trim().is_empty()) {
+    if let Some(name) = root
+        .attribute("name")
+        .filter(|name| !name.trim().is_empty())
+    {
         rune.name = name.trim().to_string();
     }
     let mut codes = root
@@ -262,7 +342,10 @@ pub fn read(text: &str, rune: &mut Rune, layer: &mut Layer) -> Result<(), String
         .and_then(|advance| advance.number("width"))
         .unwrap_or(0.0)
         .max(0.0);
-    rune.note = root.child("note").map(|note| note.text.trim().to_string()).unwrap_or_default();
+    rune.note = root
+        .child("note")
+        .map(|note| note.text.trim().to_string())
+        .unwrap_or_default();
 
     for element in root.all("anchor") {
         if let (Some(x), Some(y)) = (element.number("x"), element.number("y")) {
@@ -270,7 +353,10 @@ pub fn read(text: &str, rune: &mut Rune, layer: &mut Layer) -> Result<(), String
         }
     }
     layer.guides = root.all("guideline").filter_map(read_guide).collect();
-    for element in root.child("outline").map_or(&[][..], |outline| &outline.children) {
+    for element in root
+        .child("outline")
+        .map_or(&[][..], |outline| &outline.children)
+    {
         match element.name.as_str() {
             "contour" => read_contour(element, layer),
             "component" => {
@@ -339,7 +425,7 @@ fn read_guide(element: &Element) -> Option<Guide> {
 
 fn read_contour(element: &Element, layer: &mut Layer) {
     let mut closed = true;
-    let points: Vec<(P, PointKind, bool)> = element
+    let points: Vec<StoredPoint> = element
         .all("point")
         .filter_map(|point| {
             let kind = match point.attribute("type") {
@@ -352,17 +438,24 @@ fn read_contour(element: &Element, layer: &mut Layer) {
                 Some("qcurve") => PointKind::Quadratic,
                 _ => PointKind::Control,
             };
-            let position = P::new(point.number("x")?, point.number("y")?);
-            Some((position, kind, point.attribute("smooth") == Some("yes")))
+            let pos = P::new(point.number("x")?, point.number("y")?);
+            Some(StoredPoint::new(
+                pos,
+                kind,
+                point.attribute("smooth") == Some("yes"),
+            ))
         })
         .collect();
     // A lone point with a name is how UFO 2 stores anchors.
-    let name = element.all("point").next().and_then(|point| point.attribute("name"));
-    if let ([(position, PointKind::Line, _)], false, Some(name)) =
-        (points.as_slice(), closed, name)
-    {
-        add_anchor(layer, Some(name), *position);
-        return;
+    let name = element
+        .all("point")
+        .next()
+        .and_then(|point| point.attribute("name"));
+    if let ([point], false, Some(name)) = (points.as_slice(), closed, name) {
+        if point.kind == PointKind::Line {
+            add_anchor(layer, Some(name), point.pos);
+            return;
+        }
     }
     if let Some(path) = read_points(points, closed) {
         layer.shapes.push(Shape::Path { path });
@@ -379,44 +472,69 @@ pub enum PointKind {
     Control,
 }
 
+/// One stored point before it becomes a node. Glyphs 3 keeps two flags beside
+/// the segment type that UFO has no place for, so both readers carry them.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct StoredPoint {
+    pub pos: P,
+    pub kind: PointKind,
+    pub smooth: bool,
+    pub locked: bool,
+    pub orientation: NodeOrientation,
+}
+
+impl StoredPoint {
+    pub fn new(pos: P, kind: PointKind, smooth: bool) -> Self {
+        Self {
+            pos,
+            kind,
+            smooth,
+            locked: false,
+            orientation: NodeOrientation::Left,
+        }
+    }
+}
+
 /// Turns stored points into a path. Quadratic segments become cubic ones with
 /// the same shape. In a closed contour the points form a ring: control points
 /// at the start belong to the segment that closes it.
-pub fn read_points(mut points: Vec<(P, PointKind, bool)>, closed: bool) -> Option<RPath> {
+pub fn read_points(mut points: Vec<StoredPoint>, closed: bool) -> Option<RPath> {
     type Kind = PointKind;
     if points.is_empty() {
         return None;
     }
-    match points.iter().position(|(_, kind, _)| *kind != Kind::Control) {
+    match points.iter().position(|point| point.kind != Kind::Control) {
         Some(first) => points.rotate_left(first),
         // Only control points: a TrueType contour whose points lie in between.
         None => {
-            let middle = points[points.len() - 1].0.lerp(points[0].0, 0.5);
-            points.insert(0, (middle, Kind::Quadratic, true));
+            let middle = points[points.len() - 1].pos.lerp(points[0].pos, 0.5);
+            points.insert(0, StoredPoint::new(middle, Kind::Quadratic, true));
         }
     }
-    let corner = |position: P, smooth: bool| {
-        let mut node = Node::corner(position.x, position.y);
-        node.smooth = smooth;
+    let corner = |point: &StoredPoint| {
+        let mut node = Node::corner(point.pos.x, point.pos.y);
+        node.smooth = point.smooth;
+        node.locked = point.locked;
+        node.orientation = point.orientation;
         node
     };
-    let mut nodes = vec![corner(points[0].0, points[0].2)];
+    let mut nodes = vec![corner(&points[0])];
     let mut controls: Vec<P> = Vec::new();
     // The closing segment ends in the first point again.
     let closing = closed.then(|| points[0]);
     let count = points.len();
-    for (index, (position, kind, smooth)) in points.into_iter().skip(1).chain(closing).enumerate() {
-        if kind == Kind::Control {
-            controls.push(position);
+    for (index, point) in points.into_iter().skip(1).chain(closing).enumerate() {
+        if point.kind == Kind::Control {
+            controls.push(point.pos);
             continue;
         }
         let last = nodes.len() - 1;
         let is_closing = closed && index + 1 == count;
-        let mut end = corner(position, smooth);
-        match (kind, controls.len()) {
+        let mut end = corner(&point);
+        match (point.kind, controls.len()) {
             (Kind::Curve, 2..) => {
                 nodes[last].hout = controls[0].sub(nodes[last].pos);
-                end.hin = controls[controls.len() - 1].sub(position);
+                end.hin = controls[controls.len() - 1].sub(point.pos);
             }
             (Kind::Curve | Kind::Quadratic, 1..) => {
                 for (control_index, control) in controls.iter().enumerate() {
@@ -425,11 +543,13 @@ pub fn read_points(mut points: Vec<(P, PointKind, bool)>, closed: bool) -> Optio
                     nodes[start].hout = handle(nodes[start].pos);
                     match controls.get(control_index + 1) {
                         Some(next) => {
-                            let mut middle = corner(control.lerp(*next, 0.5), true);
-                            middle.hin = handle(middle.pos);
-                            nodes.push(middle);
+                            let middle =
+                                StoredPoint::new(control.lerp(*next, 0.5), Kind::Quadratic, true);
+                            let mut node = corner(&middle);
+                            node.hin = handle(node.pos);
+                            nodes.push(node);
                         }
-                        None => end.hin = handle(position),
+                        None => end.hin = handle(point.pos),
                     }
                 }
             }
@@ -483,11 +603,50 @@ fn read_lib(lib: &Plist, rune: &mut Rune, layer: &mut Layer) {
             component.transform = Affine { a, b, c, d, tx, ty };
         }
     }
+    let entries = lib.get(NODE_FLAGS_KEY).map_or(&[][..], Plist::items);
+    if !entries.is_empty() {
+        let mut paths: Vec<&mut RPath> = layer
+            .shapes
+            .iter_mut()
+            .filter_map(|shape| match shape {
+                Shape::Path { path } => Some(path),
+                Shape::Component { .. } => None,
+            })
+            .collect();
+        for entry in entries {
+            let Some(path_index) = entry.number_at("path").filter(|index| *index >= 0.0) else {
+                continue;
+            };
+            let Some(path) = paths.get_mut(path_index as usize) else {
+                continue;
+            };
+            // A contour that lost nodes on the way must not take foreign flags.
+            if entry.number_at("count") != Some(path.nodes.len() as f64) {
+                continue;
+            }
+            for data in entry.get("nodes").map_or(&[][..], Plist::items) {
+                let Some(index) = data.number_at("index").filter(|index| *index >= 0.0) else {
+                    continue;
+                };
+                let Some(node) = path.nodes.get_mut(index as usize) else {
+                    continue;
+                };
+                node.locked = matches!(data.get("locked"), Some(Plist::Bool(true)));
+                node.orientation = data
+                    .text_at("orientation")
+                    .and_then(|key| NodeOrientation::from_key(&key))
+                    .unwrap_or(NodeOrientation::Left);
+            }
+        }
+    }
     let Some(data) = lib.get(RUNE_KEY) else {
         return;
     };
     if let Some(key) = data.text_at("category") {
-        if let Some(category) = Category::ALL.into_iter().find(|category| category.key() == key) {
+        if let Some(category) = Category::ALL
+            .into_iter()
+            .find(|category| category.key() == key)
+        {
             rune.category = category;
         }
     }
@@ -502,14 +661,25 @@ fn read_lib(lib: &Plist, rune: &mut Rune, layer: &mut Layer) {
     read("lsbKey", &mut rune.lsb_key);
     read("rsbKey", &mut rune.rsb_key);
     let tags = data.get("tags").map_or(&[][..], Plist::items);
-    rune.tags = tags.iter().filter_map(Plist::text).map(str::to_string).collect();
+    rune.tags = tags
+        .iter()
+        .filter_map(Plist::text)
+        .map(str::to_string)
+        .collect();
     let names = data.get("altNames").map_or(&[][..], Plist::items);
-    rune.alt_names = names.iter().filter_map(Plist::text).map(str::to_string).collect();
+    rune.alt_names = names
+        .iter()
+        .filter_map(Plist::text)
+        .map(str::to_string)
+        .collect();
 }
 
 /// Labels of other programs take the most similar colour.
 fn nearest_color(text: &str) -> RuneColor {
-    let parts: Vec<f64> = text.split(',').filter_map(|part| part.trim().parse().ok()).collect();
+    let parts: Vec<f64> = text
+        .split(',')
+        .filter_map(|part| part.trim().parse().ok())
+        .collect();
     let [r, g, b, ..] = parts[..] else {
         return RuneColor::None;
     };
@@ -535,7 +705,12 @@ mod tests {
     fn parse(body: &str) -> (Rune, Layer) {
         let mut rune = Rune::new(1, "fallback", None);
         let mut layer = Layer::new_master(2, "Regular", 0, 0.0);
-        read(&format!("<glyph name='x' format='2'>{body}</glyph>"), &mut rune, &mut layer).unwrap();
+        read(
+            &format!("<glyph name='x' format='2'>{body}</glyph>"),
+            &mut rune,
+            &mut layer,
+        )
+        .unwrap();
         (rune, layer)
     }
 
@@ -561,11 +736,76 @@ mod tests {
         let kinds: Vec<&str> = text
             .lines()
             .filter(|line| line.contains("<point"))
-            .map(|line| line.split("type=\"").nth(1).map_or("", |rest| rest.split('"').next().unwrap()))
+            .map(|line| {
+                line.split("type=\"")
+                    .nth(1)
+                    .map_or("", |rest| rest.split('"').next().unwrap())
+            })
             .collect();
         assert_eq!(kinds, ["curve", "line", "", "", "curve", "", ""]);
         let (_, layer) = parse(&format!("<outline>{text}</outline>"));
         assert_eq!(*path(&layer), half);
+    }
+
+    #[test]
+    fn node_flags_skip_paths_that_write_no_contour() {
+        let font = crate::testfont::build_test_font();
+        let rune = font.runes[0].clone();
+        let mut layer = rune.layers[0].clone();
+        let square = |x: f64| RPath::rectangle(x, 0.0, 100.0, 100.0);
+        let mut flagged = square(200.0);
+        flagged.nodes[2].locked = true;
+        flagged.nodes[3].orientation = NodeOrientation::Center;
+        // An empty path in front writes no contour. Without skipping it the
+        // flags would name the third contour and land on the plain square
+        // there, which has the same number of nodes.
+        layer.shapes = vec![
+            Shape::Path {
+                path: RPath::new(Vec::new(), true),
+            },
+            Shape::Path { path: square(0.0) },
+            Shape::Path { path: flagged },
+            Shape::Path {
+                path: square(400.0),
+            },
+        ];
+        layer.visible = true;
+        let text = write(&font, &rune, &layer, layer.master);
+        let mut back_rune = Rune::new(1, "fallback", None);
+        let mut back = Layer::new_master(2, "Regular", 0, 0.0);
+        read(&text, &mut back_rune, &mut back).unwrap();
+        let paths: Vec<&RPath> = back
+            .shapes
+            .iter()
+            .filter_map(|shape| match shape {
+                Shape::Path { path } => Some(path),
+                Shape::Component { .. } => None,
+            })
+            .collect();
+        assert_eq!(paths.len(), 3, "{text}");
+        for plain in [paths[0], paths[2]] {
+            assert!(
+                plain
+                    .nodes
+                    .iter()
+                    .all(|node| !node.locked && node.orientation.is_left()),
+                "{text}"
+            );
+        }
+        assert_eq!(
+            paths[1].nodes.iter().filter(|node| node.locked).count(),
+            1,
+            "{text}"
+        );
+        assert_eq!(
+            paths[1]
+                .nodes
+                .iter()
+                .filter(|node| node.orientation == NodeOrientation::Center)
+                .count(),
+            1,
+            "{text}"
+        );
     }
 
     #[test]
@@ -584,7 +824,11 @@ mod tests {
             "<outline><contour><point x='0' y='0'/><point x='100' y='0'/><point x='100' y='100'/>\
              <point x='0' y='100'/></contour></outline>",
         );
-        assert_eq!(path(&layer).nodes.len(), 4, "four points between the corners");
+        assert_eq!(
+            path(&layer).nodes.len(),
+            4,
+            "four points between the corners"
+        );
         assert!(path(&layer).closed);
     }
 
@@ -596,10 +840,20 @@ mod tests {
              <guideline y='300' name='bar'/><guideline x='10' y='20' angle='45'/>\
              <outline><contour><point x='7' y='8' type='move' name='bottom'/></contour></outline>",
         );
-        assert_eq!((rune.unicode, rune.extra_unicodes.as_slice()), (Some(0x41), &[0x391][..]));
-        assert_eq!((rune.category, rune.script.as_str()), (Category::Letter, "Latin"));
+        assert_eq!(
+            (rune.unicode, rune.extra_unicodes.as_slice()),
+            (Some(0x41), &[0x391][..])
+        );
+        assert_eq!(
+            (rune.category, rune.script.as_str()),
+            (Category::Letter, "Latin")
+        );
         assert_eq!(layer.width, 512.5);
-        let names: Vec<&str> = layer.anchors.iter().map(|anchor| anchor.name.as_str()).collect();
+        let names: Vec<&str> = layer
+            .anchors
+            .iter()
+            .map(|anchor| anchor.name.as_str())
+            .collect();
         assert_eq!(names, ["top", "top2", "anchor", "bottom"]);
         assert_eq!(layer.guides[0].axis, GuideAxis::Horizontal);
         assert_eq!(layer.guides[1].axis, GuideAxis::Angled);

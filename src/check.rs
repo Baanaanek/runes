@@ -107,10 +107,14 @@ pub fn check_font(font: &Font) -> Vec<Finding> {
     check_names(font, &mut found);
     if font.masters.len() > 1 {
         match font.design_space() {
-            Ok(_) => found.extend(font.compatibility_issues().into_iter().map(|(rune, detail)| Finding {
-                rune: Some(rune),
-                ..Finding::font(Check::Incompatible, detail)
-            })),
+            Ok(_) => found.extend(
+                font.compatibility_issues()
+                    .into_iter()
+                    .map(|(rune, detail)| Finding {
+                        rune: Some(rune),
+                        ..Finding::font(Check::Incompatible, detail)
+                    }),
+            ),
             Err(reason) => found.push(Finding::font(Check::DesignSpace, reason)),
         }
     }
@@ -119,7 +123,10 @@ pub fn check_font(font: &Font) -> Vec<Finding> {
     }
     for pair in unused_kerning(font) {
         let pair = &font.kerning[pair];
-        found.push(Finding::font(Check::UnusedKerning, format!("{} {}", pair.left, pair.right)));
+        found.push(Finding::font(
+            Check::UnusedKerning,
+            format!("{} {}", pair.left, pair.right),
+        ));
     }
     if !font.runes.is_empty() && font.rune_by_unicode(0x20).is_none() {
         found.push(Finding::font(Check::NoSpace, ""));
@@ -171,9 +178,10 @@ fn check_rune(font: &Font, rune: &Rune, found: &mut Vec<Finding>) {
         }
     }
     // Backups and references are not part of the font.
-    let layers = rune.layers.iter().filter(|layer| {
-        !matches!(layer.kind, LayerKind::Backup | LayerKind::Background)
-    });
+    let layers = rune
+        .layers
+        .iter()
+        .filter(|layer| !matches!(layer.kind, LayerKind::Backup | LayerKind::Background));
     let mut empty = true;
     for layer in layers {
         empty &= layer.shapes.is_empty();
@@ -287,8 +295,16 @@ pub fn turned_contours(font: &Font, layer: &Layer) -> Vec<usize> {
 /// Indices of kerning pairs that name a rune or group nobody has.
 fn unused_kerning(font: &Font) -> Vec<usize> {
     let names: HashSet<&str> = font.runes.iter().map(|rune| rune.name.as_str()).collect();
-    let left: HashSet<&str> = font.runes.iter().map(|rune| rune.left_group.as_str()).collect();
-    let right: HashSet<&str> = font.runes.iter().map(|rune| rune.right_group.as_str()).collect();
+    let left: HashSet<&str> = font
+        .runes
+        .iter()
+        .map(|rune| rune.left_group.as_str())
+        .collect();
+    let right: HashSet<&str> = font
+        .runes
+        .iter()
+        .map(|rune| rune.right_group.as_str())
+        .collect();
     let known = |name: &str, is_group: bool, groups: &HashSet<&str>| {
         if is_group {
             groups.contains(name)
@@ -316,7 +332,10 @@ impl Document {
         }
         let count = |font: &Font| {
             let found = check_font(font);
-            found.iter().filter(|finding| finding.check == check).count()
+            found
+                .iter()
+                .filter(|finding| finding.check == check)
+                .count()
         };
         let before = count(&self.font);
         if check == Check::UnusedKerning {
@@ -335,7 +354,9 @@ impl Document {
         }
         let mut layers: Vec<(u64, u64)> = Vec::new();
         for finding in check_font(&self.font) {
-            if let (true, Some(rune), Some(layer)) = (finding.check == check, finding.rune, finding.layer) {
+            if let (true, Some(rune), Some(layer)) =
+                (finding.check == check, finding.rune, finding.layer)
+            {
                 if !self.is_locked(rune, layer) && !layers.contains(&(rune, layer)) {
                     layers.push((rune, layer));
                 }
@@ -377,7 +398,9 @@ fn repair_layer(font: &Font, layer: &mut Layer, check: Check) {
             .retain(|shape| !matches!(shape, Shape::Path { path } if has_no_area(path))),
         _ => {
             for shape in &mut layer.shapes {
-                let Shape::Path { path } = shape else { continue };
+                let Shape::Path { path } = shape else {
+                    continue;
+                };
                 if check == Check::CloseNodes {
                     path.merge_coincident_nodes(same_place(font));
                 } else {
@@ -395,7 +418,10 @@ mod tests {
     use crate::model::{Component, KerningPair, Node};
 
     fn kinds(font: &Font) -> Vec<Check> {
-        let mut kinds: Vec<Check> = check_font(font).iter().map(|finding| finding.check).collect();
+        let mut kinds: Vec<Check> = check_font(font)
+            .iter()
+            .map(|finding| finding.check)
+            .collect();
         kinds.dedup();
         kinds
     }
@@ -413,7 +439,11 @@ mod tests {
     fn every_kind_of_problem_is_found() {
         let mut font = clean().font;
         let layer = |font: &mut Font, name: &str, shape: Shape| {
-            let rune = font.runes.iter_mut().find(|rune| rune.name == name).unwrap();
+            let rune = font
+                .runes
+                .iter_mut()
+                .find(|rune| rune.name == name)
+                .unwrap();
             rune.layers[0].shapes.push(shape);
         };
         let path = |nodes: Vec<Node>, closed: bool| Shape::Path {
@@ -425,11 +455,21 @@ mod tests {
         };
         layer(&mut font, "A", component("nowhere"));
         layer(&mut font, "H", component("H"));
-        layer(&mut font, "period", path(vec![at(0.0, 0.0), at(0.0, 50.0)], false));
+        layer(
+            &mut font,
+            "period",
+            path(vec![at(0.0, 0.0), at(0.0, 50.0)], false),
+        );
         layer(&mut font, "period", path(vec![at(5.0, 5.0)], true));
         let ring = font.rune_by_name("o").unwrap().layers[0].shapes[0].clone();
         layer(&mut font, "o", ring);
-        let square = vec![at(0.0, 0.0), at(0.1, 0.0), at(0.0, 90.0), at(90.0, 90.0), at(90.0, 0.0)];
+        let square = vec![
+            at(0.0, 0.0),
+            at(0.1, 0.0),
+            at(0.0, 90.0),
+            at(90.0, 90.0),
+            at(90.0, 0.0),
+        ];
         layer(&mut font, "colon", path(square, true));
         font.kerning.push(KerningPair::glyph("A", "Ghost", 5.0));
         let a = font.runes.iter().position(|rune| rune.name == "A").unwrap();

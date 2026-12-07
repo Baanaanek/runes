@@ -45,7 +45,8 @@ impl RunesApp {
     /// opened again from the start window.
     fn remember_import(&mut self, path: &std::path::Path, font: &Font) {
         self.prefs.touch(path, &font.family_name);
-        self.recent_fonts.insert(path.to_path_buf(), Some(font.clone()));
+        self.recent_fonts
+            .insert(path.to_path_buf(), Some(font.clone()));
     }
 
     /// Makes a document the open one and forgets the state of the last one.
@@ -369,14 +370,22 @@ impl RunesApp {
             self.notify(t("Glyphs import is available in Runes."));
             return;
         }
-        match crate::glyphs::import(path) {
-            Ok(font) => {
+        match crate::glyphs::import_reporting(path) {
+            Ok((font, warnings)) => {
                 let name = font.family_name.clone();
                 self.remember_import(path, &font);
                 let mut doc = Document::new(font);
                 doc.mark_dirty();
                 self.adopt(doc);
-                self.notify(tr!("{} imported from Glyphs", name));
+                match warnings.first() {
+                    None => self.notify(tr!("{} imported from Glyphs", name)),
+                    Some(first) => self.notify(tr!(
+                        "{} imported from Glyphs with {} warnings. {}",
+                        name,
+                        warnings.len(),
+                        first
+                    )),
+                }
             }
             Err(error) => self.notify(error),
         }

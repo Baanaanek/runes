@@ -651,7 +651,11 @@ impl<'a> KerningReader<'a> {
     /// group form a new one named after the first of them, and a glyph whose
     /// group reaches beyond the class kerns on its own.
     fn sides(&mut self, side: usize, glyphs: &[u16]) -> Vec<Side> {
-        let class: BTreeSet<u16> = glyphs.iter().copied().filter(|g| self.name(*g).is_some()).collect();
+        let class: BTreeSet<u16> = glyphs
+            .iter()
+            .copied()
+            .filter(|g| self.name(*g).is_some())
+            .collect();
         let mut sides = Vec::new();
         let mut fresh = Vec::new();
         for glyph in &class {
@@ -832,8 +836,7 @@ fn import_metadata(face: &Face, font: &mut Font) {
     master.ascender = f64::from(face.ascender());
     master.descender = f64::from(face.descender());
     let positive = |value: Option<i16>| value.filter(|value| *value > 0).map(f64::from);
-    master.cap_height =
-        positive(face.capital_height()).unwrap_or((master.ascender * 0.9).round());
+    master.cap_height = positive(face.capital_height()).unwrap_or((master.ascender * 0.9).round());
     master.x_height = positive(face.x_height()).unwrap_or((master.cap_height * 0.7).round());
     master.italic_angle = f64::from(face.italic_angle());
 }
@@ -929,7 +932,10 @@ mod tests {
     fn kerning_survives_export_and_import() {
         let mut font = build_demo_font();
         let rune = |font: &Font, name: &str| -> usize {
-            font.runes.iter().position(|rune| rune.name == name).unwrap()
+            font.runes
+                .iter()
+                .position(|rune| rune.name == name)
+                .unwrap()
         };
         for name in ["H", "I", "L"] {
             let index = rune(&font, name);
@@ -972,7 +978,10 @@ mod tests {
             let group = |name: &str| imported.rune_by_name(name).unwrap().left_group.clone();
             assert!(!group("H").is_empty());
             assert_eq!((group("H"), group("I")), (group("L"), group("L")));
-            assert!(imported.kerning.iter().any(|pair| pair.left_is_group && pair.right_is_group));
+            assert!(imported
+                .kerning
+                .iter()
+                .any(|pair| pair.left_is_group && pair.right_is_group));
             assert!(imported.kerning.len() < 20, "{}", imported.kerning.len());
         }
     }
@@ -998,14 +1007,23 @@ mod tests {
             }
             let groups = ["", "a", "b"];
             for name in names {
-                let rune = font.runes.iter_mut().find(|rune| rune.name == name).unwrap();
+                let rune = font
+                    .runes
+                    .iter_mut()
+                    .find(|rune| rune.name == name)
+                    .unwrap();
                 rune.left_group = groups[random(3)].to_string();
                 rune.right_group = groups[random(3)].to_string();
             }
             for _ in 0..random(10) {
                 let (left_is_group, right_is_group) = (random(2) == 0, random(2) == 0);
                 let side = |is_group: bool, pick: usize| {
-                    if is_group { ["a", "b"][pick % 2] } else { names[pick % names.len()] }.to_string()
+                    if is_group {
+                        ["a", "b"][pick % 2]
+                    } else {
+                        names[pick % names.len()]
+                    }
+                    .to_string()
                 };
                 let entry = KerningPair {
                     left: side(left_is_group, random(names.len())),
@@ -1157,8 +1175,10 @@ mod tests {
 
     #[test]
     fn a_rune_in_two_classes_keeps_its_first_group() {
-        let names: Vec<Option<String>> =
-            ["A", "B", "C", "D"].iter().map(|name| Some(name.to_string())).collect();
+        let names: Vec<Option<String>> = ["A", "B", "C", "D"]
+            .iter()
+            .map(|name| Some(name.to_string()))
+            .collect();
         let mut reader = KerningReader::new(&names);
         assert_eq!(reader.sides(0, &[0, 1]), vec![("A".to_string(), true)]);
         // The same class again reuses the group; a larger one adds a group
@@ -1190,7 +1210,10 @@ mod tests {
         for rune in font.runes.iter().filter(|rune| rune.export) {
             if let Some(unicode) = rune.unicode {
                 assert!(
-                    imported.runes.iter().any(|back| back.unicode == Some(unicode)),
+                    imported
+                        .runes
+                        .iter()
+                        .any(|back| back.unicode == Some(unicode)),
                     "{} (U+{unicode:04X}) is missing after the round trip",
                     rune.name
                 );
@@ -1205,9 +1228,16 @@ mod tests {
         let layer = a.master_layer(0).unwrap();
         assert_eq!(layer.width, original.width.round());
         let area = |font: &crate::model::Font, layer: &crate::model::Layer| -> f64 {
-            font.placed_paths(layer, 0).iter().map(|p| p.path.signed_area()).sum::<f64>().abs()
+            font.placed_paths(layer, 0)
+                .iter()
+                .map(|p| p.path.signed_area())
+                .sum::<f64>()
+                .abs()
         };
         let (before, after) = (area(&font, original), area(&imported, layer));
-        assert!((after - before).abs() < before * 0.01, "area {after} instead of {before}");
+        assert!(
+            (after - before).abs() < before * 0.01,
+            "area {after} instead of {before}"
+        );
     }
 }

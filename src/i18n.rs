@@ -121,10 +121,20 @@ pub fn t(key: &'static str) -> &'static str {
     let table = match lang() {
         Lang::En => return key,
         Lang::De => GERMAN.get_or_init(|| {
-            handbook_de::DE.iter().rev().chain(DE.iter().rev()).copied().collect()
+            handbook_de::DE
+                .iter()
+                .rev()
+                .chain(DE.iter().rev())
+                .copied()
+                .collect()
         }),
         Lang::Nl => DUTCH.get_or_init(|| {
-            handbook_nl::NL.iter().rev().chain(nl::NL.iter().rev()).copied().collect()
+            handbook_nl::NL
+                .iter()
+                .rev()
+                .chain(nl::NL.iter().rev())
+                .copied()
+                .collect()
         }),
     };
     table.get(key).copied().unwrap_or(key)
@@ -139,7 +149,10 @@ pub(crate) fn has_german(key: &str) -> bool {
 /// Whether the tables have a Dutch text for `key`.
 #[cfg(test)]
 pub(crate) fn has_dutch(key: &str) -> bool {
-    nl::NL.iter().chain(handbook_nl::NL).any(|(english, _)| *english == key)
+    nl::NL
+        .iter()
+        .chain(handbook_nl::NL)
+        .any(|(english, _)| *english == key)
 }
 
 /// Singular/plural helper for short nouns.
@@ -1506,6 +1519,10 @@ const DE: &[(&str, &str)] = &[
     ("The UFO contains the glyph name {} more than once.", "Das UFO enthält den Glyphennamen {} mehr als einmal."),
     ("{} is in the kerning groups {} and {}; only {} is used.", "{} steht in den Kerning-Gruppen {} und {}; nur {} wird verwendet."),
     ("{} imported from UFO with {} warnings. {}", "{} aus UFO importiert, mit {} Warnungen. {}"),
+    (
+        "{} imported from Glyphs with {} warnings. {}",
+        "{} aus Glyphs importiert, mit {} Warnungen. {}",
+    ),
     ("The UFO has no glyph layer.", "Das UFO hat keine Glyphenebene."),
     ("The designspace does not contain any masters.", "Der Designspace enthält keine Master."),
     ("{} has a different number of units per em than the other masters.", "{} hat eine andere Zahl von Einheiten pro Geviert als die übrigen Master."),
@@ -1523,6 +1540,10 @@ const DE: &[(&str, &str)] = &[
     ("Glyphs format {} is not supported.", "Das Glyphs-Format {} wird nicht unterstützt."),
     ("The Glyphs source has no master.", "Die Glyphs-Quelldatei hat keinen Master."),
     ("The Glyphs source contains no glyphs.", "Die Glyphs-Quelldatei enthält keine Glyphen."),
+    (
+        "Vertical kerning is not supported and was not imported.",
+        "Vertikales Kerning wird nicht unterstützt und wurde nicht importiert.",
+    ),
     ("{} plug-in", "{} Plug-in"),
     ("{} plug-ins", "{} Plug-ins"),
     ("Put a .py file in the plug-in folder, then reload.", "Lege eine .py-Datei in den Plug-in-Ordner und lade dann neu."),
@@ -1587,12 +1608,32 @@ const DE: &[(&str, &str)] = &[
     ("Align top edges", "Obere Kanten ausrichten"),
     ("Align centers vertically", "Vertikal mittig ausrichten"),
     ("Align bottom edges", "Untere Kanten ausrichten"),
+    ("Filter", "Filter"),
     ("Filters", "Filter"),
-    ("Makes contours bolder, or lighter with a negative value", "Macht Konturen fetter, mit einem negativen Wert leichter"),
-    ("Offset", "Versatz"),
+    ("Offset Curve", "Kurvenversatz"),
+    ("Offset Curve…", "Kurvenversatz…"),
+    ("Changes the thickness of stems horizontally and vertically", "Ändert die Stärke von Stämmen waagerecht und senkrecht"),
+    ("Make Stroke", "Strich erzeugen"),
+    ("Auto Stroke", "Automatischer Strich"),
+    ("Keeps the vertical dimensions of the drawing", "Behält die senkrechten Maße der Zeichnung bei"),
+    ("0 % left · 100 % right", "0 % links · 100 % rechts"),
+    ("Keep Compatible", "Kompatibel halten"),
+    ("Corners", "Ecken"),
+    ("Pointed", "Spitz"),
+    ("Bevelled", "Abgeschrägt"),
+    ("How the outline goes around the outside of corners", "Wie der Umriss außen um Ecken herumläuft"),
+    ("Same value for both", "Gleicher Wert für beide"),
+    ("Select a drawing with outlines first.", "Wähle zuerst eine Zeichnung mit Konturen."),
     ("Rounds the selected corners, or all of them", "Rundet die ausgewählten Ecken oder alle"),
     ("Round corners", "Ecken runden"),
     ("Round Corners", "Ecken runden"),
+    ("Round Corners…", "Ecken runden…"),
+    ("Simplify…", "Vereinfachen…"),
+    ("Slant…", "Neigen…"),
+    ("Stroke…", "Strich…"),
+    ("Radius", "Radius"),
+    ("Tolerance", "Toleranz"),
+    ("Angle", "Winkel"),
     ("Drag from a corner node to round it.", "Zieh von einem Eckpunkt, um ihn abzurunden."),
     ("Only corner nodes can be rounded.", "Nur Eckpunkte lassen sich abrunden."),
     ("Removes nodes; the outline may move by this distance", "Entfernt Punkte; der Umriss darf sich um diesen Abstand verschieben"),
@@ -1796,8 +1837,14 @@ mod tests {
                         "missing German shortcut translation for {shortcut:?}"
                     );
                 }
-                for key in [step.section, step.title, step.body].into_iter().chain(step.shortcut) {
-                    assert!(has_dutch(key), "missing Dutch handbook translation for {key:?}");
+                for key in [step.section, step.title, step.body]
+                    .into_iter()
+                    .chain(step.shortcut)
+                {
+                    assert!(
+                        has_dutch(key),
+                        "missing Dutch handbook translation for {key:?}"
+                    );
                 }
             }
         }
@@ -1819,7 +1866,10 @@ mod tests {
         assert_eq!(t("No such key"), "No such key");
         set_lang(Lang::De);
         assert_eq!(t("File"), "Datei");
-        assert_eq!(Lang::ALL.map(Lang::native_name), ["Deutsch", "English", "Nederlands"]);
+        assert_eq!(
+            Lang::ALL.map(Lang::native_name),
+            ["Deutsch", "English", "Nederlands"]
+        );
         assert!(Lang::Nl.wants_latin1() && !Lang::En.wants_latin1());
         let json = serde_json::to_string(&Lang::Nl).unwrap();
         assert_eq!(json, "\"nl\"");
@@ -1831,7 +1881,9 @@ mod tests {
         let mut found = Vec::new();
         let mut rest = text;
         while let Some(open) = rest.find('{') {
-            let Some(close) = rest[open..].find('}') else { break };
+            let Some(close) = rest[open..].find('}') else {
+                break;
+            };
             found.push(&rest[open..open + close + 1]);
             rest = &rest[open + close + 1..];
         }

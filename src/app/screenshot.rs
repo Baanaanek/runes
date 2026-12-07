@@ -62,7 +62,11 @@ impl RunesApp {
             }
             if view == "pixel-edit" {
                 // The pixel tool in front and the raster preview on.
-                if let Some(id) = self.doc.as_ref().and_then(|d| d.font.rune_by_name("a").map(|r| r.id)) {
+                if let Some(id) = self
+                    .doc
+                    .as_ref()
+                    .and_then(|d| d.font.rune_by_name("a").map(|r| r.id))
+                {
                     self.editor.open_rune(self.doc.as_ref().unwrap(), id);
                     self.mode = Mode::Edit;
                 }
@@ -92,7 +96,11 @@ impl RunesApp {
                 if let Some(bold) = font.duplicate_master(0) {
                     font.masters[bold].name = "Bold".to_string();
                     font.masters[bold].weight = 700.0;
-                    for layer in font.runes.iter_mut().filter_map(|rune| rune.master_layer_mut(bold)) {
+                    for layer in font
+                        .runes
+                        .iter_mut()
+                        .filter_map(|rune| rune.master_layer_mut(bold))
+                    {
                         for shape in &mut layer.shapes {
                             if let crate::model::Shape::Path { path } = shape {
                                 *path = crate::filters::offset_path(path, 24.0);
@@ -123,7 +131,10 @@ impl RunesApp {
         if view == "history" {
             if let Some(doc) = self.doc.as_mut() {
                 use crate::document::StepName;
-                let o = doc.font.rune_by_name("o").map(|rune| (rune.id, rune.layers[0].id));
+                let o = doc
+                    .font
+                    .rune_by_name("o")
+                    .map(|rune| (rune.id, rune.layers[0].id));
                 if let Some((rune, layer)) = o {
                     let shapes = |change: fn(&mut crate::model::RPath)| {
                         move |layer: &mut crate::model::Layer| {
@@ -134,17 +145,32 @@ impl RunesApp {
                             }
                         }
                     };
-                    doc.edit_layer_as(StepName::new("Move"), rune, layer, shapes(|path| {
-                        for node in &mut path.nodes {
-                            node.pos = node.pos.add(crate::model::P::new(20.0, 0.0));
-                        }
-                    }));
-                    doc.edit_layer_as(StepName::filter("Offset"), rune, layer, shapes(|path| {
-                        *path = crate::filters::offset_path(path, 12.0);
-                    }));
-                    doc.edit_layer_as(StepName::new("Reverse Direction"), rune, layer, shapes(|path| {
-                        path.reverse_direction();
-                    }));
+                    doc.edit_layer_as(
+                        StepName::new("Move"),
+                        rune,
+                        layer,
+                        shapes(|path| {
+                            for node in &mut path.nodes {
+                                node.pos = node.pos.add(crate::model::P::new(20.0, 0.0));
+                            }
+                        }),
+                    );
+                    doc.edit_layer_as(
+                        StepName::filter("Offset Curve"),
+                        rune,
+                        layer,
+                        shapes(|path| {
+                            *path = crate::filters::offset_path(path, 12.0);
+                        }),
+                    );
+                    doc.edit_layer_as(
+                        StepName::new("Reverse Direction"),
+                        rune,
+                        layer,
+                        shapes(|path| {
+                            path.reverse_direction();
+                        }),
+                    );
                     doc.undo();
                 }
             }
@@ -246,15 +272,16 @@ impl RunesApp {
                         doc.add_hint(
                             id,
                             layer,
-                            crate::model::Hint::new(crate::model::HintAxis::Horizontal, 309.0, 82.0),
+                            crate::model::Hint::new(
+                                crate::model::HintAxis::Horizontal,
+                                309.0,
+                                82.0,
+                            ),
                         );
                     }
                     self.screenshot_scroll_inspector = Some(610.0);
                 } else {
-                    let color = self
-                        .doc
-                        .as_mut()
-                        .and_then(|doc| doc.add_color_layer(id));
+                    let color = self.doc.as_mut().and_then(|doc| doc.add_color_layer(id));
                     if let Some(color) = color {
                         if let Some(doc) = self.doc.as_mut() {
                             doc.set_layer_color(id, color, "#e04b4b");
@@ -563,16 +590,16 @@ impl RunesApp {
                     if let Some(o) = doc.font.runes.iter_mut().find(|rune| rune.id == o_id) {
                         o.right_group = "Round".to_string();
                     }
-                    doc.font.set_kerning_entry(crate::model::KerningPair::group_pair(
-                        "Round",
-                        "Round",
-                        -40.0,
-                    ));
+                    doc.font
+                        .set_kerning_entry(crate::model::KerningPair::group_pair(
+                            "Round", "Round", -40.0,
+                        ));
                     self.kerning.left = Some(t_id);
                     self.kerning.right = Some(o_id);
-                    self.kerning.selected = doc.font.kerning.iter().position(|pair| {
-                        pair.left == "T" && pair.right == "o" && !pair.is_group()
-                    });
+                    self.kerning.selected =
+                        doc.font.kerning.iter().position(|pair| {
+                            pair.left == "T" && pair.right == "o" && !pair.is_group()
+                        });
                 }
             }
             self.mode = Mode::Kerning;
@@ -887,6 +914,20 @@ impl RunesApp {
             }
             self.mode = Mode::Edit;
         }
+        if view == "offset-curve" {
+            // The Offset Curve dialog over the o, with round corners chosen.
+            if let Some(id) = self
+                .doc
+                .as_ref()
+                .and_then(|d| d.font.runes.iter().find(|r| r.name == "o").map(|r| r.id))
+            {
+                self.editor.open_rune(self.doc.as_ref().unwrap(), id);
+            }
+            self.mode = Mode::Edit;
+            let mut settings = self.filter_values.offset_curve;
+            settings.join = crate::filters::Join::Round;
+            self.modal = Modal::OffsetCurve(ui::dialogs::OffsetCurveState::new(settings));
+        }
         if view == "path-direction" {
             self.screenshot_scroll_inspector = Some(250.0);
             if let Some(id) = self
@@ -968,6 +1009,10 @@ impl RunesApp {
         if view == "about" {
             self.modal = Modal::About;
         }
+        if view == "updates-live" {
+            // The dialog shows the result of the real check started in `RunesApp::new`.
+            self.modal = Modal::Updates;
+        }
         if view == "updates" {
             // A made-up newer release; captures never go online.
             let next = crate::update::Version::current();
@@ -986,14 +1031,18 @@ impl RunesApp {
             self.modal = Modal::Updates;
         }
         if view == "handbook" {
-            self.modal = Modal::Handbook(ui::dialogs::HandbookState::new(ui::dialogs::HandbookGuide::Runes));
+            self.modal = Modal::Handbook(ui::dialogs::HandbookState::new(
+                ui::dialogs::HandbookGuide::Runes,
+            ));
         }
         if view == "handbook-lite" {
             self.prefs.workspace = WorkspaceMode::Lite;
             if let Some(doc) = self.doc.as_mut() {
                 doc.active_master = 0;
             }
-            self.modal = Modal::Handbook(ui::dialogs::HandbookState::new(ui::dialogs::HandbookGuide::Lite));
+            self.modal = Modal::Handbook(ui::dialogs::HandbookState::new(
+                ui::dialogs::HandbookGuide::Lite,
+            ));
         }
         if view == "unsaved" {
             if let Some(doc) = self.doc.as_mut() {
@@ -1068,6 +1117,11 @@ impl RunesApp {
         let Some(path) = self.screenshot_path.clone() else {
             return;
         };
+        // A live update check has to answer before the picture is taken.
+        if self.updater.busy() {
+            ctx.request_repaint();
+            return;
+        }
         self.screenshot_frames += 1;
         if self.screenshot_frames > 2 && !self.screenshot_requested {
             ctx.send_viewport_cmd(egui::ViewportCommand::Screenshot(egui::UserData::default()));

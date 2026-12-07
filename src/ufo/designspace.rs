@@ -49,7 +49,12 @@ pub fn write(font: &Font, packages: &[String]) -> Result<String, String> {
         ));
     }
     out.push_str("  </sources>\n  <instances>\n");
-    for (index, instance) in font.instances.iter().enumerate().filter(|(_, instance)| instance.active) {
+    for (index, instance) in font
+        .instances
+        .iter()
+        .enumerate()
+        .filter(|(_, instance)| instance.active)
+    {
         let style = escape(&instance.name);
         out.push_str(&format!(
             "    <instance name=\"{family} {style}\" familyname=\"{family}\" stylename=\"{style}\">\n{}    </instance>\n",
@@ -83,7 +88,9 @@ impl Axis {
             .filter_map(|value| value.parse().ok())
             .collect();
         let limit = |name: &str, fold: fn(f64, f64) -> f64| {
-            element.number(name).or_else(|| values.iter().copied().reduce(fold))
+            element
+                .number(name)
+                .or_else(|| values.iter().copied().reduce(fold))
         };
         let min = limit("minimum", f64::min)?;
         let max = limit("maximum", f64::max)?;
@@ -103,7 +110,10 @@ impl Axis {
     /// Runes only knows user coordinates; sources are placed in design ones.
     fn to_user(&self, value: f64) -> f64 {
         let Some(next) = self.map.iter().position(|(_, design)| *design >= value) else {
-            return self.map.last().map_or(value, |(user, design)| user + value - design);
+            return self
+                .map
+                .last()
+                .map_or(value, |(user, design)| user + value - design);
         };
         if next == 0 {
             let (user, design) = self.map[0];
@@ -117,13 +127,11 @@ impl Axis {
     }
 
     fn position(&self, element: &Element) -> f64 {
-        let dimension = element
-            .child("location")
-            .and_then(|location| {
-                location
-                    .all("dimension")
-                    .find(|dimension| dimension.attribute("name") == Some(self.name.as_str()))
-            });
+        let dimension = element.child("location").and_then(|location| {
+            location
+                .all("dimension")
+                .find(|dimension| dimension.attribute("name") == Some(self.name.as_str()))
+        });
         let user = dimension.and_then(|dimension| dimension.number("uservalue"));
         user.or_else(|| Some(self.to_user(dimension?.number("xvalue")?)))
             .unwrap_or(self.definition.default)
@@ -139,19 +147,28 @@ pub fn import(path: &Path, warnings: &mut Vec<String>) -> Result<Font, String> {
             .map(|section| section.all(entry).cloned().collect())
             .unwrap_or_default()
     };
-    let axes: Vec<Axis> = section("axes", "axis").iter().filter_map(Axis::read).collect();
+    let axes: Vec<Axis> = section("axes", "axis")
+        .iter()
+        .filter_map(Axis::read)
+        .collect();
     let folder = path.parent().unwrap_or(Path::new("."));
     let mut masters: Vec<(Font, Vec<f64>)> = Vec::new();
     for source in section("sources", "source") {
         // Sources in other layers only complete single glyphs.
-        if source.attribute("layer").is_some_and(|layer| layer != "public.default") {
+        if source
+            .attribute("layer")
+            .is_some_and(|layer| layer != "public.default")
+        {
             continue;
         }
         let Some(file) = source.attribute("filename") else {
             continue;
         };
         let mut font = super::import_package(&folder.join(file), warnings)?;
-        if let Some(style) = source.attribute("stylename").filter(|style| !style.trim().is_empty()) {
+        if let Some(style) = source
+            .attribute("stylename")
+            .filter(|style| !style.trim().is_empty())
+        {
             font.masters[0].name = style.trim().to_string();
         }
         let position = axes.iter().map(|axis| axis.position(&source)).collect();
@@ -161,7 +178,10 @@ pub fn import(path: &Path, warnings: &mut Vec<String>) -> Result<Font, String> {
         return Err(t("The designspace does not contain any masters.").to_string());
     }
     let default: Vec<f64> = axes.iter().map(|axis| axis.definition.default).collect();
-    let first = masters.iter().position(|(_, position)| *position == default).unwrap_or(0);
+    let first = masters
+        .iter()
+        .position(|(_, position)| *position == default)
+        .unwrap_or(0);
     let (mut font, position) = masters.remove(first);
     font.axes.weight = axes.iter().any(|axis| axis.definition.tag == "wght");
     font.axes.width = axes.iter().any(|axis| axis.definition.tag == "wdth");
@@ -228,7 +248,11 @@ fn add_master(font: &mut Font, source: Font, axes: &[Axis], position: &[f64]) {
     master.id = font.take_id();
     place(&mut master, axes, position);
     font.master_order.push(master.id);
-    let names: Vec<String> = font.masters.iter().map(|master| master.name.clone()).collect();
+    let names: Vec<String> = font
+        .masters
+        .iter()
+        .map(|master| master.name.clone())
+        .collect();
     font.masters.push(master.clone());
     let default_width = font.default_width();
     for rune in source.runes.iter() {

@@ -218,7 +218,11 @@ impl Document {
             .iter()
             .filter(|(id, name)| {
                 self.rune(*id).is_some_and(|rune| {
-                    let own = if pair_left { &rune.left_group } else { &rune.right_group };
+                    let own = if pair_left {
+                        &rune.left_group
+                    } else {
+                        &rune.right_group
+                    };
                     own != name.trim()
                 })
             })

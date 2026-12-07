@@ -53,9 +53,11 @@ pub fn recipe(font: &Font, rune: &Rune) -> Option<Result<Recipe, String>> {
         Some((stem, suffix)) if !stem.is_empty() => (stem, format!(".{suffix}")),
         _ => (rune.name.as_str(), String::new()),
     };
-    let code = rune
-        .unicode
-        .or_else(|| font.rune_by_name(stem).filter(|_| !suffix.is_empty())?.unicode)?;
+    let code = rune.unicode.or_else(|| {
+        font.rune_by_name(stem)
+            .filter(|_| !suffix.is_empty())?
+            .unicode
+    })?;
     let character = char::from_u32(code)?;
     let find = |wanted: char| -> Result<String, String> {
         let plain = font
@@ -67,18 +69,34 @@ pub fn recipe(font: &Font, rune: &Rune) -> Option<Result<Recipe, String>> {
                 _ => format!("U+{:04X}", u32::from(wanted)),
             })?;
         let special = font.rune_by_name(&format!("{}{suffix}", plain.name));
-        Ok(special.filter(|_| !suffix.is_empty()).unwrap_or(plain).name.clone())
+        Ok(special
+            .filter(|_| !suffix.is_empty())
+            .unwrap_or(plain)
+            .name
+            .clone())
     };
     if let Some((_, parts)) = SEQUENCES.iter().find(|(whole, _)| *whole == character) {
-        return Some(parts.chars().map(find).collect::<Result<_, _>>().map(Recipe::Sequence));
+        return Some(
+            parts
+                .chars()
+                .map(find)
+                .collect::<Result<_, _>>()
+                .map(Recipe::Sequence),
+        );
     }
     let mut parts = Vec::new();
     decompose_canonical(character, |part| parts.push(part));
     let (&base, marks) = parts.split_first()?;
-    if marks.is_empty() || marks.iter().any(|mark| canonical_combining_class(*mark) == 0) {
+    if marks.is_empty()
+        || marks
+            .iter()
+            .any(|mark| canonical_combining_class(*mark) == 0)
+    {
         return None;
     }
-    let above = marks.iter().any(|mark| canonical_combining_class(*mark) == 230);
+    let above = marks
+        .iter()
+        .any(|mark| canonical_combining_class(*mark) == 230);
     let dotless = match base {
         'i' if above => find('\u{0131}').ok(),
         'j' if above => find('\u{0237}').ok(),
@@ -183,7 +201,11 @@ fn fill(font: &Font, recipe: &Recipe, layer: &mut Layer) -> Option<()> {
                 };
                 shapes.push(component(name, offset, attached.is_some()));
                 // The next mark sits on this one.
-                for anchor in mark.anchors.iter().filter(|anchor| !anchor.name.starts_with('_')) {
+                for anchor in mark
+                    .anchors
+                    .iter()
+                    .filter(|anchor| !anchor.name.starts_with('_'))
+                {
                     let pos = anchor.pos.add(P::new(offset.x.round(), offset.y.round()));
                     match anchors.iter_mut().find(|own| own.name == anchor.name) {
                         Some(own) => own.pos = pos,
@@ -267,32 +289,84 @@ mod tests {
     fn font(anchors: bool) -> Font {
         let mut font = Font::new("Accents");
         font.masters[0].x_height = 500.0;
-        let mut add = |name: &str, code: u32, width: f64, area: Option<[f64; 4]>, at: &[(&str, f64, f64)]| {
-            let id = font.take_id();
-            font.add_rune(Rune::new(id, name, Some(code)));
-            let layer = &mut font.runes.last_mut().unwrap().layers[0];
-            layer.width = width;
-            if let Some([x, y, w, h]) = area {
-                layer.shapes.push(Shape::Path {
-                    path: RPath::rectangle(x, y, w, h),
-                });
-            }
-            for (name, x, y) in at.iter().filter(|_| anchors) {
-                layer.anchors.push(Anchor {
-                    name: name.to_string(),
-                    pos: P::new(*x, *y),
-                });
-            }
-        };
-        add("a", 0x61, 120.0, Some([10.0, 0.0, 100.0, 500.0]), &[("top", 65.0, 500.0), ("bottom", 60.0, 0.0)]);
-        add("A", 0x41, 120.0, Some([10.0, 0.0, 100.0, 700.0]), &[("top", 60.0, 700.0)]);
-        add("i", 0x69, 60.0, Some([10.0, 0.0, 40.0, 700.0]), &[("top", 30.0, 700.0)]);
-        add("dotlessi", 0x131, 60.0, Some([10.0, 0.0, 40.0, 500.0]), &[("top", 30.0, 500.0)]);
-        add("circumflexcomb", 0x302, 0.0, Some([-50.0, 550.0, 40.0, 80.0]), &[("_top", -30.0, 500.0), ("top", -30.0, 650.0)]);
-        add("acutecomb", 0x301, 0.0, Some([-40.0, 550.0, 20.0, 80.0]), &[("_top", -30.0, 500.0), ("top", -30.0, 650.0)]);
-        add("dotbelowcomb", 0x323, 0.0, Some([-40.0, -90.0, 20.0, 20.0]), &[("_bottom", -30.0, 0.0)]);
+        let mut add =
+            |name: &str, code: u32, width: f64, area: Option<[f64; 4]>, at: &[(&str, f64, f64)]| {
+                let id = font.take_id();
+                font.add_rune(Rune::new(id, name, Some(code)));
+                let layer = &mut font.runes.last_mut().unwrap().layers[0];
+                layer.width = width;
+                if let Some([x, y, w, h]) = area {
+                    layer.shapes.push(Shape::Path {
+                        path: RPath::rectangle(x, y, w, h),
+                    });
+                }
+                for (name, x, y) in at.iter().filter(|_| anchors) {
+                    layer.anchors.push(Anchor {
+                        name: name.to_string(),
+                        pos: P::new(*x, *y),
+                    });
+                }
+            };
+        add(
+            "a",
+            0x61,
+            120.0,
+            Some([10.0, 0.0, 100.0, 500.0]),
+            &[("top", 65.0, 500.0), ("bottom", 60.0, 0.0)],
+        );
+        add(
+            "A",
+            0x41,
+            120.0,
+            Some([10.0, 0.0, 100.0, 700.0]),
+            &[("top", 60.0, 700.0)],
+        );
+        add(
+            "i",
+            0x69,
+            60.0,
+            Some([10.0, 0.0, 40.0, 700.0]),
+            &[("top", 30.0, 700.0)],
+        );
+        add(
+            "dotlessi",
+            0x131,
+            60.0,
+            Some([10.0, 0.0, 40.0, 500.0]),
+            &[("top", 30.0, 500.0)],
+        );
+        add(
+            "circumflexcomb",
+            0x302,
+            0.0,
+            Some([-50.0, 550.0, 40.0, 80.0]),
+            &[("_top", -30.0, 500.0), ("top", -30.0, 650.0)],
+        );
+        add(
+            "acutecomb",
+            0x301,
+            0.0,
+            Some([-40.0, 550.0, 20.0, 80.0]),
+            &[("_top", -30.0, 500.0), ("top", -30.0, 650.0)],
+        );
+        add(
+            "dotbelowcomb",
+            0x323,
+            0.0,
+            Some([-40.0, -90.0, 20.0, 20.0]),
+            &[("_bottom", -30.0, 0.0)],
+        );
         add("period", 0x2E, 40.0, Some([10.0, 0.0, 20.0, 20.0]), &[]);
-        for (name, code) in [("aacute", 0xE1), ("Aacute", 0xC1), ("iacute", 0xED), ("acircumflexacute", 0x1EA5), ("acircumflexdotbelow", 0x1EAD), ("ellipsis", 0x2026), ("agrave", 0xE0), ("b", 0x62)] {
+        for (name, code) in [
+            ("aacute", 0xE1),
+            ("Aacute", 0xC1),
+            ("iacute", 0xED),
+            ("acircumflexacute", 0x1EA5),
+            ("acircumflexdotbelow", 0x1EAD),
+            ("ellipsis", 0x2026),
+            ("agrave", 0xE0),
+            ("b", 0x62),
+        ] {
             add(name, code, 333.0, None, &[]);
         }
         font
@@ -328,18 +402,39 @@ mod tests {
         let (mut doc, report) = compose(true);
         assert_eq!(report.built, 6);
         assert_eq!(report.missing, ["U+0300"]);
-        assert_eq!(built(&doc, "aacute"), [part("a", 0.0, 0.0), part("acutecomb", 95.0, 0.0)]);
-        assert_eq!(built(&doc, "Aacute"), [part("A", 0.0, 0.0), part("acutecomb", 90.0, 200.0)]);
+        assert_eq!(
+            built(&doc, "aacute"),
+            [part("a", 0.0, 0.0), part("acutecomb", 95.0, 0.0)]
+        );
+        assert_eq!(
+            built(&doc, "Aacute"),
+            [part("A", 0.0, 0.0), part("acutecomb", 90.0, 200.0)]
+        );
         assert_eq!(built(&doc, "iacute")[0].0, "dotlessi");
         assert_eq!(
             built(&doc, "acircumflexacute"),
-            [part("a", 0.0, 0.0), part("circumflexcomb", 95.0, 0.0), part("acutecomb", 95.0, 150.0)]
+            [
+                part("a", 0.0, 0.0),
+                part("circumflexcomb", 95.0, 0.0),
+                part("acutecomb", 95.0, 150.0)
+            ]
         );
         let layer = &doc.font.rune_by_name("acircumflexacute").unwrap().layers[0];
         assert_eq!(layer.width, 120.0);
-        let top = layer.anchors.iter().find(|anchor| anchor.name == "top").unwrap();
+        let top = layer
+            .anchors
+            .iter()
+            .find(|anchor| anchor.name == "top")
+            .unwrap();
         assert_eq!(top.pos, P::new(65.0, 800.0), "the next mark goes on top");
-        assert_eq!(built(&doc, "ellipsis"), [part("period", 0.0, 0.0), part("period", 40.0, 0.0), part("period", 80.0, 0.0)]);
+        assert_eq!(
+            built(&doc, "ellipsis"),
+            [
+                part("period", 0.0, 0.0),
+                part("period", 40.0, 0.0),
+                part("period", 80.0, 0.0)
+            ]
+        );
         assert!(doc.undo() && !doc.can_undo(), "everything is one step");
     }
 
@@ -354,7 +449,11 @@ mod tests {
                 .collect()
         };
         assert_eq!(automatic(&doc, "Aacute"), [true, true]);
-        assert_eq!(automatic(&doc, "ellipsis"), [false, false, false], "sequences keep their kerning");
+        assert_eq!(
+            automatic(&doc, "ellipsis"),
+            [false, false, false],
+            "sequences keep their kerning"
+        );
 
         // Raising the top anchor of A and widening it moves Aacute along.
         let a = doc.font.rune_by_name("A").unwrap();
@@ -363,10 +462,19 @@ mod tests {
             layer.anchors[0].pos = P::new(70.0, 740.0);
             layer.width = 150.0;
         }));
-        assert_eq!(built(&doc, "Aacute"), [part("A", 0.0, 0.0), part("acutecomb", 100.0, 240.0)]);
-        assert_eq!(doc.font.rune_by_name("Aacute").unwrap().layers[0].width, 150.0);
+        assert_eq!(
+            built(&doc, "Aacute"),
+            [part("A", 0.0, 0.0), part("acutecomb", 100.0, 240.0)]
+        );
+        assert_eq!(
+            doc.font.rune_by_name("Aacute").unwrap().layers[0].width,
+            150.0
+        );
         assert!(doc.undo());
-        assert_eq!(built(&doc, "Aacute"), [part("A", 0.0, 0.0), part("acutecomb", 90.0, 200.0)]);
+        assert_eq!(
+            built(&doc, "Aacute"),
+            [part("A", 0.0, 0.0), part("acutecomb", 90.0, 200.0)]
+        );
     }
 
     #[test]
@@ -376,7 +484,10 @@ mod tests {
         assert_eq!(built(&doc, "Aacute")[1], part("acutecomb", 90.0, 200.0));
         let parts = built(&doc, "acircumflexacute");
         assert_eq!(parts[2].2, 80.0, "the second accent clears the first one");
-        assert_eq!(built(&doc, "acircumflexdotbelow").last().unwrap().0, "circumflexcomb");
+        assert_eq!(
+            built(&doc, "acircumflexdotbelow").last().unwrap().0,
+            "circumflexcomb"
+        );
     }
 
     #[test]
@@ -386,11 +497,17 @@ mod tests {
         let drawing = Shape::Path {
             path: RPath::rectangle(0.0, 0.0, 9.0, 9.0),
         };
-        doc.rune_mut(id).unwrap().layers[0].shapes.push(drawing.clone());
+        doc.rune_mut(id).unwrap().layers[0]
+            .shapes
+            .push(drawing.clone());
         assert_eq!(doc.build_composites(&[id], false).built, 0);
         assert_eq!(doc.rune(id).unwrap().layers[0].shapes, [drawing]);
         assert_eq!(doc.build_composites(&[id], true).built, 1);
-        assert_eq!(doc.build_composites(&[id], true).built, 0, "nothing left to do");
+        assert_eq!(
+            doc.build_composites(&[id], true).built,
+            0,
+            "nothing left to do"
+        );
         let b = doc.font.rune_by_name("b").unwrap().id;
         assert_eq!(doc.build_composites(&[b], true), CompositeReport::default());
     }
@@ -398,12 +515,21 @@ mod tests {
     #[test]
     fn variants_and_capital_accents_come_first() {
         let mut font = font(true);
-        for (name, code) in [("a.ss01", None), ("aacute.ss01", None), ("acutecomb.case", None)] {
+        for (name, code) in [
+            ("a.ss01", None),
+            ("aacute.ss01", None),
+            ("acutecomb.case", None),
+        ] {
             let id = font.take_id();
             font.add_rune(Rune::new(id, name, code));
         }
-        let recipe_of = |name: &str| recipe(&font, font.rune_by_name(name).unwrap()).unwrap().unwrap();
-        let marks = |base: &str, mark: &str| Recipe::Marks(base.to_string(), vec![(mark.to_string(), 230)]);
+        let recipe_of = |name: &str| {
+            recipe(&font, font.rune_by_name(name).unwrap())
+                .unwrap()
+                .unwrap()
+        };
+        let marks =
+            |base: &str, mark: &str| Recipe::Marks(base.to_string(), vec![(mark.to_string(), 230)]);
         assert_eq!(recipe_of("aacute.ss01"), marks("a.ss01", "acutecomb"));
         assert_eq!(recipe_of("Aacute"), marks("A", "acutecomb.case"));
     }

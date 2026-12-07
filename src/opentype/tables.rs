@@ -53,9 +53,7 @@ impl Style {
         let words: Vec<&str> = self
             .name
             .split_whitespace()
-            .filter(|word| {
-                !["italic", "oblique", "kursiv"].contains(&word.to_lowercase().as_str())
-            })
+            .filter(|word| !["italic", "oblique", "kursiv"].contains(&word.to_lowercase().as_str()))
             .collect();
         words.join(" ")
     }
@@ -92,9 +90,8 @@ impl Style {
 
 /// `Family-Style` with the characters PostScript allows.
 pub fn postscript_name(family: &str, style: &str) -> String {
-    let clean = |text: &str| -> String {
-        text.chars().filter(char::is_ascii_alphanumeric).collect()
-    };
+    let clean =
+        |text: &str| -> String { text.chars().filter(char::is_ascii_alphanumeric).collect() };
     let family = match clean(family) {
         empty if empty.is_empty() => "Runes".to_string(),
         family => family,
@@ -132,7 +129,10 @@ impl Names {
     /// Stores a string for another table and returns its number.
     pub fn add(&mut self, text: &str) -> Result<u16, String> {
         let text = text.trim();
-        if let Some((id, _)) = self.entries.iter().find(|(id, known)| **id >= 256 && *known == text)
+        if let Some((id, _)) = self
+            .entries
+            .iter()
+            .find(|(id, known)| **id >= 256 && *known == text)
         {
             return Ok(*id);
         }
@@ -164,7 +164,9 @@ impl Names {
             records.u16(small(length)?).u16(small(offset)?);
         }
         let mut out = Vec::new();
-        out.u16(0).u16(small(self.entries.len())?).u16(small(6 + records.len())?);
+        out.u16(0)
+            .u16(small(self.entries.len())?)
+            .u16(small(6 + records.len())?);
         out.raw(&records).raw(&strings);
         Ok(out)
     }
@@ -203,7 +205,13 @@ pub fn names(font: &Font, style: &Style) -> Result<Names, String> {
     let (family, link) = style.four_style_names();
     names.set(1, &family);
     names.set(2, link);
-    names.set(3, &format!("{version};{};{postscript}", String::from_utf8_lossy(&vendor)));
+    names.set(
+        3,
+        &format!(
+            "{version};{};{postscript}",
+            String::from_utf8_lossy(&vendor)
+        ),
+    );
     names.set(4, &format!("{} {}", style.family, style.name));
     names.set(5, &format!("Version {version}"));
     names.set(6, &postscript);
@@ -297,7 +305,10 @@ impl Vertical {
         let ascender = number("typoAscender", master.ascender)?;
         let descender = number("typoDescender", master.descender)?;
         // Together the three values give a line height of 120 %.
-        let gap = number("typoLineGap", (upem * 1.2 - (ascender - descender)).max(0.0))?;
+        let gap = number(
+            "typoLineGap",
+            (upem * 1.2 - (ascender - descender)).max(0.0),
+        )?;
         Ok(Self {
             typo: (ascender, descender, gap),
             hhea: (
@@ -393,12 +404,17 @@ pub fn head(font: &Font, style: &Style, extents: &Extents, long_loca: bool) -> V
     let mut out = Vec::with_capacity(54);
     out.u32(0x0001_0000);
     out.fixed(f64::from(font.version_major) + f64::from(font.version_minor) / 1000.0);
-    out.u32(0).u32(0x5F0F_3CF5).u16(0x000B).u16(to_u16(font.units_per_em));
+    out.u32(0)
+        .u32(0x5F0F_3CF5)
+        .u16(0x000B)
+        .u16(to_u16(font.units_per_em));
     let now = std::time::SystemTime::now()
         .duration_since(std::time::UNIX_EPOCH)
         .map(|time| time.as_secs() as i64)
         .unwrap_or(0);
-    let created = creation_seconds(&font.creation_date).unwrap_or(now).min(now);
+    let created = creation_seconds(&font.creation_date)
+        .unwrap_or(now)
+        .min(now);
     for seconds in [created, now] {
         // Fonts count from 1904.
         out.raw(&(seconds + 2_082_844_800).to_be_bytes());
@@ -413,7 +429,11 @@ pub fn head(font: &Font, style: &Style, extents: &Extents, long_loca: bool) -> V
 
 /// Seconds since 1970 of a date that starts with `YYYY-MM-DD`.
 fn creation_seconds(text: &str) -> Option<i64> {
-    let mut parts = text.trim().get(..10)?.split('-').map(|part| part.parse::<i64>().ok());
+    let mut parts = text
+        .trim()
+        .get(..10)?
+        .split('-')
+        .map(|part| part.parse::<i64>().ok());
     let (year, month, day) = (parts.next()??, parts.next()??, parts.next()??);
     if !(1904..=9999).contains(&year) || !(1..=12).contains(&month) || !(1..=31).contains(&day) {
         return None;
@@ -434,7 +454,10 @@ pub fn hhea(
 ) -> Result<Vec<u8>, String> {
     let (ascender, descender, gap) = vertical.hhea;
     let mut out = Vec::with_capacity(36);
-    out.u32(0x0001_0000).unit(ascender).unit(descender).unit(gap);
+    out.u32(0x0001_0000)
+        .unit(ascender)
+        .unit(descender)
+        .unit(gap);
     out.u16(extents.advance_max).i16(extents.min_lsb);
     out.i16(extents.min_rsb).i16(extents.max_extent);
     // The text cursor leans with the letters.
@@ -451,10 +474,17 @@ pub fn hhea(
 /// Returns the table and the number of entries with their own advance. Equal
 /// advances at the end are stored once.
 pub fn hmtx(set: &GlyphSet, extents: &Extents) -> (Vec<u8>, usize) {
-    let advances: Vec<u16> =
-        set.glyphs.iter().map(|glyph| to_u16(glyph.default_source().advance)).collect();
+    let advances: Vec<u16> = set
+        .glyphs
+        .iter()
+        .map(|glyph| to_u16(glyph.default_source().advance))
+        .collect();
     let last = advances.last().copied().unwrap_or(0);
-    let repeated = advances.iter().rev().take_while(|advance| **advance == last).count();
+    let repeated = advances
+        .iter()
+        .rev()
+        .take_while(|advance| **advance == last)
+        .count();
     let metrics = advances.len() - repeated.saturating_sub(1);
     let mut out = Vec::new();
     for (index, (advance, bounds)) in advances.iter().zip(&extents.glyphs).enumerate() {
@@ -516,7 +546,12 @@ pub fn truetype(set: &GlyphSet, extents: &Extents) -> Result<TrueType, String> {
     maxp.u32(0x0001_0000).u16(small(set.glyphs.len())?);
     maxp.u16(small(points)?).u16(small(contours)?).u16(0).u16(0);
     // Two zones; no twilight points, storage or functions; a few stack slots.
-    maxp.u16(2).raw(&[0; 8]).u16(8).u16(small(instructions)?).u16(0).u16(0);
+    maxp.u16(2)
+        .raw(&[0; 8])
+        .u16(8)
+        .u16(small(instructions)?)
+        .u16(0)
+        .u16(0);
     Ok(TrueType {
         glyf,
         loca,
@@ -560,7 +595,11 @@ fn simple_glyph(glyph: &Glyph, bounds: Bounds, instructions: &[u8]) -> Result<Ve
     let mut index = 0;
     while index < flags.len() {
         let flag = flags[index];
-        let run = flags[index..].iter().take(256).take_while(|next| **next == flag).count();
+        let run = flags[index..]
+            .iter()
+            .take(256)
+            .take_while(|next| **next == flag)
+            .count();
         if run > 2 {
             out.u8(flag | REPEAT).u8((run - 1) as u8);
         } else {
@@ -587,7 +626,10 @@ fn coordinate(
         Ok(short | if delta > 0 { same } else { 0 })
     } else {
         out.i16(i16::try_from(delta).map_err(|_| {
-            tr!("{}: the outline is too large for a TrueType font", glyph.name)
+            tr!(
+                "{}: the outline is too large for a TrueType font",
+                glyph.name
+            )
         })?);
         Ok(0)
     }
@@ -642,7 +684,12 @@ fn hint_instructions(glyph: &Glyph) -> Result<Vec<u8>, String> {
             }
             Ok::<(), String>(())
         };
-        for hint in glyph.default_source().hints.iter().filter(|hint| hint.axis == axis) {
+        for hint in glyph
+            .default_source()
+            .hints
+            .iter()
+            .filter(|hint| hint.axis == axis)
+        {
             let first = edge(hint.position);
             if first.is_empty() || !touched.insert(coordinate(first[0])) {
                 continue;
@@ -721,7 +768,10 @@ fn cmap_format4(segments: &[(u32, u32, u16)]) -> Result<Vec<u8>, String> {
     let count = segments.len();
     let (range, selector, shift) = search_header(count, 2);
     let mut out = Vec::new();
-    out.u16(4).u16(small(16 + count * 8)?).u16(0).u16(small(count * 2)?);
+    out.u16(4)
+        .u16(small(16 + count * 8)?)
+        .u16(0)
+        .u16(small(count * 2)?);
     out.u16(range).u16(selector).u16(shift);
     for (_, end, _) in &segments {
         out.u16(*end as u16);
@@ -732,7 +782,11 @@ fn cmap_format4(segments: &[(u32, u32, u16)]) -> Result<Vec<u8>, String> {
     }
     for (start, _, glyph) in &segments {
         // The closing segment must lead to glyph 0.
-        out.u16(if *start == 0xFFFF { 1 } else { glyph.wrapping_sub(*start as u16) });
+        out.u16(if *start == 0xFFFF {
+            1
+        } else {
+            glyph.wrapping_sub(*start as u16)
+        });
     }
     out.raw(&vec![0; count * 2]);
     Ok(out)
@@ -740,7 +794,10 @@ fn cmap_format4(segments: &[(u32, u32, u16)]) -> Result<Vec<u8>, String> {
 
 fn cmap_format12(segments: &[(u32, u32, u16)]) -> Vec<u8> {
     let mut out = Vec::new();
-    out.u16(12).u16(0).u32((16 + segments.len() * 12) as u32).u32(0);
+    out.u16(12)
+        .u16(0)
+        .u32((16 + segments.len() * 12) as u32)
+        .u32(0);
     out.u32(segments.len() as u32);
     for (start, end, glyph) in segments {
         out.u32(*start).u32(*end).u32(u32::from(*glyph));
@@ -787,7 +844,9 @@ pub fn post(
             }
             // 258 names are predefined; our own follow in glyph order.
             out.u16(small(257 + index)?);
-            strings.u8(glyph.export_name.len() as u8).raw(glyph.export_name.as_bytes());
+            strings
+                .u8(glyph.export_name.len() as u8)
+                .raw(glyph.export_name.as_bytes());
         }
         out.raw(&strings);
     }
@@ -846,14 +905,36 @@ pub fn os2(
     // Subscript and superscript: size, then offset along the slant.
     for (size, offset) in [(0.65, -0.075), (0.65, 0.35)] {
         out.unit(upem * size).unit(upem * 0.6);
-        out.unit(upem * offset * slope).unit(upem * f64::abs(offset));
+        out.unit(upem * offset * slope)
+            .unit(upem * f64::abs(offset));
     }
-    let x_height = if master.x_height > 0.0 { master.x_height } else { upem * 0.5 };
-    let strike = parameters.number("strikeoutSize")?.unwrap_or(vertical.underline_thickness);
+    let x_height = if master.x_height > 0.0 {
+        master.x_height
+    } else {
+        upem * 0.5
+    };
+    let strike = parameters
+        .number("strikeoutSize")?
+        .unwrap_or(vertical.underline_thickness);
     out.unit(strike);
-    out.unit(parameters.number("strikeoutPosition")?.unwrap_or(x_height * 0.5 + strike / 2.0));
+    out.unit(
+        parameters
+            .number("strikeoutPosition")?
+            .unwrap_or(x_height * 0.5 + strike / 2.0),
+    );
     out.i16(0);
-    let panose = parameters.panose()?.unwrap_or([0, 0, 0, if is_monospaced(set) { 9 } else { 0 }, 0, 0, 0, 0, 0, 0]);
+    let panose = parameters.panose()?.unwrap_or([
+        0,
+        0,
+        0,
+        if is_monospaced(set) { 9 } else { 0 },
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+    ]);
     out.raw(&panose);
     for word in unicode_ranges(map) {
         out.u32(word);
@@ -873,7 +954,8 @@ pub fn os2(
     selection |= 1 << 7;
     out.u16(selection);
     let code = |code: Option<&u32>| code.map_or(0, |code| (*code).min(0xFFFF) as u16);
-    out.u16(code(map.keys().next())).u16(code(map.keys().next_back()));
+    out.u16(code(map.keys().next()))
+        .u16(code(map.keys().next_back()));
     let (ascender, descender, gap) = vertical.typo;
     out.unit(ascender).unit(descender).unit(gap);
     out.u16(to_u16(vertical.win.0)).u16(to_u16(vertical.win.1));
@@ -881,7 +963,8 @@ pub fn os2(
         out.u32(word);
     }
     out.unit(master.x_height).unit(master.cap_height);
-    out.u16(0).u16(if map.contains_key(&0x20) { 0x20 } else { 0 });
+    out.u16(0)
+        .u16(if map.contains_key(&0x20) { 0x20 } else { 0 });
     out.u16(small(context)?);
     Ok(out)
 }
@@ -889,7 +972,11 @@ pub fn os2(
 fn width_class(width: f64) -> u16 {
     const WIDTHS: [f64; 9] = [50.0, 62.5, 75.0, 87.5, 100.0, 112.5, 125.0, 150.0, 200.0];
     (0..WIDTHS.len())
-        .min_by(|a, b| (WIDTHS[*a] - width).abs().total_cmp(&(WIDTHS[*b] - width).abs()))
+        .min_by(|a, b| {
+            (WIDTHS[*a] - width)
+                .abs()
+                .total_cmp(&(WIDTHS[*b] - width).abs())
+        })
         .map_or(5, |index| index as u16 + 1)
 }
 
@@ -1104,7 +1191,10 @@ fn code_pages(map: &BTreeMap<u32, u16>) -> [u32; 2] {
         (62, ascii && lines && has('é') && root),
         (63, ascii && lines && root),
         // Symbol fonts: nothing but private characters.
-        (31, !map.is_empty() && map.keys().all(|code| (0xE000..=0xF8FF).contains(code))),
+        (
+            31,
+            !map.is_empty() && map.keys().all(|code| (0xE000..=0xF8FF).contains(code)),
+        ),
     ];
     let mut words = [0u32; 2];
     for (bit, applies) in rules {
@@ -1139,13 +1229,19 @@ mod tests {
         heavy.linked_to = "Book".to_string();
         heavy.bold = true;
         assert_eq!(heavy.four_style_names(), ("Aster Book".to_string(), "Bold"));
-        assert_eq!(Style::new("Über Äster", "Semi Bold").postscript_name(), "berster-SemiBold");
+        assert_eq!(
+            Style::new("Über Äster", "Semi Bold").postscript_name(),
+            "berster-SemiBold"
+        );
     }
 
     #[test]
     fn dates_are_counted_from_1970() {
         assert_eq!(creation_seconds("1970-01-01"), Some(0));
-        assert_eq!(creation_seconds("2024-10-04 12:00:00"), Some(20_000 * 86_400));
+        assert_eq!(
+            creation_seconds("2024-10-04 12:00:00"),
+            Some(20_000 * 86_400)
+        );
         assert_eq!(creation_seconds("2000-03-01"), Some(951_868_800));
         assert_eq!(creation_seconds("gestern"), None);
     }
@@ -1173,6 +1269,9 @@ mod tests {
         assert_eq!(names.add("Width").unwrap(), 257);
         assert_eq!(names.add("Weight").unwrap(), 256);
         let table = names.build().unwrap();
-        assert_eq!(table.len(), 6 + 4 * 12 + 2 * ("Aster".len() + "Weight".len() + "Width".len()));
+        assert_eq!(
+            table.len(),
+            6 + 4 * 12 + 2 * ("Aster".len() + "Weight".len() + "Width".len())
+        );
     }
 }

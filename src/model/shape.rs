@@ -156,7 +156,12 @@ impl Component {
 
     /// Resolves a component against its base rune and the layer that contains
     /// it. Returns `None` when the base rune or master layer is missing.
-    pub fn resolved_transform_in(&self, font: &Font, parent: &Layer, master: usize) -> Option<Affine> {
+    pub fn resolved_transform_in(
+        &self,
+        font: &Font,
+        parent: &Layer,
+        master: usize,
+    ) -> Option<Affine> {
         let base = font.rune_by_name(&self.base)?;
         let base_layer = base.master_layer(master)?;
         Some(self.resolved_transform(base_layer, parent))
@@ -167,7 +172,10 @@ impl Component {
     pub fn placed_anchor(&self, font: &Font, parent: &Layer, master: usize) -> Option<P> {
         let base = font.rune_by_name(&self.base)?;
         let base_layer = base.master_layer(master)?;
-        Some(self.resolved_transform(base_layer, parent).apply(self.attachment(base_layer)))
+        Some(
+            self.resolved_transform(base_layer, parent)
+                .apply(self.attachment(base_layer)),
+        )
     }
 }
 

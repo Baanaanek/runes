@@ -2,7 +2,7 @@
 
 use super::*;
 use crate::app::Action;
-use crate::update::{self, Status, Version};
+use crate::update::{self, Status};
 
 pub(super) fn show(app: &mut RunesApp, ctx: &egui::Context) {
     let status = app.updater.status();
@@ -22,7 +22,9 @@ pub(super) fn show(app: &mut RunesApp, ctx: &egui::Context) {
         .frame(window_frame())
         .order(egui::Order::Foreground)
         .show(ctx, |ui| {
-            let current = Version::current();
+            // The full version as the start window shows it, pre-release
+            // suffix included; releases are compared without the suffix.
+            let current = env!("CARGO_PKG_VERSION");
             let text = |ui: &mut Ui, text: String| {
                 ui.label(
                     egui::RichText::new(text)

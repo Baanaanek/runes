@@ -164,13 +164,81 @@ impl RunesApp {
         }
     }
 
+    /// Whether the active drawing has an outline a filter dialog can work on.
+    /// Runes Lite hides the outline filters.
+    pub(crate) fn filter_ready(&self) -> bool {
+        self.mode == Mode::Edit
+            && !self.workspace_lite()
+            && self.doc.as_ref().is_some_and(|doc| {
+                self.editor.current().is_some_and(|tab| {
+                    !doc.is_locked(tab.rune_id, tab.layer_id)
+                        && doc.layer(tab.rune_id, tab.layer_id).is_some_and(|layer| {
+                            layer
+                                .shapes
+                                .iter()
+                                .any(|shape| matches!(shape, crate::model::Shape::Path { .. }))
+                        })
+                })
+            })
+    }
+
+    /// The part of a tab's selection that still exists in its layer.
+    fn valid_selection_of(&self, tab: &crate::app::Tab) -> Vec<(usize, usize)> {
+        self.doc
+            .as_ref()
+            .and_then(|doc| doc.layer(tab.rune_id, tab.layer_id))
+            .map(|layer| layer.valid_selection(&tab.selection))
+            .unwrap_or_default()
+    }
+
+    /// Runs an outline filter on the active drawing as one undo step.
+    pub(crate) fn apply_filter_now(&mut self, filter: crate::edits::Filter) -> bool {
+        let Some(tab) = self.editor.current().cloned() else {
+            return false;
+        };
+        // A selection left over from a drawing that changed since would
+        // otherwise make the filter skip everything instead of using it all.
+        let selection = self.valid_selection_of(&tab);
+        let Some(doc) = self.doc.as_mut() else {
+            return false;
+        };
+        let result = doc.apply_filter(tab.rune_id, tab.layer_id, &selection, filter);
+        let Some(result) = result else {
+            return false;
+        };
+        if let Some(tab) = self.editor.current_mut() {
+            tab.selection = if selection.is_empty() {
+                Vec::new()
+            } else {
+                result
+            };
+            tab.anchor = None;
+        }
+        true
+    }
+
+    /// Slants the active drawing around the baseline as one undo step.
+    pub(crate) fn apply_slant(&mut self, degrees: f64) -> bool {
+        let Some(tab) = self.editor.current().cloned() else {
+            return false;
+        };
+        let selection = self.valid_selection_of(&tab);
+        let angle = degrees.clamp(-80.0, 80.0);
+        let Some(doc) = self.doc.as_mut() else {
+            return false;
+        };
+        doc.named(StepName::filter("Slant"), |doc| {
+            doc.transform_selected(tab.rune_id, tab.layer_id, &selection, None, |_| {
+                crate::filters::slant(angle)
+            })
+        })
+    }
+
     pub(super) fn run(&mut self, action: Action, ctx: &egui::Context) {
         match action {
             Action::NewAscii => self.request_pending(PendingAction::NewAscii, ctx),
             Action::NewSample => self.request_pending(PendingAction::NewSample, ctx),
-            Action::NewFromSets => {
-                self.request_pending(PendingAction::NewFromSets, ctx)
-            }
+            Action::NewFromSets => self.request_pending(PendingAction::NewFromSets, ctx),
             Action::OpenDialog => {
                 if let Some(path) = self.dialogs.pick_open() {
                     self.request_open(path, ctx);
@@ -183,21 +251,61 @@ impl RunesApp {
             }
             Action::Save => self.save(),
             Action::SaveAs => self.save_as(),
-            Action::CloseDocument => {
-                self.request_pending(PendingAction::CloseDocument, ctx)
-            }
-            Action::Quit => {
-                self.request_pending(PendingAction::Quit, ctx)
-            }
+            Action::CloseDocument => self.request_pending(PendingAction::CloseDocument, ctx),
+            Action::Quit => self.request_pending(PendingAction::Quit, ctx),
             Action::ExportSvg => self.export_svg(),
             Action::ExportUfo => self.export_ufo(),
             Action::ImportOpenType => self.request_pending(PendingAction::ImportOpenType, ctx),
             Action::ImportUfo => self.request_pending(PendingAction::ImportUfo, ctx),
             Action::ImportGlyphs => self.request_pending(PendingAction::ImportGlyphs, ctx),
+            Action::OffsetCurve => {
+                if !self.filter_ready() {
+                    self.notify(t("Select a drawing with outlines first."));
+                    return;
+                }
+                let state = ui::dialogs::OffsetCurveState::new(self.filter_values.offset_curve);
+                self.modal = Modal::OffsetCurve(state);
+            }
+            Action::RoundCorners => {
+                if !self.filter_ready() {
+                    self.notify(t("Select a drawing with outlines first."));
+                    return;
+                }
+                self.modal = Modal::RoundCorners(ui::dialogs::RoundCornersState {
+                    radius: self.filter_values.radius,
+                });
+            }
+            Action::Simplify => {
+                if !self.filter_ready() {
+                    self.notify(t("Select a drawing with outlines first."));
+                    return;
+                }
+                self.modal = Modal::Simplify(ui::dialogs::SimplifyState {
+                    tolerance: self.filter_values.tolerance,
+                });
+            }
+            Action::Slant => {
+                if !self.filter_ready() {
+                    self.notify(t("Select a drawing with outlines first."));
+                    return;
+                }
+                self.modal = Modal::Slant(ui::dialogs::SlantState {
+                    angle: self.filter_values.slant,
+                });
+            }
+            Action::Stroke => {
+                if !self.filter_ready() {
+                    self.notify(t("Select a drawing with outlines first."));
+                    return;
+                }
+                self.modal = Modal::Stroke(ui::dialogs::StrokeState {
+                    width: self.filter_values.stroke,
+                    cap: self.filter_values.cap,
+                });
+            }
             Action::ExportFont => {
                 if let Some(doc) = &self.doc {
-                    let state =
-                        ui::dialogs::ExportFontState::new(&doc.font, doc.active_master);
+                    let state = ui::dialogs::ExportFontState::new(&doc.font, doc.active_master);
                     self.modal = Modal::ExportFont(state);
                 }
             }
@@ -278,9 +386,10 @@ impl RunesApp {
             Action::Cut => {
                 // Without a selection there is nothing a cut could take away.
                 let selected = match self.mode {
-                    Mode::Edit => self.editor.current().is_some_and(|tab| {
-                        !tab.selection.is_empty() || tab.anchor.is_some()
-                    }),
+                    Mode::Edit => self
+                        .editor
+                        .current()
+                        .is_some_and(|tab| !tab.selection.is_empty() || tab.anchor.is_some()),
                     Mode::Font => !self.font_view.selected.is_empty(),
                     _ => false,
                 };
@@ -343,7 +452,8 @@ impl RunesApp {
                 } else if let (Mode::Font, Some(doc)) = (self.mode, &self.doc) {
                     // Only what the filter shows; nobody expects Delete to
                     // reach runes that are out of sight.
-                    self.font_view.selected = ui::fontview::visible_runes(&doc.font, &self.font_view);
+                    self.font_view.selected =
+                        ui::fontview::visible_runes(&doc.font, &self.font_view);
                 }
             }
             Action::Deselect => {
@@ -392,11 +502,12 @@ impl RunesApp {
                 }
             }
             Action::Handbook => {
-                self.modal = Modal::Handbook(ui::dialogs::HandbookState::new(if self.workspace_lite() {
-                    ui::dialogs::HandbookGuide::Lite
-                } else {
-                    ui::dialogs::HandbookGuide::Runes
-                }));
+                self.modal =
+                    Modal::Handbook(ui::dialogs::HandbookState::new(if self.workspace_lite() {
+                        ui::dialogs::HandbookGuide::Lite
+                    } else {
+                        ui::dialogs::HandbookGuide::Runes
+                    }));
             }
             Action::About => self.modal = Modal::About,
             Action::CheckForUpdates => {
@@ -509,7 +620,9 @@ impl RunesApp {
                     doc.boolean_paths(tab.rune_id, tab.layer_id, &shapes, op, before)
                 });
                 let Some(result) = result else {
-                    self.notify(t("The frontmost path does not overlap the other selected paths."));
+                    self.notify(t(
+                        "The frontmost path does not overlap the other selected paths.",
+                    ));
                     return;
                 };
                 let selection: Vec<(usize, usize)> = self

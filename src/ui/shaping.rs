@@ -3,41 +3,41 @@
 
 use eframe::egui::{self, Align as Side, Layout, Sense, Ui, Vec2};
 
-use crate::app::{Tab, RunesApp};
+use crate::app::{RunesApp, Tab};
 use crate::document::StepName;
 use crate::drawing::{around, rotation};
-use crate::edits::{around_middle, can_align, selection_box, Align, Filter, Placement};
-use crate::filters::{slant, Cap};
+use crate::edits::{around_middle, can_align, selection_box, Align, Placement};
+use crate::filters::{Cap, OffsetCurveSettings};
 use crate::i18n::{t, tn};
 use crate::icons::Icon;
 use crate::model::{Affine, Component, Layer, LayerKind, Shape};
 use crate::theme::{self, ink, surface, Radius};
 use crate::tr;
 use crate::ui::fields::{self, TextTarget};
-use crate::ui::inspector::{command_button, tool_button};
+use crate::ui::inspector::tool_button;
 use crate::ui::widgets;
 
 /// Values of the filter section. They stay while the app runs, so the same
 /// filter can be applied to several runes.
 #[derive(Clone, Copy, Debug)]
 pub struct FilterValues {
-    pub offset: f64,
     pub radius: f64,
     pub tolerance: f64,
     pub stroke: f64,
     pub cap: Cap,
     pub slant: f64,
+    pub offset_curve: OffsetCurveSettings,
 }
 
 impl Default for FilterValues {
     fn default() -> Self {
         Self {
-            offset: 10.0,
             radius: 20.0,
             tolerance: 1.0,
             stroke: 60.0,
             cap: Cap::Butt,
             slant: 10.0,
+            offset_curve: OffsetCurveSettings::default(),
         }
     }
 }
@@ -83,7 +83,9 @@ pub fn selection_section(app: &mut RunesApp, ui: &mut Ui, tab: &Tab, layer: &Lay
         let mut value = value;
         widgets::field_label(ui, label);
         let response = ui
-            .add_enabled_ui(usable && !locked, |ui| widgets::number_input(ui, &mut value, "", 66.0))
+            .add_enabled_ui(usable && !locked, |ui| {
+                widgets::number_input(ui, &mut value, "", 66.0)
+            })
             .inner;
         crate::ui::hits::record(ui, hit, response.rect);
         response.changed().then_some(value)
@@ -107,15 +109,23 @@ pub fn selection_section(app: &mut RunesApp, ui: &mut Ui, tab: &Tab, layer: &Lay
             // could never be undone by typing another one.
             let width = field(ui, t("W"), "selection.width", size.x, size.x > 1e-6);
             if let Some(width) = width.filter(|width| *width > 0.0) {
-                doc.transform_selected(rune, id, &selection, Some("selection-width"), |(min, max)| {
-                    around(min, Affine::scale(width / (max.x - min.x), 1.0))
-                });
+                doc.transform_selected(
+                    rune,
+                    id,
+                    &selection,
+                    Some("selection-width"),
+                    |(min, max)| around(min, Affine::scale(width / (max.x - min.x), 1.0)),
+                );
             }
             let height = field(ui, t("H"), "selection.height", size.y, size.y > 1e-6);
             if let Some(height) = height.filter(|height| *height > 0.0) {
-                doc.transform_selected(rune, id, &selection, Some("selection-height"), |(min, max)| {
-                    around(min, Affine::scale(1.0, height / (max.y - min.y)))
-                });
+                doc.transform_selected(
+                    rune,
+                    id,
+                    &selection,
+                    Some("selection-height"),
+                    |(min, max)| around(min, Affine::scale(1.0, height / (max.y - min.y))),
+                );
             }
             ui.end_row();
         });
@@ -132,7 +142,11 @@ pub fn selection_section(app: &mut RunesApp, ui: &mut Ui, tab: &Tab, layer: &Lay
         ui.horizontal(|ui| {
             ui.spacing_mut().item_spacing.x = theme::space::XXS;
             widgets::field_label(ui, t("Node Type"));
-            let corner = tr!("{} · {}", t("Corner node"), t("Each handle turns on its own"));
+            let corner = tr!(
+                "{} · {}",
+                t("Corner node"),
+                t("Each handle turns on its own")
+            );
             let smooth = tr!("{} · {}", t("Smooth node"), t("Both handles stay in line"));
             for (want, icon, label, hit) in [
                 (false, Icon::NodeCorner, corner, "node_corner"),
@@ -140,7 +154,9 @@ pub fn selection_section(app: &mut RunesApp, ui: &mut Ui, tab: &Tab, layer: &Lay
             ] {
                 let active = nodes.iter().all(|(_, _, smooth)| *smooth == want);
                 let response = ui
-                    .add_enabled_ui(!locked, |ui| widgets::toggle_icon_button(ui, icon, 28.0, active, &label))
+                    .add_enabled_ui(!locked, |ui| {
+                        widgets::toggle_icon_button(ui, icon, 28.0, active, &label)
+                    })
                     .inner;
                 crate::ui::hits::record(ui, format!("selection.{hit}"), response.rect);
                 if !locked && response.clicked() && !active {
@@ -166,18 +182,48 @@ pub fn selection_section(app: &mut RunesApp, ui: &mut Ui, tab: &Tab, layer: &Lay
         ui.spacing_mut().item_spacing.x = theme::space::XXS;
         let (turn, flip) = (StepName::new("Rotate"), StepName::new("Flip"));
         for (icon, label, hit, change, name) in [
-            (Icon::RotateLeft, t("Rotate 90° left"), "rotate_left", rotation(quarter), turn),
-            (Icon::RotateRight, t("Rotate 90° right"), "rotate_right", rotation(-quarter), turn),
-            (Icon::FlipHorizontal, t("Flip horizontally"), "flip_horizontal", Affine::scale(-1.0, 1.0), flip),
-            (Icon::FlipVertical, t("Flip vertically"), "flip_vertical", Affine::scale(1.0, -1.0), flip),
+            (
+                Icon::RotateLeft,
+                t("Rotate 90° left"),
+                "rotate_left",
+                rotation(quarter),
+                turn,
+            ),
+            (
+                Icon::RotateRight,
+                t("Rotate 90° right"),
+                "rotate_right",
+                rotation(-quarter),
+                turn,
+            ),
+            (
+                Icon::FlipHorizontal,
+                t("Flip horizontally"),
+                "flip_horizontal",
+                Affine::scale(-1.0, 1.0),
+                flip,
+            ),
+            (
+                Icon::FlipVertical,
+                t("Flip vertically"),
+                "flip_vertical",
+                Affine::scale(1.0, -1.0),
+                flip,
+            ),
         ] {
             if tool_button(ui, icon, label, hit, !locked) {
                 doc.named(name, |doc| {
-                    doc.transform_selected(rune, id, &selection, None, |area| around_middle(area, change))
+                    doc.transform_selected(rune, id, &selection, None, |area| {
+                        around_middle(area, change)
+                    })
                 });
             }
         }
-        let round = tr!("{} · {}", t("Round to grid"), t("Move nodes and handles to whole units"));
+        let round = tr!(
+            "{} · {}",
+            t("Round to grid"),
+            t("Move nodes and handles to whole units")
+        );
         if tool_button(ui, Icon::RoundToGrid, &round, "round", !locked) {
             doc.edit_layer_as(StepName::new("Round to grid"), rune, id, |layer| {
                 layer.round_selection(&shown, 1.0)
@@ -192,10 +238,18 @@ pub fn selection_section(app: &mut RunesApp, ui: &mut Ui, tab: &Tab, layer: &Lay
         for align in Align::ALL {
             let (icon, label, hit) = match align {
                 Align::Left => (Icon::AlignLeft, t("Align left edges"), "align_left"),
-                Align::Center => (Icon::AlignCenter, t("Align centers horizontally"), "align_center"),
+                Align::Center => (
+                    Icon::AlignCenter,
+                    t("Align centers horizontally"),
+                    "align_center",
+                ),
                 Align::Right => (Icon::AlignRight, t("Align right edges"), "align_right"),
                 Align::Top => (Icon::AlignTop, t("Align top edges"), "align_top"),
-                Align::Middle => (Icon::AlignMiddle, t("Align centers vertically"), "align_middle"),
+                Align::Middle => (
+                    Icon::AlignMiddle,
+                    t("Align centers vertically"),
+                    "align_middle",
+                ),
                 Align::Bottom => (Icon::AlignBottom, t("Align bottom edges"), "align_bottom"),
             };
             if tool_button(ui, icon, label, hit, alignable) {
@@ -203,91 +257,6 @@ pub fn selection_section(app: &mut RunesApp, ui: &mut Ui, tab: &Tab, layer: &Lay
             }
         }
     });
-}
-
-/// Filters that work on the selected contours, or on all of them.
-pub fn filter_section(app: &mut RunesApp, ui: &mut Ui, tab: &Tab, layer: &Layer) {
-    widgets::section_label_icon(ui, Icon::Sparkle, t("Filters"));
-    let mut values = app.filter_values;
-    let ready = app.doc.as_ref().is_some_and(|doc| !doc.is_locked(tab.rune_id, tab.layer_id))
-        && layer.shapes.iter().any(|shape| matches!(shape, Shape::Path { .. }));
-    let mut chosen = None;
-    let mut lean = false;
-    egui::Grid::new("filters")
-        .num_columns(3)
-        .min_col_width(0.0)
-        .spacing(Vec2::splat(theme::space::XS))
-        .show(ui, |ui| {
-            let row = |ui: &mut Ui, label: &str, hit: &str, value: &mut f64, unit: &str, tip: &str| {
-                widgets::field_label(ui, label);
-                let response = widgets::number_input(ui, value, unit, 70.0);
-                crate::ui::hits::record(ui, format!("filter.{hit}.value"), response.rect);
-                let tip = tr!("{} · {}", t("Apply"), tip);
-                let clicked = command_button(ui, Icon::Check, &tip, &format!("filter.{hit}"), ready, 26.0);
-                ui.end_row();
-                clicked
-            };
-            let tip = t("Makes contours bolder, or lighter with a negative value");
-            if row(ui, t("Offset"), "offset", &mut values.offset, "", tip) {
-                chosen = Some(Filter::Offset(values.offset));
-            }
-            let tip = t("Rounds the selected corners, or all of them");
-            if row(ui, t("Round corners"), "round", &mut values.radius, "", tip) {
-                chosen = Some(Filter::RoundCorners(values.radius));
-            }
-            let tip = t("Removes nodes; the outline may move by this distance");
-            if row(ui, t("Simplify"), "simplify", &mut values.tolerance, "", tip) {
-                chosen = Some(Filter::Simplify(values.tolerance));
-            }
-            let tip = t("Leans the drawing to the right around the baseline");
-            if row(ui, t("Slant"), "slant", &mut values.slant, "°", tip) {
-                lean = true;
-            }
-            let tip = t("Turns contours into strokes of this width");
-            if row(ui, t("Stroke"), "stroke", &mut values.stroke, "", tip) {
-                chosen = Some(Filter::Stroke(values.stroke, values.cap));
-            }
-        });
-    ui.horizontal(|ui| {
-        ui.spacing_mut().item_spacing.x = theme::space::XXS;
-        widgets::field_label(ui, t("Stroke ends"));
-        for (cap, icon, label, hit) in [
-            (Cap::Butt, Icon::LineCapButt, t("Flat"), "flat"),
-            (Cap::Square, Icon::LineCapSquare, t("Square"), "square"),
-            (Cap::Round, Icon::LineCapRound, t("Round"), "round"),
-        ] {
-            let response = widgets::toggle_icon_button(ui, icon, 28.0, values.cap == cap, label);
-            crate::ui::hits::record(ui, format!("filter.cap.{hit}"), response.rect);
-            if response.clicked() {
-                values.cap = cap;
-            }
-        }
-    });
-    app.filter_values = values;
-
-    let selection = layer.valid_selection(&tab.selection);
-    let Some(doc) = app.doc.as_mut() else { return };
-    let mut changed = true;
-    if let Some(filter) = chosen {
-        match doc.apply_filter(tab.rune_id, tab.layer_id, &selection, filter) {
-            Some(result) => {
-                if let Some(tab) = app.editor.current_mut() {
-                    tab.selection = if selection.is_empty() { Vec::new() } else { result };
-                    tab.anchor = None;
-                }
-            }
-            None => changed = false,
-        }
-    } else if lean {
-        // Beyond this the drawing is nothing but a line.
-        let angle = values.slant.clamp(-80.0, 80.0);
-        changed = doc.named(StepName::filter("Slant"), |doc| {
-            doc.transform_selected(tab.rune_id, tab.layer_id, &selection, None, |_| slant(angle))
-        });
-    }
-    if !changed {
-        app.notify(t("The filter leaves this drawing as it is."));
-    }
 }
 
 /// Searches a rune and adds it to the layer as a component.
@@ -323,8 +292,13 @@ pub fn add_component_row(app: &mut RunesApp, ui: &mut Ui, tab: &Tab) {
         if response.hovered() || response.has_focus() {
             ui.painter().rect_filled(rect, Radius::SM, surface::hover());
         }
-        let character = doc.font.rune_by_name(base).and_then(|rune| rune.codepoints().next());
-        let character = character.and_then(char::from_u32).filter(|ch| !ch.is_control());
+        let character = doc
+            .font
+            .rune_by_name(base)
+            .and_then(|rune| rune.codepoints().next());
+        let character = character
+            .and_then(char::from_u32)
+            .filter(|ch| !ch.is_control());
         ui.painter().text(
             rect.left_center() + Vec2::new(theme::space::SM, 0.0),
             egui::Align2::LEFT_CENTER,
@@ -359,11 +333,19 @@ pub fn add_component_row(app: &mut RunesApp, ui: &mut Ui, tab: &Tab) {
 }
 
 /// Runes that can be a component of `rune`, the best matches first.
-fn component_matches(font: &crate::model::Font, rune: &str, query: &str, limit: usize) -> Vec<String> {
+fn component_matches(
+    font: &crate::model::Font,
+    rune: &str,
+    query: &str,
+    limit: usize,
+) -> Vec<String> {
     let query = query.trim();
     let lower = query.to_lowercase();
     let mut chars = query.chars();
-    let character = chars.next().filter(|_| chars.next().is_none()).map(u32::from);
+    let character = chars
+        .next()
+        .filter(|_| chars.next().is_none())
+        .map(u32::from);
     let mut found: Vec<(u8, &str)> = font
         .runes
         .iter()
@@ -428,7 +410,11 @@ pub fn placement_fields(
 
 /// Buttons that add a layer between the masters.
 pub fn design_space_buttons(app: &mut RunesApp, ui: &mut Ui, rune: u64) {
-    if app.doc.as_ref().is_none_or(|doc| doc.font.masters.len() < 2) {
+    if app
+        .doc
+        .as_ref()
+        .is_none_or(|doc| doc.font.masters.len() < 2)
+    {
         return;
     }
     let alternate = widgets::icon_button(

@@ -11,7 +11,11 @@ pub(super) fn show(app: &mut RunesApp, ctx: &egui::Context, mut state: NewDocume
     }
     if response.created && state.extend {
         let ids: Vec<String> = state.selected.iter().cloned().collect();
-        let created = app.doc.as_mut().map(|doc| doc.add_sets(&ids)).unwrap_or_default();
+        let created = app
+            .doc
+            .as_mut()
+            .map(|doc| doc.add_sets(&ids))
+            .unwrap_or_default();
         let count = created.len();
         app.notify(tr!("{} {} added", count, t(tn(count, "rune", "runes"))));
         if count > 0 {
@@ -47,9 +51,18 @@ fn new_document_window(
 ) -> DialogResult {
     let mut created = false;
     let mut closed = false;
-    let title = if state.extend { t("Add Rune Sets") } else { t("New Document") };
+    let title = if state.extend {
+        t("Add Rune Sets")
+    } else {
+        t("New Document")
+    };
     let taken: HashSet<u32> = match &app.doc {
-        Some(doc) if state.extend => doc.font.runes.iter().flat_map(|rune| rune.codepoints()).collect(),
+        Some(doc) if state.extend => doc
+            .font
+            .runes
+            .iter()
+            .flat_map(|rune| rune.codepoints())
+            .collect(),
         _ => HashSet::new(),
     };
     egui::Window::new(title)

@@ -44,8 +44,24 @@ pub struct Font {
 /// that merely look like the glyph name stay untouched.
 fn rename_in_feature_code(code: &str, old: &str, new: &str) -> String {
     const KEYWORDS: &[&str] = &[
-        "sub", "substitute", "by", "from", "pos", "position", "feature", "lookup", "script",
-        "language", "ignore", "mark", "table", "include", "rsub", "enum", "anchor", "name",
+        "sub",
+        "substitute",
+        "by",
+        "from",
+        "pos",
+        "position",
+        "feature",
+        "lookup",
+        "script",
+        "language",
+        "ignore",
+        "mark",
+        "table",
+        "include",
+        "rsub",
+        "enum",
+        "anchor",
+        "name",
     ];
     let is_name = |c: char| c.is_ascii_alphanumeric() || matches!(c, '.' | '_' | '-');
     let mut out = String::with_capacity(code.len());
@@ -62,9 +78,8 @@ fn rename_in_feature_code(code: &str, old: &str, new: &str) -> String {
             }
             let end = rest.find(|c| !is_name(c)).unwrap_or(rest.len());
             let token = &rest[..end];
-            let replace = token == old
-                && previous != '@'
-                && (previous == '\\' || !KEYWORDS.contains(&token));
+            let replace =
+                token == old && previous != '@' && (previous == '\\' || !KEYWORDS.contains(&token));
             out.push_str(if replace { new } else { token });
             previous = 'x';
             rest = &rest[end..];
@@ -206,7 +221,9 @@ impl Font {
         };
         if depth < 8 {
             for shape in &layer.shapes {
-                let Shape::Component { component } = shape else { continue };
+                let Shape::Component { component } = shape else {
+                    continue;
+                };
                 let Some(base) = self
                     .rune_by_name(&component.base)
                     .and_then(|rune| rune.master_layer(master))
@@ -229,9 +246,11 @@ impl Font {
     /// Where the automatic components of `layer` belong, and the width the
     /// layer takes from them. `None` when the layer has none.
     fn aligned_layout(&self, layer: &Layer) -> Option<(Vec<(usize, Affine)>, Option<f64>)> {
-        if !layer.shapes.iter().any(
-            |shape| matches!(shape, Shape::Component { component } if component.automatic),
-        ) {
+        if !layer
+            .shapes
+            .iter()
+            .any(|shape| matches!(shape, Shape::Component { component } if component.automatic))
+        {
             return None;
         }
         let master = layer.master;
@@ -240,7 +259,9 @@ impl Font {
         let mut pen = 0.0;
         let mut advanced = false;
         for (index, shape) in layer.shapes.iter().enumerate() {
-            let Shape::Component { component } = shape else { continue };
+            let Shape::Component { component } = shape else {
+                continue;
+            };
             let Some(base) = self
                 .rune_by_name(&component.base)
                 .and_then(|rune| rune.master_layer(master))
@@ -249,7 +270,11 @@ impl Font {
             };
             let base_anchors = self.offered_anchors_at(base, master, 1);
             let transform = if component.automatic {
-                let linear = Affine { tx: 0.0, ty: 0.0, ..component.transform };
+                let linear = Affine {
+                    tx: 0.0,
+                    ty: 0.0,
+                    ..component.transform
+                };
                 // The first attachment point of the base that the components
                 // before it offer a partner for.
                 let attachment = base
@@ -269,7 +294,11 @@ impl Font {
                         at
                     }
                 };
-                let transform = Affine { tx: at.x.round(), ty: at.y.round(), ..linear };
+                let transform = Affine {
+                    tx: at.x.round(),
+                    ty: at.y.round(),
+                    ..linear
+                };
                 placed.push((index, transform));
                 transform
             } else {
@@ -297,7 +326,9 @@ impl Font {
             let mut updates = Vec::new();
             for (rune_index, rune) in self.runes.iter().enumerate() {
                 for (layer_index, layer) in rune.layers.iter().enumerate() {
-                    let Some((placed, width)) = self.aligned_layout(layer) else { continue };
+                    let Some((placed, width)) = self.aligned_layout(layer) else {
+                        continue;
+                    };
                     let moved = placed.iter().any(|(index, transform)| {
                         matches!(&layer.shapes[*index], Shape::Component { component } if component.transform != *transform)
                     });

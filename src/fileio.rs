@@ -88,7 +88,11 @@ pub fn ufo_file_stem(name: &str, used: &mut std::collections::HashSet<String>) -
         })
         .collect::<Vec<_>>()
         .join(".");
-    let stem = if stem.is_empty() { "_".to_string() } else { stem };
+    let stem = if stem.is_empty() {
+        "_".to_string()
+    } else {
+        stem
+    };
     if used.insert(stem.to_lowercase()) {
         return stem;
     }
@@ -102,7 +106,10 @@ pub fn ufo_file_stem(name: &str, used: &mut std::collections::HashSet<String>) -
 /// file in place of the previous one.
 pub fn write_atomically(path: &Path, bytes: &[u8]) -> std::io::Result<()> {
     use std::io::Write;
-    if let Some(parent) = path.parent().filter(|parent| !parent.as_os_str().is_empty()) {
+    if let Some(parent) = path
+        .parent()
+        .filter(|parent| !parent.as_os_str().is_empty())
+    {
         std::fs::create_dir_all(parent)?;
     }
     let mut name = path.file_name().unwrap_or_default().to_os_string();

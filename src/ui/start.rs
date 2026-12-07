@@ -40,7 +40,10 @@ pub fn show(app: &mut RunesApp, ui: &mut Ui) {
     let side = Rect::from_min_max(Pos2::new(rect.right() - side_width, rect.top()), rect.max);
     let area = Rect::from_min_max(
         rect.min + Vec2::new(space::XXXL + space::XS, space::XXXL),
-        Pos2::new(side.left() - space::XXXL - space::XS, rect.bottom() - space::XL),
+        Pos2::new(
+            side.left() - space::XXXL - space::XS,
+            rect.bottom() - space::XL,
+        ),
     );
     let content = Rect::from_min_size(
         area.min,
@@ -86,7 +89,9 @@ fn main_column(app: &mut RunesApp, ui: &mut Ui) {
     section_title(ui, t("Start"), None);
     ui.add_space(space::LG);
     let width = ui.available_width();
-    let columns = ((width + GAP) / (CARD_MIN_WIDTH + GAP)).floor().clamp(1.0, 3.0) as usize;
+    let columns = ((width + GAP) / (CARD_MIN_WIDTH + GAP))
+        .floor()
+        .clamp(1.0, 3.0) as usize;
     let card_width = (width - GAP * (columns as f32 - 1.0)) / columns as f32;
     let size = Vec2::new(card_width, CARD_HEIGHT);
     let mut cards: Vec<(&str, Preview, &str, &str, Action)> = vec![
@@ -197,8 +202,7 @@ fn section_title(ui: &mut Ui, title: &str, count: Option<String>) -> bool {
                     .color(ink::section()),
             );
             ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
-                clicked = widgets::button(ui, t("Open…"), widgets::ButtonKind::Secondary)
-                    .clicked();
+                clicked = widgets::button(ui, t("Open…"), widgets::ButtonKind::Secondary).clicked();
             });
         }
     });
@@ -276,7 +280,11 @@ fn start_card(
                 ui.painter(),
                 Rect::from_center_size(well.center(), Vec2::splat(space::XL + space::XS)),
                 icon,
-                if active { ink::on_accent() } else { ink::text() },
+                if active {
+                    ink::on_accent()
+                } else {
+                    ink::text()
+                },
                 1.6,
             );
         }
@@ -314,10 +322,7 @@ fn start_card(
 }
 
 fn empty_recent(ui: &mut Ui, width: f32) {
-    let (rect, _) = ui.allocate_exact_size(
-        Vec2::new(width, space::XXXL * 3.0),
-        Sense::hover(),
-    );
+    let (rect, _) = ui.allocate_exact_size(Vec2::new(width, space::XXXL * 3.0), Sense::hover());
     crate::ui::hits::record(ui, "start.empty", rect);
     ui.painter().rect(
         rect,
@@ -370,9 +375,21 @@ fn side_column(app: &mut RunesApp, ui: &mut Ui) {
         ui.add_space(space::XXL);
         ui.spacing_mut().item_spacing.y = space::XXS;
         link_row(app, ui, Icon::Book, t("Getting Started"), Action::Handbook);
-        link_row(app, ui, Icon::Keyboard, t("Keyboard Shortcuts"), Action::Shortcuts);
+        link_row(
+            app,
+            ui,
+            Icon::Keyboard,
+            t("Keyboard Shortcuts"),
+            Action::Shortcuts,
+        );
         if app.doc.is_some() {
-            link_row(app, ui, Icon::Settings, t("Font Settings"), Action::FontInfo);
+            link_row(
+                app,
+                ui,
+                Icon::Settings,
+                t("Font Settings"),
+                Action::FontInfo,
+            );
         }
         link_row(app, ui, Icon::Info, t("About Runes"), Action::About);
 
@@ -406,7 +423,8 @@ fn link_row(app: &mut RunesApp, ui: &mut Ui, icon: Icon, label: &str, action: Ac
     crate::ui::hits::record(ui, label, rect);
     let active = response.hovered() || response.has_focus();
     if response.is_pointer_button_down_on() {
-        ui.painter().rect_filled(rect, Radius::SM, surface::selected());
+        ui.painter()
+            .rect_filled(rect, Radius::SM, surface::selected());
     } else if active {
         ui.painter().rect_filled(rect, Radius::SM, surface::hover());
     }
@@ -417,7 +435,11 @@ fn link_row(app: &mut RunesApp, ui: &mut Ui, icon: Icon, label: &str, action: Ac
             Vec2::splat(space::XL),
         ),
         icon,
-        if active { ink::text_strong() } else { ink::muted() },
+        if active {
+            ink::text_strong()
+        } else {
+            ink::muted()
+        },
         1.5,
     );
     ui.painter().text(
@@ -425,7 +447,11 @@ fn link_row(app: &mut RunesApp, ui: &mut Ui, icon: Icon, label: &str, action: Ac
         Align2::LEFT_CENTER,
         label,
         theme::font_medium(type_scale::BODY),
-        if active { ink::text_strong() } else { ink::text() },
+        if active {
+            ink::text_strong()
+        } else {
+            ink::text()
+        },
     );
     if active {
         icons::paint(
@@ -529,7 +555,11 @@ fn remove_button(ui: &mut Ui, card: &egui::Response, key: &str) -> bool {
         return false;
     }
     let close_response = ui
-        .interact(close_rect, egui::Id::new(("card-remove", key)), Sense::click())
+        .interact(
+            close_rect,
+            egui::Id::new(("card-remove", key)),
+            Sense::click(),
+        )
         .on_hover_text(t("Remove"));
     let hovered = close_response.hovered();
     ui.painter().circle_filled(
@@ -566,13 +596,23 @@ fn preview_font(path: &std::path::Path) -> Option<Font> {
         "ufo" | "designspace" => crate::ufo::import(path).ok(),
         "glyphs" | "glyphspackage" => crate::glyphs::import(path).ok(),
         _ if path.is_dir() => crate::ufo::import(path).ok(),
-        _ => crate::document::Document::open(path).ok().map(|doc| doc.font),
+        _ => crate::document::Document::open(path)
+            .ok()
+            .map(|doc| doc.font),
     }
 }
 
 fn draw_font_preview(ui: &Ui, font: &Font, rect: Rect) {
     let text = pick_preview_text(font);
-    render::draw_text_line(ui.painter(), font, &text, 0, rect, ink::text_strong(), space::XS);
+    render::draw_text_line(
+        ui.painter(),
+        font,
+        &text,
+        0,
+        rect,
+        ink::text_strong(),
+        space::XS,
+    );
 }
 
 fn pick_preview_text(font: &Font) -> String {

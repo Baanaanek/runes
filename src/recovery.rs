@@ -133,13 +133,25 @@ impl Recovery {
         let mut found: Vec<Abandoned> = entries
             .flatten()
             .map(|entry| entry.path())
-            .filter(|path| path.extension().is_some_and(|extension| extension == "runes"))
-            .filter(|path| !path.file_stem().is_some_and(|stem| stem == self.stem.as_str()))
+            .filter(|path| {
+                path.extension()
+                    .is_some_and(|extension| extension == "runes")
+            })
+            .filter(|path| {
+                !path
+                    .file_stem()
+                    .is_some_and(|stem| stem == self.stem.as_str())
+            })
             .filter(|path| !is_running(&path.with_extension("lock")))
             .filter_map(|copy| {
                 let name = Document::open(&copy).ok()?.font.family_name.clone();
-                let modified = std::fs::metadata(&copy).and_then(|data| data.modified()).ok()?;
-                let time = modified.duration_since(std::time::UNIX_EPOCH).ok()?.as_secs();
+                let modified = std::fs::metadata(&copy)
+                    .and_then(|data| data.modified())
+                    .ok()?;
+                let time = modified
+                    .duration_since(std::time::UNIX_EPOCH)
+                    .ok()?
+                    .as_secs();
                 let origin = std::fs::read_to_string(copy.with_extension("path")).ok();
                 Some(Abandoned {
                     copy,
@@ -197,7 +209,11 @@ fn open_marker(path: &Path) -> Option<std::fs::File> {
 
 #[cfg(windows)]
 fn is_running(marker: &Path) -> bool {
-    marker.exists() && std::fs::OpenOptions::new().write(true).open(marker).is_err()
+    marker.exists()
+        && std::fs::OpenOptions::new()
+            .write(true)
+            .open(marker)
+            .is_err()
 }
 
 #[cfg(not(windows))]
@@ -220,7 +236,8 @@ mod tests {
     use crate::demo::build_demo_font;
 
     fn folder(name: &str) -> PathBuf {
-        let dir = std::env::temp_dir().join(format!("runes-recovery-{name}-{}", std::process::id()));
+        let dir =
+            std::env::temp_dir().join(format!("runes-recovery-{name}-{}", std::process::id()));
         let _ = std::fs::remove_dir_all(&dir);
         dir
     }
@@ -255,7 +272,11 @@ mod tests {
         found[0].discard();
         assert!(next.abandoned().is_empty());
         drop(next);
-        assert_eq!(std::fs::read_dir(&dir).unwrap().count(), 0, "nothing stays behind");
+        assert_eq!(
+            std::fs::read_dir(&dir).unwrap().count(),
+            0,
+            "nothing stays behind"
+        );
         let _ = std::fs::remove_dir_all(&dir);
     }
 
@@ -264,7 +285,10 @@ mod tests {
         let dir = folder("saved");
         let mut recovery = Recovery::new(dir.clone());
         let mut doc = edited("Work");
-        assert!(recovery.update(&doc).is_some(), "the first copy waits a moment");
+        assert!(
+            recovery.update(&doc).is_some(),
+            "the first copy waits a moment"
+        );
         recovery.write(&doc);
         assert_eq!(recovery.update(&doc), None, "nothing changed since");
         recovery.finish_writing();

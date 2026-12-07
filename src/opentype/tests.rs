@@ -7,8 +7,8 @@ use ttf_parser::{GlyphId, OutlineBuilder, Tag};
 use super::*;
 use crate::demo::build_demo_font;
 use crate::model::{
-    Affine, AlignmentZone, Anchor, Category, Component, CustomParameter, FontFeature, Hint, HintAxis, KerningPair,
-    Layer, LayerKind, RPath, Rune, Shape, P,
+    Affine, AlignmentZone, Anchor, Category, Component, CustomParameter, FontFeature, Hint,
+    HintAxis, KerningPair, Layer, LayerKind, RPath, Rune, Shape, P,
 };
 
 // ---------------------------------------------------------------------------
@@ -44,7 +44,10 @@ fn layer<'a>(font: &'a mut Font, name: &str, master: usize) -> &'a mut Layer {
 }
 
 fn rune<'a>(font: &'a mut Font, name: &str) -> &'a mut Rune {
-    font.runes.iter_mut().find(|rune| rune.name == name).unwrap()
+    font.runes
+        .iter_mut()
+        .find(|rune| rune.name == name)
+        .unwrap()
 }
 
 fn anchor(name: &str, x: f64, y: f64) -> Anchor {
@@ -68,7 +71,13 @@ fn parameter(font: &mut Font, name: &str, value: &str) {
     });
 }
 
-fn pair(left: &str, right: &str, value: f64, left_is_group: bool, right_is_group: bool) -> KerningPair {
+fn pair(
+    left: &str,
+    right: &str,
+    value: f64,
+    left_is_group: bool,
+    right_is_group: bool,
+) -> KerningPair {
     KerningPair {
         left: left.to_string(),
         right: right.to_string(),
@@ -167,7 +176,9 @@ fn shape(bytes: &[u8], text: &str, variations: &[(&[u8; 4], f32)]) -> Vec<(Strin
         .zip(shaped.glyph_positions())
         .map(|(info, position)| {
             (
-                face.glyph_name(GlyphId(info.glyph_id as u16)).unwrap_or("?").to_string(),
+                face.glyph_name(GlyphId(info.glyph_id as u16))
+                    .unwrap_or("?")
+                    .to_string(),
                 position.x_advance,
                 position.x_offset,
                 position.y_offset,
@@ -177,12 +188,18 @@ fn shape(bytes: &[u8], text: &str, variations: &[(&[u8; 4], f32)]) -> Vec<(Strin
 }
 
 fn shaped_names(bytes: &[u8], text: &str) -> String {
-    let names: Vec<String> = shape(bytes, text, &[]).into_iter().map(|glyph| glyph.0).collect();
+    let names: Vec<String> = shape(bytes, text, &[])
+        .into_iter()
+        .map(|glyph| glyph.0)
+        .collect();
     names.join(" ")
 }
 
 fn advances(bytes: &[u8], text: &str) -> Vec<i32> {
-    shape(bytes, text, &[]).into_iter().map(|glyph| glyph.1).collect()
+    shape(bytes, text, &[])
+        .into_iter()
+        .map(|glyph| glyph.1)
+        .collect()
 }
 
 // ---------------------------------------------------------------------------
@@ -197,8 +214,14 @@ fn both_flavours_are_complete_and_checksummed() {
         (build_otf(&font, 0).unwrap(), b"CFF "),
     ] {
         assert_eq!(checksum(&bytes), CHECKSUM_MAGIC);
-        for tag in [b"OS/2", b"cmap", b"head", b"hhea", b"hmtx", b"maxp", b"name", b"post", outlines] {
-            assert!(table(&bytes, tag).is_some(), "{}", String::from_utf8_lossy(tag));
+        for tag in [
+            b"OS/2", b"cmap", b"head", b"hhea", b"hmtx", b"maxp", b"name", b"post", outlines,
+        ] {
+            assert!(
+                table(&bytes, tag).is_some(),
+                "{}",
+                String::from_utf8_lossy(tag)
+            );
         }
         let face = ttf_parser::Face::parse(&bytes, 0).unwrap();
         assert_eq!(f64::from(face.units_per_em()), font.units_per_em);
@@ -219,8 +242,10 @@ fn outlines_match_the_document_in_both_flavours() {
     let font = build_demo_font();
     let ttf = build_ttf(&font, 0).unwrap();
     let otf = build_otf(&font, 0).unwrap();
-    let (ttf, otf) =
-        (ttf_parser::Face::parse(&ttf, 0).unwrap(), ttf_parser::Face::parse(&otf, 0).unwrap());
+    let (ttf, otf) = (
+        ttf_parser::Face::parse(&ttf, 0).unwrap(),
+        ttf_parser::Face::parse(&otf, 0).unwrap(),
+    );
     for rune in font.runes.iter() {
         let layer = rune.master_layer(0).unwrap();
         let Some((low, high)) = font.layer_bounds(layer, 0) else {
@@ -230,8 +255,17 @@ fn outlines_match_the_document_in_both_flavours() {
         for face in [&ttf, &otf] {
             let (x_min, y_min, x_max, y_max) =
                 bounds(face, face.glyph_index(code).unwrap()).unwrap();
-            for (value, wanted) in [(x_min, low.x), (y_min, low.y), (x_max, high.x), (y_max, high.y)] {
-                assert!((f64::from(value) - wanted).abs() <= 1.5, "{}: {value} {wanted}", rune.name);
+            for (value, wanted) in [
+                (x_min, low.x),
+                (y_min, low.y),
+                (x_max, high.x),
+                (y_max, high.y),
+            ] {
+                assert!(
+                    (f64::from(value) - wanted).abs() <= 1.5,
+                    "{}: {value} {wanted}",
+                    rune.name
+                );
             }
         }
     }
@@ -256,10 +290,17 @@ fn italic_angles_keep_their_fraction() {
     font.masters[0].italic_angle = -12.5;
     for bytes in [build_ttf(&font, 0).unwrap(), build_otf(&font, 0).unwrap()] {
         let face = ttf_parser::Face::parse(&bytes, 0).unwrap();
-        assert!((face.italic_angle() + 12.5).abs() < 0.001, "{}", face.italic_angle());
+        assert!(
+            (face.italic_angle() + 12.5).abs() < 0.001,
+            "{}",
+            face.italic_angle()
+        );
         let hhea = table(&bytes, b"hhea").unwrap();
         let slope = f64::from(word(hhea, 20)) / f64::from(word(hhea, 18));
-        assert!((slope - 12.5f64.to_radians().tan()).abs() < 0.001, "{slope}");
+        assert!(
+            (slope - 12.5f64.to_radians().tan()).abs() < 0.001,
+            "{slope}"
+        );
     }
 }
 
@@ -286,7 +327,11 @@ fn announced_scripts_follow_the_characters() {
     assert!(ranges.contains_char('α'));
     assert!(!ranges.contains_char('A'));
     let os2 = table(&bytes, b"OS/2").unwrap();
-    assert_eq!(os2[78..86], [0, 0, 0, 8, 0, 0, 0, 0], "Greek code page only");
+    assert_eq!(
+        os2[78..86],
+        [0, 0, 0, 8, 0, 0, 0, 0],
+        "Greek code page only"
+    );
 }
 
 #[test]
@@ -310,7 +355,11 @@ fn names_group_styles_into_families() {
     let bytes = build_otf(&font, 1).unwrap();
     let face = ttf_parser::Face::parse(&bytes, 0).unwrap();
     assert!(face.is_bold());
-    assert_eq!(name(&face, 16), None, "Regular and Bold need no extra names");
+    assert_eq!(
+        name(&face, 16),
+        None,
+        "Regular and Bold need no extra names"
+    );
     assert_eq!(face.weight().to_number(), 800);
 }
 
@@ -410,7 +459,12 @@ fn masks_clip_and_hidden_layers_stay_empty() {
             .collect()
     };
     assert_eq!(drawn(&font), [Some((200.0, 100.0, 300.0, 200.0)); 2]);
-    rune(&mut font, "A").layers.last_mut().unwrap().shapes.clear();
+    rune(&mut font, "A")
+        .layers
+        .last_mut()
+        .unwrap()
+        .shapes
+        .clear();
     assert_eq!(drawn(&font), [None; 2], "an empty mask hides everything");
     rune(&mut font, "A").layers.pop();
     layer(&mut font, "A", 0).visible = false;
@@ -422,7 +476,10 @@ fn color_layers_keep_the_drawing_in_the_text_color() {
     let mut font = stem_font(&[("A", Some(0x41), 600.0)]);
     rune(&mut font, "A").color = crate::model::RuneColor::Red;
     let plain = build_ttf(&font, 0).unwrap();
-    assert!(table(&plain, b"COLR").is_none(), "labels are not colours of the font");
+    assert!(
+        table(&plain, b"COLR").is_none(),
+        "labels are not colours of the font"
+    );
     let id = font.take_id();
     let mut color = layer(&mut font, "A", 0).clone();
     color.id = id;
@@ -431,10 +488,17 @@ fn color_layers_keep_the_drawing_in_the_text_color() {
     rune(&mut font, "A").layers.push(color);
     let bytes = build_ttf(&font, 0).unwrap();
     let colr = table(&bytes, b"COLR").unwrap();
-    assert_eq!((word(colr, 2), word(colr, 12)), (1, 2), "one glyph with two layers");
+    assert_eq!(
+        (word(colr, 2), word(colr, 12)),
+        (1, 2),
+        "one glyph with two layers"
+    );
     let a = word(colr, 14);
     assert_eq!((word(colr, 20), word(colr, 22)), (a, 0xFFFF));
-    assert_eq!(table(&bytes, b"CPAL").unwrap()[14..], [0x4E, 0xB8, 0x1A, 255]);
+    assert_eq!(
+        table(&bytes, b"CPAL").unwrap()[14..],
+        [0x4E, 0xB8, 0x1A, 255]
+    );
 }
 
 // ---------------------------------------------------------------------------
@@ -451,7 +515,14 @@ fn feature_reports_count_rules_and_reject_mistakes() {
         font.features.clear();
         feature(&mut font, "liga", code);
         let report = feature_report(&font).unwrap();
-        assert_eq!((report.features, report.single_substitutions, report.ligatures), (1, 1, 1));
+        assert_eq!(
+            (
+                report.features,
+                report.single_substitutions,
+                report.ligatures
+            ),
+            (1, 1, 1)
+        );
         assert_eq!(report.tags, ["liga"]);
     }
     for code in ["sub Missing by H;", "sub H I by A"] {
@@ -485,7 +556,11 @@ fn names_turn_into_features() {
 
 #[test]
 fn runes_that_are_not_exported_do_not_break_the_generated_features() {
-    let mut font = stem_font(&[("f", Some(0x66), 300.0), ("i", Some(0x69), 200.0), ("f_i", None, 450.0)]);
+    let mut font = stem_font(&[
+        ("f", Some(0x66), 300.0),
+        ("i", Some(0x69), 200.0),
+        ("f_i", None, 450.0),
+    ]);
     rune(&mut font, "i").export = false;
     let bytes = build_ttf(&font, 0).unwrap();
     assert!(table(&bytes, b"GSUB").is_none());
@@ -531,7 +606,14 @@ fn kerning_prefers_the_more_specific_pair() {
     ] {
         font.kerning.push(entry);
     }
-    for (left, right) in [("T", "o"), ("T", "e"), ("V", "o"), ("V", "e"), ("A", "V"), ("A", "T")] {
+    for (left, right) in [
+        ("T", "o"),
+        ("T", "e"),
+        ("V", "o"),
+        ("V", "e"),
+        ("A", "V"),
+        ("A", "T"),
+    ] {
         let wanted = font.kerning_value(left, right);
         for bytes in [build_ttf(&font, 0).unwrap(), build_otf(&font, 0).unwrap()] {
             let width = font.rune_by_name(left).unwrap().base_width(0);
@@ -592,7 +674,8 @@ fn default_kerning_reaches_every_pair_without_a_rule() {
             for right in names {
                 let wanted = font.kerning_value(left, right);
                 let width = font.rune_by_name(left).unwrap().base_width(0);
-                let advance = f64::from(advances(&bytes, &format!("{}{}", text(left), text(right)))[0]);
+                let advance =
+                    f64::from(advances(&bytes, &format!("{}{}", text(left), text(right)))[0]);
                 assert_eq!(advance, width + wanted, "{left} {right}");
             }
         }
@@ -659,12 +742,18 @@ fn exported_kerning_matches_the_document_for_random_setups() {
             }
         }
         font.default_kerning = [0.0, 0.0, -15.0][random(3)];
-        for (flavour, bytes) in [("ttf", build_ttf(&font, 0).unwrap()), ("otf", build_otf(&font, 0).unwrap())] {
+        for (flavour, bytes) in [
+            ("ttf", build_ttf(&font, 0).unwrap()),
+            ("otf", build_otf(&font, 0).unwrap()),
+        ] {
             for (a, left) in names.iter().enumerate() {
                 for (b, right) in names.iter().enumerate() {
                     let wanted = font.kerning_value(left, right);
                     let width = font.rune_by_name(left).unwrap().base_width(0);
-                    let text: String = [code(a), code(b)].iter().filter_map(|c| char::from_u32(*c)).collect();
+                    let text: String = [code(a), code(b)]
+                        .iter()
+                        .filter_map(|c| char::from_u32(*c))
+                        .collect();
                     let advance = f64::from(advances(&bytes, &text)[0]);
                     assert_eq!(
                         advance,
@@ -792,7 +881,11 @@ fn imported_fonts_keep_their_anchors() {
         );
         let case = imported.rune_by_name("gravecomb.case").unwrap();
         assert_eq!(case.unicode, None);
-        assert_eq!(case.category, Category::Mark, "the mark lookups make it a mark");
+        assert_eq!(
+            case.category,
+            Category::Mark,
+            "the mark lookups make it a mark"
+        );
         assert_eq!(anchors("gravecomb.case")[0], named("_top", 100.0, 500.0));
         let again = build_ttf(&imported, 0).unwrap();
         for text in texts {
@@ -824,15 +917,26 @@ fn stylistic_sets_carry_their_name() {
 
 #[test]
 fn variable_fonts_reproduce_the_masters_and_everything_between() {
-    let font = two_masters(stem_font(&[("A", Some(0x41), 500.0), ("o", Some(0x6F), 400.0)]));
+    let font = two_masters(stem_font(&[
+        ("A", Some(0x41), 500.0),
+        ("o", Some(0x6F), 400.0),
+    ]));
     let bytes = build_variable_ttf(&font).unwrap();
     assert_eq!(checksum(&bytes), CHECKSUM_MAGIC);
     let mut face = ttf_parser::Face::parse(&bytes, 0).unwrap();
     let axis = face.variation_axes().get(0).unwrap();
-    assert_eq!((axis.min_value, axis.def_value, axis.max_value), (400.0, 400.0, 800.0));
+    assert_eq!(
+        (axis.min_value, axis.def_value, axis.max_value),
+        (400.0, 400.0, 800.0)
+    );
     let glyph = face.glyph_index('A').unwrap();
-    for (weight, advance, right) in [(400.0, 500, 375.0), (600.0, 550, 425.0), (800.0, 600, 475.0)] {
-        face.set_variation(Tag::from_bytes(b"wght"), weight).unwrap();
+    for (weight, advance, right) in [
+        (400.0, 500, 375.0),
+        (600.0, 550, 425.0),
+        (800.0, 600, 475.0),
+    ] {
+        face.set_variation(Tag::from_bytes(b"wght"), weight)
+            .unwrap();
         assert_eq!(face.glyph_hor_advance(glyph), Some(advance), "{weight}");
         assert_eq!(bounds(&face, glyph).unwrap().2, right, "{weight}");
     }
@@ -843,7 +947,10 @@ fn variable_fonts_reproduce_the_masters_and_everything_between() {
 
 #[test]
 fn intermediate_layers_bend_the_interpolation() {
-    let mut font = two_masters(stem_font(&[("A", Some(0x41), 500.0), ("B", Some(0x42), 500.0)]));
+    let mut font = two_masters(stem_font(&[
+        ("A", Some(0x41), 500.0),
+        ("B", Some(0x42), 500.0),
+    ]));
     let id = font.take_id();
     let mut middle = layer(&mut font, "A", 0).clone();
     middle.id = id;
@@ -853,9 +960,18 @@ fn intermediate_layers_bend_the_interpolation() {
     rune(&mut font, "A").layers.push(middle);
     let bytes = build_variable_ttf(&font).unwrap();
     let mut face = ttf_parser::Face::parse(&bytes, 0).unwrap();
-    let (a, b) = (face.glyph_index('A').unwrap(), face.glyph_index('B').unwrap());
-    for (weight, wide, plain) in [(400.0, 500, 500), (500.0, 700, 525), (600.0, 900, 550), (800.0, 600, 600)] {
-        face.set_variation(Tag::from_bytes(b"wght"), weight).unwrap();
+    let (a, b) = (
+        face.glyph_index('A').unwrap(),
+        face.glyph_index('B').unwrap(),
+    );
+    for (weight, wide, plain) in [
+        (400.0, 500, 500),
+        (500.0, 700, 525),
+        (600.0, 900, 550),
+        (800.0, 600, 600),
+    ] {
+        face.set_variation(Tag::from_bytes(b"wght"), weight)
+            .unwrap();
         assert_eq!(face.glyph_hor_advance(a), Some(wide), "{weight}");
         assert_eq!(face.glyph_hor_advance(b), Some(plain), "{weight}");
     }
@@ -863,7 +979,10 @@ fn intermediate_layers_bend_the_interpolation() {
 
 #[test]
 fn alternate_layers_replace_the_glyph_inside_their_range() {
-    let mut font = two_masters(stem_font(&[("dollar", Some(0x24), 500.0), ("f", Some(0x66), 300.0)]));
+    let mut font = two_masters(stem_font(&[
+        ("dollar", Some(0x24), 500.0),
+        ("f", Some(0x66), 300.0),
+    ]));
     for master in 0..2 {
         let id = font.take_id();
         let mut alternate = layer(&mut font, "dollar", master).clone();
@@ -891,7 +1010,11 @@ fn anchors_move_with_the_design_space() {
     layer(&mut font, "a", 1).anchors[0].pos.y = 600.0;
     let bytes = build_variable_ttf(&font).unwrap();
     for (weight, offset) in [(400.0, 0), (600.0, 50), (800.0, 100)] {
-        assert_eq!(shape(&bytes, "a\u{300}", &[(b"wght", weight)])[1].3, offset, "{weight}");
+        assert_eq!(
+            shape(&bytes, "a\u{300}", &[(b"wght", weight)])[1].3,
+            offset,
+            "{weight}"
+        );
     }
 }
 
@@ -937,7 +1060,10 @@ fn instances_are_exported_as_static_fonts() {
     assert_eq!(word(fvar, 12), 1);
     let face = ttf_parser::Face::parse(&bytes, 0).unwrap();
     assert_eq!(name(&face, word(fvar, 36)).as_deref(), Some("Semibold"));
-    assert_eq!(name(&face, word(fvar, 44)).as_deref(), Some("Aster-Semibold"));
+    assert_eq!(
+        name(&face, word(fvar, 44)).as_deref(),
+        Some("Aster-Semibold")
+    );
     font.instances[index].weight = 900.0;
     assert!(build_variable_ttf(&font).unwrap_err().contains("Semibold"));
 }
@@ -951,10 +1077,14 @@ fn cff_index(data: &[u8], at: usize) -> (Vec<&[u8]>, usize) {
     let size = usize::from(data[at + 2]);
     let offset = |i: usize| {
         let start = at + 3 + i * size;
-        data[start..start + size].iter().fold(0usize, |value, byte| value << 8 | usize::from(*byte))
+        data[start..start + size]
+            .iter()
+            .fold(0usize, |value, byte| value << 8 | usize::from(*byte))
     };
     let base = at + 3 + (count + 1) * size - 1;
-    let items = (0..count).map(|i| &data[base + offset(i)..base + offset(i + 1)]).collect();
+    let items = (0..count)
+        .map(|i| &data[base + offset(i)..base + offset(i + 1)])
+        .collect();
     (items, base + offset(count))
 }
 
@@ -979,7 +1109,12 @@ fn cff_dict(data: &[u8]) -> Vec<(u16, Vec<i32>)> {
                 at += 3;
             }
             29 => {
-                operands.push(i32::from_be_bytes([data[at + 1], data[at + 2], data[at + 3], data[at + 4]]));
+                operands.push(i32::from_be_bytes([
+                    data[at + 1],
+                    data[at + 2],
+                    data[at + 3],
+                    data[at + 4],
+                ]));
                 at += 5;
             }
             30 => {
@@ -1016,8 +1151,17 @@ fn blues(bytes: &[u8]) -> (Vec<i32>, Vec<i32>) {
     let (size, offset) = (private[0] as usize, private[1] as usize);
     let private = cff_dict(&cff[offset..offset + size]);
     let absolute = |operator: u16| -> Vec<i32> {
-        let deltas = private.iter().find(|(op, _)| *op == operator).map_or(Vec::new(), |(_, v)| v.clone());
-        deltas.iter().scan(0, |sum, delta| { *sum += delta; Some(*sum) }).collect()
+        let deltas = private
+            .iter()
+            .find(|(op, _)| *op == operator)
+            .map_or(Vec::new(), |(_, v)| v.clone());
+        deltas
+            .iter()
+            .scan(0, |sum, delta| {
+                *sum += delta;
+                Some(*sum)
+            })
+            .collect()
     };
     (absolute(6), absolute(7))
 }
@@ -1028,24 +1172,46 @@ fn blues(bytes: &[u8]) -> (Vec<i32>, Vec<i32>) {
 fn cff_fonts_carry_alignment_zones() {
     let mut font = stem_font(&[("H", Some(0x48), 600.0)]);
     let master = &mut font.masters[0];
-    (master.descender, master.x_height, master.cap_height, master.ascender) = (-250.0, 500.0, 700.0, 750.0);
+    (
+        master.descender,
+        master.x_height,
+        master.cap_height,
+        master.ascender,
+    ) = (-250.0, 500.0, 700.0, 750.0);
     let bytes = build_otf(&font, 0).unwrap();
     assert_eq!(
         blues(&bytes),
         (vec![-16, 0, 500, 516, 700, 716, 750, 766], vec![-266, -250])
     );
     font.masters[0].alignment_zones = vec![
-        AlignmentZone { position: 0.0, size: -12.0 },
-        AlignmentZone { position: 520.0, size: 14.0 },
+        AlignmentZone {
+            position: 0.0,
+            size: -12.0,
+        },
+        AlignmentZone {
+            position: 520.0,
+            size: 14.0,
+        },
         // Overlaps the zone below and is dropped.
-        AlignmentZone { position: 530.0, size: 10.0 },
-        AlignmentZone { position: -200.0, size: -12.0 },
-        AlignmentZone { position: 690.0, size: 40.0 },
+        AlignmentZone {
+            position: 530.0,
+            size: 10.0,
+        },
+        AlignmentZone {
+            position: -200.0,
+            size: -12.0,
+        },
+        AlignmentZone {
+            position: 690.0,
+            size: 40.0,
+        },
     ];
     let bytes = build_otf(&font, 0).unwrap();
-    assert_eq!(blues(&bytes), (vec![-12, 0, 520, 534, 690, 730], vec![-212, -200]));
+    assert_eq!(
+        blues(&bytes),
+        (vec![-12, 0, 520, 534, 690, 730], vec![-212, -200])
+    );
     // The tall zone needs a smaller BlueScale than the default.
     let cff = table(&bytes, b"CFF ").unwrap();
     assert!(cff.windows(2).any(|pair| pair == [12, 9]));
 }
-

@@ -167,7 +167,9 @@ impl Document {
         font.sync_sidebearings();
         let mut doc = Self::new(font);
         doc.path = Some(path.to_path_buf());
-        doc.active_master = file.active_master.min(doc.font.masters.len().saturating_sub(1));
+        doc.active_master = file
+            .active_master
+            .min(doc.font.masters.len().saturating_sub(1));
         Ok(doc)
     }
 }

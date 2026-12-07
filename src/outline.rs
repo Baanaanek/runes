@@ -147,7 +147,10 @@ impl Font {
             if !seen.insert(name) {
                 continue;
             }
-            let layers = self.rune_by_name(name).into_iter().flat_map(|rune| &rune.layers);
+            let layers = self
+                .rune_by_name(name)
+                .into_iter()
+                .flat_map(|rune| &rune.layers);
             for shape in layers.flat_map(|layer| &layer.shapes) {
                 if let Shape::Component { component } = shape {
                     open.push(&component.base);
@@ -344,7 +347,11 @@ mod tests {
     fn sidebearings_come_from_the_outline_and_include_components() {
         let mut font = font_with(&["stem", "twin"]);
         push(&mut font, "stem", stem(40.0, 60.0));
-        push(&mut font, "twin", component("stem", Affine::translate(100.0, 0.0)));
+        push(
+            &mut font,
+            "twin",
+            component("stem", Affine::translate(100.0, 0.0)),
+        );
         let twin = font.rune_by_name("twin").unwrap();
         assert_eq!(font.sidebearings(&twin.layers[0], 0), (140.0, 300.0));
         let (rune_id, layer_id) = (twin.id, twin.layers[0].id);
@@ -358,7 +365,11 @@ mod tests {
     fn mirrored_components_keep_their_winding() {
         let mut font = font_with(&["stem", "flip"]);
         push(&mut font, "stem", stem(0.0, 60.0));
-        push(&mut font, "flip", component("stem", Affine::scale(-1.0, 1.0)));
+        push(
+            &mut font,
+            "flip",
+            component("stem", Affine::scale(-1.0, 1.0)),
+        );
         let area = |name: &str| {
             let rune = font.rune_by_name(name).unwrap();
             font.placed_paths(&rune.layers[0], 0)[0].path.signed_area()
@@ -379,7 +390,10 @@ mod tests {
         assert!(!placed.is_empty());
         let stem_path = stem(0.0, 10.0);
         assert!(
-            placed.iter().all(|p| p.from_component && Shape::Path { path: p.path.clone() } == stem_path),
+            placed.iter().all(|p| p.from_component
+                && Shape::Path {
+                    path: p.path.clone()
+                } == stem_path),
             "only copies of the stem come out"
         );
         assert!(font.component_paths(layer, 0, 0).is_none());

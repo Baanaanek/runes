@@ -8,8 +8,8 @@ use eframe::egui::{self, Align2, Pos2, Rect, Sense, Stroke, Vec2};
 use eframe::CreationContext;
 
 use crate::boolean::BooleanOp;
-use crate::demo;
 use crate::clipboard::Clip;
+use crate::demo;
 use crate::document::{Document, FileError, SelectionSnapshot, StepName};
 use crate::fileio::sanitize_file_name;
 use crate::fontexport::{Request, Scope};
@@ -191,7 +191,8 @@ impl FontViewState {
                 // The anchor of the range stays last, so the next Shift-click
                 // starts from the same rune.
                 self.selected.retain(|other| !range.contains(other));
-                self.selected.extend(range.iter().filter(|other| **other != visible[from]));
+                self.selected
+                    .extend(range.iter().filter(|other| **other != visible[from]));
                 self.selected.push(visible[from]);
             }
             _ if modifiers.command && self.selected.contains(&id) => {
@@ -442,6 +443,11 @@ pub enum Modal {
     NewDocument(ui::dialogs::NewDocumentState),
     FontInfo(ui::dialogs::FontInfoState),
     ExportFont(ui::dialogs::ExportFontState),
+    OffsetCurve(ui::dialogs::OffsetCurveState),
+    RoundCorners(ui::dialogs::RoundCornersState),
+    Simplify(ui::dialogs::SimplifyState),
+    Slant(ui::dialogs::SlantState),
+    Stroke(ui::dialogs::StrokeState),
     Preferences,
     Plugins(crate::plugins::PluginsState),
     Handbook(ui::dialogs::HandbookState),
@@ -486,6 +492,12 @@ pub enum Action {
     Quit,
     ExportSvg,
     ExportFont,
+    /// Opens the Offset Curve dialog for the active drawing.
+    OffsetCurve,
+    RoundCorners,
+    Simplify,
+    Slant,
+    Stroke,
     ExportUfo,
     ImportOpenType,
     ImportUfo,
@@ -540,7 +552,9 @@ pub enum Action {
     CorrectDirection,
     TidyPaths,
     ClosePaths,
-    AddExtremes { force: bool },
+    AddExtremes {
+        force: bool,
+    },
     Boolean(BooleanOp),
     RemoveOverlap,
     FitCurve,
@@ -691,6 +705,11 @@ impl RunesApp {
                 _ => theme::Appearance::Light,
             };
             app.prepare_screenshot_scene();
+            // `RUNES_VIEW=updates-live` asks GitHub for real; the capture waits
+            // for the answer and shows it.
+            if std::env::var("RUNES_VIEW").as_deref() == Ok("updates-live") {
+                app.updater.check(&cc.egui_ctx, false);
+            }
             // Captures at another interface scale (RUNES_ZOOM=1.25 or 1.5),
             // to check sizes and alignment the way scaled displays show them.
             if let Some(zoom) = std::env::var("RUNES_ZOOM")
@@ -706,7 +725,8 @@ impl RunesApp {
             }
             return app;
         }
-        let recovery = crate::recovery::Recovery::new(crate::store::app_data_dir().join("recovery"));
+        let recovery =
+            crate::recovery::Recovery::new(crate::store::app_data_dir().join("recovery"));
         let abandoned = recovery.abandoned();
         app.recovery = Some(recovery);
         if let Some(path) = file {
@@ -778,7 +798,6 @@ impl RunesApp {
         }
     }
 
-
     pub fn document(&self) -> Option<&Document> {
         self.doc.as_ref()
     }
@@ -812,24 +831,6 @@ impl RunesApp {
         crate::i18n::set_lang(language);
         self.prefs.save();
     }
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
 
     pub fn selected_or_current_rune_ids(&self) -> Vec<u64> {
         if self.mode == Mode::Edit {
@@ -884,25 +885,6 @@ impl RunesApp {
             self.kerning.selected = None;
         }
     }
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
 
     /// Font Info, undo and redo can remove runes, layers and nodes that open
     /// tabs point at. Tabs of missing runes close, the others fall back to the
@@ -961,9 +943,6 @@ impl RunesApp {
             .unwrap_or_else(|| t("No rune").to_string())
     }
 
-
-
-
     fn show_status_toast(&mut self, ctx: &egui::Context) {
         let Some((text, started)) = self.toast.clone() else {
             return;
@@ -980,7 +959,8 @@ impl RunesApp {
                 // The area near the bottom edge offers next to no width, so
                 // the text is laid out on its own: one line up to a generous
                 // width, and only longer messages wrap.
-                let widest = (ctx.screen_rect().width() - 2.0 * theme::space::XXL).clamp(160.0, 520.0);
+                let widest =
+                    (ctx.screen_rect().width() - 2.0 * theme::space::XXL).clamp(160.0, 520.0);
                 let galley = ui.painter().layout(
                     text,
                     theme::font_medium(theme::type_scale::LABEL),
@@ -1001,8 +981,10 @@ impl RunesApp {
                     .show(ui, |ui| {
                         ui.horizontal(|ui| {
                             ui.spacing_mut().item_spacing.x = theme::space::SM;
-                            let (mark, _) = ui.allocate_exact_size(Vec2::splat(8.0), egui::Sense::hover());
-                            ui.painter().circle_filled(mark.center(), 3.5, theme::toast::mark());
+                            let (mark, _) =
+                                ui.allocate_exact_size(Vec2::splat(8.0), egui::Sense::hover());
+                            ui.painter()
+                                .circle_filled(mark.center(), 3.5, theme::toast::mark());
                             ui.add(egui::Label::new(galley).selectable(false));
                         });
                     });
@@ -1112,13 +1094,6 @@ impl eframe::App for RunesApp {
         self.ui(ctx);
     }
 }
-
-
-
-
-
-
-
 
 pub fn run(file: Option<PathBuf>) -> eframe::Result<()> {
     // The taskbar icon uses the same fixed light palette as the window.

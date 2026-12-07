@@ -1,8 +1,8 @@
 //! The font info dialog and its general, export, feature, parameter
 //! and note tabs.
 
-use super::*;
 use super::masters::{interpolation_tab, masters_tab, variable_tab};
+use super::*;
 
 /// The font info dialog: applies or discards its edited copy.
 pub(super) fn show(app: &mut RunesApp, ctx: &egui::Context, mut state: FontInfoState) {
@@ -38,8 +38,7 @@ pub(super) fn show(app: &mut RunesApp, ctx: &egui::Context, mut state: FontInfoS
             .doc
             .as_ref()
             .map(|doc| {
-                doc.font.axes != state.draft.axes
-                    || doc.font.instances != state.draft.instances
+                doc.font.axes != state.draft.axes || doc.font.instances != state.draft.instances
             })
             .unwrap_or(false);
         let mut draft = state.draft;
@@ -88,7 +87,12 @@ struct FontInfoResult {
     close: bool,
 }
 
-fn font_info_body(ui: &mut Ui, state: &mut FontInfoState, lite: bool, units: f64) -> FontInfoResult {
+fn font_info_body(
+    ui: &mut Ui,
+    state: &mut FontInfoState,
+    lite: bool,
+    units: f64,
+) -> FontInfoResult {
     let mut apply = false;
     let mut close = false;
     let tabs = [
@@ -135,11 +139,7 @@ fn font_info_body(ui: &mut Ui, state: &mut FontInfoState, lite: bool, units: f64
     ui.horizontal(|ui| {
         ui.label(
             egui::RichText::new(if lite {
-                tr!(
-                    "{} runes · {}",
-                    state.draft.runes.len(),
-                    t("Runes Lite")
-                )
+                tr!("{} runes · {}", state.draft.runes.len(), t("Runes Lite"))
             } else {
                 tr!(
                     "{} runes · {} masters",
@@ -456,10 +456,18 @@ fn automatic_features(ui: &mut Ui, font: &mut Font) {
         .show(ui, |ui| {
             let generated = crate::opentype::automatic_code(font);
             if generated.is_empty() {
-                caption(ui, t("Kerning and anchors are written directly, without code."), ink::faint());
+                caption(
+                    ui,
+                    t("Kerning and anchors are written directly, without code."),
+                    ink::faint(),
+                );
             }
             for (tag, code) in generated {
-                if font.features.iter().any(|feature| feature.tag.trim() == tag) {
+                if font
+                    .features
+                    .iter()
+                    .any(|feature| feature.tag.trim() == tag)
+                {
                     continue;
                 }
                 ui.horizontal(|ui| {

@@ -26,8 +26,15 @@ fn the_text_preview_follows_the_drawing_and_the_design_space() {
     ui.click("proof.place.Heavy");
     assert_eq!(ui.app.proof.location, [800.0]);
     let axis = ui.hit("proof.axis.wght");
-    ui.click_at(Pos2::new(axis.left() + 3.0, axis.center().y), Modifiers::default());
-    assert!(ui.app.proof.location[0] < 500.0, "{:?}", ui.app.proof.location);
+    ui.click_at(
+        Pos2::new(axis.left() + 3.0, axis.center().y),
+        Modifiers::default(),
+    );
+    assert!(
+        ui.app.proof.location[0] < 500.0,
+        "{:?}",
+        ui.app.proof.location
+    );
 
     // A master that does not fit is named, and the preview goes on.
     let font = &mut ui.app.doc.as_mut().unwrap().font;
@@ -75,8 +82,24 @@ fn a_new_em_square_scales_the_drawings_when_wanted() {
 fn kerning_window_edits_groups_exceptions_and_persists() {
     let mut ui = Ui::new();
     ui.open_demo();
-    let t_id = ui.app.doc.as_ref().unwrap().font.rune_by_name("T").unwrap().id;
-    let o_id = ui.app.doc.as_ref().unwrap().font.rune_by_name("o").unwrap().id;
+    let t_id = ui
+        .app
+        .doc
+        .as_ref()
+        .unwrap()
+        .font
+        .rune_by_name("T")
+        .unwrap()
+        .id;
+    let o_id = ui
+        .app
+        .doc
+        .as_ref()
+        .unwrap()
+        .font
+        .rune_by_name("o")
+        .unwrap()
+        .id;
     {
         let doc = ui.app.doc.as_mut().unwrap();
         doc.font
@@ -219,10 +242,7 @@ fn kerning_window_edits_groups_exceptions_and_persists() {
             .value,
         10.0
     );
-    assert_eq!(
-        reopened.font.rune_by_name("T").unwrap().left_group,
-        "Round"
-    );
+    assert_eq!(reopened.font.rune_by_name("T").unwrap().left_group, "Round");
     let _ = std::fs::remove_file(&path);
 }
 
@@ -295,11 +315,37 @@ fn font_info_exports_and_parameters_commit_as_one_undo_step() {
     assert_eq!(font.custom_parameters[0].value, "RNES");
 
     ui.key(Key::Z, command());
-    assert!(ui.app.doc.as_ref().unwrap().font.export_settings.include_metadata);
-    assert!(ui.app.doc.as_ref().unwrap().font.custom_parameters.is_empty());
+    assert!(
+        ui.app
+            .doc
+            .as_ref()
+            .unwrap()
+            .font
+            .export_settings
+            .include_metadata
+    );
+    assert!(ui
+        .app
+        .doc
+        .as_ref()
+        .unwrap()
+        .font
+        .custom_parameters
+        .is_empty());
     ui.key(Key::Z, command_shift());
-    assert!(!ui.app.doc.as_ref().unwrap().font.export_settings.include_metadata);
-    assert_eq!(ui.app.doc.as_ref().unwrap().font.custom_parameters[0].name, "vendorID");
+    assert!(
+        !ui.app
+            .doc
+            .as_ref()
+            .unwrap()
+            .font
+            .export_settings
+            .include_metadata
+    );
+    assert_eq!(
+        ui.app.doc.as_ref().unwrap().font.custom_parameters[0].name,
+        "vendorID"
+    );
 
     let path = sample_path("font-info-parameters.runes");
     ui.app
@@ -405,12 +451,7 @@ fn interpolation_creates_a_master_with_preview_and_persists_through_undo_redo() 
     // Give the copy a different shape and metrics so interpolation is visible.
     let (source_x, source_width, source_ascender) = {
         let doc = ui.app.doc.as_ref().unwrap();
-        let layer = doc
-            .font
-            .rune_by_name("A")
-            .unwrap()
-            .master_layer(0)
-            .unwrap();
+        let layer = doc.font.rune_by_name("A").unwrap().master_layer(0).unwrap();
         let x = match &layer.shapes[0] {
             crate::model::Shape::Path { path } => path.nodes[0].pos.x,
             crate::model::Shape::Component { .. } => panic!("demo A starts with a path"),
@@ -613,7 +654,10 @@ fn kerning_groups_are_built_by_dragging_tiles_and_undo_in_one_step() {
     let to = ui.hit("kerning.newgroup").center();
     ui.drag(from, to, Modifiers::default());
     assert_eq!(left_side_group(&ui, "H"), "H");
-    assert!(hits::get("kerning.tile.H").is_some(), "H is shown in its group card");
+    assert!(
+        hits::get("kerning.tile.H").is_some(),
+        "H is shown in its group card"
+    );
 
     // Ctrl-click selects several; dragging one moves all selected.
     ui.click("kerning.shelf.I");
@@ -662,15 +706,23 @@ fn kerning_auto_groups_accented_letters_with_their_base() {
         for (name, code) in [("a", 0x61), ("acutecomb", 0x301), ("aacute", 0xE1)] {
             doc.add_rune(name, Some(code));
         }
-        doc.font.runes.iter_mut().find(|rune| rune.name == "acutecomb").unwrap().category =
-            crate::model::Category::Mark;
+        doc.font
+            .runes
+            .iter_mut()
+            .find(|rune| rune.name == "acutecomb")
+            .unwrap()
+            .category = crate::model::Category::Mark;
     }
     ui.key(Key::K, command());
     ui.click("kerning.tab.groups");
     ui.click("kerning.auto");
     assert_eq!(left_side_group(&ui, "aacute"), "a");
     assert_eq!(left_side_group(&ui, "a"), "a");
-    assert_eq!(left_side_group(&ui, "H"), "", "letters without a base stay as they are");
+    assert_eq!(
+        left_side_group(&ui, "H"),
+        "",
+        "letters without a base stay as they are"
+    );
     assert!(hits::get("kerning.group.a").is_some());
     ui.key(Key::Z, command());
     assert_eq!(left_side_group(&ui, "aacute"), "");
@@ -697,7 +749,10 @@ fn ligatures_are_built_from_picked_characters_listed_and_undone() {
     let (ligature, width) = {
         let font = font(&ui);
         let width = |name: &str| font.rune_by_name(name).unwrap().base_width(0);
-        (font.rune_by_name("f_i").cloned().expect("f_i created"), width("f") + width("i"))
+        (
+            font.rune_by_name("f_i").cloned().expect("f_i created"),
+            width("f") + width("i"),
+        )
     };
     let layer = ligature.master_layer(0).unwrap();
     let bases: Vec<&str> = layer
@@ -710,11 +765,18 @@ fn ligatures_are_built_from_picked_characters_listed_and_undone() {
         .collect();
     assert_eq!(bases, ["f", "i"]);
     assert_eq!(layer.width, width, "the advance is the sum of the parts");
-    assert_eq!(ui.app.mode, Mode::Edit, "the new ligature opens for drawing");
+    assert_eq!(
+        ui.app.mode,
+        Mode::Edit,
+        "the new ligature opens for drawing"
+    );
 
     // Three characters and another feature give f_f_i.dlig.
     ui.key(Key::L, command());
-    assert!(hits::get("ligature.row.f_i").is_some(), "the list shows f_i");
+    assert!(
+        hits::get("ligature.row.f_i").is_some(),
+        "the list shows f_i"
+    );
     ui.click("ligature.add_part");
     ui.click("ligature.slot.0");
     for name in ["f", "f", "i"] {
@@ -724,7 +786,10 @@ fn ligatures_are_built_from_picked_characters_listed_and_undone() {
     ui.click("ligature.create");
     assert!(font(&ui).rune_by_name("f_f_i.dlig").is_some());
     ui.key(Key::Z, command());
-    assert!(font(&ui).rune_by_name("f_f_i.dlig").is_none(), "creating is one undo step");
+    assert!(
+        font(&ui).rune_by_name("f_f_i.dlig").is_none(),
+        "creating is one undo step"
+    );
 
     // Delete from the list, and undo.
     ui.key(Key::L, command());
@@ -738,9 +803,21 @@ fn ligatures_are_built_from_picked_characters_listed_and_undone() {
     assert!(ui.app.proof.ligatures, "ligatures are on by default");
     assert!(hits::get("proof.ligatures").is_some());
     let doc = ui.app.doc.as_ref().unwrap();
-    let ligature = doc.font.runes.iter().position(|rune| rune.name == "f_i").unwrap();
+    let ligature = doc
+        .font
+        .runes
+        .iter()
+        .position(|rune| rune.name == "f_i")
+        .unwrap();
     let set = crate::proof::set_text(&doc.font, 0, "fi", false, true, 1e9);
-    assert_eq!(set.lines[0].runes.iter().map(|placed| placed.rune).collect::<Vec<_>>(), [ligature]);
+    assert_eq!(
+        set.lines[0]
+            .runes
+            .iter()
+            .map(|placed| placed.rune)
+            .collect::<Vec<_>>(),
+        [ligature]
+    );
 }
 
 #[test]
@@ -758,21 +835,37 @@ fn default_kerning_is_set_in_the_kerning_window_and_undone_in_one_step() {
             .expect("the status line names the rule of the pair")
             .text
     };
-    assert!(rule(&ui).contains(crate::i18n::t("No entry")), "{}", rule(&ui));
+    assert!(
+        rule(&ui).contains(crate::i18n::t("No entry")),
+        "{}",
+        rule(&ui)
+    );
     assert!(hits::get("kerning.default").is_some());
 
     ui.click(crate::i18n::t("Decrease default kerning"));
     let value = |ui: &Ui, left: &str, right: &str| font(ui).kerning_value(left, right);
     assert_eq!(font(&ui).default_kerning, -10.0);
-    assert_eq!(value(&ui, "H", "I"), -10.0, "a pair without a rule takes the default");
+    assert_eq!(
+        value(&ui, "H", "I"),
+        -10.0,
+        "a pair without a rule takes the default"
+    );
     assert_eq!(value(&ui, "T", "o"), -60.0, "the exception still wins");
     assert_eq!(value(&ui, "H", "space"), 0.0, "the space keeps 0");
-    assert!(rule(&ui).contains(crate::i18n::t("Default kerning")), "{}", rule(&ui));
+    assert!(
+        rule(&ui).contains(crate::i18n::t("Default kerning")),
+        "{}",
+        rule(&ui)
+    );
 
     ui.click(crate::i18n::t("Decrease default kerning"));
     assert_eq!(font(&ui).default_kerning, -20.0);
     ui.key(Key::Z, command());
-    assert_eq!(font(&ui).default_kerning, -10.0, "each click is one undo step");
+    assert_eq!(
+        font(&ui).default_kerning,
+        -10.0,
+        "each click is one undo step"
+    );
     ui.key(Key::Z, command());
     assert_eq!(font(&ui).default_kerning, 0.0);
     assert_eq!(value(&ui, "H", "I"), 0.0);
@@ -799,7 +892,11 @@ fn kerning_pair_glyphs_are_chosen_from_the_tile_picker() {
         .into_iter()
         .find(|text| text.text.starts_with("T o · "))
         .expect("the status line names the rule of the pair");
-    assert!(rule.text.contains(crate::i18n::t("Exception")), "{}", rule.text);
+    assert!(
+        rule.text.contains(crate::i18n::t("Exception")),
+        "{}",
+        rule.text
+    );
 
     // The search finds characters and Unicode values.
     ui.app.kerning.pick_search = "0041".to_string();
@@ -807,7 +904,6 @@ fn kerning_pair_glyphs_are_chosen_from_the_tile_picker() {
     assert!(hits::get("kerning.pick.A").is_some());
     assert!(hits::get("kerning.pick.T").is_none());
 }
-
 
 /// Roadmap 8: Font Info shows the automatic alignment zones, turns them into
 /// zones set by hand, edits, adds and removes them, and Done stores them.
@@ -833,11 +929,20 @@ fn alignment_zones_are_edited_in_the_masters_tab() {
     ui.scroll_into_view("fontinfo.zone.1.remove");
     ui.click("fontinfo.zone.1.remove");
     ui.settle();
-    assert!(font(&ui).masters[0].alignment_zones.is_empty(), "the draft waits for Done");
+    assert!(
+        font(&ui).masters[0].alignment_zones.is_empty(),
+        "the draft waits for Done"
+    );
     ui.click(crate::i18n::t("Done"));
     ui.settle();
     let zones = &font(&ui).masters[0].alignment_zones;
     assert_eq!(zones.len(), automatic.len(), "one added, one removed");
-    assert_eq!((zones[0].position, zones[0].size), (automatic[0].position, -20.0));
-    assert!(!zones.iter().any(|zone| *zone == automatic[1]), "the second zone is gone");
+    assert_eq!(
+        (zones[0].position, zones[0].size),
+        (automatic[0].position, -20.0)
+    );
+    assert!(
+        !zones.iter().any(|zone| *zone == automatic[1]),
+        "the second zone is gone"
+    );
 }

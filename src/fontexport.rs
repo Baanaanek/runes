@@ -113,11 +113,18 @@ fn family(font: &Font) -> Vec<Scope> {
 
 fn stem(font: &Font, scope: Scope) -> String {
     let name = |style: Style| {
-        format!("{}-{}", sanitize_file_name(&style.family), sanitize_file_name(&style.name))
+        format!(
+            "{}-{}",
+            sanitize_file_name(&style.family),
+            sanitize_file_name(&style.name)
+        )
     };
     match scope {
         Scope::Variable => {
-            format!("{}-VF", sanitize_file_name(font.export_settings.family(font)))
+            format!(
+                "{}-VF",
+                sanitize_file_name(font.export_settings.family(font))
+            )
         }
         Scope::Family => sanitize_file_name(font.export_settings.family(font)),
         Scope::Master(index) => name(opentype::master_style(font, index)),
@@ -142,7 +149,12 @@ mod tests {
     }
 
     fn names(font: &Font, request: Request) -> Vec<String> {
-        request.build(font).unwrap().into_iter().map(|(name, _)| name).collect()
+        request
+            .build(font)
+            .unwrap()
+            .into_iter()
+            .map(|(name, _)| name)
+            .collect()
     }
 
     #[test]
@@ -153,10 +165,15 @@ mod tests {
             flavour: Flavour::Cff,
             container: Container::Desktop,
         };
-        assert_eq!(names(&font, request), ["Aster-Regular.otf", "Aster-Bold.otf"]);
-        for (name, weight, active) in
-            [("Medium", 500.0, true), ("Medium", 550.0, true), ("Thin", 400.0, false)]
-        {
+        assert_eq!(
+            names(&font, request),
+            ["Aster-Regular.otf", "Aster-Bold.otf"]
+        );
+        for (name, weight, active) in [
+            ("Medium", 500.0, true),
+            ("Medium", 550.0, true),
+            ("Thin", 400.0, false),
+        ] {
             let index = font.add_instance();
             font.instances[index].name = name.to_string();
             font.instances[index].weight = weight;
@@ -165,7 +182,10 @@ mod tests {
         assert_eq!(request.file_count(&font), 2);
         let files = names(&font, request);
         assert_eq!(files[0], "Aster-Medium.otf");
-        assert_ne!(files[0], files[1], "equal names must not overwrite each other");
+        assert_ne!(
+            files[0], files[1],
+            "equal names must not overwrite each other"
+        );
     }
 
     #[test]

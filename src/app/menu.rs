@@ -504,6 +504,70 @@ impl RunesApp {
                 &path_menu.response,
                 self.screenshot_menu.as_deref(),
             );
+            // Runes Lite hides the outline filters.
+            if !lite {
+                let filter_menu = ui.menu_button(t("Filter"), |ui| {
+                    menu_begin(ui);
+                    let ready = self.filter_ready();
+                    let mut item = |ui: &mut egui::Ui, hit: &str, icon: Icon, label: &str, tip: &str, action: Action| {
+                        let response = menu_icon_item(ui, icon, label, ready).on_hover_text(
+                            if ready { tip } else { t("Select a drawing with outlines first.") },
+                        );
+                        crate::ui::hits::record(ui, format!("menu.filter.{hit}"), response.rect);
+                        if response.clicked() {
+                            actions.push(action);
+                            ui.close();
+                        }
+                    };
+                    item(
+                        ui,
+                        "offset_curve",
+                        Icon::Sparkle,
+                        t("Offset Curve…"),
+                        t("Changes the thickness of stems horizontally and vertically"),
+                        Action::OffsetCurve,
+                    );
+                    item(
+                        ui,
+                        "round_corners",
+                        Icon::RoundCorner,
+                        t("Round Corners…"),
+                        t("Rounds the selected corners, or all of them"),
+                        Action::RoundCorners,
+                    );
+                    item(
+                        ui,
+                        "simplify",
+                        Icon::Tidy,
+                        t("Simplify…"),
+                        t("Removes nodes; the outline may move by this distance"),
+                        Action::Simplify,
+                    );
+                    item(
+                        ui,
+                        "slant",
+                        Icon::Rotate,
+                        t("Slant…"),
+                        t("Leans the drawing to the right around the baseline"),
+                        Action::Slant,
+                    );
+                    item(
+                        ui,
+                        "stroke",
+                        Icon::LineCapRound,
+                        t("Stroke…"),
+                        t("Turns contours into strokes of this width"),
+                        Action::Stroke,
+                    );
+                });
+                crate::ui::hits::record(ui, "menu.filter", filter_menu.response.rect);
+                maybe_open_screenshot_menu(
+                    ui,
+                    "filter",
+                    &filter_menu.response,
+                    self.screenshot_menu.as_deref(),
+                );
+            }
             let window_menu = ui.menu_button(t("Window"), |ui| {
                 menu_begin(ui);
                 if menu_icon_item(ui, Icon::Home, t("Start Window"), true).clicked() {
@@ -593,19 +657,55 @@ impl RunesApp {
             .current()
             .is_some_and(|tab| !tab.selection.is_empty() || tab.anchor.is_some());
         let paths = self.selected_path_count() > 0;
-        let mut item = |ui: &mut egui::Ui, hit: &str, icon: Icon, label: &str, ready: bool, action: Action| {
-            let response = menu_icon_item(ui, icon, label, ready);
-            crate::ui::hits::record(ui, format!("canvas.menu.{hit}"), response.rect);
-            if response.clicked() {
-                actions.push(action);
-                ui.close();
-            }
-        };
-        item(ui, "cut", Icon::Cut, t("Cut\tCtrl+X"), selected, Action::Cut);
-        item(ui, "copy", Icon::Copy, t("Copy\tCtrl+C"), true, Action::Copy);
-        item(ui, "paste", Icon::Paste, t("Paste\tCtrl+V"), true, Action::Paste);
-        item(ui, "duplicate", Icon::Duplicate, t("Duplicate\tCtrl+D"), true, Action::Duplicate);
-        item(ui, "delete", Icon::Trash, t("Delete\tDel"), selected, Action::Delete);
+        let mut item =
+            |ui: &mut egui::Ui, hit: &str, icon: Icon, label: &str, ready: bool, action: Action| {
+                let response = menu_icon_item(ui, icon, label, ready);
+                crate::ui::hits::record(ui, format!("canvas.menu.{hit}"), response.rect);
+                if response.clicked() {
+                    actions.push(action);
+                    ui.close();
+                }
+            };
+        item(
+            ui,
+            "cut",
+            Icon::Cut,
+            t("Cut\tCtrl+X"),
+            selected,
+            Action::Cut,
+        );
+        item(
+            ui,
+            "copy",
+            Icon::Copy,
+            t("Copy\tCtrl+C"),
+            true,
+            Action::Copy,
+        );
+        item(
+            ui,
+            "paste",
+            Icon::Paste,
+            t("Paste\tCtrl+V"),
+            true,
+            Action::Paste,
+        );
+        item(
+            ui,
+            "duplicate",
+            Icon::Duplicate,
+            t("Duplicate\tCtrl+D"),
+            true,
+            Action::Duplicate,
+        );
+        item(
+            ui,
+            "delete",
+            Icon::Trash,
+            t("Delete\tDel"),
+            selected,
+            Action::Delete,
+        );
         ui.separator();
         item(
             ui,
@@ -623,8 +723,67 @@ impl RunesApp {
             self.path_direction_ready(),
             Action::ReverseDirection,
         );
-        item(ui, "add_extremes", Icon::Node, t("Add Extremes"), true, Action::AddExtremes { force: false });
-        item(ui, "remove_overlap", Icon::RemoveOverlap, t("Remove Overlap"), self.remove_overlap_ready(), Action::RemoveOverlap);
+        item(
+            ui,
+            "add_extremes",
+            Icon::Node,
+            t("Add Extremes"),
+            true,
+            Action::AddExtremes { force: false },
+        );
+        item(
+            ui,
+            "remove_overlap",
+            Icon::RemoveOverlap,
+            t("Remove Overlap"),
+            self.remove_overlap_ready(),
+            Action::RemoveOverlap,
+        );
+        // Runes Lite hides the outline filters, here as in the menu bar.
+        if !self.workspace_lite() {
+            ui.separator();
+            let filters = self.filter_ready();
+            item(
+                ui,
+                "offset_curve",
+                Icon::Sparkle,
+                t("Offset Curve…"),
+                filters,
+                Action::OffsetCurve,
+            );
+            item(
+                ui,
+                "round_corners",
+                Icon::RoundCorner,
+                t("Round Corners…"),
+                filters,
+                Action::RoundCorners,
+            );
+            item(
+                ui,
+                "simplify",
+                Icon::Tidy,
+                t("Simplify…"),
+                filters,
+                Action::Simplify,
+            );
+            item(
+                ui,
+                "slant",
+                Icon::Rotate,
+                t("Slant…"),
+                filters,
+                Action::Slant,
+            );
+            item(
+                ui,
+                "stroke",
+                Icon::LineCapRound,
+                t("Stroke…"),
+                filters,
+                Action::Stroke,
+            );
+        }
         item(
             ui,
             "create_component",
@@ -642,8 +801,22 @@ impl RunesApp {
             Action::DecomposeComponents,
         );
         ui.separator();
-        item(ui, "select_all", Icon::SelectAll, t("Select All\tCtrl+A"), true, Action::SelectAll);
-        item(ui, "deselect", Icon::Deselect, t("Deselect All"), selected, Action::Deselect);
+        item(
+            ui,
+            "select_all",
+            Icon::SelectAll,
+            t("Select All\tCtrl+A"),
+            true,
+            Action::SelectAll,
+        );
+        item(
+            ui,
+            "deselect",
+            Icon::Deselect,
+            t("Deselect All"),
+            selected,
+            Action::Deselect,
+        );
     }
 }
 
@@ -697,7 +870,10 @@ fn submenu_row(
     crate::icons::paint(
         ui.painter(),
         Rect::from_center_size(
-            Pos2::new(row.right() - theme::space::MD - theme::space::XS, row.center().y),
+            Pos2::new(
+                row.right() - theme::space::MD - theme::space::XS,
+                row.center().y,
+            ),
             Vec2::splat(theme::space::XL),
         ),
         Icon::ChevronRight,
@@ -726,12 +902,7 @@ pub(crate) fn menu_icon_item(
     menu_row(ui, Some(icon), text, enabled)
 }
 
-fn menu_row(
-    ui: &mut egui::Ui,
-    icon: Option<Icon>,
-    text: &str,
-    enabled: bool,
-) -> egui::Response {
+fn menu_row(ui: &mut egui::Ui, icon: Option<Icon>, text: &str, enabled: bool) -> egui::Response {
     let (label, shortcut) = text.split_once('\t').unwrap_or((text, ""));
     let sense = if enabled {
         egui::Sense::click()
@@ -793,12 +964,11 @@ fn menu_row(
             ink::faint(),
         );
     }
-    response
-        .on_hover_cursor(if enabled {
-            egui::CursorIcon::PointingHand
-        } else {
-            egui::CursorIcon::Default
-        })
+    response.on_hover_cursor(if enabled {
+        egui::CursorIcon::PointingHand
+    } else {
+        egui::CursorIcon::Default
+    })
 }
 
 fn maybe_open_screenshot_menu(

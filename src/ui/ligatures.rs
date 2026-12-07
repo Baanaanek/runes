@@ -2,7 +2,9 @@
 //! them side by side and create the ligature rune from components. Existing
 //! ligatures are listed with their parts.
 
-use eframe::egui::{self, Align2, Id, Layout, Margin, Pos2, Rect, ScrollArea, Sense, Stroke, Ui, Vec2};
+use eframe::egui::{
+    self, Align2, Id, Layout, Margin, Pos2, Rect, ScrollArea, Sense, Stroke, Ui, Vec2,
+};
 
 use crate::app::{Action, RunesApp};
 use crate::i18n::t;
@@ -13,7 +15,9 @@ use crate::render::{self, ViewTransform};
 use crate::theme::{self, ink, surface, Radius};
 use crate::tr;
 use crate::ui::hits;
-use crate::ui::kerning::{caption, matches_search, paint_glyph, paint_tile, segment, tile_rects, Look};
+use crate::ui::kerning::{
+    caption, matches_search, paint_glyph, paint_tile, segment, tile_rects, Look,
+};
 use crate::ui::widgets;
 
 const PICK_TILE: Vec2 = Vec2::new(60.0, 68.0);
@@ -102,7 +106,10 @@ pub fn show(app: &mut RunesApp, ui: &mut Ui) {
         .frame(
             egui::Frame::new()
                 .fill(surface::paper())
-                .inner_margin(Margin::symmetric(theme::space::XL as i8, theme::space::MD as i8)),
+                .inner_margin(Margin::symmetric(
+                    theme::space::XL as i8,
+                    theme::space::MD as i8,
+                )),
         )
         .show_inside(ui, |ui| toolbar(app, ui, &font));
 
@@ -112,7 +119,10 @@ pub fn show(app: &mut RunesApp, ui: &mut Ui) {
         .frame(
             egui::Frame::new()
                 .fill(surface::panel())
-                .inner_margin(Margin::symmetric(theme::space::LG as i8, theme::space::LG as i8)),
+                .inner_margin(Margin::symmetric(
+                    theme::space::LG as i8,
+                    theme::space::LG as i8,
+                )),
         )
         .show_inside(ui, |ui| list(app, ui, &font, master));
 
@@ -120,7 +130,10 @@ pub fn show(app: &mut RunesApp, ui: &mut Ui) {
         .frame(
             egui::Frame::new()
                 .fill(surface::paper())
-                .inner_margin(Margin::symmetric(theme::space::XL as i8, theme::space::LG as i8)),
+                .inner_margin(Margin::symmetric(
+                    theme::space::XL as i8,
+                    theme::space::LG as i8,
+                )),
         )
         .show_inside(ui, |ui| builder(app, ui, &font, master));
 }
@@ -197,7 +210,15 @@ fn list(app: &mut RunesApp, ui: &mut Ui, font: &Font, master: usize) {
                 };
                 ui.painter().rect_filled(rect, Radius::MD, fill);
                 let glyph = Rect::from_min_size(rect.min + Vec2::splat(6.0), Vec2::splat(44.0));
-                paint_glyph(ui, glyph, font, rune, master, ink::text_strong(), app.workspace_lite());
+                paint_glyph(
+                    ui,
+                    glyph,
+                    font,
+                    rune,
+                    master,
+                    ink::text_strong(),
+                    app.workspace_lite(),
+                );
                 let missing: Vec<&str> = parts
                     .iter()
                     .copied()
@@ -220,7 +241,11 @@ fn list(app: &mut RunesApp, ui: &mut Ui, font: &Font, master: usize) {
                     Align2::LEFT_CENTER,
                     detail,
                     theme::font(theme::type_scale::CAPTION),
-                    if missing.is_empty() { ink::faint() } else { ink::accent_ink() },
+                    if missing.is_empty() {
+                        ink::faint()
+                    } else {
+                        ink::accent_ink()
+                    },
                 );
                 let button = |offset: f32| {
                     Rect::from_center_size(
@@ -236,7 +261,8 @@ fn list(app: &mut RunesApp, ui: &mut Ui, font: &Font, master: usize) {
                 child.spacing_mut().item_spacing.x = 2.0;
                 let edit = widgets::icon_button(&mut child, Icon::Pencil, 26.0, t("Edit ligature"));
                 hits::record(ui, format!("ligature.open.{}", rune.name), edit.rect);
-                let remove = widgets::icon_button(&mut child, Icon::Trash, 26.0, t("Delete ligature"));
+                let remove =
+                    widgets::icon_button(&mut child, Icon::Trash, 26.0, t("Delete ligature"));
                 hits::record(ui, format!("ligature.delete.{}", rune.name), remove.rect);
                 if edit.clicked() || response.double_clicked() {
                     open = Some(rune.id);
@@ -286,9 +312,18 @@ fn builder(app: &mut RunesApp, ui: &mut Ui, font: &Font, master: usize) {
             } else {
                 Stroke::new(1.0_f32, surface::border_soft())
             };
-            ui.painter().rect_stroke(rect, Radius::MD, stroke, egui::StrokeKind::Inside);
+            ui.painter()
+                .rect_stroke(rect, Radius::MD, stroke, egui::StrokeKind::Inside);
             match rune(app.ligatures.parts[index]) {
-                Some(part) => paint_glyph(ui, rect.shrink(8.0), font, part, master, ink::text_strong(), lite),
+                Some(part) => paint_glyph(
+                    ui,
+                    rect.shrink(8.0),
+                    font,
+                    part,
+                    master,
+                    ink::text_strong(),
+                    lite,
+                ),
                 None => {
                     ui.painter().text(
                         rect.center(),
@@ -324,7 +359,8 @@ fn builder(app: &mut RunesApp, ui: &mut Ui, font: &Font, master: usize) {
             }
         }
         if count > 2 {
-            let remove = widgets::icon_button(ui, Icon::Minus, 26.0, t("Remove the last character"));
+            let remove =
+                widgets::icon_button(ui, Icon::Minus, 26.0, t("Remove the last character"));
             hits::record(ui, "ligature.remove_part", remove.rect);
             if remove.clicked() {
                 app.ligatures.parts.pop();
@@ -334,7 +370,12 @@ fn builder(app: &mut RunesApp, ui: &mut Ui, font: &Font, master: usize) {
     });
     ui.add_space(theme::space::MD);
 
-    let parts: Vec<&Rune> = app.ligatures.parts.iter().filter_map(|id| rune(*id)).collect();
+    let parts: Vec<&Rune> = app
+        .ligatures
+        .parts
+        .iter()
+        .filter_map(|id| rune(*id))
+        .collect();
     let complete = parts.len() == app.ligatures.parts.len();
     let tag = LIGATURE_TAGS[app.ligatures.tag.min(LIGATURE_TAGS.len() - 1)];
     let names: Vec<&str> = parts.iter().map(|part| part.name.as_str()).collect();
@@ -342,7 +383,14 @@ fn builder(app: &mut RunesApp, ui: &mut Ui, font: &Font, master: usize) {
     let existing = font.rune_by_name(&name);
     let suffixed = names.iter().any(|part| part.contains('.'));
 
-    preview(ui, font, master, &parts, lite, if complete { &name } else { "" });
+    preview(
+        ui,
+        font,
+        master,
+        &parts,
+        lite,
+        if complete { &name } else { "" },
+    );
     ui.add_space(theme::space::MD);
 
     let options: Vec<(String, String, bool)> = LIGATURE_TAGS
@@ -370,11 +418,19 @@ fn builder(app: &mut RunesApp, ui: &mut Ui, font: &Font, master: usize) {
 
     ui.horizontal(|ui| {
         let ready = complete && existing.is_none() && !suffixed;
-        let create = widgets::button_enabled(ui, t("Create ligature"), widgets::ButtonKind::Primary, ready);
+        let create = widgets::button_enabled(
+            ui,
+            t("Create ligature"),
+            widgets::ButtonKind::Primary,
+            ready,
+        );
         hits::record(ui, "ligature.create", create.rect);
         if create.clicked() {
             let parts: Vec<String> = names.iter().map(|part| part.to_string()).collect();
-            let id = app.doc.as_mut().and_then(|doc| doc.add_ligature(&name, &parts));
+            let id = app
+                .doc
+                .as_mut()
+                .and_then(|doc| doc.add_ligature(&name, &parts));
             if let Some(id) = id {
                 app.notify(tr!("Ligature {} created", name));
                 app.ligatures.parts = vec![None; app.ligatures.parts.len()];
@@ -416,7 +472,12 @@ fn builder(app: &mut RunesApp, ui: &mut Ui, font: &Font, master: usize) {
         .filter(|rune| rune.category != crate::model::Category::Mark)
         .filter(|rune| matches_search(rune, &query))
         .collect();
-    let chosen = app.ligatures.parts.get(app.ligatures.slot).copied().flatten();
+    let chosen = app
+        .ligatures
+        .parts
+        .get(app.ligatures.slot)
+        .copied()
+        .flatten();
     let mut picked = None;
     ScrollArea::vertical()
         .id_salt("lig-picker")
@@ -438,7 +499,10 @@ fn builder(app: &mut RunesApp, ui: &mut Ui, font: &Font, master: usize) {
                     Look::Plain
                 };
                 paint_tile(ui, rect, &response, font, rune, master, look, lite);
-                if response.on_hover_cursor(egui::CursorIcon::PointingHand).clicked() {
+                if response
+                    .on_hover_cursor(egui::CursorIcon::PointingHand)
+                    .clicked()
+                {
                     picked = Some(rune.id);
                 }
             }
@@ -488,7 +552,10 @@ fn preview(ui: &mut Ui, font: &Font, master: usize, parts: &[&Rune], lite: bool,
     }
     let mut x = inner.center().x - total as f32 * fit.scale * 0.5;
     painter.line_segment(
-        [Pos2::new(inner.left(), fit.origin.y), Pos2::new(inner.right(), fit.origin.y)],
+        [
+            Pos2::new(inner.left(), fit.origin.y),
+            Pos2::new(inner.right(), fit.origin.y),
+        ],
         Stroke::new(1.0_f32, surface::border_soft()),
     );
     for part in parts {

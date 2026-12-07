@@ -92,7 +92,10 @@ impl RPath {
     /// Inserts a node into the segment that starts at `from` without changing
     /// the drawing, and returns its index.
     pub fn split_segment(&mut self, from: usize, t: f64) -> Option<usize> {
-        let (from, to) = self.segments().into_iter().find(|segment| segment.0 == from)?;
+        let (from, to) = self
+            .segments()
+            .into_iter()
+            .find(|segment| segment.0 == from)?;
         let [p0, p1, p2, p3] = self.segment_points(from, to);
         let node = if self.is_line_segment(from, to) {
             let pos = p0.lerp(p3, t);
@@ -241,7 +244,11 @@ impl RPath {
             }
             HandleMode::Keep | HandleMode::Proportional => {}
         }
-        let (hin, hout) = if outgoing { (other, handle) } else { (handle, other) };
+        let (hin, hout) = if outgoing {
+            (other, handle)
+        } else {
+            (handle, other)
+        };
         node.hin = hin;
         node.hout = hout;
     }
@@ -292,7 +299,9 @@ impl Layer {
             // A mirrored contour runs the other way round. Turning it back
             // keeps counters open and the direction as it was drawn.
             for (shape, entry) in self.shapes.iter_mut().enumerate() {
-                let Shape::Path { path } = entry else { continue };
+                let Shape::Path { path } = entry else {
+                    continue;
+                };
                 let whole = (0..path.nodes.len()).all(|node| selection.contains(&(shape, node)));
                 if path.closed && whole {
                     path.reverse_direction();
@@ -359,12 +368,14 @@ pub fn round_node(node: &mut Node, step: f64) {
 }
 
 pub fn bounds(points: impl Iterator<Item = P>) -> Option<(P, P)> {
-    points.map(|point| (point, point)).reduce(|(min, max), (point, _)| {
-        (
-            P::new(min.x.min(point.x), min.y.min(point.y)),
-            P::new(max.x.max(point.x), max.y.max(point.y)),
-        )
-    })
+    points
+        .map(|point| (point, point))
+        .reduce(|(min, max), (point, _)| {
+            (
+                P::new(min.x.min(point.x), min.y.min(point.y)),
+                P::new(max.x.max(point.x), max.y.max(point.y)),
+            )
+        })
 }
 
 /// `transform` applied around `origin` instead of the baseline start.
@@ -398,7 +409,8 @@ pub fn fit_stroke(points: &[P], tolerance: f64, closing_distance: f64) -> Option
     points.dedup_by(|a, b| a.dist(*b) < 1e-9);
     let (first, last) = (*points.first()?, *points.last()?);
     let length: f64 = points.windows(2).map(|pair| pair[0].dist(pair[1])).sum();
-    let closed = points.len() > 3 && first.dist(last) <= closing_distance && length > 4.0 * closing_distance;
+    let closed =
+        points.len() > 3 && first.dist(last) <= closing_distance && length > 4.0 * closing_distance;
     if closed {
         *points.last_mut()? = first;
     }
@@ -492,7 +504,9 @@ fn tangent(points: &[P], at_end: bool) -> P {
     let total: f64 = points.windows(2).map(|pair| pair[0].dist(pair[1])).sum();
     let reach = total * 0.08;
     let other = if at_end {
-        (0..end).rev().find(|index| points[*index].dist(points[end]) >= reach)
+        (0..end)
+            .rev()
+            .find(|index| points[*index].dist(points[end]) >= reach)
     } else {
         (1..points.len()).find(|index| points[*index].dist(points[end]) >= reach)
     };
@@ -508,18 +522,16 @@ fn tangent(points: &[P], at_end: bool) -> P {
 
 /// Least-squares fit after Philip J. Schneider, "An Algorithm for Automatically
 /// Fitting Digitized Curves", Graphics Gems (1990).
-fn fit_cubic(
-    points: &[P],
-    start: P,
-    end: P,
-    tolerance: f64,
-    depth: usize,
-    out: &mut Vec<[P; 4]>,
-) {
+fn fit_cubic(points: &[P], start: P, end: P, tolerance: f64, depth: usize, out: &mut Vec<[P; 4]>) {
     let (first, last) = (points[0], points[points.len() - 1]);
     if points.len() == 2 || depth > 24 {
         let third = first.dist(last) / 3.0;
-        out.push([first, first.add(start.mul(third)), last.add(end.mul(third)), last]);
+        out.push([
+            first,
+            first.add(start.mul(third)),
+            last.add(end.mul(third)),
+            last,
+        ]);
         return;
     }
     let mut params = chord_lengths(points);
@@ -548,7 +560,14 @@ fn fit_cubic(
         tangent(&points[..=split], true)
     };
     fit_cubic(&points[..=split], start, middle, tolerance, depth + 1, out);
-    fit_cubic(&points[split..], middle.mul(-1.0), end, tolerance, depth + 1, out);
+    fit_cubic(
+        &points[split..],
+        middle.mul(-1.0),
+        end,
+        tolerance,
+        depth + 1,
+        out,
+    );
 }
 
 fn chord_lengths(points: &[P]) -> Vec<f64> {
@@ -568,7 +587,9 @@ fn bernstein(t: f64) -> [f64; 4] {
 
 fn cubic_at(curve: &[P; 4], t: f64) -> P {
     let weights = bernstein(t);
-    (0..4).fold(P::ZERO, |sum, index| sum.add(curve[index].mul(weights[index])))
+    (0..4).fold(P::ZERO, |sum, index| {
+        sum.add(curve[index].mul(weights[index]))
+    })
 }
 
 fn least_squares(points: &[P], params: &[f64], start: P, end: P) -> [P; 4] {
@@ -594,7 +615,12 @@ fn least_squares(points: &[P], params: &[f64], start: P, end: P) -> [P; 4] {
         left = chord / 3.0;
         right = chord / 3.0;
     }
-    [first, first.add(start.mul(left)), last.add(end.mul(right)), last]
+    [
+        first,
+        first.add(start.mul(left)),
+        last.add(end.mul(right)),
+        last,
+    ]
 }
 
 fn largest_error(points: &[P], curve: &[P; 4], params: &[f64]) -> (usize, f64) {
@@ -603,7 +629,10 @@ fn largest_error(points: &[P], curve: &[P; 4], params: &[f64]) -> (usize, f64) {
         .zip(params)
         .enumerate()
         .map(|(index, (point, t))| (index, cubic_at(curve, *t).dist(*point)))
-        .fold((0, 0.0), |worst, next| if next.1 > worst.1 { next } else { worst })
+        .fold(
+            (0, 0.0),
+            |worst, next| if next.1 > worst.1 { next } else { worst },
+        )
 }
 
 /// One Newton step towards the parameter of the curve point next to `point`.
@@ -612,7 +641,10 @@ fn newton(curve: &[P; 4], point: P, t: f64) -> f64 {
     let second: [P; 2] = std::array::from_fn(|index| first[index + 1].sub(first[index]).mul(2.0));
     let s = 1.0 - t;
     let offset = cubic_at(curve, t).sub(point);
-    let d1 = first[0].mul(s * s).add(first[1].mul(2.0 * s * t)).add(first[2].mul(t * t));
+    let d1 = first[0]
+        .mul(s * s)
+        .add(first[1].mul(2.0 * s * t))
+        .add(first[2].mul(t * t));
     let d2 = second[0].mul(s).add(second[1].mul(t));
     let denominator = d1.dot(d1) + offset.dot(d2);
     if denominator.abs() < 1e-12 {
@@ -629,7 +661,11 @@ mod tests {
 
     fn arch() -> RPath {
         let mut path = RPath::new(
-            vec![Node::corner(0.0, 0.0), Node::corner(300.0, 0.0), Node::corner(300.0, -100.0)],
+            vec![
+                Node::corner(0.0, 0.0),
+                Node::corner(300.0, 0.0),
+                Node::corner(300.0, -100.0),
+            ],
             true,
         );
         path.nodes[0].hout = P::new(0.0, 200.0);
@@ -663,7 +699,11 @@ mod tests {
         assert!(!split.nodes[4].smooth, "a node in a line is a corner");
         assert_eq!(split.split_segment(9, 0.5), None);
         let mut open = RPath::new(vec![Node::corner(0.0, 0.0), Node::corner(9.0, 0.0)], false);
-        assert_eq!(open.split_segment(1, 0.5), None, "open paths end at their last node");
+        assert_eq!(
+            open.split_segment(1, 0.5),
+            None,
+            "open paths end at their last node"
+        );
     }
 
     #[test]
@@ -671,7 +711,10 @@ mod tests {
         let layer = layer(arch());
         let hit = closest_on_outline(&layer, P::new(150.0, 160.0), 20.0).unwrap();
         assert_eq!((hit.shape, hit.from, hit.to), (0, 0, 1));
-        assert!((hit.t - 0.5).abs() < 1e-6 && (hit.distance - 10.0).abs() < 1e-6, "{hit:?}");
+        assert!(
+            (hit.t - 0.5).abs() < 1e-6 && (hit.distance - 10.0).abs() < 1e-6,
+            "{hit:?}"
+        );
         let hit = closest_on_outline(&layer, P::new(305.0, -40.0), 20.0).unwrap();
         assert_eq!((hit.from, hit.to), (1, 2));
         assert!((hit.t - 0.4).abs() < 1e-9);
@@ -697,9 +740,15 @@ mod tests {
         path.toggle_smooth(0);
         assert!(path.nodes[0].smooth);
         assert!(handles_are_collinear(path.nodes[0].hin, path.nodes[0].hout));
-        assert!((path.nodes[0].hin.len() - 50.0).abs() < 1e-9, "lengths stay");
+        assert!(
+            (path.nodes[0].hin.len() - 50.0).abs() < 1e-9,
+            "lengths stay"
+        );
         path.set_handle(0, true, P::new(100.0, 0.0), HandleMode::Keep);
-        assert!(path.nodes[0].hin.dist(P::new(-50.0, 0.0)) < 1e-9, "it turns, not stretches");
+        assert!(
+            path.nodes[0].hin.dist(P::new(-50.0, 0.0)) < 1e-9,
+            "it turns, not stretches"
+        );
         path.set_handle(0, true, P::new(0.0, 80.0), HandleMode::Symmetric);
         assert_eq!(path.nodes[0].hin, P::new(0.0, -80.0));
         path.set_handle(0, true, P::new(70.0, 70.0), HandleMode::Free);
@@ -715,7 +764,11 @@ mod tests {
         assert!(path.nodes[1].smooth);
         assert_eq!(path.nodes[1].hout, P::ZERO, "the line stays a line");
         path.set_handle(1, false, P::new(60.0, 90.0), HandleMode::Keep);
-        assert!(path.nodes[1].hin.dist(P::new(0.0, 90.0)) < 1e-9, "{:?}", path.nodes[1].hin);
+        assert!(
+            path.nodes[1].hin.dist(P::new(0.0, 90.0)) < 1e-9,
+            "{:?}",
+            path.nodes[1].hin
+        );
     }
 
     #[test]
@@ -739,12 +792,28 @@ mod tests {
         assert_eq!(all, [(0, 0), (0, 1), (0, 2), (1, 0)]);
         let quarter = around(P::new(100.0, 0.0), rotation(std::f64::consts::FRAC_PI_2));
         layer.transform_selection(&all, quarter);
-        let Shape::Path { path } = &layer.shapes[0] else { panic!() };
+        let Shape::Path { path } = &layer.shapes[0] else {
+            panic!()
+        };
         assert!(path.nodes[0].pos.dist(P::new(100.0, -100.0)) < 1e-9);
         assert!(path.nodes[0].hout.dist(P::new(-200.0, 0.0)) < 1e-9);
-        let Shape::Component { component } = &layer.shapes[1] else { panic!() };
-        assert!(component.transform.apply(P::new(100.0, 0.0)).dist(P::new(100.0, 0.0)) < 1e-9);
-        assert!(component.transform.apply(P::new(200.0, 0.0)).dist(P::new(100.0, 100.0)) < 1e-9);
+        let Shape::Component { component } = &layer.shapes[1] else {
+            panic!()
+        };
+        assert!(
+            component
+                .transform
+                .apply(P::new(100.0, 0.0))
+                .dist(P::new(100.0, 0.0))
+                < 1e-9
+        );
+        assert!(
+            component
+                .transform
+                .apply(P::new(200.0, 0.0))
+                .dist(P::new(100.0, 100.0))
+                < 1e-9
+        );
         layer.shapes.pop();
         assert_eq!(layer.valid_selection(&all), [(0, 0), (0, 1), (0, 2)]);
     }
@@ -774,7 +843,9 @@ mod tests {
         let path = fit_stroke(&wave, 2.0, 5.0).unwrap();
         assert!(!path.closed);
         assert!(path.nodes.len() <= 9, "{} nodes", path.nodes.len());
-        assert!(path.nodes[1..path.nodes.len() - 1].iter().all(|node| node.smooth));
+        assert!(path.nodes[1..path.nodes.len() - 1]
+            .iter()
+            .all(|node| node.smooth));
         assert!(wave.iter().all(|point| distance_to(&path, *point) < 2.5));
         assert_eq!(path.nodes[0].pos, wave[0]);
     }
@@ -798,6 +869,10 @@ mod tests {
         for corner in [P::new(200.0, 0.0), P::new(200.0, 200.0), P::new(0.0, 200.0)] {
             assert!(path.nodes.iter().any(|node| node.pos.dist(corner) < 6.0));
         }
-        assert_eq!(fit_stroke(&[P::ZERO, P::ZERO], 2.0, 5.0), None, "a click is no stroke");
+        assert_eq!(
+            fit_stroke(&[P::ZERO, P::ZERO], 2.0, 5.0),
+            None,
+            "a click is no stroke"
+        );
     }
 }
