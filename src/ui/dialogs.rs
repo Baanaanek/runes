@@ -8,6 +8,7 @@ use eframe::egui::{
 
 use crate::app::{Modal, PendingAction, RunesApp};
 use crate::document::Document;
+use crate::filters::OffsetCurveSettings;
 use crate::fontexport::{Container, Request, Scope};
 use crate::glyphsets;
 use crate::i18n::{t, tn};
@@ -19,11 +20,13 @@ use crate::tr;
 use crate::ui::widgets;
 
 mod export;
+mod filter_dialogs;
 mod font_info;
 mod handbook_window;
 mod info;
 mod masters;
 mod new_document;
+mod offset_curve;
 mod plugins;
 mod preferences;
 mod prompts;
@@ -74,6 +77,38 @@ pub struct FontInfoState {
     /// Whether a new number of units per em scales the drawings along.
     pub scale_drawings: bool,
     pub interpolation: InterpolationState,
+}
+
+pub struct OffsetCurveState {
+    pub settings: OffsetCurveSettings,
+    /// The two fields show and change the same value while the lock is closed.
+    pub linked: bool,
+}
+
+impl OffsetCurveState {
+    pub fn new(settings: OffsetCurveSettings) -> Self {
+        Self {
+            settings,
+            linked: false,
+        }
+    }
+}
+
+pub struct RoundCornersState {
+    pub radius: f64,
+}
+
+pub struct SimplifyState {
+    pub tolerance: f64,
+}
+
+pub struct SlantState {
+    pub angle: f64,
+}
+
+pub struct StrokeState {
+    pub width: f64,
+    pub cap: crate::filters::Cap,
 }
 
 pub struct ExportFontState {
@@ -178,6 +213,11 @@ pub fn show(app: &mut RunesApp, ctx: &egui::Context) {
         Modal::NewDocument(state) => new_document::show(app, ctx, state),
         Modal::FontInfo(state) => font_info::show(app, ctx, state),
         Modal::ExportFont(state) => export::show(app, ctx, state),
+        Modal::OffsetCurve(state) => offset_curve::show(app, ctx, state),
+        Modal::RoundCorners(state) => filter_dialogs::round_corners(app, ctx, state),
+        Modal::Simplify(state) => filter_dialogs::simplify(app, ctx, state),
+        Modal::Slant(state) => filter_dialogs::slant(app, ctx, state),
+        Modal::Stroke(state) => filter_dialogs::stroke(app, ctx, state),
         Modal::Preferences => preferences::show(app, ctx),
         Modal::Plugins(state) => plugins::show(app, ctx, state),
         Modal::Shortcuts => info::shortcuts(app, ctx),

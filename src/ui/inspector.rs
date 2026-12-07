@@ -505,11 +505,6 @@ pub fn edit_panel(app: &mut RunesApp, ui: &mut Ui) {
                 }),
         );
 
-        if let (false, Some(layer)) = (lite, &layer) {
-            section_break(ui);
-            shaping::filter_section(app, ui, &tab, layer);
-        }
-
         section_break(ui);
         ui.horizontal(|ui| {
             widgets::section_label_icon(ui, Icon::Anchor, t("Anchors"));

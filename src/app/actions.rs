@@ -164,6 +164,62 @@ impl RunesApp {
         }
     }
 
+    /// Whether the active drawing has an outline a filter dialog can work on.
+    pub(crate) fn filter_ready(&self) -> bool {
+        self.mode == Mode::Edit
+            && self.doc.as_ref().is_some_and(|doc| {
+                self.editor.current().is_some_and(|tab| {
+                    !doc.is_locked(tab.rune_id, tab.layer_id)
+                        && doc.layer(tab.rune_id, tab.layer_id).is_some_and(|layer| {
+                            layer.shapes.iter().any(|shape| {
+                                matches!(shape, crate::model::Shape::Path { .. })
+                            })
+                        })
+                })
+            })
+    }
+
+    /// Runs an outline filter on the active drawing as one undo step.
+    pub(crate) fn apply_filter_now(&mut self, filter: crate::edits::Filter) -> bool {
+        let Some(tab) = self.editor.current().cloned() else {
+            return false;
+        };
+        let selection = tab.selection.clone();
+        let Some(doc) = self.doc.as_mut() else {
+            return false;
+        };
+        let result = doc.apply_filter(tab.rune_id, tab.layer_id, &selection, filter);
+        let Some(result) = result else {
+            return false;
+        };
+        if let Some(tab) = self.editor.current_mut() {
+            tab.selection = if selection.is_empty() {
+                Vec::new()
+            } else {
+                result
+            };
+            tab.anchor = None;
+        }
+        true
+    }
+
+    /// Slants the active drawing around the baseline as one undo step.
+    pub(crate) fn apply_slant(&mut self, degrees: f64) -> bool {
+        let Some(tab) = self.editor.current().cloned() else {
+            return false;
+        };
+        let selection = tab.selection.clone();
+        let angle = degrees.clamp(-80.0, 80.0);
+        let Some(doc) = self.doc.as_mut() else {
+            return false;
+        };
+        doc.named(StepName::filter("Slant"), |doc| {
+            doc.transform_selected(tab.rune_id, tab.layer_id, &selection, None, |_| {
+                crate::filters::slant(angle)
+            })
+        })
+    }
+
     pub(super) fn run(&mut self, action: Action, ctx: &egui::Context) {
         match action {
             Action::NewAscii => self.request_pending(PendingAction::NewAscii, ctx),
@@ -194,6 +250,51 @@ impl RunesApp {
             Action::ImportOpenType => self.request_pending(PendingAction::ImportOpenType, ctx),
             Action::ImportUfo => self.request_pending(PendingAction::ImportUfo, ctx),
             Action::ImportGlyphs => self.request_pending(PendingAction::ImportGlyphs, ctx),
+            Action::OffsetCurve => {
+                if !self.filter_ready() {
+                    self.notify(t("Select a drawing with outlines first."));
+                    return;
+                }
+                let state = ui::dialogs::OffsetCurveState::new(self.filter_values.offset_curve);
+                self.modal = Modal::OffsetCurve(state);
+            }
+            Action::RoundCorners => {
+                if !self.filter_ready() {
+                    self.notify(t("Select a drawing with outlines first."));
+                    return;
+                }
+                self.modal = Modal::RoundCorners(ui::dialogs::RoundCornersState {
+                    radius: self.filter_values.radius,
+                });
+            }
+            Action::Simplify => {
+                if !self.filter_ready() {
+                    self.notify(t("Select a drawing with outlines first."));
+                    return;
+                }
+                self.modal = Modal::Simplify(ui::dialogs::SimplifyState {
+                    tolerance: self.filter_values.tolerance,
+                });
+            }
+            Action::Slant => {
+                if !self.filter_ready() {
+                    self.notify(t("Select a drawing with outlines first."));
+                    return;
+                }
+                self.modal = Modal::Slant(ui::dialogs::SlantState {
+                    angle: self.filter_values.slant,
+                });
+            }
+            Action::Stroke => {
+                if !self.filter_ready() {
+                    self.notify(t("Select a drawing with outlines first."));
+                    return;
+                }
+                self.modal = Modal::Stroke(ui::dialogs::StrokeState {
+                    width: self.filter_values.stroke,
+                    cap: self.filter_values.cap,
+                });
+            }
             Action::ExportFont => {
                 if let Some(doc) = &self.doc {
                     let state =

@@ -5,7 +5,7 @@ use std::collections::BTreeSet;
 use crate::check::turned_contours;
 use crate::document::{Document, SelectionSnapshot, StepName};
 use crate::drawing::{around, bounds, round_node, Selection};
-use crate::filters::{expand_stroke, offset_path, round_corners, simplify, Cap};
+use crate::filters::{expand_stroke, offset_curve, round_corners, simplify, Cap, OffsetCurveSettings};
 use crate::model::{Affine, Component, Font, Layer, LayerKind, RPath, Shape, P};
 
 /// Edge or middle that selected objects share after aligning them.
@@ -32,21 +32,21 @@ impl Align {
 
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub enum Filter {
-    /// Moves the outline outwards, or inwards with a negative distance.
-    Offset(f64),
     RoundCorners(f64),
     Simplify(f64),
     Stroke(f64, Cap),
+    /// An independent horizontal and vertical offset, optionally as a stroke.
+    OffsetCurve(OffsetCurveSettings),
 }
 
 impl Filter {
     /// Called like the filter's row in the inspector.
     pub fn step_name(self) -> StepName {
         match self {
-            Filter::Offset(_) => StepName::filter("Offset"),
             Filter::RoundCorners(_) => StepName::filter("Round corners"),
             Filter::Simplify(_) => StepName::filter("Simplify"),
             Filter::Stroke(..) => StepName::filter("Stroke"),
+            Filter::OffsetCurve(..) => StepName::filter("Offset Curve"),
         }
     }
 }
@@ -347,7 +347,15 @@ impl Document {
                     .map(|key| key.1)
                     .collect();
                 let filter = match filter {
-                    Filter::Offset(distance) if turned.contains(&index) => Filter::Offset(-distance),
+                    Filter::OffsetCurve(mut settings)
+                        if turned.contains(&index) && !settings.make_stroke =>
+                    {
+                        // Positive values still grow outwards, whatever way
+                        // the contour happens to be drawn.
+                        settings.horizontal = -settings.horizontal;
+                        settings.vertical = -settings.vertical;
+                        Filter::OffsetCurve(settings)
+                    }
                     filter => filter,
                 };
                 for mut outline in filtered(&path, &nodes, filter) {
@@ -537,10 +545,6 @@ impl Document {
 
 fn filtered(path: &RPath, nodes: &[usize], filter: Filter) -> Vec<RPath> {
     match filter {
-        Filter::Offset(distance) => {
-            // Counters run the other way round, so they shrink by themselves.
-            vec![offset_path(path, distance)]
-        }
         Filter::RoundCorners(radius) => vec![round_corners(path, radius, nodes)],
         Filter::Simplify(tolerance) => vec![simplify(path, tolerance)],
         Filter::Stroke(width, cap) => {
@@ -551,6 +555,7 @@ fn filtered(path: &RPath, nodes: &[usize], filter: Filter) -> Vec<RPath> {
                 outlines
             }
         }
+        Filter::OffsetCurve(settings) => offset_curve(path, settings),
     }
 }
 
@@ -736,10 +741,15 @@ mod tests {
     }
 
     #[test]
-    fn a_filter_thickens_a_ring_on_both_sides() {
+    fn offset_curve_thickens_a_ring_on_both_sides() {
         let (mut doc, rune, layer) = open("o");
         let outer = area(&doc, rune, layer);
-        let selected = doc.apply_filter(rune, layer, &[], Filter::Offset(10.0)).unwrap();
+        let settings = OffsetCurveSettings {
+            horizontal: 10.0,
+            vertical: 10.0,
+            ..Default::default()
+        };
+        let selected = doc.apply_filter(rune, layer, &[], Filter::OffsetCurve(settings)).unwrap();
         assert_eq!(selected.len(), 8);
         let after = area(&doc, rune, layer);
         assert!((after.0.x - outer.0.x + 10.0).abs() <= 1.0, "{after:?} {outer:?}");

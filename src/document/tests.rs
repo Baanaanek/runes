@@ -1531,7 +1531,16 @@ fn history_steps_are_named_after_what_was_done() {
     assert!(doc.set_metric(h, layer, MetricField::Width, 610.0));
     assert!(doc.set_metric(h, layer, MetricField::Width, 620.0));
     doc.end_coalescing();
-    doc.apply_filter(h, layer, &Vec::new(), crate::edits::Filter::Offset(5.0));
+    doc.apply_filter(
+        h,
+        layer,
+        &Vec::new(),
+        crate::edits::Filter::OffsetCurve(crate::filters::OffsetCurveSettings {
+            horizontal: 5.0,
+            vertical: 5.0,
+            ..Default::default()
+        }),
+    );
     doc.edit_layer(h, layer, |layer| layer.name = "Plain".to_string());
     // The action that is running wins over the operation it uses.
     doc.name_steps(Some(StepName::new("Paste")));
@@ -1548,9 +1557,9 @@ fn history_steps_are_named_after_what_was_done() {
     assert_eq!(doc.history().1, 7);
 
     let filter = doc.history().0[2];
-    assert_eq!(filter.label(), "Filter: Versatz");
+    assert_eq!(filter.label(), "Filter: Kurvenversatz");
     crate::i18n::set_lang(crate::i18n::Lang::En);
-    assert_eq!(filter.label(), "Filter: Offset");
+    assert_eq!(filter.label(), "Filter: Offset Curve");
     assert_eq!(doc.history().0[0].label(), "Rename Rune");
     crate::i18n::set_lang(crate::i18n::Lang::De);
     assert_eq!(doc.history().0[0].label(), "Rune umbenennen");

@@ -139,7 +139,7 @@ impl RunesApp {
                             node.pos = node.pos.add(crate::model::P::new(20.0, 0.0));
                         }
                     }));
-                    doc.edit_layer_as(StepName::filter("Offset"), rune, layer, shapes(|path| {
+                    doc.edit_layer_as(StepName::filter("Offset Curve"), rune, layer, shapes(|path| {
                         *path = crate::filters::offset_path(path, 12.0);
                     }));
                     doc.edit_layer_as(StepName::new("Reverse Direction"), rune, layer, shapes(|path| {

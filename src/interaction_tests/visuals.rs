@@ -55,6 +55,11 @@ fn menu_rows_show_their_semantic_icons() {
         ("menu.path", "Make Node First", Icon::StartNode),
         ("menu.path", "Decompose Components", Icon::Decompose),
         ("menu.path", "Close Open Paths", Icon::ClosePath),
+        ("menu.filter", "Offset Curve…", Icon::Sparkle),
+        ("menu.filter", "Round Corners…", Icon::RoundCorner),
+        ("menu.filter", "Simplify…", Icon::Tidy),
+        ("menu.filter", "Slant…", Icon::Rotate),
+        ("menu.filter", "Stroke…", Icon::LineCapRound),
         ("menu.window", "Start Window", Icon::Home),
         ("menu.help", "Handbook", Icon::Book),
         ("menu.help", "Keyboard Shortcuts", Icon::Keyboard),
@@ -83,7 +88,7 @@ fn every_menu_row_has_an_icon_and_the_shared_menu_width() {
         .into_iter()
         .filter(|key| key.starts_with("menu."))
         .collect();
-    assert_eq!(menus.len(), 9, "the menu bar: {menus:?}");
+    assert_eq!(menus.len(), 10, "the menu bar: {menus:?}");
     let margin = crate::theme::shadow::menu_margin().sum().x;
     for menu in &menus {
         ui.open_menu(menu);
@@ -109,7 +114,8 @@ fn every_menu_row_has_an_icon_and_the_shared_menu_width() {
                     && text.font == crate::theme::font_medium(crate::theme::type_scale::BODY)
             })
             .collect();
-        assert!(labels.len() >= 3, "{menu} lists its rows: {labels:?}");
+        let expected = if *menu == "menu.filter" { 5 } else { 3 };
+        assert!(labels.len() >= expected, "{menu} lists its rows: {labels:?}");
         for label in labels {
             assert_eq!(
                 ui.icons_before(&label.text).len(),

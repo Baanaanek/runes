@@ -3,41 +3,41 @@
 
 use eframe::egui::{self, Align as Side, Layout, Sense, Ui, Vec2};
 
-use crate::app::{Tab, RunesApp};
+use crate::app::{RunesApp, Tab};
 use crate::document::StepName;
 use crate::drawing::{around, rotation};
-use crate::edits::{around_middle, can_align, selection_box, Align, Filter, Placement};
-use crate::filters::{slant, Cap};
+use crate::edits::{around_middle, can_align, selection_box, Align, Placement};
+use crate::filters::{Cap, OffsetCurveSettings};
 use crate::i18n::{t, tn};
 use crate::icons::Icon;
 use crate::model::{Affine, Component, Layer, LayerKind, Shape};
 use crate::theme::{self, ink, surface, Radius};
 use crate::tr;
 use crate::ui::fields::{self, TextTarget};
-use crate::ui::inspector::{command_button, tool_button};
+use crate::ui::inspector::tool_button;
 use crate::ui::widgets;
 
 /// Values of the filter section. They stay while the app runs, so the same
 /// filter can be applied to several runes.
 #[derive(Clone, Copy, Debug)]
 pub struct FilterValues {
-    pub offset: f64,
     pub radius: f64,
     pub tolerance: f64,
     pub stroke: f64,
     pub cap: Cap,
     pub slant: f64,
+    pub offset_curve: OffsetCurveSettings,
 }
 
 impl Default for FilterValues {
     fn default() -> Self {
         Self {
-            offset: 10.0,
             radius: 20.0,
             tolerance: 1.0,
             stroke: 60.0,
             cap: Cap::Butt,
             slant: 10.0,
+            offset_curve: OffsetCurveSettings::default(),
         }
     }
 }
@@ -203,91 +203,6 @@ pub fn selection_section(app: &mut RunesApp, ui: &mut Ui, tab: &Tab, layer: &Lay
             }
         }
     });
-}
-
-/// Filters that work on the selected contours, or on all of them.
-pub fn filter_section(app: &mut RunesApp, ui: &mut Ui, tab: &Tab, layer: &Layer) {
-    widgets::section_label_icon(ui, Icon::Sparkle, t("Filters"));
-    let mut values = app.filter_values;
-    let ready = app.doc.as_ref().is_some_and(|doc| !doc.is_locked(tab.rune_id, tab.layer_id))
-        && layer.shapes.iter().any(|shape| matches!(shape, Shape::Path { .. }));
-    let mut chosen = None;
-    let mut lean = false;
-    egui::Grid::new("filters")
-        .num_columns(3)
-        .min_col_width(0.0)
-        .spacing(Vec2::splat(theme::space::XS))
-        .show(ui, |ui| {
-            let row = |ui: &mut Ui, label: &str, hit: &str, value: &mut f64, unit: &str, tip: &str| {
-                widgets::field_label(ui, label);
-                let response = widgets::number_input(ui, value, unit, 70.0);
-                crate::ui::hits::record(ui, format!("filter.{hit}.value"), response.rect);
-                let tip = tr!("{} · {}", t("Apply"), tip);
-                let clicked = command_button(ui, Icon::Check, &tip, &format!("filter.{hit}"), ready, 26.0);
-                ui.end_row();
-                clicked
-            };
-            let tip = t("Makes contours bolder, or lighter with a negative value");
-            if row(ui, t("Offset"), "offset", &mut values.offset, "", tip) {
-                chosen = Some(Filter::Offset(values.offset));
-            }
-            let tip = t("Rounds the selected corners, or all of them");
-            if row(ui, t("Round corners"), "round", &mut values.radius, "", tip) {
-                chosen = Some(Filter::RoundCorners(values.radius));
-            }
-            let tip = t("Removes nodes; the outline may move by this distance");
-            if row(ui, t("Simplify"), "simplify", &mut values.tolerance, "", tip) {
-                chosen = Some(Filter::Simplify(values.tolerance));
-            }
-            let tip = t("Leans the drawing to the right around the baseline");
-            if row(ui, t("Slant"), "slant", &mut values.slant, "°", tip) {
-                lean = true;
-            }
-            let tip = t("Turns contours into strokes of this width");
-            if row(ui, t("Stroke"), "stroke", &mut values.stroke, "", tip) {
-                chosen = Some(Filter::Stroke(values.stroke, values.cap));
-            }
-        });
-    ui.horizontal(|ui| {
-        ui.spacing_mut().item_spacing.x = theme::space::XXS;
-        widgets::field_label(ui, t("Stroke ends"));
-        for (cap, icon, label, hit) in [
-            (Cap::Butt, Icon::LineCapButt, t("Flat"), "flat"),
-            (Cap::Square, Icon::LineCapSquare, t("Square"), "square"),
-            (Cap::Round, Icon::LineCapRound, t("Round"), "round"),
-        ] {
-            let response = widgets::toggle_icon_button(ui, icon, 28.0, values.cap == cap, label);
-            crate::ui::hits::record(ui, format!("filter.cap.{hit}"), response.rect);
-            if response.clicked() {
-                values.cap = cap;
-            }
-        }
-    });
-    app.filter_values = values;
-
-    let selection = layer.valid_selection(&tab.selection);
-    let Some(doc) = app.doc.as_mut() else { return };
-    let mut changed = true;
-    if let Some(filter) = chosen {
-        match doc.apply_filter(tab.rune_id, tab.layer_id, &selection, filter) {
-            Some(result) => {
-                if let Some(tab) = app.editor.current_mut() {
-                    tab.selection = if selection.is_empty() { Vec::new() } else { result };
-                    tab.anchor = None;
-                }
-            }
-            None => changed = false,
-        }
-    } else if lean {
-        // Beyond this the drawing is nothing but a line.
-        let angle = values.slant.clamp(-80.0, 80.0);
-        changed = doc.named(StepName::filter("Slant"), |doc| {
-            doc.transform_selected(tab.rune_id, tab.layer_id, &selection, None, |_| slant(angle))
-        });
-    }
-    if !changed {
-        app.notify(t("The filter leaves this drawing as it is."));
-    }
 }
 
 /// Searches a rune and adds it to the layer as a component.

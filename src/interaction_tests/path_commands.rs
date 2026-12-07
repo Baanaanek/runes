@@ -8,10 +8,12 @@ fn filters_apply_to_the_selection_with_one_undo_step() {
     ui.open_demo();
     ui.open_edit("o");
     let original = ui.layer().clone();
-    let (min, _) = drawn_box(&ui);
-    ui.click("filter.offset");
-    assert!((min.x - drawn_box(&ui).0.x - 10.0).abs() <= 1.0);
-    assert!(ui.layer().shapes[1].bbox().unwrap().0.x > original.shapes[1].bbox().unwrap().0.x);
+    ui.click("menu.filter");
+    ui.click("menu.filter.stroke");
+    assert!(matches!(ui.app.modal, Modal::Stroke(_)));
+    ui.click("stroke.apply");
+    assert!(matches!(ui.app.modal, Modal::None));
+    assert_ne!(*ui.layer(), original, "stroke changes the outline");
     ui.key(Key::Z, command());
     assert_eq!(*ui.layer(), original);
 
@@ -23,9 +25,72 @@ fn filters_apply_to_the_selection_with_one_undo_step() {
     let corners: usize = corners.sum();
     ui.app.editor.select(vec![(0, 0)]);
     ui.frame();
-    ui.click("filter.round");
+    ui.click("menu.filter");
+    ui.click("menu.filter.round_corners");
+    assert!(matches!(ui.app.modal, Modal::RoundCorners(_)));
+    ui.click("round_corners.apply");
     let nodes = ui.layer().full_selection().len();
     assert_eq!(nodes, corners + 1, "one corner became two nodes");
+}
+
+#[test]
+fn offset_curve_dialog_applies_as_one_undo_step() {
+    let mut ui = Ui::new();
+    ui.open_demo();
+    ui.open_edit("o");
+    let original = ui.layer().clone();
+    let paths = original
+        .shapes
+        .iter()
+        .filter(|shape| matches!(shape, crate::model::Shape::Path { .. }))
+        .count();
+
+    ui.click("menu.filter");
+    ui.click("menu.filter.offset_curve");
+    assert!(matches!(ui.app.modal, Modal::OffsetCurve(_)));
+    ui.click("offset_curve.make_stroke");
+    ui.click("offset_curve.apply");
+    assert!(matches!(ui.app.modal, Modal::None));
+
+    let after = ui
+        .layer()
+        .shapes
+        .iter()
+        .filter(|shape| matches!(shape, crate::model::Shape::Path { .. }))
+        .count();
+    assert_eq!(after, paths * 2, "every contour became a stroke ring");
+
+    ui.key(Key::Z, command());
+    assert_eq!(*ui.layer(), original);
+}
+
+#[test]
+fn every_filter_opens_its_dialog_from_the_filter_menu() {
+    let mut ui = Ui::new();
+    ui.open_demo();
+    ui.open_edit("A");
+
+    for (row, kind) in [
+        ("menu.filter.offset_curve", "Offset Curve"),
+        ("menu.filter.round_corners", "Round Corners"),
+        ("menu.filter.simplify", "Simplify"),
+        ("menu.filter.slant", "Slant"),
+        ("menu.filter.stroke", "Stroke"),
+    ] {
+        ui.click("menu.filter");
+        ui.click(row);
+        let opened = match &ui.app.modal {
+            Modal::OffsetCurve(_) => "Offset Curve",
+            Modal::RoundCorners(_) => "Round Corners",
+            Modal::Simplify(_) => "Simplify",
+            Modal::Slant(_) => "Slant",
+            Modal::Stroke(_) => "Stroke",
+            _ => "",
+        };
+        assert_eq!(opened, kind, "{row} opens its dialog");
+        ui.key(Key::Escape, Modifiers::default());
+        assert!(matches!(ui.app.modal, Modal::None), "{row} cancels");
+    }
 }
 
 #[test]

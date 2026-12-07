@@ -95,6 +95,245 @@ pub enum Cap {
     Round,
 }
 
+/// The Offset Curve filter, as its dialog asks for it.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct OffsetCurveSettings {
+    /// Distance the outline grows horizontally. Negative values shrink it.
+    pub horizontal: f64,
+    /// Distance the outline grows vertically. Negative values shrink it.
+    pub vertical: f64,
+    /// Offsets both sides and joins them into the outline of a stroke.
+    pub make_stroke: bool,
+    /// Keeps the vertical outer bounds in place when making a stroke.
+    pub auto_stroke: bool,
+    /// Where the stroke sits: 0 is left of the path, 100 is right of it.
+    pub position: f64,
+    /// Keeps one node for every node of the source. Otherwise extremes are
+    /// inserted first, which follows the shape more closely.
+    pub keep_compatible: bool,
+    /// How the ends of an open stroke look.
+    pub cap: Cap,
+}
+
+impl Default for OffsetCurveSettings {
+    fn default() -> Self {
+        Self {
+            horizontal: 20.0,
+            vertical: 20.0,
+            make_stroke: false,
+            auto_stroke: false,
+            position: 50.0,
+            keep_compatible: true,
+            cap: Cap::Butt,
+        }
+    }
+}
+
+/// Direction to the right of the drawing direction.
+fn right_of(direction: P) -> P {
+    P::new(direction.y, -direction.x)
+}
+
+/// The step from a point of the outline to the offset outline. The two axes
+/// are scaled independently, so stems become wider or narrower than bars.
+fn offset_vector(direction: P, horizontal: f64, vertical: f64) -> P {
+    let right = right_of(direction);
+    P::new(right.x * horizontal, right.y * vertical)
+}
+
+/// Moves every node by `offset`, where the two components of `offset` are the
+/// horizontal and vertical distances. Handles follow their segment.
+fn offset_with_vector(path: &RPath, offset: P) -> RPath {
+    let mut path = path.clone();
+    path.merge_coincident_nodes(1e-6);
+    let count = path.nodes.len();
+    if count < 2 || offset.is_zero() {
+        return path;
+    }
+    let mut arriving: Vec<Option<P>> = vec![None; count];
+    let mut leaving: Vec<Option<P>> = vec![None; count];
+    for (from, to) in path.segments() {
+        if let Some((start, end)) = directions(&path, from, to) {
+            leaving[from] = Some(start);
+            arriving[to] = Some(end);
+        }
+    }
+    let limit = MITER_LIMIT * offset.x.abs().max(offset.y.abs()).max(1e-9);
+    let moved: Vec<P> = (0..count)
+        .map(|index| {
+            let node = path.nodes[index].pos;
+            match (arriving[index], leaving[index]) {
+                (Some(a), Some(b)) => {
+                    // Where the two moved lines meet again.
+                    let (oa, ob) = (
+                        offset_vector(a, offset.x, offset.y),
+                        offset_vector(b, offset.x, offset.y),
+                    );
+                    let cross = a.x * b.y - a.y * b.x;
+                    if cross.abs() > 1e-9 {
+                        let r = ob.sub(oa);
+                        let t = (r.x * b.y - r.y * b.x) / cross;
+                        let shift = a.mul(t).add(oa);
+                        if shift.len() <= limit {
+                            node.add(shift)
+                        } else {
+                            node.add(oa.lerp(ob, 0.5))
+                        }
+                    } else {
+                        node.add(oa.lerp(ob, 0.5))
+                    }
+                }
+                (Some(side), None) | (None, Some(side)) => {
+                    node.add(offset_vector(side, offset.x, offset.y))
+                }
+                (None, None) => node,
+            }
+        })
+        .collect();
+    let mut result = path.clone();
+    for (node, pos) in result.nodes.iter_mut().zip(&moved) {
+        node.pos = *pos;
+    }
+    for (from, to) in path.segments() {
+        if path.is_line_segment(from, to) {
+            continue;
+        }
+        let (Some(start), Some(end)) = (leaving[from], arriving[to]) else {
+            continue;
+        };
+        let [p0, p1, p2, p3] = path.segment_points(from, to);
+        let old = p0.dist(p3);
+        let new = moved[from].dist(moved[to]);
+        let radius = if old > 1e-6 { new / old } else { 1.0 };
+        let start_offset = offset_vector(start, offset.x, offset.y);
+        let end_offset = offset_vector(end, offset.x, offset.y);
+        let out = unit(p1.add(start_offset).sub(moved[from])).unwrap_or(start);
+        let into = unit(p2.add(end_offset).sub(moved[to])).unwrap_or(end);
+        result.nodes[from].hout = out.mul(p0.dist(p1) * radius);
+        result.nodes[to].hin = into.mul(-p2.dist(p3) * radius);
+    }
+    result
+}
+
+/// Offsets a closed or open outline by an independent horizontal and vertical
+/// distance. Positive values expand the outline.
+pub fn offset_curve(path: &RPath, settings: OffsetCurveSettings) -> Vec<RPath> {
+    let mut source = path.clone();
+    source.merge_coincident_nodes(1e-6);
+    if source.nodes.len() < 2 {
+        return vec![source];
+    }
+    if !settings.keep_compatible {
+        // Extremes make the two offset directions meet at the right places.
+        source.add_extremes(0.0);
+    }
+    let (horizontal, vertical) = (settings.horizontal, settings.vertical);
+    if !settings.make_stroke {
+        return vec![offset_with_vector(&source, P::new(horizontal, vertical))];
+    }
+    if horizontal == 0.0 && vertical == 0.0 {
+        return vec![source];
+    }
+    let position = (settings.position / 100.0).clamp(0.0, 1.0);
+    if source.closed {
+        let (low, high) = if settings.auto_stroke {
+            // Keep the outside of every contour where it is and grow inwards.
+            // Together with the centred horizontal band this keeps the
+            // vertical dimensions of the drawing.
+            let low = if source.signed_area() >= 0.0 {
+                P::new(-horizontal * 0.5, -vertical)
+            } else {
+                P::new(-horizontal * 0.5, 0.0)
+            };
+            let high = if source.signed_area() >= 0.0 {
+                P::new(horizontal * 0.5, 0.0)
+            } else {
+                P::new(horizontal * 0.5, vertical)
+            };
+            (low, high)
+        } else {
+            // 0 % puts the stroke left of the path, 100 % to its right.
+            (
+                P::new(-(1.0 - position) * horizontal, -(1.0 - position) * vertical),
+                P::new(position * horizontal, position * vertical),
+            )
+        };
+        let boundary = offset_with_vector(&source, high);
+        let mut other = offset_with_vector(&source, low);
+        other.reverse();
+        return if source.signed_area() >= 0.0 {
+            vec![boundary, other]
+        } else {
+            vec![other, boundary]
+        };
+    }
+
+    let (low, high) = if settings.auto_stroke {
+        // A path on the baseline grows upwards, one at the top grows down.
+        let center = source
+            .bbox()
+            .map(|(min, max)| (min.y + max.y) * 0.5)
+            .unwrap_or(0.0);
+        if center <= 0.0 {
+            (
+                P::new(-horizontal * 0.5, -vertical),
+                P::new(horizontal * 0.5, 0.0),
+            )
+        } else {
+            (
+                P::new(-horizontal * 0.5, 0.0),
+                P::new(horizontal * 0.5, vertical),
+            )
+        }
+    } else {
+        (
+            P::new(-(1.0 - position) * horizontal, -(1.0 - position) * vertical),
+            P::new(position * horizontal, position * vertical),
+        )
+    };
+    let mut right = offset_with_vector(&source, high);
+    let mut left = offset_with_vector(&source, low);
+    left.reverse();
+    let segments = source.segments();
+    let first = segments.first().and_then(|(from, to)| directions(&source, *from, *to));
+    let last = segments.last().and_then(|(from, to)| directions(&source, *from, *to));
+    let (Some((start, _)), Some((_, end))) = (first, last) else {
+        return vec![source];
+    };
+    let Some(right_start) = right.nodes.first().map(|node| node.pos) else {
+        return vec![source];
+    };
+    let Some(right_end) = right.nodes.last().map(|node| node.pos) else {
+        return vec![source];
+    };
+    let Some(left_end) = left.nodes.first().map(|node| node.pos) else {
+        return vec![source];
+    };
+    let Some(left_start) = left.nodes.last().map(|node| node.pos) else {
+        return vec![source];
+    };
+    let end_half = right_end.dist(left_end) * 0.5;
+    let start_half = right_start.dist(left_start) * 0.5;
+    let turn = right.nodes.len();
+    let mut nodes = std::mem::take(&mut right.nodes);
+    add_cap(&mut nodes, left_end, end, settings.cap);
+    let back = nodes.len();
+    nodes.extend(left.nodes);
+    add_cap(&mut nodes, right_start, start.mul(-1.0), settings.cap);
+    if settings.cap == Cap::Round {
+        nodes[back].hin = end.mul(end_half * KAPPA);
+        nodes[0].hin = start.mul(-start_half * KAPPA);
+        for index in [0, turn - 1, back, back + turn - 1] {
+            nodes[index].smooth = true;
+        }
+    }
+    let mut outline = RPath::new(nodes, true);
+    if outline.signed_area() < 0.0 {
+        outline.reverse_direction();
+    }
+    vec![outline]
+}
+
 /// Turns a line into the outline of a stroke along it.
 pub fn expand_stroke(path: &RPath, width: f64, cap: Cap) -> Vec<RPath> {
     let half = width * 0.5;
@@ -122,11 +361,11 @@ pub fn expand_stroke(path: &RPath, width: f64, cap: Cap) -> Vec<RPath> {
     };
     let mut nodes = right.nodes;
     let turn = nodes.len();
-    add_cap(&mut nodes, left.nodes[0].pos, end, half, cap);
+    add_cap(&mut nodes, left.nodes[0].pos, end, cap);
     let back = nodes.len();
     nodes.extend(left.nodes);
     let opening = nodes[0].pos;
-    add_cap(&mut nodes, opening, start.mul(-1.0), half, cap);
+    add_cap(&mut nodes, opening, start.mul(-1.0), cap);
     if cap == Cap::Round {
         // A round cap also arrives with a handle.
         nodes[back].hin = end.mul(half * KAPPA);
@@ -144,8 +383,9 @@ pub fn expand_stroke(path: &RPath, width: f64, cap: Cap) -> Vec<RPath> {
 
 /// Continues the nodes around an end of the stroke, towards the node at `next`.
 /// `direction` points out of the stroke.
-fn add_cap(nodes: &mut Vec<Node>, next: P, direction: P, half: f64, cap: Cap) {
+fn add_cap(nodes: &mut Vec<Node>, next: P, direction: P, cap: Cap) {
     let Some(last) = nodes.last_mut() else { return };
+    let half = last.pos.dist(next) * 0.5;
     match cap {
         Cap::Butt => {}
         Cap::Square => {
@@ -446,6 +686,101 @@ mod tests {
         );
         let (_, max) = offset_path(&spike, 10.0).bbox().unwrap();
         assert!(max.x <= 540.1);
+    }
+
+    #[test]
+    fn offset_curve_offsets_horizontally_and_vertically_on_its_own() {
+        let square = RPath::rectangle(0.0, 0.0, 100.0, 100.0);
+        let wider = offset_curve(
+            &square,
+            OffsetCurveSettings {
+                horizontal: 10.0,
+                vertical: 20.0,
+                ..Default::default()
+            },
+        );
+        assert_eq!(wider.len(), 1);
+        assert_eq!(wider[0].bbox(), Some((P::new(-10.0, -20.0), P::new(110.0, 120.0))));
+        assert_eq!(wider[0].nodes.len(), 4);
+
+        let smaller = offset_curve(
+            &square,
+            OffsetCurveSettings {
+                horizontal: -5.0,
+                vertical: -10.0,
+                ..Default::default()
+            },
+        );
+        assert_eq!(smaller[0].bbox(), Some((P::new(5.0, 10.0), P::new(95.0, 90.0))));
+    }
+
+    #[test]
+    fn offset_curve_makes_strokes_with_a_position_and_without_overshoot() {
+        let square = RPath::rectangle(0.0, 0.0, 100.0, 100.0);
+        let stroke = offset_curve(
+            &square,
+            OffsetCurveSettings {
+                horizontal: 20.0,
+                vertical: 20.0,
+                make_stroke: true,
+                ..Default::default()
+            },
+        );
+        assert_eq!(stroke.len(), 2);
+        assert!((area(&stroke) - 8000.0).abs() < 1e-6, "{}", area(&stroke));
+
+        let auto = offset_curve(
+            &square,
+            OffsetCurveSettings {
+                horizontal: 20.0,
+                vertical: 20.0,
+                make_stroke: true,
+                auto_stroke: true,
+                ..Default::default()
+            },
+        );
+        let (min, max) = auto
+            .iter()
+            .flat_map(|path| path.bbox())
+            .reduce(|(min, max), (a, b)| (P::new(min.x.min(a.x), min.y.min(a.y)), P::new(max.x.max(b.x), max.y.max(b.y))))
+            .unwrap();
+        assert_eq!(min, P::new(-10.0, 0.0));
+        assert_eq!(max, P::new(110.0, 100.0));
+        assert!((area(&auto) - 7200.0).abs() < 1e-6, "{}", area(&auto));
+
+        let line = RPath::new(vec![Node::corner(0.0, 0.0), Node::corner(200.0, 0.0)], false);
+        let open = offset_curve(
+            &line,
+            OffsetCurveSettings {
+                horizontal: 20.0,
+                vertical: 20.0,
+                make_stroke: true,
+                ..Default::default()
+            },
+        );
+        assert_eq!(open[0].bbox(), Some((P::new(0.0, -10.0), P::new(200.0, 10.0))));
+        let left = offset_curve(
+            &line,
+            OffsetCurveSettings {
+                horizontal: 20.0,
+                vertical: 20.0,
+                make_stroke: true,
+                position: 0.0,
+                ..Default::default()
+            },
+        );
+        assert_eq!(left[0].bbox(), Some((P::new(0.0, 0.0), P::new(200.0, 20.0))));
+        let right = offset_curve(
+            &line,
+            OffsetCurveSettings {
+                horizontal: 20.0,
+                vertical: 20.0,
+                make_stroke: true,
+                position: 100.0,
+                ..Default::default()
+            },
+        );
+        assert_eq!(right[0].bbox(), Some((P::new(0.0, -20.0), P::new(200.0, 0.0))));
     }
 
     #[test]

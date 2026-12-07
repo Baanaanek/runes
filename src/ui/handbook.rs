@@ -136,7 +136,7 @@ const RUNES_HANDBOOK: &[HandbookStep] = &[
     step(
         "First steps",
         "Jump through the history",
-        "Window → History lists every change since the document was opened, oldest first, with a name for each step such as Move, Draw Path or Filter: Offset. The current state is highlighted, and steps you have undone stay greyed out below it. Click any row to go straight back or forward to that state; it works exactly like pressing Undo or Redo that many times, and returning to the saved state clears the unsaved dot. A new edit after a jump discards the greyed steps.",
+        "Window → History lists every change since the document was opened, oldest first, with a name for each step such as Move, Draw Path or Filter: Offset Curve. The current state is highlighted, and steps you have undone stay greyed out below it. Click any row to go straight back or forward to that state; it works exactly like pressing Undo or Redo that many times, and returning to the saved state clears the unsaved dot. A new edit after a jump discards the greyed steps.",
     ),
     step(
         "First steps",
@@ -188,7 +188,7 @@ const RUNES_HANDBOOK: &[HandbookStep] = &[
     step(
         "Drawing",
         "Round corners on the canvas",
-        "The Round Corners tool (C) rounds a corner on the canvas: press on a corner node and drag away from it; the distance you drag is the radius, shown next to the pointer while you drag. If the node is selected, every selected corner is rounded with the same radius. Each corner becomes two smooth nodes joined by an arc, and the whole drag is one undo step. Smooth nodes and the end nodes of open paths stay as they are. The Round corners filter in the Inspector does the same with a typed radius, for many runes at once.",
+        "The Round Corners tool (C) rounds a corner on the canvas: press on a corner node and drag away from it; the distance you drag is the radius, shown next to the pointer while you drag. If the node is selected, every selected corner is rounded with the same radius. Each corner becomes two smooth nodes joined by an arc, and the whole drag is one undo step. Smooth nodes and the end nodes of open paths stay as they are. Filter → Round Corners… does the same with a typed radius, for many runes at once.",
     ),
     step(
         "Drawing",
@@ -275,7 +275,7 @@ const RUNES_HANDBOOK: &[HandbookStep] = &[
     step(
         "Paths and shapes",
         "Change outlines with filters",
-        "The Inspector's Filters section changes the outline itself and works node by node, so curves stay curves. Offset makes contours bolder, or lighter with a negative value; Round corners rounds the selected corners, or all of them; Simplify removes nodes while the outline may move by the given distance; Slant leans the drawing to the right around the baseline by the given angle; Stroke turns contours into strokes of the given width, with Flat, Square or Round stroke ends. Each filter works on the selected contours, or on every contour of the layer, and Apply makes it one undo step. The values stay while Runes runs, so the same filter can be applied to several runes.",
+        "The Filter menu changes the outline itself and works node by node, so curves stay curves. Offset Curve opens a dialog that changes the thickness of stems horizontally and vertically, optionally turns contours into strokes, and places a stroke between the left and right side of the path; Round Corners opens a dialog for the radius of the selected corners, or all of them; Simplify opens a dialog that removes nodes while the outline may move by the given distance; Slant opens a dialog that leans the drawing to the right around the baseline by the given angle; Stroke opens a dialog that turns contours into strokes of the given width, with Flat, Square or Round stroke ends. Each filter works on the selected contours, or on every contour of the layer, and Apply makes it one undo step. The values stay while Runes runs, so the same filter can be applied to several runes.",
     ),
     step(
         "Paths and shapes",
