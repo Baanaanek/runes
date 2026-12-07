@@ -93,6 +93,8 @@ fn runes_lite_switches_the_workspace_and_preserves_every_hidden_document_field()
         hits::get("inspector.hint.add_h").is_none(),
         "Lite hides hinting controls"
     );
+    assert!(hits::get("menu.filter").is_none(), "Lite hides the outline filters");
+    assert!(!ui.app.filter_ready(), "no filter dialog opens in Lite");
     ui.key(Key::Num1, command());
 
     ui.click("menu.file");

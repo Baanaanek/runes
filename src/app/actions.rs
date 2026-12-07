@@ -165,8 +165,10 @@ impl RunesApp {
     }
 
     /// Whether the active drawing has an outline a filter dialog can work on.
+    /// Runes Lite hides the outline filters.
     pub(crate) fn filter_ready(&self) -> bool {
         self.mode == Mode::Edit
+            && !self.workspace_lite()
             && self.doc.as_ref().is_some_and(|doc| {
                 self.editor.current().is_some_and(|tab| {
                     !doc.is_locked(tab.rune_id, tab.layer_id)
@@ -179,12 +181,23 @@ impl RunesApp {
             })
     }
 
+    /// The part of a tab's selection that still exists in its layer.
+    fn valid_selection_of(&self, tab: &crate::app::Tab) -> Vec<(usize, usize)> {
+        self.doc
+            .as_ref()
+            .and_then(|doc| doc.layer(tab.rune_id, tab.layer_id))
+            .map(|layer| layer.valid_selection(&tab.selection))
+            .unwrap_or_default()
+    }
+
     /// Runs an outline filter on the active drawing as one undo step.
     pub(crate) fn apply_filter_now(&mut self, filter: crate::edits::Filter) -> bool {
         let Some(tab) = self.editor.current().cloned() else {
             return false;
         };
-        let selection = tab.selection.clone();
+        // A selection left over from a drawing that changed since would
+        // otherwise make the filter skip everything instead of using it all.
+        let selection = self.valid_selection_of(&tab);
         let Some(doc) = self.doc.as_mut() else {
             return false;
         };
@@ -208,7 +221,7 @@ impl RunesApp {
         let Some(tab) = self.editor.current().cloned() else {
             return false;
         };
-        let selection = tab.selection.clone();
+        let selection = self.valid_selection_of(&tab);
         let angle = degrees.clamp(-80.0, 80.0);
         let Some(doc) = self.doc.as_mut() else {
             return false;

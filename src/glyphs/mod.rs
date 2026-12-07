@@ -954,6 +954,7 @@ fn node_2(node: &Plist) -> Option<GlyphsPoint> {
     let x: f64 = words.next()?.parse().ok()?;
     let y: f64 = words.next()?.parse().ok()?;
     let kind = match words.next()? {
+        "MOVE" => GlyphsKind::Move,
         "LINE" => GlyphsKind::Line,
         "CURVE" => GlyphsKind::Curve,
         "QCURVE" => GlyphsKind::Quadratic,

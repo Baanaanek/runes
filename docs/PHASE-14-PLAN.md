@@ -192,9 +192,12 @@ professionelle Produktion früh nötig“, B „wichtig, aber nachrangig“, C
    einzelne Knoten markiert, fehlt noch.
 4. **Filter**: Versatz, Ecken abrunden, Transformieren, Pfade vereinfachen und
    weitere nicht-destruktive Filter mit Vorschau. **Umgesetzt** als
-   destruktive Filter im Inspector: Versatz, Ecken runden, Vereinfachen,
-   Neigen und Strich; Drehen, Spiegeln, Ausrichten und Runden im Abschnitt
-   „Auswahl“. Nicht-destruktive Filter mit Vorschau bleiben offen.
+   destruktive Filter im Menü „Filter“ (seit 1.2.0, mit Dialogen; in Runes
+   Lite ausgeblendet): Kurvenversatz, Ecken runden, Vereinfachen, Neigen und
+   Strich; Drehen, Spiegeln, Ausrichten und Runden im Abschnitt „Auswahl“.
+   Der Kurvenversatz verschiebt Kurven parallel, bietet spitze, runde und
+   abgeschrägte Ecken und bereinigt Schleifen, Überlappungen und Brücken
+   (#48, #49, #51). Nicht-destruktive Filter mit Vorschau bleiben offen.
 5. **Pixel-Vorschau/Pixel-Werkzeug**: Rastervorschau für Bildschirmschriften
    und ein Werkzeug zum Setzen von Pixeln. **Umgesetzt** (`src/pixels.rs`):
    Das Pixel-Werkzeug (X, hinter dem Stift-Knopf) setzt und löscht
@@ -509,6 +512,33 @@ teilweise; 36 wartet auf eine Gestaltungsentscheidung.
 - **#42 Rechtsklickmenü „Alternative Werkzeuge“:** Öffnet unterhalb der
   Werkzeugleiste am Knopf statt am Zeiger, mit Bildlauf ab 320 px Höhe.
 
+## Fehlerbehebungen nach 1.2.0 (#48, #49, #51)
+
+- **Rückschritte aus 1.2.0:** Das Menü „Filter“ und die Filter im
+  Rechtsklickmenü erschienen auch in Runes Lite, das die Umrissfilter laut
+  Handbuch ausblendet; jetzt ausgeblendet (Interaktionstest). Die
+  Filterdialoge nehmen nur die noch gültige Auswahl, wie früher der
+  Inspector. Ein Build mit Bindestrich in den Build-Metadaten
+  (`1.2.0+build-7`) galt fälschlich als Vorabversion. Glyphs-2-Knoten vom
+  Typ `MOVE` gingen beim Import verloren. Im UFO-Export zählten leere Pfade
+  bei den Knotenmerkmalen mit, sodass Sperre und Ausrichtung auf einer
+  anderen Kontur landen konnten.
+- **#48 Parallele Kurven:** Jedes Segment wird einzeln versetzt; die Griffe
+  behalten ihre Richtung, ihre Längen werden an den exakten Versatz
+  angepasst (kleinste Quadrate mit Neuparametrisierung). Ohne „Kompatibel
+  halten“ werden Kurven geteilt, bis die Abweichung höchstens 0,5 % des
+  Versatzes beträgt (Test: ≤ 1 % entlang der ganzen Kurve). Ecken: spitz
+  mit Gehrungsgrenze, rund oder abgeschrägt (Dialogfeld „Ecken“).
+- **#49 Bereinigung:** Versatz und Strich füllen nach Windungsvorzeichen
+  statt nach Nicht-Null: Schleifen und umgestülpte Teile verschwinden, ein
+  aufgezehrter Teil fällt weg, ein zu breiter Strich wird eine Fläche.
+  Ein sauberer Versatz behält seine Knoten; sonst wird mit Innenecken durch
+  den Ursprungspunkt neu gerechnet und bereinigt. Überlappungen zwischen
+  verschiedenen Konturen bleiben bewusst stehen (wie gezeichnet).
+- **#51 Engstellen:** Die Hantel aus dem Bericht ergibt zwei getrennte
+  Quadrate mit Fläche 3200; `(72,12)` liegt außerhalb (Test, auch für eine
+  Gegenform).
+
 ## Vorgeschlagene Reihenfolge
 
 1. **14.1 Zeichenabdeckung:** Latin Extended-B/C/D/E, IPA, Spacing Modifier
@@ -532,8 +562,8 @@ teilweise; 36 wartet auf eine Gestaltungsentscheidung.
    Designspace-Regeln, SF-Symbols- und Icon-Set-Export, PNG/PDF-Export,
    variable Strichstärke, Drehgriff und Tunnification, Smart Components mit
    eigenen Achsen, Achsen-Partikel, schriftweite vertikale Metriken,
-   Python-IDE, erweiterte Satzoptionen der Textvorschau sowie die
-   Komfortpunkte 28–32.
+   Python-IDE, erweiterte Satzoptionen der Textvorschau, Serifen direkt am
+   Knoten (#50) sowie die Komfortpunkte 28–32.
 
 Jeder Schritt bleibt einzeln testbar und erhält Regressionstests über die
 echte egui-Eingabe, wie in den Phasen 1–13. Das `.runes`-Format bleibt bei

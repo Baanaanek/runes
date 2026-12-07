@@ -504,67 +504,70 @@ impl RunesApp {
                 &path_menu.response,
                 self.screenshot_menu.as_deref(),
             );
-            let filter_menu = ui.menu_button(t("Filter"), |ui| {
-                menu_begin(ui);
-                let ready = self.filter_ready();
-                let mut item = |ui: &mut egui::Ui, hit: &str, icon: Icon, label: &str, tip: &str, action: Action| {
-                    let response = menu_icon_item(ui, icon, label, ready).on_hover_text(
-                        if ready { tip } else { t("Select a drawing with outlines first.") },
+            // Runes Lite hides the outline filters.
+            if !lite {
+                let filter_menu = ui.menu_button(t("Filter"), |ui| {
+                    menu_begin(ui);
+                    let ready = self.filter_ready();
+                    let mut item = |ui: &mut egui::Ui, hit: &str, icon: Icon, label: &str, tip: &str, action: Action| {
+                        let response = menu_icon_item(ui, icon, label, ready).on_hover_text(
+                            if ready { tip } else { t("Select a drawing with outlines first.") },
+                        );
+                        crate::ui::hits::record(ui, format!("menu.filter.{hit}"), response.rect);
+                        if response.clicked() {
+                            actions.push(action);
+                            ui.close();
+                        }
+                    };
+                    item(
+                        ui,
+                        "offset_curve",
+                        Icon::Sparkle,
+                        t("Offset Curve…"),
+                        t("Changes the thickness of stems horizontally and vertically"),
+                        Action::OffsetCurve,
                     );
-                    crate::ui::hits::record(ui, format!("menu.filter.{hit}"), response.rect);
-                    if response.clicked() {
-                        actions.push(action);
-                        ui.close();
-                    }
-                };
-                item(
+                    item(
+                        ui,
+                        "round_corners",
+                        Icon::RoundCorner,
+                        t("Round Corners…"),
+                        t("Rounds the selected corners, or all of them"),
+                        Action::RoundCorners,
+                    );
+                    item(
+                        ui,
+                        "simplify",
+                        Icon::Tidy,
+                        t("Simplify…"),
+                        t("Removes nodes; the outline may move by this distance"),
+                        Action::Simplify,
+                    );
+                    item(
+                        ui,
+                        "slant",
+                        Icon::Rotate,
+                        t("Slant…"),
+                        t("Leans the drawing to the right around the baseline"),
+                        Action::Slant,
+                    );
+                    item(
+                        ui,
+                        "stroke",
+                        Icon::LineCapRound,
+                        t("Stroke…"),
+                        t("Turns contours into strokes of this width"),
+                        Action::Stroke,
+                    );
+                });
+                crate::ui::hits::record(ui, "menu.filter", filter_menu.response.rect);
+                maybe_open_screenshot_menu(
                     ui,
-                    "offset_curve",
-                    Icon::Sparkle,
-                    t("Offset Curve…"),
-                    t("Changes the thickness of stems horizontally and vertically"),
-                    Action::OffsetCurve,
+                    "filter",
+                    &filter_menu.response,
+                    self.screenshot_menu.as_deref(),
                 );
-                item(
-                    ui,
-                    "round_corners",
-                    Icon::RoundCorner,
-                    t("Round Corners…"),
-                    t("Rounds the selected corners, or all of them"),
-                    Action::RoundCorners,
-                );
-                item(
-                    ui,
-                    "simplify",
-                    Icon::Tidy,
-                    t("Simplify…"),
-                    t("Removes nodes; the outline may move by this distance"),
-                    Action::Simplify,
-                );
-                item(
-                    ui,
-                    "slant",
-                    Icon::Rotate,
-                    t("Slant…"),
-                    t("Leans the drawing to the right around the baseline"),
-                    Action::Slant,
-                );
-                item(
-                    ui,
-                    "stroke",
-                    Icon::LineCapRound,
-                    t("Stroke…"),
-                    t("Turns contours into strokes of this width"),
-                    Action::Stroke,
-                );
-            });
-            crate::ui::hits::record(ui, "menu.filter", filter_menu.response.rect);
-            maybe_open_screenshot_menu(
-                ui,
-                "filter",
-                &filter_menu.response,
-                self.screenshot_menu.as_deref(),
-            );
+            }
             let window_menu = ui.menu_button(t("Window"), |ui| {
                 menu_begin(ui);
                 if menu_icon_item(ui, Icon::Home, t("Start Window"), true).clicked() {
@@ -686,41 +689,30 @@ impl RunesApp {
         );
         item(ui, "add_extremes", Icon::Node, t("Add Extremes"), true, Action::AddExtremes { force: false });
         item(ui, "remove_overlap", Icon::RemoveOverlap, t("Remove Overlap"), self.remove_overlap_ready(), Action::RemoveOverlap);
-        ui.separator();
-        let filters = self.filter_ready();
-        item(
-            ui,
-            "offset_curve",
-            Icon::Sparkle,
-            t("Offset Curve…"),
-            filters,
-            Action::OffsetCurve,
-        );
-        item(
-            ui,
-            "round_corners",
-            Icon::RoundCorner,
-            t("Round Corners…"),
-            filters,
-            Action::RoundCorners,
-        );
-        item(
-            ui,
-            "simplify",
-            Icon::Tidy,
-            t("Simplify…"),
-            filters,
-            Action::Simplify,
-        );
-        item(ui, "slant", Icon::Rotate, t("Slant…"), filters, Action::Slant);
-        item(
-            ui,
-            "stroke",
-            Icon::LineCapRound,
-            t("Stroke…"),
-            filters,
-            Action::Stroke,
-        );
+        // Runes Lite hides the outline filters, here as in the menu bar.
+        if !self.workspace_lite() {
+            ui.separator();
+            let filters = self.filter_ready();
+            item(
+                ui,
+                "offset_curve",
+                Icon::Sparkle,
+                t("Offset Curve…"),
+                filters,
+                Action::OffsetCurve,
+            );
+            item(
+                ui,
+                "round_corners",
+                Icon::RoundCorner,
+                t("Round Corners…"),
+                filters,
+                Action::RoundCorners,
+            );
+            item(ui, "simplify", Icon::Tidy, t("Simplify…"), filters, Action::Simplify);
+            item(ui, "slant", Icon::Rotate, t("Slant…"), filters, Action::Slant);
+            item(ui, "stroke", Icon::LineCapRound, t("Stroke…"), filters, Action::Stroke);
+        }
         item(
             ui,
             "create_component",

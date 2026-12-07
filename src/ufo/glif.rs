@@ -91,8 +91,10 @@ pub fn write(font: &Font, rune: &Rune, layer: &Layer, master: usize) -> String {
     let flags: Vec<Plist> = node_flags_source
         .iter()
         .filter_map(|shape| match shape {
-            Shape::Path { path } => Some(path),
-            Shape::Component { .. } => None,
+            // A path without nodes writes no contour, so it must not count
+            // either, or every later index would point one contour too far.
+            Shape::Path { path } if !path.nodes.is_empty() => Some(path),
+            _ => None,
         })
         .enumerate()
         .filter_map(|(path_index, path)| {
@@ -668,6 +670,49 @@ mod tests {
         assert_eq!(kinds, ["curve", "line", "", "", "curve", "", ""]);
         let (_, layer) = parse(&format!("<outline>{text}</outline>"));
         assert_eq!(*path(&layer), half);
+    }
+
+    #[test]
+    fn node_flags_skip_paths_that_write_no_contour() {
+        let font = crate::testfont::build_test_font();
+        let rune = font.runes[0].clone();
+        let mut layer = rune.layers[0].clone();
+        let square = |x: f64| RPath::rectangle(x, 0.0, 100.0, 100.0);
+        let mut flagged = square(200.0);
+        flagged.nodes[2].locked = true;
+        flagged.nodes[3].orientation = NodeOrientation::Center;
+        // An empty path in front writes no contour. Without skipping it the
+        // flags would name the third contour and land on the plain square
+        // there, which has the same number of nodes.
+        layer.shapes = vec![
+            Shape::Path { path: RPath::new(Vec::new(), true) },
+            Shape::Path { path: square(0.0) },
+            Shape::Path { path: flagged },
+            Shape::Path { path: square(400.0) },
+        ];
+        layer.visible = true;
+        let text = write(&font, &rune, &layer, layer.master);
+        let mut back_rune = Rune::new(1, "fallback", None);
+        let mut back = Layer::new_master(2, "Regular", 0, 0.0);
+        read(&text, &mut back_rune, &mut back).unwrap();
+        let paths: Vec<&RPath> = back
+            .shapes
+            .iter()
+            .filter_map(|shape| match shape {
+                Shape::Path { path } => Some(path),
+                Shape::Component { .. } => None,
+            })
+            .collect();
+        assert_eq!(paths.len(), 3, "{text}");
+        for plain in [paths[0], paths[2]] {
+            assert!(plain.nodes.iter().all(|node| !node.locked && node.orientation.is_left()), "{text}");
+        }
+        assert_eq!(paths[1].nodes.iter().filter(|node| node.locked).count(), 1, "{text}");
+        assert_eq!(
+            paths[1].nodes.iter().filter(|node| node.orientation == NodeOrientation::Center).count(),
+            1,
+            "{text}"
+        );
     }
 
     #[test]

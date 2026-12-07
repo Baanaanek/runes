@@ -358,6 +358,17 @@ impl Document {
                     }
                     filter => filter,
                 };
+                // A stroke places itself left or right of the drawing
+                // direction, and Auto Stroke keeps the outside of a contour.
+                // Both go by the direction the contour should have.
+                let path = match filter {
+                    Filter::OffsetCurve(settings) if settings.make_stroke && turned.contains(&index) => {
+                        let mut turned_back = path.clone();
+                        turned_back.reverse_direction();
+                        turned_back
+                    }
+                    _ => path,
+                };
                 for mut outline in filtered(&path, &nodes, filter) {
                     // What the filter leaves alone keeps its exact coordinates.
                     if outline != path {

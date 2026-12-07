@@ -189,6 +189,54 @@ pub fn remove_overlap(paths: &[RPath], upem: f64) -> Vec<RPath> {
     sources.to_paths(resolve(&contours))
 }
 
+/// Cleans contours whose filled area is where their winding number has one
+/// sign: positive for counter-clockwise outlines, negative for clockwise
+/// ones. Loops that turn the other way, such as the inside of an offset that
+/// grew past a narrow place, are dropped instead of filled, and parts that
+/// overlap become one. Returns `None` when the contours already fill exactly
+/// that area, so a clean outline keeps its nodes. The result winds the same
+/// way as the area it fills, with holes against it.
+pub fn clean_signed(paths: &[RPath], positive: bool, upem: f64) -> Option<Vec<RPath>> {
+    let all: Vec<&RPath> = paths.iter().collect();
+    let sources = Sources::new(&all, upem);
+    let contours: Shape = sources
+        .contours
+        .iter()
+        .filter(|contour| contour.len() >= 3)
+        .cloned()
+        .collect();
+    let sign = if positive { 1.0 } else { -1.0 };
+    let expected = contours.iter().map(polygon_area).sum::<f64>() * sign;
+    let shapes: Shapes = if contours.is_empty() {
+        Vec::new()
+    } else {
+        // i_overlay counts counter-clockwise windings as negative.
+        let rule = if positive {
+            FillRule::Negative
+        } else {
+            FillRule::Positive
+        };
+        FloatOverlay::<[f64; 2], f64>::with_subj(&contours).overlay(OverlayRule::Subject, rule)
+    };
+    let actual = filled_area(&shapes);
+    if (actual - expected).abs() <= area_tolerance(actual.max(expected.abs())) {
+        return None;
+    }
+    let mut result = Vec::new();
+    for shape in shapes {
+        for (index, contour) in shape.into_iter().enumerate() {
+            if let Some(mut path) = sources.contour_path(contour) {
+                let wanted = if index == 0 { sign } else { -sign };
+                if path.signed_area() * wanted < 0.0 {
+                    path.reverse_direction();
+                }
+                result.push(path);
+            }
+        }
+    }
+    Some(result)
+}
+
 /// Groups closed paths that share area, including counters nested in an
 /// outline, or that intersect themselves. Paths outside every group keep their
 /// curve nodes untouched.

@@ -84,7 +84,8 @@ pub struct Release {
 /// Whether a version string is a pre-release. Build metadata after `+` changes
 /// nothing about the version and is not one.
 fn is_prerelease(text: &str) -> bool {
-    text.contains('-')
+    // `1.2.0+build-7` is a release with a hyphen in its build metadata.
+    text.split('+').next().unwrap_or(text).contains('-')
 }
 
 /// Whether `release` is newer than a build of `current`. A pre-release build
@@ -410,6 +411,8 @@ mod tests {
         // Build metadata is not a pre-release and must not trigger the offer
         // of the final release of the same number.
         assert!(!is_prerelease("1.2.0+build.7"));
+        assert!(!is_prerelease("1.2.0+build-7"));
+        assert!(is_prerelease("1.2.0-rc.1+build-7"));
         assert!(!is_prerelease("1.2.0"));
         assert_eq!(Version::parse("v1.2.0-beta.1"), None);
         let beta = serde_json::json!({

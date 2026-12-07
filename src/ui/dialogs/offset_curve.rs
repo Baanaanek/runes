@@ -2,7 +2,7 @@
 //! optionally joined into a stroke.
 
 use super::*;
-use crate::filters::Cap;
+use crate::filters::{Cap, Join};
 
 pub(super) fn show(app: &mut RunesApp, ctx: &egui::Context, mut state: OffsetCurveState) {
     let mut open = true;
@@ -117,6 +117,18 @@ pub(super) fn show(app: &mut RunesApp, ctx: &egui::Context, mut state: OffsetCur
             let response =
                 widgets::checkbox(ui, &mut settings.keep_compatible, t("Keep Compatible"));
             crate::ui::hits::record(ui, "offset_curve.keep_compatible", response.rect);
+            ui.add_space(theme::space::XS);
+
+            ui.horizontal(|ui| {
+                widgets::field_label(ui, t("Corners"));
+                let options = [
+                    (Join::Miter, t("Pointed").to_string()),
+                    (Join::Round, t("Round").to_string()),
+                    (Join::Bevel, t("Bevelled").to_string()),
+                ];
+                widgets::select(ui, "offset_curve.join", &mut settings.join, &options, 140.0)
+                    .on_hover_text(t("How the outline goes around the outside of corners"));
+            });
             ui.add_space(theme::space::XS);
 
             ui.horizontal(|ui| {

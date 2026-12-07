@@ -887,6 +887,20 @@ impl RunesApp {
             }
             self.mode = Mode::Edit;
         }
+        if view == "offset-curve" {
+            // The Offset Curve dialog over the o, with round corners chosen.
+            if let Some(id) = self
+                .doc
+                .as_ref()
+                .and_then(|d| d.font.runes.iter().find(|r| r.name == "o").map(|r| r.id))
+            {
+                self.editor.open_rune(self.doc.as_ref().unwrap(), id);
+            }
+            self.mode = Mode::Edit;
+            let mut settings = self.filter_values.offset_curve;
+            settings.join = crate::filters::Join::Round;
+            self.modal = Modal::OffsetCurve(ui::dialogs::OffsetCurveState::new(settings));
+        }
         if view == "path-direction" {
             self.screenshot_scroll_inspector = Some(250.0);
             if let Some(id) = self

@@ -1366,6 +1366,13 @@ pub const NL: &[(&str, &str)] = &[
     ),
     ("0 % left · 100 % right", "0 % links · 100 % rechts"),
     ("Keep Compatible", "Compatibel houden"),
+    ("Corners", "Hoeken"),
+    ("Pointed", "Spits"),
+    ("Bevelled", "Afgeschuind"),
+    (
+        "How the outline goes around the outside of corners",
+        "Hoe de omtrek aan de buitenkant om hoeken loopt",
+    ),
     ("Same value for both", "Dezelfde waarde voor beide"),
     (
         "Select a drawing with outlines first.",
