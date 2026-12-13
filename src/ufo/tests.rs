@@ -730,3 +730,53 @@ fn alignment_zones_travel_as_blue_values() {
     back.sort_by(|a, b| a.position.total_cmp(&b.position));
     assert_eq!(back, zones);
 }
+
+#[test]
+fn serifs_on_nodes_survive_a_ufo_and_are_drawn_in_it() {
+    let mut font = build_demo_font();
+    let mut doc = crate::document::Document::new(font);
+    let serif = doc.add_serif_rune();
+    let (id, layer) = {
+        let rune = doc.font.rune_by_name("A").unwrap();
+        (rune.id, rune.layers[0].id)
+    };
+    assert_eq!(doc.attach_serif(id, layer, &[(0, 1), (0, 2)], &serif), 2);
+    assert!(doc.scale_serifs(id, layer, &[(0, 1)], 0.7));
+    font = doc.font;
+
+    let folder = Folder::new();
+    let target = export(&font, &folder.0.join("Test.ufo")).unwrap();
+    let back = import(&target).unwrap();
+    let (a, b) = (
+        &font.rune_by_name("A").unwrap().layers[0],
+        &back.rune_by_name("A").unwrap().layers[0],
+    );
+    assert!(same_outline(a, b));
+    let serifs = |layer: &crate::model::Layer| -> Vec<_> {
+        layer
+            .serifs()
+            .map(|(key, serif)| (key, serif.clone()))
+            .collect()
+    };
+    assert_eq!(serifs(a), serifs(b));
+
+    // Another program moved a point: its outline wins, without the serifs.
+    let file = std::fs::read_dir(target.join("glyphs"))
+        .unwrap()
+        .map(|entry| entry.unwrap().path())
+        .find(|path| path.file_name().unwrap().to_string_lossy() == "A_.glif")
+        .unwrap();
+    let text = std::fs::read_to_string(&file).unwrap();
+    let start = text.find("<point x=\"").unwrap() + "<point x=\"".len();
+    let end = start + text[start..].find('"').unwrap();
+    let moved = format!("{}1234{}", &text[..start], &text[end..]);
+    std::fs::write(&file, moved).unwrap();
+    let back = import(&target).unwrap();
+    let edited = &back.rune_by_name("A").unwrap().layers[0];
+    assert_eq!(edited.serifs().count(), 0);
+    let nodes = |layer: &crate::model::Layer| match &layer.shapes[0] {
+        Shape::Path { path } => path.nodes.len(),
+        Shape::Component { .. } => 0,
+    };
+    assert!(nodes(edited) > nodes(a), "the drawn serifs stay as nodes");
+}

@@ -28,6 +28,7 @@ pub mod plugins;
 pub mod proof;
 pub mod recovery;
 pub mod render;
+pub mod serifs;
 pub mod shared;
 pub mod store;
 pub mod testfont;

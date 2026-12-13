@@ -1112,3 +1112,72 @@ fn the_corner_tool_does_nothing_away_from_nodes() {
     ui.drag(empty, empty + Vec2::new(30.0, 0.0), Modifiers::default());
     assert_eq!(ui.layer(), &before);
 }
+
+#[test]
+fn the_serif_tool_hangs_serifs_on_the_nodes_it_clicks() {
+    let mut ui = Ui::new();
+    ui.open_demo();
+    ui.open_edit("A");
+    ui.key(Key::F, Modifiers::default());
+    assert_eq!(ui.app.editor.tool, Tool::Serif, "F picks the serif tool");
+    ui.settle();
+    assert!(
+        hits::get("Serife (F)").is_some(),
+        "it takes the corner button"
+    );
+
+    let before = ui.layer().clone();
+    let corner = |ui: &Ui, node: usize| {
+        let (_, view) = ui.canvas_view();
+        view.to_screen(ui.node_pos(0, node))
+    };
+    // Without a serif in the font a click has nothing to attach.
+    ui.click_at(corner(&ui, 0), Modifiers::default());
+    assert_eq!(ui.layer(), &before);
+
+    ui.click("serif.new");
+    ui.settle();
+    assert_eq!(ui.app.editor.serif.as_deref(), Some("_corner.serif"));
+    ui.click_at(corner(&ui, 0), Modifiers::default());
+    let found: Vec<_> = ui
+        .layer()
+        .serifs()
+        .map(|(key, serif)| (key, serif.clone()))
+        .collect();
+    assert_eq!(found.len(), 1);
+    assert_eq!(found[0].0, (0, 0));
+    assert_eq!(found[0].1.base, "_corner.serif");
+
+    // Alt turns it, the Inspector turns it back.
+    let alt = Modifiers {
+        alt: true,
+        ..Default::default()
+    };
+    ui.click_at(corner(&ui, 0), alt);
+    let mirrored = |ui: &Ui| ui.layer().serifs().next().map(|(_, serif)| serif.mirrored);
+    assert_eq!(mirrored(&ui), Some(!found[0].1.mirrored));
+    ui.settle();
+    ui.click("serif.0.0.mirror");
+    assert_eq!(mirrored(&ui), Some(found[0].1.mirrored));
+
+    // A second click takes it off, and so does the Inspector.
+    ui.click_at(corner(&ui, 0), Modifiers::default());
+    assert_eq!(ui.layer(), &before);
+    ui.key(Key::Z, command());
+    assert_eq!(ui.layer().serifs().count(), 1, "one undo step");
+    ui.settle();
+    ui.click("serif.0.0.detach");
+    assert_eq!(ui.layer(), &before);
+
+    // With several nodes selected, one click serves them all.
+    ui.app.editor.select(vec![(0, 0), (0, 1)]);
+    ui.settle();
+    ui.click_at(corner(&ui, 1), Modifiers::default());
+    assert_eq!(ui.layer().serifs().count(), 2);
+    ui.key(Key::Z, command());
+    assert_eq!(ui.layer(), &before);
+    ui.app.editor.select(vec![(0, 0), (0, 1)]);
+    ui.settle();
+    ui.click("serif.attach");
+    assert_eq!(ui.layer().serifs().count(), 2);
+}

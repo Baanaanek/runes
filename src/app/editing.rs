@@ -349,6 +349,7 @@ impl RunesApp {
                     .shapes
                     .iter()
                     .any(|shape| matches!(shape, crate::model::Shape::Component { .. }))
+                    || layer.serifs().next().is_some()
             })
             .unwrap_or(false)
     }

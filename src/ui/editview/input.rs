@@ -785,7 +785,8 @@ fn press(
                     continue;
                 };
                 let end = !path.closed && (node == 0 || node + 1 == path.nodes.len());
-                if end || path.nodes.get(node).is_none_or(|node| node.smooth) {
+                let taken = |node: &Node| node.smooth || node.serif.is_some();
+                if end || path.nodes.get(node).is_none_or(taken) {
                     continue;
                 }
                 match targets.iter_mut().find(|(index, _)| *index == shape) {
@@ -800,6 +801,42 @@ fn press(
             // The rounded corners become new nodes, so the old keys go.
             app.editor.select(Vec::new());
             Some((Kind::Corner { targets }, false))
+        }
+        Tool::Serif => {
+            let Some(clicked) = hit_node(scene.layer, view, pointer.font) else {
+                app.notify(t("Click a node to attach the serif."));
+                return None;
+            };
+            // A selected node takes every selected node with it.
+            let keys = if scene.tab.selection.contains(&clicked) {
+                scene.tab.selection.clone()
+            } else {
+                vec![clicked]
+            };
+            let hanging = scene
+                .layer
+                .serifs()
+                .find(|(key, _)| *key == clicked)
+                .map(|(_, serif)| serif.base.clone());
+            let active = app.editor.active_serif(&doc.font);
+            let (rune, layer) = (tab.rune_id, tab.layer_id);
+            let mut problem = None;
+            if pointer.modifiers.alt && hanging.is_some() {
+                doc.mirror_serifs(rune, layer, &keys);
+            } else if hanging.is_some() && (hanging == active || active.is_none()) {
+                doc.detach_serifs(rune, layer, &keys);
+            } else if let Some(base) = active {
+                if doc.attach_serif(rune, layer, &keys, &base) == 0 {
+                    problem = Some(t("A serif needs a node between two segments."));
+                }
+            } else {
+                problem = Some(t("This font has no serif yet. Add one in the Inspector."));
+            }
+            app.editor.select(keys);
+            if let Some(problem) = problem {
+                app.notify(problem);
+            }
+            None
         }
         _ => None,
     }

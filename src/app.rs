@@ -49,6 +49,8 @@ pub enum Tool {
     Ellipse,
     /// Rounds corners by dragging on a corner node.
     Corner,
+    /// Hangs a serif on the node that is clicked, or takes it off again.
+    Serif,
     Zoom,
     Hand,
     Measure,
@@ -62,7 +64,7 @@ pub enum Tool {
 
 impl Tool {
     /// Every tool, in toolbar order.
-    pub const ALL: [Tool; 14] = [
+    pub const ALL: [Tool; 15] = [
         Tool::Select,
         Tool::Pen,
         Tool::Pencil,
@@ -70,6 +72,7 @@ impl Tool {
         Tool::Rectangle,
         Tool::Ellipse,
         Tool::Corner,
+        Tool::Serif,
         Tool::Rotate,
         Tool::Scale,
         Tool::Anchor,
@@ -86,7 +89,7 @@ impl Tool {
         &[Tool::Select],
         &[Tool::Pen, Tool::Pencil, Tool::Pixel],
         &[Tool::Rectangle, Tool::Ellipse],
-        &[Tool::Corner],
+        &[Tool::Corner, Tool::Serif],
         &[Tool::Rotate, Tool::Scale],
         &[Tool::Anchor],
         &[Tool::Measure, Tool::Guides],
@@ -109,6 +112,7 @@ impl Tool {
             Tool::Rectangle => t("Rectangle"),
             Tool::Ellipse => t("Ellipse"),
             Tool::Corner => t("Round Corners"),
+            Tool::Serif => t("Serif"),
             Tool::Zoom => t("Zoom"),
             Tool::Hand => t("Hand"),
             Tool::Measure => t("Measure"),
@@ -128,6 +132,7 @@ impl Tool {
             Tool::Rectangle => Icon::Square,
             Tool::Ellipse => Icon::Circle,
             Tool::Corner => Icon::RoundCorner,
+            Tool::Serif => Icon::Text,
             Tool::Zoom => Icon::Zoom,
             Tool::Hand => Icon::Hand,
             Tool::Measure => Icon::Ruler,
@@ -313,6 +318,8 @@ pub struct EditorState {
     pub group_tools: Vec<Tool>,
     /// Pixels per em of the raster preview, or `None` while it is off.
     pub pixel_preview: Option<u32>,
+    /// Name of the serif the Serif tool hangs on nodes.
+    pub serif: Option<String>,
 }
 
 impl Default for EditorState {
@@ -334,11 +341,20 @@ impl Default for EditorState {
             boolean_hover: None,
             group_tools: Tool::GROUPS.iter().map(|group| group[0]).collect(),
             pixel_preview: None,
+            serif: None,
         }
     }
 }
 
 impl EditorState {
+    /// The serif that is attached next: the chosen one while it exists,
+    /// otherwise the first of the font.
+    pub fn active_serif(&self, font: &crate::model::Font) -> Option<String> {
+        let names = font.serif_names();
+        let chosen = self.serif.as_ref().filter(|name| names.contains(name));
+        chosen.or(names.first()).cloned()
+    }
+
     /// Notes that the pointer rests on the button of `op`.
     pub fn hover_boolean(&mut self, op: BooleanOp, ctx: &egui::Context) {
         self.boolean_hover = Some((op, ctx.cumulative_pass_nr()));

@@ -244,6 +244,33 @@ impl RunesApp {
             self.screenshot_scroll_inspector = Some(420.0);
             return;
         }
+        if view == "serifs" {
+            // Serifs at every corner of the A that stands on the base line,
+            // with the tool and its Inspector section.
+            let doc = self.doc.as_mut().unwrap();
+            let serif = doc.add_serif_rune();
+            if let Some((id, layer)) = doc
+                .font
+                .rune_by_name("A")
+                .map(|rune| (rune.id, rune.layers[0].clone()))
+            {
+                let corners: Vec<(usize, usize)> = match layer.shapes.first() {
+                    Some(crate::model::Shape::Path { path }) => (0..path.nodes.len())
+                        .filter(|node| path.nodes[*node].pos.y.abs() < 1.0)
+                        .map(|node| (0, node))
+                        .collect(),
+                    _ => Vec::new(),
+                };
+                doc.attach_serif(id, layer.id, &corners, &serif);
+                self.editor.serif = Some(serif);
+                self.editor.open_rune(self.doc.as_ref().unwrap(), id);
+                self.editor.set_tool(Tool::Serif);
+                self.editor
+                    .select(corners.first().copied().into_iter().collect());
+            }
+            self.mode = Mode::Edit;
+            return;
+        }
         if view == "edit" || view == "lite-edit" {
             if let Some(&id) = ids.get(1) {
                 self.editor.open_rune(self.doc.as_ref().unwrap(), id);

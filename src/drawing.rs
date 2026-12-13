@@ -308,6 +308,11 @@ impl Layer {
                 }
             }
         }
+        // A serif keeps its proportions, like cap and corner components do.
+        let size = (transform.a * transform.d - transform.b * transform.c)
+            .abs()
+            .sqrt();
+        let resizes = size > 1e-6 && (size - 1.0).abs() > 1e-9;
         for &(shape, node) in selection {
             match self.shapes.get_mut(shape) {
                 Some(Shape::Path { path }) => {
@@ -315,6 +320,9 @@ impl Layer {
                         node.pos = transform.apply(node.pos);
                         node.hin = transform.apply_vec(node.hin);
                         node.hout = transform.apply_vec(node.hout);
+                        if let (true, Some(serif)) = (resizes, &mut node.serif) {
+                            serif.scale *= size;
+                        }
                     }
                 }
                 Some(Shape::Component { component }) => {

@@ -384,6 +384,13 @@ Pfad:
 - `hin`/`hout` sind **relative** Griffvektoren zum Knoten; `{0,0}` bedeutet
   „kein Griff“.
 - `smooth` markiert glatte Knoten, deren Griffe kollinear bleiben.
+- `serif` (optional) hängt eine Serife an den Knoten:
+  `{ "base": "_corner.serif", "mirrored": true, "scale": 0.8 }`. `base` nennt
+  die Rune, deren erste offene Kontur die Serife zeichnet, um den Ursprung wie
+  unten links an einem Stamm. `mirrored` (Standard `false`) legt den Fuß an
+  das ankommende statt an das abgehende Segment, `scale` (Standard `1`) ist
+  die Größe in diesem Master. Die Koordinaten des Pfads bleiben die ohne
+  Serife; eingerechnet wird sie erst beim Zeichnen und Exportieren.
 - Konturen, deren Fläche sich überlappt, werden nach der Non-Zero-Regel
   vereinigt; Zähler (Löcher) entstehen durch entgegengesetzte Laufrichtung.
 - Boolesche Operationen erzeugen ausschließlich gewöhnliche Pfade dieses

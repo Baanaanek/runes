@@ -562,8 +562,9 @@ teilweise; 36 wartet auf eine Gestaltungsentscheidung.
    Designspace-Regeln, SF-Symbols- und Icon-Set-Export, PNG/PDF-Export,
    variable Strichstärke, Drehgriff und Tunnification, Smart Components mit
    eigenen Achsen, Achsen-Partikel, schriftweite vertikale Metriken,
-   Python-IDE, erweiterte Satzoptionen der Textvorschau, Serifen direkt am
-   Knoten (#50) sowie die Komfortpunkte 28–32.
+   Python-IDE, erweiterte Satzoptionen der Textvorschau sowie die
+   Komfortpunkte 28–32. Serifen direkt am Knoten (#50) sind umgesetzt
+   (`src/serifs.rs`).
 
 Jeder Schritt bleibt einzeln testbar und erhält Regressionstests über die
 echte egui-Eingabe, wie in den Phasen 1–13. Das `.runes`-Format bleibt bei

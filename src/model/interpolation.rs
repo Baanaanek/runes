@@ -107,6 +107,11 @@ fn interpolate_path(a: &RPath, b: &RPath, t: f64) -> Result<RPath, &'static str>
     if a.closed != b.closed {
         return Err("path open/closed state differs");
     }
+    let same_serif =
+        |(a, b): (&Node, &Node)| Serif::same_drawing(a.serif.as_ref(), b.serif.as_ref());
+    if !a.nodes.iter().zip(&b.nodes).all(same_serif) {
+        return Err("serifs differ");
+    }
     let nodes = a
         .nodes
         .iter()
@@ -123,6 +128,13 @@ fn interpolate_path(a: &RPath, b: &RPath, t: f64) -> Result<RPath, &'static str>
                 a_node.orientation
             } else {
                 NodeOrientation::Left
+            },
+            serif: match (&a_node.serif, &b_node.serif) {
+                (Some(a), Some(b)) => Some(Serif {
+                    scale: mix(a.scale, b.scale, t),
+                    ..a.clone()
+                }),
+                _ => None,
             },
         })
         .collect();

@@ -1,6 +1,8 @@
 //! Commands on the outline: drawing shapes, path direction, components,
 //! extremes, curve fitting, boolean operations and deleting nodes.
 
+use std::borrow::Cow;
+
 use super::*;
 
 impl Document {
@@ -231,9 +233,10 @@ impl Document {
     }
 
     /// Expands every component of a layer into the paths of its base rune,
-    /// applying the component transform (and nested transforms). Components
-    /// with a missing base or a reference cycle are left untouched. Returns
-    /// the number of decomposed components.
+    /// applying the component transform (and nested transforms), and works
+    /// the serifs on its nodes into the contours. Components with a missing
+    /// base or a reference cycle are left untouched. Returns the number of
+    /// decomposed components and contours.
     pub fn decompose_components(&mut self, rune_id: u64, layer_id: u64) -> usize {
         self.decompose_selected(rune_id, layer_id, None)
     }
@@ -252,10 +255,13 @@ impl Document {
         let mut decomposed = 0;
         for (index, shape) in layer.shapes.iter().enumerate() {
             let wanted = only.is_none_or(|only| only.contains(&index));
-            let paths = if wanted {
-                self.font.component_paths(layer, index, layer.master)
-            } else {
-                None
+            let paths = match shape {
+                _ if !wanted => None,
+                Shape::Component { .. } => self.font.component_paths(layer, index, layer.master),
+                Shape::Path { path } => match self.font.path_with_serifs(path, layer.master) {
+                    Cow::Owned(path) => Some(vec![path]),
+                    Cow::Borrowed(_) => None,
+                },
             };
             match paths {
                 Some(paths) => {
@@ -506,7 +512,8 @@ impl Document {
         for index in unique {
             match layer.shapes.get(index) {
                 Some(Shape::Path { path }) if path.is_fillable() => {
-                    paths.push((index, path.clone()));
+                    let drawn = self.font.path_with_serifs(path, layer.master);
+                    paths.push((index, drawn.into_owned()));
                 }
                 _ => return None,
             }
@@ -556,7 +563,9 @@ impl Document {
         let paths: Vec<RPath> = candidates
             .iter()
             .filter_map(|index| match layer.shapes.get(*index) {
-                Some(Shape::Path { path }) => Some(path.clone()),
+                Some(Shape::Path { path }) => {
+                    Some(self.font.path_with_serifs(path, layer.master).into_owned())
+                }
                 _ => None,
             })
             .collect();

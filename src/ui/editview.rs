@@ -115,6 +115,7 @@ fn tool_shortcut(tool: Tool) -> &'static str {
         Tool::Rectangle => "R",
         Tool::Ellipse => "O",
         Tool::Corner => "C",
+        Tool::Serif => "F",
         Tool::Rotate => "T",
         Tool::Scale => "S",
         Tool::Anchor => "A",
@@ -877,7 +878,8 @@ fn draw_canvas(
             | Tool::Anchor
             | Tool::Guides
             | Tool::Pixel
-            | Tool::Corner => CursorIcon::Crosshair,
+            | Tool::Corner
+            | Tool::Serif => CursorIcon::Crosshair,
             Tool::Zoom => CursorIcon::ZoomIn,
             Tool::Hand => CursorIcon::Grab,
             Tool::Rotate => CursorIcon::Alias,
@@ -1503,6 +1505,13 @@ fn draw_nodes(
                     egui::StrokeKind::Inside,
                 );
             }
+            if node.serif.is_some() {
+                painter.circle_stroke(
+                    center,
+                    8.0,
+                    Stroke::new(1.4_f32, component_color(ComponentSemantic::Corner)),
+                );
+            }
             if node.locked {
                 // A locked node keeps its outline; a dot in the middle marks it.
                 painter.circle_filled(
@@ -1700,12 +1709,13 @@ mod tests {
         for tool in Tool::ALL {
             assert!(seen.contains(&tool), "{tool:?} has no button");
         }
-        // Groups that offer alternatives: pen tools, shapes, transforms,
+        // Groups that offer alternatives: pen tools, shapes, corners, transforms,
         // measuring, and navigation.
         assert_eq!(tool_alternatives(Tool::Pen), [Tool::Pencil, Tool::Pixel]);
         assert_eq!(tool_alternatives(Tool::Ellipse), [Tool::Rectangle]);
         assert!(tool_alternatives(Tool::Select).is_empty());
-        assert!(tool_alternatives(Tool::Corner).is_empty());
+        assert_eq!(tool_alternatives(Tool::Corner), [Tool::Serif]);
+        assert!(tool_alternatives(Tool::Anchor).is_empty());
     }
 
     #[test]

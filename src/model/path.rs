@@ -37,6 +37,51 @@ impl NodeOrientation {
     }
 }
 
+/// A serif that hangs on a node. It is drawn once, as an open contour in a
+/// rune of its own, and follows the node: its place, the direction of the two
+/// segments and the size all come from there when the outline is resolved. See
+/// [`Font::path_with_serifs`].
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct Serif {
+    /// Name of the rune that holds the drawing.
+    pub base: String,
+    /// The foot runs along the segment that arrives at the node instead of
+    /// the one that leaves it: the other side of the same stem.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub mirrored: bool,
+    #[serde(default = "full_size", skip_serializing_if = "is_full_size")]
+    pub scale: f64,
+}
+
+fn full_size() -> f64 {
+    1.0
+}
+
+fn is_full_size(scale: &f64) -> bool {
+    *scale == 1.0
+}
+
+impl Serif {
+    pub fn new(base: impl Into<String>) -> Self {
+        Self {
+            base: base.into(),
+            mirrored: false,
+            scale: 1.0,
+        }
+    }
+
+    /// Whether both draw the same nodes, so that masters stay compatible.
+    /// Only the size may differ.
+    pub fn same_drawing(a: Option<&Serif>, b: Option<&Serif>) -> bool {
+        match (a, b) {
+            (Some(a), Some(b)) => a.base == b.base && a.mirrored == b.mirrored,
+            (None, None) => true,
+            _ => false,
+        }
+    }
+}
+
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 pub struct Node {
     pub pos: P,
@@ -53,6 +98,9 @@ pub struct Node {
     /// Glyphs 3's node orientation, left by default.
     #[serde(default, skip_serializing_if = "NodeOrientation::is_left")]
     pub orientation: NodeOrientation,
+    /// The serif that hangs on this node, if any.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub serif: Option<Serif>,
 }
 
 impl Node {
@@ -64,6 +112,7 @@ impl Node {
             smooth: false,
             locked: false,
             orientation: NodeOrientation::Left,
+            serif: None,
         }
     }
 
@@ -75,6 +124,7 @@ impl Node {
             smooth: true,
             locked: false,
             orientation: NodeOrientation::Left,
+            serif: None,
         }
     }
 
@@ -119,6 +169,14 @@ impl RPath {
         add(P::new(cx, cy - ry), P::new(kx, 0.0), P::new(-kx, 0.0));
         add(P::new(cx - rx, cy), P::new(0.0, -ky), P::new(0.0, ky));
         Self::new(nodes, true)
+    }
+
+    /// The serifs on this contour with the nodes they hang on.
+    pub fn serifs(&self) -> impl Iterator<Item = (usize, &Serif)> {
+        self.nodes
+            .iter()
+            .enumerate()
+            .filter_map(|(index, node)| Some((index, node.serif.as_ref()?)))
     }
 
     pub fn node_count(&self) -> usize {
@@ -219,6 +277,10 @@ impl RPath {
         self.nodes.reverse();
         for n in &mut self.nodes {
             std::mem::swap(&mut n.hin, &mut n.hout);
+            // The foot of a serif stays on the side where it is drawn.
+            if let Some(serif) = &mut n.serif {
+                serif.mirrored = !serif.mirrored;
+            }
         }
     }
 
@@ -274,6 +336,9 @@ impl RPath {
                 Some(previous) if joinable(previous, &node, tolerance) => {
                     previous.hout = node.hout;
                     previous.smooth = false;
+                    if previous.serif.is_none() {
+                        previous.serif = node.serif;
+                    }
                 }
                 _ => merged.push(node),
             }
@@ -296,8 +361,11 @@ impl RPath {
             return false;
         }
         let hin = self.nodes[last].hin;
-        self.nodes.pop();
+        let joined = self.nodes.pop();
         self.nodes[0].hin = hin;
+        if self.nodes[0].serif.is_none() {
+            self.nodes[0].serif = joined.and_then(|node| node.serif);
+        }
         self.nodes[0].smooth = handles_are_collinear(hin, self.nodes[0].hout);
         true
     }

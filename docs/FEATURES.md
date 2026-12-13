@@ -103,15 +103,20 @@ Anwendung (Hilfe → Handbuch).
 - Metrik-Canvas mit Grundlinie, Ascender, Cap Height, x-Height, Descender,
   Seitenabständen, Raster, Hilfslinien und Zoom/Pan.
 - Werkzeuge: Auswahl (Knoten, Griffe, Rahmenauswahl), Stift, Bleistift,
-  Pixel, Rechteck/Ellipse, Ecken runden, Drehen, Skalieren, Anker, Messen,
+  Pixel, Rechteck/Ellipse, Ecken runden, Serife, Drehen, Skalieren, Anker, Messen,
   Hilfslinien, Zoom, Hand. Verwandte Werkzeuge teilen sich einen Knopf
-  (Stift/Bleistift/Pixel, Rechteck/Ellipse, Drehen/Skalieren,
+  (Stift/Bleistift/Pixel, Rechteck/Ellipse, Ecken runden/Serife, Drehen/Skalieren,
   Messen/Hilfslinien, Zoom/Hand); der Knopf zeigt das zuletzt benutzte, ein
   Rechtsklick bietet die übrigen an, ein Eckdreieck markiert die Gruppe.
 - Pixel-Werkzeug (Taste X): setzt und löscht quadratische Pixel auf dem
   Raster aus Font-Info (Rasterabstand = Pixelgröße); Beginn auf einem Pixel
   oder Alt löscht. Pixelvorschau (Monitor-Knopf): die Rune gerastert bei
   9–48 px/em, mit Graustufen nach Abdeckung.
+- Serifen an Knoten (Werkzeug hinter „Ecken runden“, Taste F): Klick setzt die
+  gewählte `_corner.…`-Serife an oder entfernt sie, Alt-Klick dreht sie um.
+  Sie richtet sich an beiden Segmenten des Knotens aus, geht bei jeder
+  Änderung mit, gilt für alle kompatiblen Master und wird kleiner, wo ein
+  Segment zu kurz ist. Der Inspector listet, welche Serife wo hängt.
 - Ecken runden (Werkzeug in der Werkzeugleiste, Taste C): auf einen Eckpunkt
   drücken und wegziehen; die gezogene Strecke ist der Radius und wird am
   Zeiger angezeigt. Ist der Punkt ausgewählt, werden alle ausgewählten Ecken

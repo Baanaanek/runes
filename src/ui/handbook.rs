@@ -169,7 +169,7 @@ const RUNES_HANDBOOK: &[HandbookStep] = &[
     step(
         "Drawing",
         "Tool groups",
-        "Related tools share one button in the tool capsule: Pen, Pencil and Pixel; Rectangle and Ellipse; Rotate and Scale; Measure and Guides; Zoom and Hand. A small triangle in the corner of a button marks such a group. Right-click the button to choose another tool of the group; the button then shows that tool until you pick a different one. Every tool keeps its letter shortcut, and the shortcut turns the button as well. Select, Round Corners and Anchor stand alone and open no menu.",
+        "Related tools share one button in the tool capsule: Pen, Pencil and Pixel; Rectangle and Ellipse; Round Corners and Serif; Rotate and Scale; Measure and Guides; Zoom and Hand. A small triangle in the corner of a button marks such a group. Right-click the button to choose another tool of the group; the button then shows that tool until you pick a different one. Every tool keeps its letter shortcut, and the shortcut turns the button as well. Select and Anchor stand alone and open no menu.",
     ),
     step(
         "Drawing",
@@ -185,6 +185,11 @@ const RUNES_HANDBOOK: &[HandbookStep] = &[
         "Drawing",
         "Round corners on the canvas",
         "The Round Corners tool (C) rounds a corner on the canvas: press on a corner node and drag away from it; the distance you drag is the radius, shown next to the pointer while you drag. If the node is selected, every selected corner is rounded with the same radius. Each corner becomes two smooth nodes joined by an arc, and the whole drag is one undo step. Smooth nodes and the end nodes of open paths stay as they are. Filter → Round Corners… does the same with a typed radius, for many runes at once.",
+    ),
+    step(
+        "Drawing",
+        "Serifs on nodes",
+        "The Serif tool (F) sits behind the Round Corners button and hangs a serif on a corner. A serif is drawn once, as an open contour in a rune whose name starts with _corner., around the origin and as it looks at the bottom left of a stem: from the stem, which rises along the y axis, to the foot, which runs along the x axis. With the tool active, the plus button in the Inspector's Serifs section adds such a rune with a simple serif to start from. Click a node to attach the chosen serif, click it again to remove it, and Alt-click to turn the foot to the other side; if the node is selected, every selected node is changed with it. The serif is part of the outline on the canvas and in every export, and follows when you move, rotate, scale or slant the node. Where a segment is too short for it, it gets smaller. Attaching, turning and removing apply to all compatible masters in one undo step, while the size in per cent belongs to each master. The Inspector lists which serif hangs on which node. Path → Decompose Components turns serifs into ordinary nodes; boolean operations, Offset Curve and Stroke do so for the contours they change.",
     ),
     step(
         "Drawing",
@@ -452,7 +457,7 @@ const RUNES_HANDBOOK: &[HandbookStep] = &[
     step(
         "Reference",
         "Keyboard shortcuts",
-        "Tools: V Select, P Pen, B Pencil, X Pixel, R Rectangle, O Ellipse, C Round Corners, T Rotate, S Scale, A Anchor, G Guides, M Measure, Z Zoom, H Hand. File: Ctrl+N, Ctrl+O, Ctrl+S, Ctrl+Shift+S, Ctrl+Shift+W to close the document. Edit: Ctrl+Z, Ctrl+Shift+Z or Ctrl+Y, Ctrl+A, Ctrl+X / Ctrl+C / Ctrl+V, Ctrl+D, Delete/Backspace. Rune: Ctrl+Shift+D builds from components. View: Ctrl+1, Ctrl+Tab / Ctrl+Shift+Tab, Ctrl+W, Ctrl++ / Ctrl+- / Ctrl+0, Ctrl+K, Ctrl+L, Ctrl+I, Ctrl+Shift+T for the Text Preview. Help → Keyboard Shortcuts shows the list, including the keys that change a drag.",
+        "Tools: V Select, P Pen, B Pencil, X Pixel, R Rectangle, O Ellipse, C Round Corners, F Serif, T Rotate, S Scale, A Anchor, G Guides, M Measure, Z Zoom, H Hand. File: Ctrl+N, Ctrl+O, Ctrl+S, Ctrl+Shift+S, Ctrl+Shift+W to close the document. Edit: Ctrl+Z, Ctrl+Shift+Z or Ctrl+Y, Ctrl+A, Ctrl+X / Ctrl+C / Ctrl+V, Ctrl+D, Delete/Backspace. Rune: Ctrl+Shift+D builds from components. View: Ctrl+1, Ctrl+Tab / Ctrl+Shift+Tab, Ctrl+W, Ctrl++ / Ctrl+- / Ctrl+0, Ctrl+K, Ctrl+L, Ctrl+I, Ctrl+Shift+T for the Text Preview. Help → Keyboard Shortcuts shows the list, including the keys that change a drag.",
     ),
     step(
         "Reference",
@@ -495,7 +500,7 @@ const LITE_HANDBOOK: &[HandbookStep] = &[
     step(
         "Drawing",
         "Draw, select and delete",
-        "All drawing tools are available: Select, Pen, Pencil, Pixel, Rectangle, Ellipse, Round Corners, Rotate, Scale, Anchor, Guides, Measure, Zoom and Hand. Select nodes with a click or marquee, move them by dragging or with the arrow keys, and delete them with Delete, Backspace or Ctrl+X. Deleting a selected anchor uses the same keys. The pencil shows its nodes and connecting line live while you draw.",
+        "All drawing tools are available: Select, Pen, Pencil, Pixel, Rectangle, Ellipse, Round Corners, Serif, Rotate, Scale, Anchor, Guides, Measure, Zoom and Hand. Select nodes with a click or marquee, move them by dragging or with the arrow keys, and delete them with Delete, Backspace or Ctrl+X. Deleting a selected anchor uses the same keys. The pencil shows its nodes and connecting line live while you draw.",
     ),
     step(
         "Drawing",
