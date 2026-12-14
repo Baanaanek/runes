@@ -18,7 +18,7 @@ Interface in German, English and Dutch
 ## Features
 
 **Drawing**
-- Pen, pencil, pixel, rectangle, ellipse, round corners, rotate, scale,
+- Pen, pencil, pixel, rectangle, ellipse, round corners, serif, rotate, scale,
   anchors, guides, measure, zoom and hand tools, grouped in the toolbar; a
   pixel preview for screen sizes; smooth and corner nodes, arrow-key
   nudging.
@@ -33,6 +33,8 @@ Interface in German, English and Dutch
 **Components**
 - Create components from a selection, search and place them, decompose them;
   smart, cap and corner components that attach to anchors.
+- Serifs that hang on nodes: draw one once, click the corners that get it, and
+  it follows the stems in every master.
 - *Build from Components* (Ctrl+Shift+D) assembles accented letters,
   ellipses, quotes and guillemets from their parts.
 

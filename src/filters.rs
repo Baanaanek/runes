@@ -16,12 +16,12 @@ fn unit(vector: P) -> Option<P> {
     (length > 1e-9).then(|| vector.mul(1.0 / length))
 }
 
-fn left_of(direction: P) -> P {
+pub(crate) fn left_of(direction: P) -> P {
     P::new(-direction.y, direction.x)
 }
 
 /// Direction in which the outline leaves node `from` and arrives at node `to`.
-fn directions(path: &RPath, from: usize, to: usize) -> Option<(P, P)> {
+pub(crate) fn directions(path: &RPath, from: usize, to: usize) -> Option<(P, P)> {
     let [p0, p1, p2, p3] = path.segment_points(from, to);
     let start = unit(p1.sub(p0))
         .or_else(|| unit(p2.sub(p0)))
@@ -756,7 +756,8 @@ pub fn round_corners(path: &RPath, radius: f64, selected: &[usize]) -> RPath {
             (Some((_, arriving)), Some((leaving, _))) => arriving.dot(leaving),
             _ => 1.0,
         };
-        chosen && !node.smooth && angle < 0.999
+        // A serif already shapes its corner.
+        chosen && !node.smooth && node.serif.is_none() && angle < 0.999
     };
     let corner: Vec<bool> = (0..count).map(is_corner).collect();
     if !corner.contains(&true) {
@@ -870,7 +871,7 @@ fn at(curve: &[P; 4], t: f64) -> P {
 
 const LENGTH_STEPS: usize = 64;
 
-fn curve_length(curve: &[P; 4]) -> f64 {
+pub(crate) fn curve_length(curve: &[P; 4]) -> f64 {
     (0..LENGTH_STEPS)
         .map(|step| {
             let t = |step: usize| step as f64 / LENGTH_STEPS as f64;
@@ -880,7 +881,7 @@ fn curve_length(curve: &[P; 4]) -> f64 {
 }
 
 /// Parameter after `length` units of the curve.
-fn param_at(curve: &[P; 4], length: f64) -> f64 {
+pub(crate) fn param_at(curve: &[P; 4], length: f64) -> f64 {
     let mut walked = 0.0;
     for step in 0..LENGTH_STEPS {
         let t = |step: usize| step as f64 / LENGTH_STEPS as f64;
@@ -898,7 +899,7 @@ fn param_at(curve: &[P; 4], length: f64) -> f64 {
     1.0
 }
 
-fn part_of(curve: &[P; 4], from: f64, to: f64) -> [P; 4] {
+pub(crate) fn part_of(curve: &[P; 4], from: f64, to: f64) -> [P; 4] {
     let split = |curve: &[P; 4], t: f64| {
         let (a, b, c) = (
             curve[0].lerp(curve[1], t),
@@ -947,6 +948,7 @@ pub fn simplify(path: &RPath, tolerance: f64) -> RPath {
             .iter()
             .any(|&(from, to)| (from == index || to == index) && is_line(from, to));
         !node.smooth
+            || node.serif.is_some()
             || extreme
             || next_to_line
             || (!path.closed && (index == 0 || index + 1 == count))
@@ -1043,7 +1045,8 @@ fn drop_nodes_in_lines(path: &mut RPath, tolerance: f64) {
         let along = unit(b.sub(a));
         let distance = along.map_or(f64::INFINITY, |along| left_of(along).dot(node.sub(a)).abs());
         let between = node.sub(a).dot(b.sub(node)) >= 0.0;
-        if lines && between && distance <= tolerance.min(1.0) {
+        let plain = path.nodes[index].serif.is_none();
+        if plain && lines && between && distance <= tolerance.min(1.0) {
             path.nodes.remove(index);
         } else {
             index += 1;

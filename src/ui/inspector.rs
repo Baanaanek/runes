@@ -339,6 +339,10 @@ pub fn edit_panel(app: &mut RunesApp, ui: &mut Ui) {
         section_break(ui);
         if let Some(layer) = &layer {
             shaping::selection_section(app, ui, &tab, layer);
+            if app.editor.tool == Tool::Serif || layer.serifs().next().is_some() {
+                section_break(ui);
+                crate::ui::serifs::section(app, ui, &tab, layer);
+            }
         }
 
         section_break(ui);

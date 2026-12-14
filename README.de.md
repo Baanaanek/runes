@@ -13,7 +13,7 @@ Version 1.2.0 · MIT-Lizenz · Oberfläche auf Deutsch, Englisch und Niederländ
 ## Funktionen
 
 **Zeichnen**
-- Stift, Bleistift, Pixel, Rechteck, Ellipse, Ecken runden, Drehen, Skalieren, Anker,
+- Stift, Bleistift, Pixel, Rechteck, Ellipse, Ecken runden, Serife, Drehen, Skalieren, Anker,
   Hilfslinien, Messen, Zoom und Hand, in der Werkzeugleiste gruppiert; Pixelvorschau
   für Bildschirmgrößen; glatte und eckige Knoten, Nudge per Pfeiltasten.
 - Pfadoperationen: Vereinigen, Subtrahieren, Schnittmenge, Ausschluss,
@@ -30,6 +30,8 @@ Version 1.2.0 · MIT-Lizenz · Oberfläche auf Deutsch, Englisch und Niederländ
 **Komponenten**
 - Komponenten aus einer Auswahl anlegen, im Inspector suchen und platzieren,
   auflösen; Smart-, Kappen- und Ecken-Komponenten, die an Ankern hängen.
+- Serifen direkt an Knoten: einmal zeichnen, die Ecken anklicken, und sie
+  folgen den Stämmen in jedem Master.
 - „Aus Komponenten bauen“ (Strg+Umschalt+D) setzt Buchstaben mit Akzenten,
   Auslassungspunkte, Anführungszeichen und Guillemets aus ihren Teilen
   zusammen.

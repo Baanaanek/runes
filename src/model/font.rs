@@ -481,7 +481,10 @@ impl Font {
         let name = self.unique_name(&name);
         self.runes[index].name = name.clone();
 
-        let uses = |shape: &Shape| matches!(shape, Shape::Component { component } if component.base == old);
+        let uses = |shape: &Shape| match shape {
+            Shape::Component { component } => component.base == old,
+            Shape::Path { path } => path.serifs().any(|(_, serif)| serif.base == old),
+        };
         for index in 0..self.runes.len() {
             if self.runes[index]
                 .layers
@@ -490,9 +493,17 @@ impl Font {
             {
                 for layer in &mut self.runes[index].layers {
                     for shape in &mut layer.shapes {
-                        if let Shape::Component { component } = shape {
-                            if component.base == old {
-                                component.base = name.clone();
+                        match shape {
+                            Shape::Component { component } => {
+                                if component.base == old {
+                                    component.base = name.clone();
+                                }
+                            }
+                            Shape::Path { path } => {
+                                let serifs = path.nodes.iter_mut().filter_map(|n| n.serif.as_mut());
+                                for serif in serifs.filter(|serif| serif.base == old) {
+                                    serif.base = name.clone();
+                                }
                             }
                         }
                     }

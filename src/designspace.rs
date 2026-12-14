@@ -8,7 +8,9 @@
 use std::collections::{BTreeSet, HashMap};
 
 use crate::i18n::t;
-use crate::model::{Anchor, Font, HintAxis, Layer, LayerKind, Master, Node, RPath, Rune, Shape, P};
+use crate::model::{
+    Anchor, Font, HintAxis, Layer, LayerKind, Master, Node, RPath, Rune, Serif, Shape, P,
+};
 use crate::tr;
 
 /// One axis that really varies between the masters of a font.
@@ -495,11 +497,35 @@ fn blend_path(target: &mut RPath, sources: &[(&RPath, f64)]) {
         node.pos = sum(&|node| node.pos);
         node.hin = sum(&|node| node.hin);
         node.hout = sum(&|node| node.hout);
+        if let Some(serif) = &mut node.serif {
+            serif.scale = sources
+                .iter()
+                .filter_map(|(path, factor)| Some(path.nodes[index].serif.as_ref()?.scale * factor))
+                .sum();
+        }
     }
 }
 
 /// Why two layers cannot interpolate, as an i18n key.
 pub fn check_compatible(a: &Layer, b: &Layer) -> Result<(), &'static str> {
+    check_structure(a, b)?;
+    let same = |(a, b): (&Shape, &Shape)| match (a, b) {
+        (Shape::Path { path: a }, Shape::Path { path: b }) => a
+            .nodes
+            .iter()
+            .zip(&b.nodes)
+            .all(|(a, b)| Serif::same_drawing(a.serif.as_ref(), b.serif.as_ref())),
+        _ => true,
+    };
+    if a.shapes.iter().zip(&b.shapes).all(same) {
+        Ok(())
+    } else {
+        Err("serifs differ")
+    }
+}
+
+/// Like [`check_compatible`], without looking at the serifs on the nodes.
+pub fn check_structure(a: &Layer, b: &Layer) -> Result<(), &'static str> {
     if a.shapes.len() != b.shapes.len() {
         return Err("shapes are not interpolation-compatible");
     }
@@ -859,8 +885,14 @@ impl Font {
                 continue;
             }
             for shape in rune.layers.iter().flat_map(|layer| &layer.shapes) {
-                if let Shape::Component { component } = shape {
-                    open.extend(by_name.get(component.base.as_str()).copied());
+                match shape {
+                    Shape::Component { component } => {
+                        open.extend(by_name.get(component.base.as_str()).copied());
+                    }
+                    Shape::Path { path } => {
+                        let bases = path.serifs().map(|(_, serif)| serif.base.as_str());
+                        open.extend(bases.filter_map(|base| by_name.get(base).copied()));
+                    }
                 }
             }
         }

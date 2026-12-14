@@ -360,6 +360,10 @@ impl Document {
             Some(layer) => turned_contours(&self.font, layer).into_iter().collect(),
             None => return None,
         };
+        // Filters that move the whole outline take the serifs along as part of
+        // it. The others leave the serifs on their nodes.
+        let reshapes = matches!(filter, Filter::Stroke(..) | Filter::OffsetCurve(_));
+        let font = self.font.clone();
         let mut result = Vec::new();
         let changed = self.edit_layer_with(
             rune_id,
@@ -377,6 +381,11 @@ impl Document {
                         shapes.push(Shape::Path { path });
                         continue;
                     }
+                    let path = if reshapes {
+                        font.path_with_serifs(&path, layer.master).into_owned()
+                    } else {
+                        path
+                    };
                     let nodes: Vec<usize> = selection
                         .iter()
                         .filter(|key| key.0 == index)

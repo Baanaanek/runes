@@ -3,7 +3,7 @@
 use crate::i18n::t;
 use crate::model::{
     Affine, Anchor, Category, Component, ComponentSemantic, Font, Guide, GuideAxis, Layer, Node,
-    NodeOrientation, RPath, Rune, RuneColor, Shape, P,
+    NodeOrientation, RPath, Rune, RuneColor, Serif, Shape, P,
 };
 
 use super::plist::Plist;
@@ -13,6 +13,7 @@ use super::xml::{self, escape, number, Element};
 const RUNE_KEY: &str = "com.runes.rune";
 const COMPONENTS_KEY: &str = "com.runes.components";
 const NODE_FLAGS_KEY: &str = "com.runes.nodeFlags";
+const SERIFS_KEY: &str = "com.runes.serifs";
 
 /// Whether the rune is empty because its layer is hidden, as in every other
 /// export.
@@ -63,7 +64,10 @@ pub fn write(font: &Font, rune: &Rune, layer: &Layer, master: usize) -> String {
         let mut index = 0;
         for shape in shapes {
             match shape {
-                Shape::Path { path } => out.push_str(&contour(path)),
+                // Other programs see the serifs as part of the contour.
+                Shape::Path { path } => {
+                    out.push_str(&contour(&font.path_with_serifs(path, master)));
+                }
                 Shape::Component { component } => {
                     // Other programs see the undistorted result; the original
                     // transformation goes into the private data.
@@ -88,6 +92,19 @@ pub fn write(font: &Font, rune: &Rune, layer: &Layer, master: usize) -> String {
     }
     if !semantics.is_empty() {
         lib.push((COMPONENTS_KEY.to_string(), Plist::Array(semantics)));
+    }
+    let serifs: Vec<Plist> = node_flags_source
+        .iter()
+        .filter_map(|shape| match shape {
+            Shape::Path { path } if !path.nodes.is_empty() => Some(path),
+            _ => None,
+        })
+        .enumerate()
+        .filter(|(_, path)| path.serifs().next().is_some())
+        .map(|(index, path)| serif_source(index, path, &font.path_with_serifs(path, master)))
+        .collect();
+    if !serifs.is_empty() {
+        lib.push((SERIFS_KEY.to_string(), Plist::Array(serifs)));
     }
     // UFO has no node flags. Keep them in the private data, one entry per path
     // that has any, named by its position among the paths and by its node
@@ -144,6 +161,83 @@ pub fn write(font: &Font, rune: &Rune, layer: &Layer, master: usize) -> String {
     }
     out.push_str("</glyph>\n");
     out
+}
+
+/// A contour on one line, to compare and to store it.
+fn contour_text(path: &RPath) -> String {
+    contour(path)
+        .split_whitespace()
+        .collect::<Vec<_>>()
+        .join(" ")
+}
+
+/// The contour as it was before its serifs were worked in, and the serifs on
+/// its nodes. `drawn` tells whether another program changed the outline since.
+fn serif_source(index: usize, path: &RPath, drawn: &RPath) -> Plist {
+    let serifs = path
+        .serifs()
+        .map(|(node, serif)| {
+            Plist::Dict(vec![
+                ("index".to_string(), Plist::from(node as f64)),
+                ("base".to_string(), Plist::from(serif.base.as_str())),
+                ("mirrored".to_string(), Plist::Bool(serif.mirrored)),
+                ("scale".to_string(), Plist::from(serif.scale)),
+            ])
+        })
+        .collect();
+    Plist::Dict(vec![
+        ("path".to_string(), Plist::from(index as f64)),
+        ("drawn".to_string(), Plist::Text(contour_text(drawn))),
+        ("source".to_string(), Plist::Text(contour_text(path))),
+        ("serifs".to_string(), Plist::Array(serifs)),
+    ])
+}
+
+/// Hangs the serifs back on the nodes of the contours they were worked into.
+/// A contour that was changed elsewhere stays as it is drawn now.
+fn restore_serifs(entries: &[Plist], layer: &mut Layer) {
+    let mut paths: Vec<&mut RPath> = layer
+        .shapes
+        .iter_mut()
+        .filter_map(|shape| match shape {
+            Shape::Path { path } => Some(path),
+            Shape::Component { .. } => None,
+        })
+        .collect();
+    for entry in entries {
+        let index = entry.number_at("path").filter(|index| *index >= 0.0);
+        let Some(path) = index.and_then(|index| paths.get_mut(index as usize)) else {
+            continue;
+        };
+        if entry.text_at("drawn") != Some(contour_text(path)) {
+            continue;
+        }
+        let source = entry
+            .text_at("source")
+            .and_then(|text| xml::parse(&text).ok());
+        let mut read = Layer::new_master(0, "", 0, 0.0);
+        if let Some(element) = source {
+            read_contour(&element, &mut read);
+        }
+        let Some(Shape::Path { path: mut source }) = read.shapes.pop() else {
+            continue;
+        };
+        for data in entry.get("serifs").map_or(&[][..], Plist::items) {
+            let index = data.number_at("index").filter(|index| *index >= 0.0);
+            let node = index.and_then(|index| source.nodes.get_mut(index as usize));
+            if let (Some(node), Some(base)) = (node, data.text_at("base")) {
+                node.serif = Some(Serif {
+                    mirrored: matches!(data.get("mirrored"), Some(Plist::Bool(true))),
+                    scale: data
+                        .number_at("scale")
+                        .filter(|scale| scale.is_finite() && *scale > 0.0)
+                        .unwrap_or(1.0),
+                    ..Serif::new(base)
+                });
+            }
+        }
+        **path = source;
+    }
 }
 
 fn private_data(rune: &Rune) -> Vec<(String, Plist)> {
@@ -603,6 +697,8 @@ fn read_lib(lib: &Plist, rune: &mut Rune, layer: &mut Layer) {
             component.transform = Affine { a, b, c, d, tx, ty };
         }
     }
+    // The flags below count the nodes of the contours without serifs.
+    restore_serifs(lib.get(SERIFS_KEY).map_or(&[][..], Plist::items), layer);
     let entries = lib.get(NODE_FLAGS_KEY).map_or(&[][..], Plist::items);
     if !entries.is_empty() {
         let mut paths: Vec<&mut RPath> = layer

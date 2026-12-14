@@ -49,7 +49,7 @@ impl StepName {
 
     /// A running field edit is named after the kind of value in its key.
     fn of_running_edit(key: &str) -> Self {
-        const NAMES: [(&str, StepName); 12] = [
+        const NAMES: [(&str, StepName); 13] = [
             ("nudge", StepName::new("Move")),
             ("selection-x-", StepName::new("Move")),
             ("selection-y-", StepName::new("Move")),
@@ -62,6 +62,7 @@ impl StepName {
             ("hint-", StepName::new("Hint")),
             ("background-", StepName::new("Background image")),
             ("component-", StepName::new("Place Component")),
+            ("serif-scale-", StepName::new("Scale Serif")),
         ];
         NAMES
             .iter()

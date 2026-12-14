@@ -28,7 +28,7 @@ impl Font {
         for (index, shape) in layer.shapes.iter().enumerate() {
             match shape {
                 Shape::Path { path } => out.push(PlacedPath {
-                    path: path.clone(),
+                    path: self.path_with_serifs(path, master).into_owned(),
                     shape: index,
                     from_component: false,
                 }),
@@ -105,7 +105,7 @@ impl Font {
         for shape in &layer.shapes {
             match shape {
                 Shape::Path { path } => {
-                    let mut path = path.clone();
+                    let mut path = self.path_with_serifs(path, master).into_owned();
                     if !transform.is_identity() {
                         path.transform(transform);
                     }

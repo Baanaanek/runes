@@ -40,7 +40,7 @@ pub(super) fn shortcuts(app: &mut RunesApp, ctx: &egui::Context) {
                 ("Zoom to fit", "Ctrl+0"),
                 (
                     "Tools",
-                    "V · P · B · X · R · O · C · T · S · A · M · G · Z · H",
+                    "V · P · B · X · R · O · C · F · T · S · A · M · G · Z · H",
                 ),
                 ("Nudge points", "Arrows (Shift ×10, Ctrl ×100)"),
                 ("Constrain handle", "Shift while dragging"),

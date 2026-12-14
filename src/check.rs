@@ -238,11 +238,24 @@ fn check_layer(font: &Font, rune: &Rune, layer: &Layer, found: &mut Vec<Finding>
                 continue;
             }
         };
+        for (_, serif) in path.serifs() {
+            if font.rune_by_name(&serif.base).is_none() {
+                report(Check::MissingBase, index, serif.base.clone());
+            } else if font.serif_drawing(&serif.base, layer.master).is_none() {
+                let reason = t("no open contour");
+                report(
+                    Check::MissingBase,
+                    index,
+                    format!("{} · {reason}", serif.base),
+                );
+            }
+        }
         if has_no_area(path) {
             report(Check::EmptyContour, index, String::new());
             continue;
         }
-        if !path.closed {
+        // Serifs are drawn as open contours on purpose.
+        if !path.closed && !font.is_serif(&rune.name) {
             report(Check::OpenContour, index, String::new());
         }
         if path.clone().merge_coincident_nodes(same_place(font)) {
